@@ -1,0 +1,80 @@
+; CPC expansion-bus interface for LambdaSpeak 4.  GPL-3.
+;
+; Pin map (consecutive, so one IN can snapshot the lot):
+;   GP0 ..GP7   D0-D7   via 74LVC245, direction from CPC_DIR_PIN
+;   GP8 ..GP23  A0-A15  via 74LVC16245, input only
+;   GP24        /IORQ
+;   GP25        /RD
+;   GP26        /WR
+;   GP27        DIR for the data '245 (1 = drive the CPC)
+;
+; NOT YET VERIFIED ON HARDWARE. The reasoning is in cpc_bus.c.
+
+; ---------------------------------------------------------------------------
+; Write watcher -- catches CPC I/O writes, pushes {ctrl, A0-15, D0-7}.
+;
+; Data is sampled repeatedly while /WR is low, and the newest snapshot taken
+; wholly inside the pulse is pushed when /WR rises. A Z80 does not drive valid
+; data until well into the cycle, so sampling at the start would latch garbage;
+; sampling at the end is what a conventional '374-latched card does. The full
+; address comes with it, so the CPU does the decode -- writes are asynchronous
+; and have a whole sample period of slack.
+;
+; jmp_pin = /WR.  IN base = D0 (GP0).
+; ---------------------------------------------------------------------------
+.program cpc_io_write
+.wrap_target
+    wait 0 gpio 26          ; /WR low: a write cycle has started
+sample:
+    in pins, 32             ; D0-7 | A0-15 | /IORQ /RD /WR
+    mov osr, isr            ; hold it as the newest candidate
+    jmp pin, flush          ; /WR high again -> cycle over
+    jmp sample
+flush:
+    mov isr, osr            ; the last sample taken while /WR was still low
+    push noblock            ; never stall the bus if the CPU is behind
+.wrap
+
+; ---------------------------------------------------------------------------
+; Read responder -- drives the status byte when the CPC reads one of our ports.
+;
+; One instance per port address: LambdaSpeak answers on &FBEE, &FAEE and
+; &FBFE, and matching three addresses inside one state machine does not fit
+; the two scratch registers PIO gives you. Three state machines do, and the
+; RP2350 has twelve.
+;
+; Register budget is the whole design problem here. A read needs three values
+; -- the expected address, the sampled address, and the status byte -- against
+; X and Y. The way out: Y holds the expected address for the life of the SM,
+; X takes the sampled address, and the status byte is pulled from the TX FIFO
+; only after the address has matched, so it never needs a register of its own.
+;
+; Consequence: the CPU must keep the TX FIFO fed. `pull noblock` on an empty
+; FIFO copies X into OSR, so an underrun puts the low byte of our own port
+; address on the bus (&EE) instead of the status. Wrong, but bounded and
+; defined -- it cannot hang the Z80. cpc_bus_poll() refills every pass.
+;
+; jmp_pin = /IORQ.  IN base = A0 (GP8).  OUT base = D0 (GP0).  SET base = DIR.
+; ---------------------------------------------------------------------------
+.program cpc_io_read
+    pull block              ; first word written = the port address we answer
+    mov y, osr              ; Y keeps it from here on
+.wrap_target
+    wait 0 gpio 25          ; /RD low
+    jmp pin, skip           ; /IORQ high -> memory read, none of our business
+    in pins, 16             ; sample A0-A15
+    mov x, isr
+    mov isr, null           ; leave ISR clean for the next cycle
+    jmp x!=y, skip          ; not our port
+    set pins, 1             ; '245 turns round to drive the CPC
+    mov osr, ~null
+    out pindirs, 8          ; D0-D7 become outputs
+    pull noblock            ; status byte (see the underrun note above)
+    out pins, 8             ; put it on the bus
+    wait 1 gpio 25          ; hold until /RD is released
+    mov osr, null
+    out pindirs, 8          ; let go of the bus
+    set pins, 0             ; '245 listens again
+skip:
+    wait 1 gpio 25          ; sit out the rest of the cycle rather than spin
+.wrap

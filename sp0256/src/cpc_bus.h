@@ -1,0 +1,18 @@
+/* CPC expansion-bus interface. LambdaSpeak 4, GPL-3. */
+#ifndef CPC_BUS_H
+#define CPC_BUS_H
+#include <stdbool.h>
+#include <stdint.h>
+
+/* Pin assignment -- must stay consecutive; see cpc_bus.pio. */
+#define CPC_D0_PIN    0     /* .. GP7  */
+#define CPC_A0_PIN    8     /* .. GP23 */
+#define CPC_IORQ_PIN  24
+#define CPC_RD_PIN    25
+#define CPC_WR_PIN    26
+#define CPC_DIR_PIN   27
+
+void cpc_bus_init(void);
+void cpc_bus_poll(void);          /* drain writes, refresh the status byte */
+uint32_t cpc_bus_writes(void);    /* counter, for the console */
+#endif

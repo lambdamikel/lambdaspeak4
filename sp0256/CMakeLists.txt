@@ -14,6 +14,8 @@ pico_sdk_init()
 
 add_executable(sp0256_pico
     src/main.c
+    src/ls4_proto.c
+    src/cpc_bus.c
     src/audio_pwm.c
     src/sp0256_speak.c
     src/sp0256_rom.cpp
@@ -21,8 +23,10 @@ add_executable(sp0256_pico
     vendor/sp0256_al2.cpp
 )
 
+pico_generate_pio_header(sp0256_pico ${CMAKE_CURRENT_LIST_DIR}/src/cpc_bus.pio)
+
 target_include_directories(sp0256_pico PRIVATE src vendor)
-target_link_libraries(sp0256_pico pico_stdlib hardware_pwm hardware_dma hardware_clocks)
+target_link_libraries(sp0256_pico pico_stdlib hardware_pwm hardware_dma hardware_clocks hardware_pio)
 
 # Console on USB CDC; UART pins stay free for the CPC side later.
 pico_enable_stdio_usb(sp0256_pico 1)

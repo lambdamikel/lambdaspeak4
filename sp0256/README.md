@@ -54,7 +54,42 @@ A USB serial console takes allophones by name or number, plus `demo`, `sweep`,
 That leaves essentially the whole chip for DECtalk, Amdrum and the bus
 interface later.
 
-## Interface for stage 2
+## Stage 2: the CPC side
+
+`ls4_proto.c` is the `&FBEE` control-byte dispatcher, and it has no hardware
+dependency, so it can be driven from a PC:
+
+```sh
+cd host && make
+./cpc_stream out.wav --hello              # &E2 then HH1 EH LL OW
+./cpc_stream out.wav E1 1B 07 2D 35 03    # DK'tronics mode, by hand
+```
+
+It polls the status byte before every write, exactly as CPC software does, and
+reproduces LambdaSpeak 3's documented indicators for SSA-1 SP0 mode:
+
+| | |
+|---|---|
+| idle | `0x80` = **128**, the documented READY |
+| speaking | `0x00` = **0**, the documented BUSY |
+
+That falls out of the bit mapping rather than being hard-coded: bit 7 is SBY,
+bit 6 is `/LRQ`, and `/LRQ` is active low on a real SP0256. DK'tronics mode
+swaps the two bits and so reads `0x40` when idle; LambdaSpeak 3 documents 255
+there, but also notes that only BUSY matters to the software, so that one waits
+for *Roland in Space* on real hardware.
+
+`cpc_bus.pio` is the bus interface. **It has not been near a CPC.** Writes are
+captured by sampling repeatedly while `/WR` is low and pushing the last sample
+taken inside the pulse, because a Z80 does not drive valid data until late in
+the cycle. Reads are answered by one state machine per port address --
+`&FBEE`, `&FAEE`, `&FBFE` -- because matching three addresses in one state
+machine does not fit PIO's two scratch registers.
+
+Together the two programs are 25 instructions and four state machines in a
+single PIO block, leaving two blocks for Amdrum and the audio path.
+
+## Interface for stage 3
 
 `sp0256_speak.h` is what the CPC side will talk to:
 

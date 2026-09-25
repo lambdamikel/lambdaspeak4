@@ -1,0 +1,97 @@
+/* CPC expansion-bus interface. LambdaSpeak 4, GPL-3.
+ *
+ * NOT YET VERIFIED ON HARDWARE.
+ *
+ * Timing argument. The CPC's Gate Array stretches Z80 cycles onto 1 us
+ * boundaries, so an I/O cycle gives roughly a microsecond -- 150 clocks at
+ * 150 MHz -- between /RD falling and the data being sampled. The read state
+ * machine spends eleven instructions getting from /RD low to a byte on the
+ * bus, so the margin is large. It still wants a scope before anyone trusts it.
+ *
+ * Writes are easier again: the state machine captures them autonomously and
+ * the CPU picks them out of the FIFO whenever it next looks.
+ */
+#include "cpc_bus.h"
+#include "ls4_proto.h"
+#include "hardware/pio.h"
+#include "hardware/gpio.h"
+#include "cpc_bus.pio.h"
+
+/* The three addresses LambdaSpeak answers on: &FBEE and its &FAEE mirror for
+ * the SSA-1, and &FBFE for the DK'tronics. One read state machine each. */
+static const uint16_t ports[] = { 0xFBEE, 0xFAEE, 0xFBFE };
+#define N_PORTS (sizeof ports / sizeof ports[0])
+
+#define SM_WRITE 0
+#define SM_READ0 1
+
+static PIO pio = pio0;
+static uint32_t write_count;
+
+void cpc_bus_init(void)
+{
+    /* Inputs from the CPC. The control lines get pull-ups for the same reason
+     * LambdaSpeak 3 needs R1/R2: with no CPC driving them -- on the bench, or
+     * with the machine switched off -- three floating CMOS inputs would settle
+     * somewhere and the state machines would capture noise all day. */
+    for (int i = 0; i < 8; i++)  pio_gpio_init(pio, CPC_D0_PIN + i);
+    for (int i = 0; i < 16; i++) { gpio_init(CPC_A0_PIN + i); gpio_set_dir(CPC_A0_PIN + i, GPIO_IN); }
+    for (int p = CPC_IORQ_PIN; p <= CPC_WR_PIN; p++) {
+        gpio_init(p); gpio_set_dir(p, GPIO_IN); gpio_pull_up(p);
+    }
+    pio_gpio_init(pio, CPC_DIR_PIN);
+    pio_sm_set_consecutive_pindirs(pio, SM_WRITE, CPC_D0_PIN, 8, false);
+
+    uint off_w = pio_add_program(pio, &cpc_io_write_program);
+    uint off_r = pio_add_program(pio, &cpc_io_read_program);
+
+    /* Write watcher: samples everything from D0 up, jmp_pin on /WR. */
+    pio_sm_config cw = cpc_io_write_program_get_default_config(off_w);
+    sm_config_set_in_pins(&cw, CPC_D0_PIN);
+    sm_config_set_in_shift(&cw, true, false, 32);   /* shift right, no autopush */
+    sm_config_set_jmp_pin(&cw, CPC_WR_PIN);
+    pio_sm_init(pio, SM_WRITE, off_w, &cw);
+    pio_sm_set_enabled(pio, SM_WRITE, true);
+
+    /* One read responder per port address, jmp_pin on /IORQ. */
+    for (uint i = 0; i < N_PORTS; i++) {
+        uint sm = SM_READ0 + i;
+        pio_sm_config cr = cpc_io_read_program_get_default_config(off_r);
+        sm_config_set_in_pins(&cr, CPC_A0_PIN);
+        sm_config_set_in_shift(&cr, true, false, 32);
+        sm_config_set_out_pins(&cr, CPC_D0_PIN, 8);
+        sm_config_set_set_pins(&cr, CPC_DIR_PIN, 1);
+        sm_config_set_jmp_pin(&cr, CPC_IORQ_PIN);
+        pio_sm_init(pio, sm, off_r, &cr);
+        pio_sm_set_enabled(pio, sm, true);
+        pio_sm_put_blocking(pio, sm, ports[i]);     /* the address it answers */
+    }
+}
+
+void cpc_bus_poll(void)
+{
+    /* Writes the state machine caught. */
+    while (!pio_sm_is_rx_fifo_empty(pio, SM_WRITE)) {
+        uint32_t w = pio_sm_get(pio, SM_WRITE);
+        uint8_t  data = w & 0xFF;
+        uint16_t addr = (w >> 8) & 0xFFFF;
+        bool     iorq = (w >> (CPC_IORQ_PIN - CPC_D0_PIN)) & 1;
+
+        if (iorq) continue;                          /* memory write, not ours */
+
+        for (uint i = 0; i < N_PORTS; i++) {
+            if (addr == ports[i]) { ls4_proto_write(data); write_count++; break; }
+        }
+        /* &FFxx -- Amdrum -- lands here too, and is stage 3. */
+    }
+
+    /* Keep every read responder's FIFO topped up with the current status, so
+     * a read never falls back to the PIO underrun value. */
+    uint8_t status = ls4_proto_status();
+    for (uint i = 0; i < N_PORTS; i++) {
+        uint sm = SM_READ0 + i;
+        while (!pio_sm_is_tx_fifo_full(pio, sm)) pio_sm_put(pio, sm, status);
+    }
+}
+
+uint32_t cpc_bus_writes(void) { return write_count; }

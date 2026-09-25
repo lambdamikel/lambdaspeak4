@@ -15,6 +15,8 @@
 #include "sp0256_speak.h"
 #include "sp0256_rom.h"
 #include "audio_pwm.h"
+#include "ls4_proto.h"
+#include "cpc_bus.h"
 
 #ifndef AUDIO_GPIO
 #define AUDIO_GPIO 16
@@ -39,14 +41,16 @@ static void print_help(void)
            "  demo          a few test phrases\n"
            "  sweep         all 64 allophones in order\n"
            "  list          the allophone table\n"
+           "  bus           CPC bus status\n"
            "  help\n> ");
 }
 
 int main(void)
 {
     stdio_init_all();
-    sp0256_speak_init();
+    ls4_proto_reset();              /* also does sp0256_speak_init() */
     audio_pwm_init(AUDIO_GPIO, SP0256_SAMPLE_RATE);
+    cpc_bus_init();
 
     say_list("HH1 EH LL OW");          /* audible sign of life at power-up */
 
@@ -56,6 +60,7 @@ int main(void)
 
     for (;;) {
         if (audio_pwm_needs_fill()) audio_pwm_fill(sp0256_speak_next_sample);
+        cpc_bus_poll();
 
         int c = getchar_timeout_us(0);
         if (c == PICO_ERROR_TIMEOUT) continue;
@@ -77,6 +82,11 @@ int main(void)
                         if (audio_pwm_needs_fill()) audio_pwm_fill(sp0256_speak_next_sample);
                     }
                 }
+                printf("> ");
+            } else if (!strcmp(line, "bus")) {
+                printf("mode %d, status 0x%02X, %lu writes from the CPC\n",
+                       ls4_proto_mode(), ls4_proto_status(),
+                       (unsigned long)cpc_bus_writes());
                 printf("> ");
             } else if (!strcmp(line, "list")) {
                 for (int i = 0; i < SP0256_ALLOPHONE_COUNT; i++)

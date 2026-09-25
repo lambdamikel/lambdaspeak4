@@ -20,13 +20,18 @@ addition (optocoupler and two resistors, no breakout board).
 
 ## Status
 
-**Stage 1: SP0256-AL2 emulation — working.**
+**Stage 1: SP0256-AL2 emulation — working**, verified by rendering all 64
+allophones on a PC.
 
-- [`sp0256/`](sp0256/) — the emulation, building for both the PGA2350 and a
-  plain Pico 2, plus a host renderer that produces WAVs with no hardware
-  attached.
+**Stage 2: CPC interface — protocol layer working, bus interface written but
+untested.** The `&FBEE` control-byte dispatcher reproduces LambdaSpeak 3's
+documented READY/BUSY indicators and is exercised from the host; the PIO bus
+interface compiles and is reasoned through, but no CPC has seen it.
 
-Nothing else is started yet.
+Everything lives in [`sp0256/`](sp0256/) for now and builds for the PGA2350 and
+a plain Pico 2.
+
+Next: Amdrum (stage 3), then DECtalk (stage 4).
 
 ## Licence
 
