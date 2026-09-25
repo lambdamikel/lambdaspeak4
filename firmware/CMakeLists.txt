@@ -39,6 +39,7 @@ add_executable(lambdaspeak4
     ${LS4}/src/sp0256_speak.c
     ${LS4}/src/sp0256_rom.cpp
     ${LS4}/src/ls4_proto.c
+    ${LS4}/src/allophone_map.c
     ${LS4}/src/cpc_bus.c
     ${LS4}/vendor/sp0256.c
     ${LS4}/vendor/sp0256_al2.cpp

@@ -40,6 +40,9 @@ int main(void)
 
     for (;;) {
         cpc_bus_poll();
+        /* Drives the &ED / &EC flush timer: an allophone stream is spoken
+           once the CPC stops writing to it. */
+        ls4_proto_tick(to_ms_since_boot(get_absolute_time()));
         audio_mix_direct(ls4_proto_wants_direct_audio());
         if (audio_mix_needs_fill()) audio_mix_fill();
     }
