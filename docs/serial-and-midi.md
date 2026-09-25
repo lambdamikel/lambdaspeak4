@@ -79,9 +79,19 @@ MIDI in needs an optocoupler — a 6N138 or H11L1 — and MIDI out two
 resistors. That is the entire interface, with no breakout board, which is
 what was asked for.
 
-## One thing corrected
+## One thing corrected, which never mattered
 
 LambdaSpeak 3's stop-bit configuration is inverted: asking for one stop bit
 sets `USBS0`, which selects two, and asking for two clears it. Its own
-comments next to the code say "1 stop bit" against the two-stop case. This
-version sets what was asked for.
+comments next to the code say "1 stop bit" against the two-stop case.
+
+It has no observable effect, which is why nobody noticed and why MIDI worked
+regardless. The AVR's `USBS0` selects the number of stop bits **the
+transmitter inserts**; the datasheet says the receiver ignores it entirely.
+So on receive the setting does nothing at all, and on transmit an extra stop
+bit is just one more bit-time of idle line -- 32 us at MIDI baud -- which
+every receiver tolerates, since all it needs is the line high before the next
+start bit. The only way round it could bite is a device that genuinely
+requires two stop bits, and almost nothing does.
+
+This version sets what was asked for, but as tidiness rather than a fix.

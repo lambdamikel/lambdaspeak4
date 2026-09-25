@@ -19,8 +19,12 @@
 void rom_hw_init(void);
 void rom_hw_poll(void);
 
+/* Audio sits above the bus pins. GP16 -- the obvious default -- is A8: the
+   address bus runs GP8..GP23, so a PWM output there would fight the address
+   buffer. RP2350B has 48 GPIO, so audio and everything else that is not the
+   CPC bus lives from GP32 up. */
 #ifndef AUDIO_GPIO
-#define AUDIO_GPIO 16
+#define AUDIO_GPIO 32
 #endif
 
 /* Platform bindings for the protocol layer's weak hooks. */

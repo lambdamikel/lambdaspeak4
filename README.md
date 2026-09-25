@@ -113,7 +113,9 @@ the work was implementing serial mode properly. What is new is that at MIDI
 baud, incoming notes play LambdaDrum samples directly, with the CPC not
 involved. [`docs/serial-and-midi.md`](docs/serial-and-midi.md).
 
-Next: the board -- schematic and PCB -- and then real hardware.
+**Next: the board.** [`docs/board.md`](docs/board.md) is the pin assignment
+and parts list the firmware implies, with a bring-up order. Nothing has been
+built yet, and nothing here has met a CPC.
 
 ## Licence
 
