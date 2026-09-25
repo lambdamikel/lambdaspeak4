@@ -180,6 +180,17 @@ int main(void)
     ls4_proto_write(0xFF);
     check("&FF leaves echo-byte mode", ls4_proto_mode() != LS4_MODE_ECHO, 1);
 
+    /* Entering a mode holds the pattern, so it stays readable in exactly
+       the modes that stream audio continuously and would otherwise keep the
+       meter on the bar forever. */
+    ls4_proto_write(0xE3);                          /* Amdrum */
+    check("&E3 shows Amdrum, 00100", ls4_leds_get(), 0x04);
+    ls4_leds_level(30000);
+    check("  and audio does not steal it yet", ls4_leds_get(), 0x04);
+    for (int i = 0; i < 46; i++) ls4_leds_tick();   /* let the hold expire */
+    ls4_leds_level(30000);
+    check("  after the hold, the meter takes over", ls4_leds_get(), 0xFF);
+
     /* The meter: a bar graph, and it falls back. */
     ls4_leds_level(30000);
     check("loud -> eight segments", ls4_leds_get(), 0xFF);

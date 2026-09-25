@@ -9,9 +9,26 @@ Four things want the bar. In descending priority:
 | | |
 |---|---|
 | `&C4` echo-byte | the CPC owns it outright, until `&FF` |
-| `&F0` + one byte | shows that byte, until something else claims it |
+| `&F0` + one byte | stays up until the next mode change |
+| the mode, just after changing | held for about 1.5 s |
 | the level meter | while audio is playing |
 | the mode | otherwise |
+
+## Why the mode is held
+
+One bar cannot show two things, and the naive priority -- meter whenever
+there is audio, mode otherwise -- fails in exactly the modes you most want
+to check. Amdrum and LambdaDrum stream audio continuously, so the meter
+would claim the bar on the first sample and never give it back: `00100`
+would flash past too quickly to read, and then never return.
+
+So entering a mode holds its pattern for about 1.5 seconds before the meter
+may take over. Select a mode, read it, and then watch the audio. A reset
+does the same, so a card that comes up already in some mode says which.
+
+A byte put up with `&F0` is not on a timer: it was asked for explicitly, and
+the CPC may be driving the bar as an output port rather than as a display.
+The next mode change releases it.
 
 ## Where each came from
 
