@@ -267,7 +267,7 @@ New for this card, none of it exotic:
 | 1 | 6N138 or H11L1 | MIDI in |
 | 2 | DIN-5 socket | MIDI in and out |
 | 1 | 10-segment LED bar, DIL socket | ten is the easy size to buy; the socket makes it an output port |
-| 10 | resistor | LED series, match to the bar |
+| 10 | 470 Ω resistor | LED series — see Current budget |
 | — | 2 × 220 Ω, 1N4148 | MIDI in and out, the usual |
 
 The 74LVC family is the right part for one specific reason, the same one
@@ -291,6 +291,37 @@ the board exists.
 The PAM8403 runs from +5 V directly and never touches the 3.3 V rail, which
 is what keeps the speaker off the regulator. Keep speaker power modest all
 the same -- it is the CPC's supply it is coming out of.
+
+## Current budget
+
+The RP2350's limit is on the GPIO bank specifically, and it is generous:
+**100 mA** total sourced across all GPIO pins (`IIOVDD_MAX`), and 100 mA
+total sunk (`IIOVSS_MAX`). That is separate from the core supply, which the
+chip regulates internally, so speech and drums do not eat into it.
+
+The LED bar is the only thing on the card that draws meaningful GPIO
+current. Everything else the pins drive is a CMOS input on a 74LVC package,
+which is a microamp of leakage and a little switching charge.
+
+| series resistor | per segment | ten lit | of the 100 mA |
+|---:|---:|---:|---:|
+| 330 Ω | 3.3 mA | 33 mA | 33% |
+| **470 Ω** | **2.3 mA** | **23 mA** | **23%** |
+| 680 Ω | 1.6 mA | 16 mA | 16% |
+| 1 kΩ | 1.1 mA | 11 mA | 11% |
+
+470 Ω, which is bright enough on a modern bar and leaves three quarters of
+the budget unused. The pins stay on the 4 mA drive setting -- the reset
+default, and set explicitly in `led_hw.c` so nobody raises it to 12 mA
+without meaning to.
+
+All ten really can be lit at once: five meter segments at full scale plus
+`01111` for LambdaDrum is nine, and `&C4` with `0xFF` up is eight plus two
+mode lights.
+
+Against the PGA2350's own 300 mA regulator, 23 mA of LEDs alongside the
+RP2350 running DECtalk leaves plenty. The +5 V side is still the unmeasured
+one, because the amplifier dominates it.
 
 ## What flash holds
 

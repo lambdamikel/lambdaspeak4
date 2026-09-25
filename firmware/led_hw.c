@@ -17,6 +17,11 @@ void led_hw_init(void)
     for (unsigned i = 0; i < LS4_LED_SEGMENTS; i++) {
         gpio_init(LED0_PIN + i);
         gpio_set_dir(LED0_PIN + i, GPIO_OUT);
+        /* 4 mA is the reset default and is already more than the 470 ohm
+           series resistors will draw; setting it explicitly documents that
+           the bar is deliberately not on the 8 or 12 mA settings, which
+           would put ten lit segments near the chip's total GPIO budget. */
+        gpio_set_drive_strength(LED0_PIN + i, GPIO_DRIVE_STRENGTH_4MA);
     }
 }
 
