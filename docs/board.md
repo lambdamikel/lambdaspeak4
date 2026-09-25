@@ -167,6 +167,56 @@ tied to `BOOTSEL` through `R11`, a 0 Ω link. Either can be freed by removing
 one thing, but neither should be assumed. This design needs only GP45, which
 is free on both.
 
+### Mapping the GPIO numbers to the Core2350B
+
+Everything in this document names **GPIO numbers** -- GP0, GP8 and so on --
+because those belong to the RP2350B and are the same whichever module
+carries it. What differs is which physical pin each one appears on, and the
+two candidate modules are not alike at all: the PGA2350 brings its 64 pins
+out as two concentric rings in a 25.4 mm square, the Core2350B as four
+separate 2×8 headers. One footprint cannot take both.
+
+For the Core2350B, read from its schematic:
+
+| signal | GPIO | Core2350B header |
+|---|---|---|
+| D0–D7 | GP0–GP7 | `P1` pins 2–10 |
+| A0–A15 | GP8–GP23 | `P1` pins 9–16, `P3` pins 2–10 |
+| /IORQ | GP24 | `P3` pin 12 |
+| /RD | GP25 | `P3` pin 11 |
+| /WR | GP26 | `P3` pin 14 |
+| DIR | GP27 | `P3` pin 13 |
+| /ROMEN | GP28 | `P3` pin 16 |
+| ROMDIS | GP29 | `P3` pin 15 |
+| UART TX | GP30 | `P4` pin 2 |
+| UART RX | GP31 | `P4` pin 4 |
+| AUDIO PWM | GP32 | `P4` pin 3 |
+| I2C SDA | GP33 | `P4` pin 6 |
+| I2C SCL | GP34 | `P4` pin 5 |
+| LED0–LED9 | GP35–GP44 | `P4` pins 7–16 |
+| /RSET | GP46 | `P2` pin 4 |
+
+The pattern on `P1`, `P3` and `P4` is the same throughout: **pin 1 is GND,
+pin 2 starts the run, then odd pins carry the higher of each pair and even
+pins the lower** -- `P1` pin 3 is GP2 while pin 4 is GP1. Easy to transcribe
+backwards, so it is worth checking twice.
+
+`P1` pins 9–16 carry GP8–GP14 and the A-bus therefore starts on `P1` and
+continues on `P3`. That is a consequence of the module, not of our pin
+choice, and does not break the consecutiveness PIO needs -- GP8 to GP23 are
+still consecutive *as GPIO numbers*, which is all the state machine sees.
+
+**`P2` is the one to double-check against Waveshare's own pinout.** GP45 and
+GP46 are on pins 2 and 4, which is legible in the schematic. Its other side
+carries `RUN`, `BOOTSEL`, `USBD_N`, `USBD_P`, `3V3_EN`, `VBUS`, `3V3` and
+grounds, and the rendering was not clear enough to number them with
+confidence. Three of those matter here: **`RUN` for `SW1`**, and
+`USBD_N`/`USBD_P` if a USB socket goes on the carrier for bring-up.
+
+Also on `P2`: GP47 reaches the header through `R11`, a 0 Ω link to
+`BOOTSEL`. That is the Core2350B's reason for GP47 not being a free pin,
+where the PGA2350's is PSRAM.
+
 **46 of the 48 are used**, which is why the part is not negotiable either.
 The CPC bus alone takes 30 -- sixteen address, eight data, /IORQ, /RD, /WR,
 DIR, /ROMEN and ROMDIS -- and audio, UART, I2C, the ten-segment bar and
