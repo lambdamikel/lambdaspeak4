@@ -204,20 +204,71 @@ not do, because their input clamps would conduct the CPC's +5 V into the
 | U4 | /IORQ, /RD, /WR, /ROMEN, /RSET — five of eight |
 | U5 | 74LVC32 — one gate buffers ROMDIS out |
 
-**One difference from Perfect Paul II worth stating plainly.** That card
-never drives the Apple's data bus -- it only listens. This one drives the
-CPC's, so the 3.3 V output level has to be read by the Z80. An original NMOS
-Z80A wants 2.0 V for a high and is comfortable; a CMOS Z84C00, which some
-repaired machines now have, wants 0.7 x VCC = 3.5 V and is marginal.
+### The 3.3 V data bus, and the escape hatch
 
-Going ahead at 3.3 V anyway, on better evidence than a datasheet threshold:
-BluePillCPC drives this bus from an STM32F103 at 3.3 V and the CPC reads it
-without complaint, and `mattcallow/CPC_PICOROM` does the same from a Pico
-with no translator at all. If
-a machine ever does turn out to be fussy, the fix is a 74LVC4245A -- a
-dual-supply translating transceiver, 3.3 V one side and 5 V the other -- on
-the data bus alone. It is SOIC-24 rather than SOIC-20, so leaving room beside
-U1 for that footprint costs nothing now and saves a respin later.
+This is the one electrical assumption on the card, so it is worth setting
+out rather than alluding to.
+
+**The card drives the CPC's data bus.** Every status read, every getter
+value, every ROM byte comes out of `U1` and has to be read by the Z80. `U1`
+runs from 3.3 V, so a logic high leaves the card at about 3.3 V, and the
+question is whether the Z80 counts that as a one.
+
+| | V_IH minimum | 3.3 V is |
+|---|---|---|
+| NMOS Z80A — what a CPC shipped with | 2.0 V | comfortable |
+| CMOS Z84C00 — a common repair part | 0.7 × VCC = **3.5 V** | **below spec** |
+
+So on an original machine there is no question at all, and on one that has
+had a CMOS Z80 fitted, 3.3 V is nominally too low.
+
+**In practice it works, and on better evidence than a datasheet threshold.**
+BluePillCPC drives this same bus from an STM32F103 at 3.3 V and the CPC reads
+it without complaint, and `mattcallow/CPC_PICOROM` does the same from a Pico
+with no translator at all. Perfect Paul II does not settle it either way,
+because that card only ever *listens* to the Apple bus.
+
+So the card is built at 3.3 V. But the failure mode -- a specific machine
+that reads unreliably -- is unpleasant to diagnose, so the board should be
+able to take the fix without a respin.
+
+**The fix is a `74LVC4245A` on the data bus alone**, a dual-supply
+translating transceiver: 3.3 V on the chip side, 5 V on the connector side,
+reading 5 V inputs and driving full 5 V outputs. It is SOIC-24 against the
+'245's SOIC-20, so it needs its own footprint.
+
+**Lay both footprints, wire them to the same nets, populate one.** `U1` for
+the 74LVC245 and `U1A` for the 74LVC4245A; the unpopulated one is just pads.
+`U1A` additionally needs +5 V routed to its VCC(A).
+
+```
+74LVC4245A, SOIC-24 -- U1A
+
+    VCC(A)  1  +5 V, the CPC side          24  VCC(B)  +3.3 V
+    DIR     2  from GP27, SEE BELOW        23  VCC(B)  +3.3 V
+    A0-A7   3..10   to J1, the CPC         22  OE      tie LOW
+    GND     11,12,13                       21..14  B0-B7  to GP0-GP7
+```
+
+**Two traps in that part, both easy to lose a day to.**
+
+*The A side is the 5 V side.* `VCC(A)` is documented as "supply voltage
+(5 V bus)" and `VCC(B)` as "(3 V bus)" -- the opposite of what the lettering
+suggests to most people. A goes to the connector, B to the RP2350. The B
+pins also run **backwards** relative to A: B0 is pin 21 and B7 is pin 14.
+
+*`DIR` is inverted relative to the '245.* On a 74LVC245, `DIR` high sends A
+to B, which is why GP27 high means "drive the CPC". On the '4245A, `DIR`
+**low** makes the A side the output -- so fitting `U1A` means the firmware's
+`DIR` sense must flip. That is one instruction in `cpc_bus.pio` (`set pins,
+1` and `set pins, 0` swapped), but it is a firmware change, not only a
+soldering one, and nothing will warn you.
+
+| U1 | D0-D7, DIR = GP27 — the only bidirectional one |
+| U2, U3 | A0-A15, DIR tied, CPC to chip |
+| U4 | /IORQ, /RD, /WR, /ROMEN, /RSET — five of eight |
+| U5 | 74LVC32 — one gate buffers ROMDIS out |
+
 
 ## Audio
 
@@ -534,6 +585,7 @@ does not need.
 |---|---:|---|---|---|
 | `A1` | 1 | **RP2350B module** — see Choosing the module | 64 pins, 2.54 mm | RP2350**B**, 16 MB flash, all 48 GPIO |
 | `U1` | 1 | `74LVC245` | SOIC-20 | data bus, DIR = GP27 |
+| `U1A` | 0 | `74LVC4245A` | SOIC-24, **footprint only** | the 3.3 V escape hatch — see Level shifting. Not fitted |
 | `U2`,`U3` | 2 | `74LVC245` | SOIC-20 | A0-A15 |
 | `U4` | 1 | `74LVC245` | SOIC-20 | /IORQ, /RD, /WR, /ROMEN, /RSET |
 | `U5` | 1 | `74LVC32` | SOIC-14 | ROMDIS buffer |
