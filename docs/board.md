@@ -691,11 +691,14 @@ does not need.
 | `SW1` | 1 | — | 6 mm tactile | **card reset**, to `A1`'s RUN pin — see Reset |
 | `SW2` | 1 | — | 2-way DIP | 1: CPC audio, 2: one pole or two |
 | `SW3` | 1 | — | 6 mm tactile | **CPC reset**, to `J1` pin 40 `/BRST` — optional |
+| `SW4` | 1 | — | 6 mm tactile | **BOOTSEL**, to `P2` `BOOTSEL` — see Programming |
 | `J1` | 1 | — | 2×25 right-angle shrouded IDC box header | CPC expansion, MX4 |
 | `J2` | 1 | — | 1 × 4 header | UART: MP3 module, FTDI, or MIDI |
 | `J3` | 1 | — | 1 × 4 header | I2C: DS3231 |
 | `J6`,`J7` | 2 | — | 5-pin DIN 180°, PCB mount | MIDI in (`J6`) and out (`J7`) |
 | `J9` | 1 | — | 3.5 mm stereo jack, PCB mount | line out |
+| `J10` | 1 | — | USB micro-B or Type-C, PCB mount | programming and the console |
+| `J11` | 1 | — | 1 × 3 header | SWD: `SWD`, `SWCLK`, GND |
 | — | 1 | DIP-20 socket | for `DS1` | **required**, not optional — see The socket |
 | — | 1 | DIP-8 socket | for `OK1` | optional |
 | — | 1 | DIP-8 socket | for `U6` | **fit even if `U6` is not** |
@@ -759,6 +762,44 @@ the card only as a *signal* on GP46, not as a reset. That is deliberate --
 a machine reset should not abandon a sample upload halfway through. The
 firmware can decide what a CPC reset means; `SW1` is the one that restarts
 it unconditionally.
+
+## Programming it
+
+The Core2350B has **no USB socket and no buttons** -- not a reset, not a
+BOOTSEL. Its schematic has none, and its USB reaches the outside world
+either through an FPC connector for Waveshare's own adapter board, or as
+`USBD_N` and `USBD_P` on header `P2`. So the carrier has to provide all of
+it, and this card needs USB anyway for the firmware console.
+
+```
+  J10 USB socket          SW4 BOOTSEL            J11 SWD header
+  ---------------         -----------            --------------
+   VBUS ─── P2 VBUS        P2 BOOTSEL ──┐         1  P2 SWD
+   D-   ─── P2 USBD_N                 [SW4]       2  P2 SWCLK
+   D+   ─── P2 USBD_P                   │         3  GND
+   GND  ─── GND                        GND
+```
+
+**No series resistors needed.** The module already has `R5` and `R7`, 27 Ω,
+between the RP2350B's USB pins and the header. `D+` and `D-` go straight
+from the socket to `P2`.
+
+**Power sorts itself out.** `D1`, the Schottky carrying the CPC's +5 V into
+the card, blocks the reverse path -- so with USB plugged in, USB supplies
+the board and nothing back-feeds the expansion connector. That is the same
+arrangement Perfect Paul II uses, and the Pico before it.
+
+**To load firmware:** hold `SW4`, press and release `SW1`, release `SW4`.
+The card appears as a mass-storage device; drag the `.uf2` on.
+
+**`J11` is worth fitting.** Three pins, and a Raspberry Pi Debug Probe or a
+spare Pico running picoprobe will then flash and single-step the card
+without the button dance -- which matters, because most of the bring-up
+sequence below is firmware being changed repeatedly against unproven
+hardware.
+
+None of this costs a GPIO. `RUN`, `BOOTSEL`, `SWD`, `SWCLK` and the USB pair
+are all dedicated pins on `P2`.
 
 ## Decoupling
 
@@ -915,7 +956,8 @@ Each step needs only the one before it, and each has something on the host
 side to check against.
 
 0. **Confirm the module is what it says.** Before anything is soldered to
-   it. Hold BOOTSEL, plug in, and run `picotool info -a`: it reports the
+   it. Hold `SW4`, press and release `SW1`, release `SW4`, and run
+   `picotool info -a`: it reports the
    chip, the bootrom version, the flash size and the device's unique ID. A
    genuine Core2350B reports an **RP2350** with **16 MB**.
 
