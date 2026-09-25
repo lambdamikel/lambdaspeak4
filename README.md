@@ -117,6 +117,14 @@ involved. [`docs/serial-and-midi.md`](docs/serial-and-midi.md).
 and parts list the firmware implies, with a bring-up order. Nothing has been
 built yet, and nothing here has met a CPC.
 
+## Reading the PIO
+
+[`docs/pio-primer.md`](docs/pio-primer.md) explains what PIO is and how the
+programs here work, taught from `cpc_bus.pio` and `rom_emu.pio` rather than
+from toy examples -- including why the CPLD disappears, why the address and
+data buses must be consecutive, and the shift trick that lets PIO build a
+memory pointer with no arithmetic.
+
 ## Licence
 
 GPL-3, matching LambdaSpeak 3 — see [`LICENSE`](LICENSE).
