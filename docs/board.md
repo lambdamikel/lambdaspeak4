@@ -14,39 +14,39 @@ refresh and the light pen is left alone.
 
 | Pin | Signal | RP2350 | Through |
 |---:|---|---|---|
-| 1 | SOUND | — | optional: card audio into the CPC's own output |
+| 1 | SOUND | — | optional: card audio into the CPC's output |
 | 2 | GND | — | ground |
-| 3 | A15 | GP23 | U2 '16245 |
-| 4 | A14 | GP22 | U2 '16245 |
-| 5 | A13 | GP21 | U2 '16245 |
-| 6 | A12 | GP20 | U2 '16245 |
-| 7 | A11 | GP19 | U2 '16245 |
-| 8 | A10 | GP18 | U2 '16245 |
-| 9 | A9 | GP17 | U2 '16245 |
-| 10 | A8 | GP16 | U2 '16245 |
-| 11 | A7 | GP15 | U2 '16245 |
-| 12 | A6 | GP14 | U2 '16245 |
-| 13 | A5 | GP13 | U2 '16245 |
-| 14 | A4 | GP12 | U2 '16245 |
-| 15 | A3 | GP11 | U2 '16245 |
-| 16 | A2 | GP10 | U2 '16245 |
-| 17 | A1 | GP9 | U2 '16245 |
-| 18 | A0 | GP8 | U2 '16245 |
-| 19 | D7 | GP7 | U1 '245, DIR=GP27 |
-| 20 | D6 | GP6 | U1 '245, DIR=GP27 |
-| 21 | D5 | GP5 | U1 '245, DIR=GP27 |
-| 22 | D4 | GP4 | U1 '245, DIR=GP27 |
-| 23 | D3 | GP3 | U1 '245, DIR=GP27 |
-| 24 | D2 | GP2 | U1 '245, DIR=GP27 |
-| 25 | D1 | GP1 | U1 '245, DIR=GP27 |
-| 26 | D0 | GP0 | U1 '245, DIR=GP27 |
+| 3 | A15 | GP23 | U2/U3 74LVC245 |
+| 4 | A14 | GP22 | U2/U3 74LVC245 |
+| 5 | A13 | GP21 | U2/U3 74LVC245 |
+| 6 | A12 | GP20 | U2/U3 74LVC245 |
+| 7 | A11 | GP19 | U2/U3 74LVC245 |
+| 8 | A10 | GP18 | U2/U3 74LVC245 |
+| 9 | A9 | GP17 | U2/U3 74LVC245 |
+| 10 | A8 | GP16 | U2/U3 74LVC245 |
+| 11 | A7 | GP15 | U2/U3 74LVC245 |
+| 12 | A6 | GP14 | U2/U3 74LVC245 |
+| 13 | A5 | GP13 | U2/U3 74LVC245 |
+| 14 | A4 | GP12 | U2/U3 74LVC245 |
+| 15 | A3 | GP11 | U2/U3 74LVC245 |
+| 16 | A2 | GP10 | U2/U3 74LVC245 |
+| 17 | A1 | GP9 | U2/U3 74LVC245 |
+| 18 | A0 | GP8 | U2/U3 74LVC245 |
+| 19 | D7 | GP7 | U1 74LVC245, DIR=GP27 |
+| 20 | D6 | GP6 | U1 74LVC245, DIR=GP27 |
+| 21 | D5 | GP5 | U1 74LVC245, DIR=GP27 |
+| 22 | D4 | GP4 | U1 74LVC245, DIR=GP27 |
+| 23 | D3 | GP3 | U1 74LVC245, DIR=GP27 |
+| 24 | D2 | GP2 | U1 74LVC245, DIR=GP27 |
+| 25 | D1 | GP1 | U1 74LVC245, DIR=GP27 |
+| 26 | D0 | GP0 | U1 74LVC245, DIR=GP27 |
 | 27 | VCC | — | +5 V in, to the 3.3 V regulator |
 | 28 | /MREQ | — | — not connected |
 | 29 | /M1 | — | — not connected |
 | 30 | /RFSH | — | — not connected |
-| 31 | /IORQ | GP24 | U3 '245 |
-| 32 | /RD | GP25 | U3 '245 |
-| 33 | /WR | GP26 | U3 '245 |
+| 31 | /IORQ | GP24 | U4 74LVC245 |
+| 32 | /RD | GP25 | U4 74LVC245 |
+| 33 | /WR | GP26 | U4 74LVC245 |
 | 34 | /HALT | — | — not connected |
 | 35 | /INT | — | — not connected |
 | 36 | /NMI | — | — not connected |
@@ -54,9 +54,9 @@ refresh and the light pen is left alone.
 | 38 | /BUSAK | — | — not connected |
 | 39 | READY | — | — not connected |
 | 40 | /BRST | — | — not connected |
-| 41 | /RSET | GP44 | U3 '245 |
-| 42 | /ROMEN | GP28 | U3 '245 |
-| 43 | ROMDIS | GP29 | U3 '245, + 2k2 pull-down |
+| 41 | /RSET | GP44 | U4 74LVC245 |
+| 42 | /ROMEN | GP28 | U4 74LVC245 |
+| 43 | ROMDIS | GP29 | U5 74LVC32, 2k2 pull-down |
 | 44 | /RAMRD | — | — not connected |
 | 45 | RAMDIS | — | — not connected |
 | 46 | CURSOR | — | — not connected |
@@ -92,9 +92,16 @@ released immediately afterwards. The state machine drives it from side-set on
 the same instruction that turns the data pins around, so it can never be
 asserted while the bus is still turning.
 
-A **2k2 pull-down** holds it inactive when nothing drives it -- including
-while the card is unpowered or the state machine is stopped, which is the
-case whenever no ROM slot matches the selected number.
+One gate of U5, the 74LVC32 that Perfect Paul II also carries, buffers it out
+of the 3.3 V domain. A **2k2 pull-down** holds it inactive when nothing
+drives it -- while the card is unpowered, and whenever no ROM slot matches
+the selected number, which is exactly when the state machine is stopped.
+
+If a second ROM card ever shares the machine, two push-pull drivers could
+fight -- one asserting, one idle. Driving ROMDIS through a gate that is
+enabled only while asserting would or-together instead. Not designed in,
+because stacking two ROM cards is unusual and it costs a part; worth knowing
+the failure mode exists.
 
 ## Pin assignment
 
@@ -131,81 +138,80 @@ the middle of the address bus; a PWM output there fights the address buffer.
 ## Level shifting
 
 The CPC bus is 5 V and the RP2350 is not 5 V tolerant, so every line from the
-edge connector goes through a buffer. 74LVC parts have no clamp diode to VCC,
-so a 3.3 V-powered 74LVC input tolerates a 5 V swing — which is what makes a
-one-sided translation possible without a dedicated level shifter.
+edge connector goes through a buffer. Same part throughout, and the same one
+Perfect Paul II uses: **74LVC245 in SOIC-20**.
+
+74LVC has no clamp diode to VCC, so a 3.3 V-powered 74LVC input tolerates a
+5 V swing -- the manufacturer-supported case, not a trick. 74HC or 74LV would
+not do, because their input clamps would conduct the CPC's +5 V into the
+3.3 V rail.
 
 | | |
 |---|---|
-| 74LVC245 | D0–D7, bidirectional, DIR from GP27 |
-| 74LVC16245 | A0–A15, input only, /OE tied low |
-| 74LVC245 | /IORQ, /RD, /WR, /ROMEN, A14, A15 in; ROMDIS out |
+| U1 | D0-D7, DIR = GP27 — the only bidirectional one |
+| U2, U3 | A0-A15, DIR tied, CPC to chip |
+| U4 | /IORQ, /RD, /WR, /ROMEN, /RSET — five of eight |
+| U5 | 74LVC32 — one gate buffers ROMDIS out |
 
-SOIC or TSSOP for these is fine; everything else stays hand-solderable.
+**One difference from Perfect Paul II worth stating plainly.** That card
+never drives the Apple's data bus -- it only listens. This one drives the
+CPC's, so the 3.3 V output level has to be read by the Z80. An original NMOS
+Z80A wants 2.0 V for a high and is comfortable; a CMOS Z84C00, which some
+repaired machines now have, wants 0.7 x VCC = 3.5 V and is marginal.
+
+Going ahead at 3.3 V anyway, because it is what is already on order and
+because it is demonstrably fine in practice: `mattcallow/CPC_PICOROM` drives
+the CPC data bus straight from a Pico at 3.3 V with no translator at all. If
+a machine ever does turn out to be fussy, the fix is a 74LVC4245A -- a
+dual-supply translating transceiver, 3.3 V one side and 5 V the other -- on
+the data bus alone. It is SOIC-24 rather than SOIC-20, so leaving room beside
+U1 for that footprint costs nothing now and saves a respin later.
 
 ## Audio
 
-One PWM pin, a two-pole RC reconstruction filter, a volume control, and a
-PAM8403-class amplifier module. That is the whole path, because DECtalk, the
-SP0256, LambdaDrum and Amdrum are all summed digitally inside the chip --
-which is what removes LambdaSpeak 3's summing op-amp and its ten-way routing
-DIP switch.
+Perfect Paul II already solved this, with the same synthesiser at the same
+sample rate into the same amplifier, so the filter is its filter, component
+for component.
 
 ```
-             R1 1k           R2 4.7k         C3 1u
- GP32 ──────/\/\/\──┬───────/\/\/\──┬────────┤├────┐
- (PWM, 586 kHz)      │                │              │
-                 C1 15n           C2 3.3n         ┌──┴──┐
-                     │                │           │ VR1 │ 50k log
-                    GND              GND          │     ├──── PAM8403 IN
+              R1 1k            R2 1k           C3 10u
+ GP32 ───────/\/\/\──┬────────/\/\/\──┬────────┤├───┐
+ (PWM, 586 kHz)       │                │             │
+                  C1 22n           C2 22n         ┌──┴──┐
+                      │                │          │ RV1 │ 20k trimmer
+                     GND              GND         │     ├──── PAM8403 IN
                                                   └──┬──┘
                                                     GND
- GP43 ────────────────────────────────────────────────────── PAM8403 /SHUTDOWN
+ GP43 ─────────────────────────────────────────────────────── PAM8403 /SHUTDOWN
 ```
 
-**The filter.** The PWM carrier is 586 kHz -- 150 MHz divided by the 8-bit
-wrap of 256 -- and the audio is 11025 Hz sampled, so everything real is below
-5.5 kHz. Two poles at about 10.5 kHz leave the audio band alone and still
-bury the carrier:
+Two poles at 7.2 kHz. Against the RP2350's 586 kHz carrier -- a little higher
+than the RP2040's 488 kHz, so slightly better -- that gives:
 
 | | |
 |---|---|
-| 1 kHz | −0.1 dB |
-| 5 kHz | −1.8 dB |
-| 5.5 kHz (Nyquist) | −2.1 dB |
-| 586 kHz (carrier) | −70 dB |
+| 1 kHz | −0.2 dB |
+| 3 kHz | −1.4 dB |
+| 5.5 kHz (Nyquist) | −4.0 dB |
+| 586 kHz (carrier) | −76 dB |
 
-That puts the residual carrier at roughly 520 µV at the amplifier input,
-against a 1.65 V signal swing. Inaudible, and far below what a class-D
-amplifier's own output filter would pass anyway.
+The 4 dB at Nyquist is more rolloff than a filter designed from scratch would
+take, but there is nothing up there: DECtalk at 11025 Hz has little energy
+near Nyquist, and this is the response that already sounds right on Perfect
+Paul II. Matching a working board beats improving a calculation.
 
-R2 is deliberately much larger than R1 so the second stage barely loads the
-first, and the 50 k pot barely loads the second. Corner frequencies chosen
-so both stages land together; one pole would only reach −35 dB at the
-carrier, which is not enough to be comfortable.
+C3 removes the mid-scale DC the PWM idles at, and RV1 is Perfect Paul II's
+20 kΩ Piher trimmer. Most PAM8403 modules have a pot of their own, in which
+case RV1 is omitted and the filter feeds the module directly.
 
-**The DC block.** PWM idles at mid-scale, so the filter output sits at about
-1.65 V. C3 removes it. 1 µF into the 50 k pot puts the high-pass corner at
-3.2 Hz, well below anything DECtalk produces. If a PAM8403 *module* is used
-rather than a bare chip it has its own input capacitors; two in series simply
-raise that corner a little, which is harmless.
+**Mute** on GP43, to the PAM8403's shutdown pin: class-D amplifiers thump on
+power-up, and holding shutdown until the PWM is idling at mid-scale avoids
+it. One GPIO, and Perfect Paul II did not need it only because its amplifier
+module is socketed separately.
 
-**Volume.** A 50 kΩ logarithmic pot. Log rather than linear because the ear
-is logarithmic and a linear pot puts the whole useful range in the last
-quarter of its travel. Most PAM8403 modules ship with a pot already fitted
-and that one can be used instead -- in which case VR1 is omitted and the
-filter feeds the module directly.
-
-**Mute.** The PAM8403's shutdown pin on GP43. Class-D amplifiers thump when
-powered up or down; holding shutdown asserted until the firmware has settled
-and the PWM is idling at mid-scale avoids it. Not strictly required, and one
-GPIO is cheap.
-
-**Into the CPC.** Pin 1 of the expansion connector is SOUND, which lets a
-card inject audio into the machine's own output. LambdaSpeak 3 routed its
-mix there through the DIP switch. Optional here, through a series resistor
-and a blocking capacitor; the card has its own amplifier and speaker output,
-so this is only for hearing it through the CPC.
+**Into the CPC.** Pin 1 of the connector is SOUND, which lets a card inject
+audio into the machine's own output; LambdaSpeak 3 routed its mix there.
+Optional, through a series resistor and a blocking capacitor.
 
 ## Serial, MP3 and MIDI
 
@@ -219,21 +225,44 @@ diode; MIDI out wants two 220 Ω resistors. No breakout board.
 
 ## Parts
 
-| | |
-|---|---|
-| Pimoroni PGA2350 | RP2350B, 16 MB flash, 8 MB PSRAM, about $11 |
-| 74LVC245 ×2, 74LVC16245 ×1 | bus buffers |
-| R 1k, 4.7k; C 15n, 3.3n, 1u | audio reconstruction filter |
-| 50k log pot | volume, unless the amp module's own is used |
-| 2k2 | ROMDIS pull-down |
-| PAM8403 module | audio amplifier |
-| DS3231 module + CR2032 | clock, and the temperature the `&D1` command speaks |
-| Catalex MP3 module | optional, on the UART header |
-| 6N138 or H11L1 | MIDI in |
-| DIN-5 ×2 | MIDI in and out |
-| 8 × LED + resistors | the `&F0` bar |
-| 3.3 V regulator | from the CPC's +5 V |
-| 50-way edge connector | CPC expansion |
+Deliberately the same parts as Perfect Paul II wherever they do the same job,
+so nothing new has to be ordered for them.
+
+| Ref | Qty | Value | Footprint | Function |
+|---|---:|---|---|---|
+| `A1` | 1 | Pimoroni PGA2350 | module on headers | RP2350B, 16 MB flash, 8 MB PSRAM |
+| `U1` | 1 | `74LVC245` | SOIC-20 | data bus, DIR = GP27 |
+| `U2`,`U3` | 2 | `74LVC245` | SOIC-20 | A0-A15 |
+| `U4` | 1 | `74LVC245` | SOIC-20 | /IORQ, /RD, /WR, /ROMEN, /RSET |
+| `U5` | 1 | `74LVC32` | SOIC-14 | ROMDIS buffer |
+| `D1` | 1 | `1N5817` | DO-41 | CPC +5 V into the card's rail |
+| `R1`,`R2` | 2 | 1 kΩ | axial | PWM low-pass, series |
+| `R3` | 1 | 2.2 kΩ | axial | ROMDIS pull-down |
+| `C1`,`C2` | 2 | 22 nF | ceramic | PWM low-pass, shunt |
+| `C3` | 1 | 10 µF | radial, 5 mm | PWM DC block, + toward the filter |
+| `C4`–`C8` | 5 | 100 nF | ceramic | decoupling at U1–U5 |
+| `C9` | 1 | 10 µF | radial, 5 mm | reservoir on the 5 V rail |
+| `RV1` | 1 | 20 kΩ | Piher PT-6 trimmer | PAM8403 volume |
+| `SW1` | 1 | — | 6 mm tactile | reset |
+| `J1` | 1 | — | 50-way edge fingers | CPC expansion |
+
+New for this card, none of it exotic:
+
+| Qty | Part | Notes |
+|---:|---|---|
+| 1 | PAM8403 module (HW-104) | as Perfect Paul II |
+| 1 | DS3231 module + CR2032 | clock, and the temperature `&D1` speaks |
+| 1 | Catalex MP3 module | optional, on the UART header |
+| 1 | 6N138 or H11L1 | MIDI in |
+| 2 | DIN-5 socket | MIDI in and out |
+| 8 | LED + resistor | the `&F0` bar |
+| 1 | 3.3 V regulator | from the CPC's +5 V |
+| — | 2 × 220 Ω, 1N4148 | MIDI in and out, the usual |
+
+The 74LVC family is the right part for one specific reason, the same one
+Perfect Paul II gives: its inputs have no clamp diode to VCC, so a 3.3 V
+part tolerates 5 V in. 74HC or 74LV would conduct the CPC's +5 V into the
+3.3 V rail.
 
 ## What flash holds
 
