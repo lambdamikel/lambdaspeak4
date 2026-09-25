@@ -17,10 +17,11 @@ void led_hw_init(void)
     for (unsigned i = 0; i < LS4_LED_SEGMENTS; i++) {
         gpio_init(LED0_PIN + i);
         gpio_set_dir(LED0_PIN + i, GPIO_OUT);
-        /* 4 mA is the reset default and is already more than the 470 ohm
-           series resistors will draw; setting it explicitly documents that
-           the bar is deliberately not on the 8 or 12 mA settings, which
-           would put ten lit segments near the chip's total GPIO budget. */
+        /* 4 mA is the reset default and more than the 330 ohm series
+           resistors draw. Explicit so nobody raises it: the bar is
+           deliberately not on 8 or 12 mA. Note VOH is only guaranteed to
+           2.62 V at 3.3 V, so a pin is really 3.3 V behind about 170 ohm --
+           which is why a blue bar (Vf ~3.2 V) will not light here. */
         gpio_set_drive_strength(LED0_PIN + i, GPIO_DRIVE_STRENGTH_4MA);
     }
 }

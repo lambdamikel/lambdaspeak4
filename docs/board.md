@@ -266,8 +266,8 @@ New for this card, none of it exotic:
 | 1 | Catalex MP3 module | optional, on the UART header |
 | 1 | 6N138 or H11L1 | MIDI in |
 | 2 | DIN-5 socket | MIDI in and out |
-| 1 | 10-segment LED bar, DIL socket | ten is the easy size to buy; the socket makes it an output port |
-| 10 | 470 Ω resistor | LED series — see Current budget |
+| 1 | 10-segment LED bar, DIL socket | red, yellow or green — **not blue**, see Current budget. The socket makes it an output port |
+| 10 | 330 Ω resistor | LED series — see Current budget |
 | — | 2 × 220 Ω, 1N4148 | MIDI in and out, the usual |
 
 The 74LVC family is the right part for one specific reason, the same one
@@ -292,34 +292,49 @@ The PAM8403 runs from +5 V directly and never touches the 3.3 V rail, which
 is what keeps the speaker off the regulator. Keep speaker power modest all
 the same -- it is the CPC's supply it is coming out of.
 
-## Current budget
+## Current budget, and the LED colour
 
 The RP2350's limit is on the GPIO bank specifically, and it is generous:
-**100 mA** total sourced across all GPIO pins (`IIOVDD_MAX`), and 100 mA
-total sunk (`IIOVSS_MAX`). That is separate from the core supply, which the
-chip regulates internally, so speech and drums do not eat into it.
+**100 mA** total sourced across all GPIO (`IIOVDD_MAX`), and 100 mA total
+sunk (`IIOVSS_MAX`). Separate from the core supply, which the chip regulates
+internally, so speech and drums do not eat into it. (A figure of 50 mA turns
+up in forum answers; it is not this part.)
 
-The LED bar is the only thing on the card that draws meaningful GPIO
-current. Everything else the pins drive is a CMOS input on a 74LVC package,
-which is a microamp of leakage and a little switching charge.
+The bar is the only meaningful GPIO load on the card -- everything else the
+pins drive is a 74LVC input, a microamp of leakage and some switching
+charge.
 
-| series resistor | per segment | ten lit | of the 100 mA |
-|---:|---:|---:|---:|
-| 330 Ω | 3.3 mA | 33 mA | 33% |
-| **470 Ω** | **2.3 mA** | **23 mA** | **23%** |
-| 680 Ω | 1.6 mA | 16 mA | 16% |
-| 1 kΩ | 1.1 mA | 11 mA | 11% |
+**The pin is not a 3.3 V source.** `VOH` is specified as 2.62 V minimum at
+3.3 V while delivering the selected drive current, so a GPIO behaves like
+3.3 V behind about 170 Ω. That matters more than the resistor here, and it
+is what rules one colour out.
 
-470 Ω, which is bright enough on a modern bar and leaves three quarters of
-the budget unused. The pins stay on the 4 mA drive setting -- the reset
-default, and set explicitly in `led_hw.c` so nobody raises it to 12 mA
-without meaning to.
+| colour | Vf | 220 Ω | **330 Ω** | 470 Ω | 680 Ω |
+|---|---:|---:|---:|---:|---:|
+| red, DC-10EWA | 1.95 V | 3.5 mA | **2.7 mA** | 2.1 mA | 1.6 mA |
+| yellow, DC-10YWA | 2.10 V | 3.1 mA | **2.4 mA** | 1.9 mA | 1.4 mA |
+| green, DC-10GWA | 2.20 V | 2.8 mA | **2.2 mA** | 1.7 mA | 1.3 mA |
+| blue, InGaN | ~3.2 V | 0.3 mA | **0.2 mA** | 0.2 mA | dark |
 
-All ten really can be lit at once: five meter segments at full scale plus
+**Red, yellow, green and orange all work. Blue does not.** Blue and
+"pure green" are InGaN parts with a forward voltage around 3.2 V, which is
+above the pin's guaranteed output and leaves nothing for a resistor. Note
+that Kingbright's DC-10 bar graph family has no blue member at all, which is
+the same fact from the other direction. If a blue bar is wanted, the fix is
+to drive the segments from +5 V through a 74HCT buffer -- HCT input
+thresholds are TTL, so 3.3 V drives them -- at the cost of two more SOIC-20
+packages for ten channels.
+
+**330 Ω**, then: 2.2-2.7 mA a segment on any of the workable colours, which
+is bright on a modern bar, and 27 mA with all ten lit -- about a quarter of
+the budget. The pins stay on the 4 mA drive setting, which `led_hw.c` now
+sets explicitly so nobody raises it to 12 mA without meaning to.
+
+All ten really can be lit together: five meter segments at full scale plus
 `01111` for LambdaDrum is nine, and `&C4` with `0xFF` up is eight plus two
 mode lights.
 
-Against the PGA2350's own 300 mA regulator, 23 mA of LEDs alongside the
+Against the PGA2350's own 300 mA regulator, 27 mA of LEDs alongside the
 RP2350 running DECtalk leaves plenty. The +5 V side is still the unmeasured
 one, because the amplifier dominates it.
 
