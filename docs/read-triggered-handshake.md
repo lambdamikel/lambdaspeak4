@@ -147,58 +147,43 @@ cannot carry (ii), though: old software sending `&E5` would break.
 This is TFM's call as much as anyone's, since his ROM is the software that
 would use it.
 
-## Bulk reads, which this also unlocks
+## Bulk reads: not with INIR
 
-With reads as the trigger, `INIR` becomes usable and a download stops being
-a byte-at-a-time conversation.
+An earlier draft of this said the handshake unlocks `INIR`. **It does not,
+and that is the CPC's fault rather than this card's.**
 
-The timing works out, but only just, and not the obvious way:
+The Amstrad engineers select devices with the **high** address byte -- bits
+A15-A8, which come from `B` in `IN r,(C)`. Every other common Z80 machine
+decodes the low byte, where it does not matter that the block instructions
+use `B` as their counter. On a CPC it matters completely: `INIR` decrements
+`B` after each byte, so the port address changes on every iteration. Start
+at `&FBEE` and the next read is at `&FAEE`, then `&F9EE`, and so on down.
 
-| | |
-|---|---|
-| `IN A,(n)` at 4 MHz | 2.75 µs between reads — 412 RP2350 cycles to refill |
-| `INIR` at 4 MHz | 5.25 µs per byte — 788 cycles |
+`IN A,(n)` is no better for a run, for a different reason: it puts `A` on
+A15-A8 *and* receives the byte there, so the second read addresses whatever
+the first one returned.
 
-Plenty, *except* that `audio_mix_fill()` runs as a burst: 256 samples at
-roughly 50 cycles each is about **85 µs**, which is sixteen `INIR` reads.
-A four-deep FIFO underruns long before that finishes, and an underrun puts
-the port address's low byte on the bus instead of data.
+What does work is an ordinary loop with the counter somewhere else:
 
-So bulk reads must be fed by **DMA from a RAM buffer into the TX FIFO**, not
-by the CPU — the same shape as the ROM responder. Single-byte getters are
-fine from the CPU; `&F7` sample downloads are not, and would want this
-anyway.
+```
+    ld   bc,&FBEE
+    ld   hl,buffer
+    ld   e,length
+loop:
+    in   a,(c)          ; B stays &FB, so the port stays put
+    ld   (hl),a
+    inc  hl
+    dec  e
+    jr   nz,loop
+```
 
-## As built
+41 T-states, about **10.25 µs** a byte at 4 MHz. Half the speed `INIR` would
+have given, and entirely usable -- a 512-byte page in about 5 ms.
 
-**Change (i) is unconditional.** The five-step sequence is identical, but
-each step is advanced by a completed read rather than by a delay. The PIO
-read responder pushes a word when the CPC has taken a byte; `cpc_bus_poll()`
-drains those and calls `ls4_proto_read_event()`.
-
-`&E4`, `&E0` and `&E5` remain legal and now change nothing about timing --
-obsolete exactly as predicted.
-
-**Change (ii) is `&C7`.** One command, one read, one value: no busy byte, no
-255, no previous-value bookkeeping.
-
-**Leaving handshake mode costs no byte.** `&E4`, `&E0` and `&E5` ask for
-timed getters, which is the same as asking for the old five-step protocol,
-so they also clear it. The delay value they carry is ignored; the intent
-behind them is not.
-
-**Two implementation details that matter:**
-
-*Only one byte is queued while a sequence is in flight.* The TX FIFO is four
-deep and is normally kept full, because the ready byte is the same every
-time. During a getter that would hand the CPC up to four stale copies of a
-value that has already moved on, so the refill switches to one at a time.
-
-*The audio mixer now fills in 32-sample chunks.* A whole 256-sample buffer
-is about 85 us of work, during which the main loop cannot service the bus --
-long enough for a Z80 poll loop to read several times and find nothing
-queued. A chunk is about 11 us, inside one `IN` instruction. This bounds the
-main loop's worst case for everything, not just getters.
+That number also sets a constraint on this card: the firmware has roughly
+1500 RP2350 cycles to queue the next byte between reads, and nothing in the
+main loop may take longer than about 10 µs. It is why the audio mixer fills
+in 16-sample chunks (~5 µs) rather than whole 256-sample buffers (~85 µs).
 
 ## What it buys
 

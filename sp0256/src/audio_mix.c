@@ -127,10 +127,17 @@ static inline int16_t sp0256_pop(void)
 
 /* Filled in bounded chunks rather than a whole buffer at a time. A 256-sample
    buffer is about 85 us of work, and the main loop cannot service the CPC bus
-   while it runs -- long enough for a Z80 poll loop to read a getter port
-   several times and find nothing queued. A 32-sample chunk is about 11 us,
-   which is inside one Z80 IN instruction. */
-#define FILL_CHUNK 32
+   while it runs -- long enough for a Z80 read loop to come round several
+   times and find nothing queued.
+
+   16 samples is roughly 5 us. The number to beat is the CPC's fastest
+   practical read loop, which is `in a,(c)` with a counter in another
+   register -- 41 T-states, about 10.25 us at 4 MHz. (Not INIR: on a CPC the
+   device is selected by the *high* address byte, which INIR uses as its
+   counter, so the port moves every iteration.) A 32-sample chunk came out
+   at 10.7 us, close enough to that read period to lose a byte; half of it
+   is comfortably clear. */
+#define FILL_CHUNK 16
 
 static int     fill_buf = -1;     /* buffer under construction, -1 if none */
 static int     fill_pos;
