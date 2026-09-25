@@ -12,7 +12,7 @@ The plan, in short:
 | Optional real SP0256-AL2 | **emulated** SP0256-AL2 |
 | CPLD decode + data latch | **PIO** — the CPLD disappears |
 | PCM, SP0256 and Epson mixed in an op-amp | **mixed digitally**, one PWM output |
-| 128 KB EEPROM sample store | dropped |
+| 128 KB EEPROM sample store | **the top 128 KB of the module's flash** |
 | — | optional second Pico as a **ROM emulator** for the RSX ROM |
 
 MP3 module, RTC and the UART carry over unchanged. MIDI in/out is a candidate
@@ -67,7 +67,23 @@ with measurements, are in
 reset default, as it is on LambdaSpeak 3, so SSA-1 software speaks without
 being configured first.
 
-Next: [stage 5](docs/stage5-lambdadrum.md), then the ROM Pico and MIDI.
+**Stage 5: LambdaDrum — working.** Polyphonic PCM sample playback, with the
+128 KB EEPROM replaced by the top 128 KB of the module's flash, addressed by
+the same page numbers so existing software is unaffected. A 16.16 phase
+accumulator replaces the AVR's tick counter, which fixes the pitch: the
+legacy `speed` byte could only land on 2500000/n, drifting 59 cents out three
+octaves up, where note mode holds a tenth of a cent. Three ways to ask for a
+pitch — legacy `&FA`-`&FD`, calibrated Hz `&B0`-`&B3`, and note-plus-velocity
+`&B8` against a sample table. Eight voices rather than four, since the limit
+was EEPROM bandwidth. [`docs/stage5-lambdadrum.md`](docs/stage5-lambdadrum.md)
+has the reverse-engineered protocol and the measurements.
+
+| | |
+|---|---|
+| Flash | 813 KB of 16 MB, plus 128 KB reserved for samples |
+| RAM | 13 KB of 520 KB |
+
+Next: the ROM Pico for TFM's RSX ROM, and MIDI in/out.
 
 ## Licence
 

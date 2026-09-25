@@ -1,5 +1,10 @@
 # Stage 5 — LambdaDrum without the EEPROM
 
+**Implemented.** `sp0256/src/lambdadrum.{c,h}` is the engine,
+`firmware/drum_store.c` the flash-backed store, and
+`sp0256/host/drum_demo.c` renders it without hardware. The figures below are
+measured, not estimated.
+
 LambdaSpeak 3's autonomous PCM mode needs a 128 KB SPI EEPROM because an
 ATmega644 has 64 KB of flash and 4 KB of RAM, and nowhere to put samples. That
 constraint is what goes away, not the feature.
@@ -20,9 +25,17 @@ samples:
 | Field | Meaning |
 |---|---|
 | `channel` | 1..N, or **8** = fire an SP0256 allophone (the `startPage` byte is the allophone), or **255** = leave the mode |
+
+Channel 8 is only the SP0256 escape in the four-channel modes, where 8 can
+never be a voice number. Note mode has eight voices, so there 8 is voice 8.
 | `startPage` | sample start, byte address = `512 × startPage` |
 | `nPages` | length; end address = `512 × (startPage + nPages)` |
 | `speed` | playback pitch, see below |
+
+Because 0 is the separator, **no parameter can be 0**. That is why page 0
+cannot hold samples, and it is also why the sample number in note mode is
+1-based on the wire and why velocity runs 1..255 and cannot be omitted — the
+parser has no other way to know a command has ended.
 
 Sample data is unsigned 8-bit with **127 as silence**, which is also the byte
 you pad a part-used page with. Channels are mixed by straight summation:
@@ -58,9 +71,19 @@ values widens as the rate climbs:
 | 20 | 125 000 Hz | 88.8 cents |
 | 10 | 250 000 Hz | 182.4 cents |
 
-A semitone is 100 cents. Playing a scale from a 16 kHz-rooted sample is fine
-for the first two octaves (errors of a couple of cents) and then falls apart:
-three octaves up lands 44 cents off, nearly a quarter tone.
+A semitone is 100 cents. Playing a chromatic scale from a 16 kHz-rooted
+sample, the worst error in each octave — `drum_demo --pitch` prints this:
+
+| octave above the root | worst legacy error | note mode |
+|---:|---:|---:|
+| 0 | +7.6 cents | ±0.07 cents |
+| 1 | +17.0 cents | ±0.07 cents |
+| 2 | −27.4 cents | ±0.07 cents |
+| 3 | +58.9 cents — audibly out | ±0.07 cents |
+| 4 | +158.9 cents — the wrong note | ±0.07 cents |
+
+So the first two octaves are usable and it degrades from there, reaching more
+than a semitone of error by the fourth.
 
 **And nothing anchored it to the sample.** `speed` has no defined relationship
 to the rate a sample was recorded at, so "play this 16 kHz sample at its proper
@@ -106,10 +129,11 @@ flash, uploaded once:
 struct { uint8_t start_page, n_pages; uint16_t native_rate; uint8_t root_note; } samples[64];
 ```
 
-Then a note costs three bytes instead of page arithmetic in BASIC:
+Entered with `&B8`, eight voices. A note costs four bytes instead of page
+arithmetic in BASIC:
 
 ```
-0, channel   0, sample   0, note        /* optionally 0, velocity */
+0, channel   0, sample   0, note   0, velocity
 ```
 
 and the device computes `native_rate × 2^((note - root)/12)`. Velocity scales
@@ -131,13 +155,23 @@ module: the PGA2350 carries **16 MB of QSPI flash** and **8 MB of PSRAM**.
   the EEPROM was, so legacy software is unaffected.
 - Page numbers are one byte, so 128 KB is the protocol's ceiling — but 16 MB
   allows **banks**, selected by a control byte. 128 banks, if you wanted.
-- Uploads buffer in SRAM (128 KB against 520 KB available) and commit to flash
-  in one burst at the end. The RP2350 cannot execute from flash while it is
-  being written, so a single burst avoids stalling audio mid-upload.
+- Uploads are buffered **one 4 KB sector at a time**, not as a whole 128 KB
+  image: a full-size RAM buffer would cost a quarter of the chip's SRAM
+  permanently, for something that only happens during an upload. Neither core
+  may execute from flash while it is being written and DECtalk runs from flash
+  on core 1, so the write parks core 1 through `multicore_lockout` and disables
+  interrupts around the erase and program.
 - PSRAM is the alternative for volatile, zero-wear use during a session.
 
 Reading is memory-mapped and cached rather than an SPI transaction per byte,
 which is what capped the EEPROM at "16 kHz possible". That ceiling disappears.
+
+## One difference from the original
+
+LambdaSpeak 3 set a voice to 127 when it was triggered and only replaced that
+with real sample data once the inter-sample timer first elapsed. Since 127 is
+full scale away from silence in the mixing arithmetic, every trigger began
+with a step — an audible tick. The replacement starts at the sample itself.
 
 ## And then MIDI
 

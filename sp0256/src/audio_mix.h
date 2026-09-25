@@ -1,9 +1,10 @@
-/* The one audio path: DECtalk, SP0256 and Amdrum into a single PWM output.
+/* The one audio path: DECtalk, SP0256, LambdaDrum and Amdrum into a single
+   PWM output.
    LambdaSpeak 4, GPL-3.
 
    LambdaSpeak 3 needed a summing op-amp and a ten-way DIP switch because its
-   three sources were three separate analogue signals. Here they are all digital
-   and in the same chip, so they are summed in software and leave on one pin. */
+   sources were separate analogue signals. Here they are all digital and in the
+   same chip, so they are summed in software and leave on one pin. */
 #ifndef AUDIO_MIX_H
 #define AUDIO_MIX_H
 #include <stdint.h>

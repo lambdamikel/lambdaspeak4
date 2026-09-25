@@ -35,11 +35,13 @@ add_executable(lambdaspeak4
     ${DECTALK_SOURCES}
     main.c
     dectalk_speak.c
+    drum_store.c
     ${LS4}/src/audio_mix.c
     ${LS4}/src/sp0256_speak.c
     ${LS4}/src/sp0256_rom.cpp
     ${LS4}/src/ls4_proto.c
     ${LS4}/src/allophone_map.c
+    ${LS4}/src/lambdadrum.c
     ${LS4}/src/cpc_bus.c
     ${LS4}/vendor/sp0256.c
     ${LS4}/vendor/sp0256_al2.cpp

@@ -40,6 +40,10 @@ static short *write_wav(short *samples, long length, int phoneme)
 
 static void core1_tts_task(void)
 {
+    /* Lets core 0 park this core while it writes the LambdaDrum sample store,
+       since neither core may run from flash during an erase or program. */
+    multicore_lockout_victim_init();
+
     TextToSpeechInit(write_wav, NULL);
     multicore_fifo_push_blocking(1u);
 

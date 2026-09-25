@@ -1,0 +1,87 @@
+/* LambdaDrum: polyphonic PCM sample playback.
+   LambdaSpeak 4, GPL-3.
+
+   LambdaSpeak 3 kept its samples in a 128 KB SPI EEPROM (a 25LC1024) and read
+   one byte per SPI transaction inside the audio loop, which is what limited it
+   to four voices at around 16 kHz. Here the store is memory-mapped, so neither
+   limit applies -- but the wire protocol, the addressing and the mixing are
+   reproduced exactly, so existing software and sample disks behave as before.
+
+   See docs/stage5-lambdadrum.md for the reverse-engineered protocol. */
+#ifndef LS4_LAMBDADRUM_H
+#define LS4_LAMBDADRUM_H
+#include <stdint.h>
+#include <stddef.h>
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/* The protocol's page is 512 bytes -- two 256-byte EEPROM pages, which is
+   where LambdaSpeak 3's "<< 1" came from. 256 pages is the whole 128 KB, and
+   one byte of page number is the protocol's ceiling. */
+#define LD_PAGE_BYTES   512u
+#define LD_STORE_PAGES  256u
+#define LD_STORE_BYTES  (LD_PAGE_BYTES * LD_STORE_PAGES)
+
+/* Four was an EEPROM-bandwidth limit, not a musical one. */
+#define LD_MAX_VOICES   8u
+#define LD_MAX_SAMPLES  64u
+
+/* Where the samples live. The default is a static buffer; the firmware
+   overrides this to point at flash, and the host harness at a loaded file.
+   Sample data is unsigned 8-bit with 127 as silence, as it was on the
+   EEPROM, and a part-used page is padded with 127. */
+const uint8_t *ld_store(void);
+
+/* Upload into the store. The firmware buffers in SRAM and commits to flash in
+   one burst, because the RP2350 cannot execute from flash while it is being
+   written and a per-page commit would stall audio mid-upload. */
+void ld_store_write(uint32_t byte_offset, const uint8_t *data, uint32_t n);
+
+/* One entry per sample for note mode, which needs to know what a sample
+   actually is -- raw page numbers cannot say what pitch they sound at. */
+typedef struct {
+    uint8_t  start_page;
+    uint8_t  n_pages;
+    uint16_t native_rate;   /* Hz the sample was recorded at */
+    uint8_t  root_note;     /* MIDI note it sounds at when played at that rate */
+} ld_sample_t;
+
+void ld_init(uint32_t output_rate);
+void ld_set_voices(unsigned n);          /* 1..LD_MAX_VOICES */
+void ld_set_sample(unsigned i, const ld_sample_t *s);
+void ld_stop_all(void);
+
+/* The three ways to ask for a pitch, in order of increasing comfort. Each
+   triggers `voice` (0-based) with the given sample region. */
+
+/* 1. Legacy &FA-&FD. `speed` is an inter-sample delay in 2.5 MHz ticks, so
+      the rate is 2500000/speed -- a 1/n series that is musically uneven and
+      was never tied to the rate a sample was recorded at. Bit-compatible. */
+void ld_trigger_legacy(unsigned voice, uint8_t start_page, uint8_t n_pages,
+                       uint8_t speed);
+
+/* 2. Calibrated &B0-&B3. The rate byte is Hz/125, so 128 means 16 kHz and a
+      16 kHz sample plays at its recorded pitch. */
+void ld_trigger_hz(unsigned voice, uint8_t start_page, uint8_t n_pages,
+                   uint8_t rate_div125);
+
+/* 3. Note &B8. Pitch comes from the sample table: the sample's native rate
+      shifted by (note - root_note) semitones. `sample` is a 0-based index
+      here; on the wire it is 1-based, because a parameter byte can never be
+      0. Velocity 0 means 255. */
+void ld_trigger_note(unsigned voice, uint8_t sample, uint8_t note,
+                     uint8_t velocity);
+
+/* One mixed sample, at the output rate given to ld_init. Voices are summed
+   and clipped exactly as LambdaSpeak 3 did -- that clipping is part of how it
+   sounds -- then scaled to 16 bits for the digital mixer. */
+int16_t ld_next_sample(void);
+
+int      ld_active_voices(void);
+uint32_t ld_voice_rate(unsigned voice);   /* Hz, for tests and diagnostics */
+
+#ifdef __cplusplus
+}
+#endif
+#endif

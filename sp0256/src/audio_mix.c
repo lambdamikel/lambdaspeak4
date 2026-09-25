@@ -1,5 +1,6 @@
 /* LambdaSpeak 4, GPL-3. */
 #include "audio_mix.h"
+#include "lambdadrum.h"
 #include "sp0256_speak.h"
 #include "sp0256_resample.h"
 #include "pico/stdlib.h"
@@ -120,7 +121,8 @@ void audio_mix_fill(void)
     free_buf = -1;
 
     for (int i = 0; i < BUF_SAMPLES; i++) {
-        int32_t v = (int32_t)dectalk_pop() + (int32_t)sp0256_pop();
+        int32_t v = (int32_t)dectalk_pop() + (int32_t)sp0256_pop()
+                  + (int32_t)ld_next_sample();
         if (v >  32767) v =  32767;
         if (v < -32768) v = -32768;
         int level = (v >> 8) + 128;

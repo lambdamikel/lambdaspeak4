@@ -2,6 +2,7 @@
 #include "ls4_proto.h"
 #include "sp0256_speak.h"
 #include "allophone_map.h"
+#include "lambdadrum.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -35,6 +36,81 @@ static ls4_allo_timing_t allo_timing = LS4_ALLO_TIMING_PAUSES;
 static ls4_mode_t mode;
 static ls4_mode_t mode_before_led;
 static uint8_t    led_byte;
+
+/* LambdaDrum's parameter parser. Every parameter byte is preceded by a 0,
+   which is what lets a parameter take any value 0-255 without colliding with
+   the control-byte space -- 255 is a legal channel number, meaning "leave the
+   mode". The cost is that no parameter can itself be 0, which is why page 0
+   cannot hold samples. Reproduced from LambdaSpeak 3 exactly. */
+typedef enum { DRUM_LEGACY, DRUM_HZ, DRUM_NOTE } drum_kind_t;
+static drum_kind_t drum_kind;
+static unsigned    drum_channels;
+static int         drum_last_was_zero;
+static uint8_t     drum_p[4];      /* channel, startPage, nPages, speed  */
+static int         drum_n;         /* how many of those are filled       */
+
+static void drum_enter(drum_kind_t k, unsigned channels)
+{
+    drum_kind          = k;
+    drum_channels      = channels;
+    drum_last_was_zero = 0;
+    drum_n             = 0;
+    ld_set_voices(channels);
+    ld_stop_all();
+    mode = LS4_MODE_LAMBDADRUM;
+}
+
+static void drum_fire(void)
+{
+    unsigned ch = drum_p[0];
+
+    /* Channel 8 fires an SP0256 allophone instead of a voice; the allophone
+       is the byte that would have been the start page. LambdaSpeak 3 still
+       consumes all four parameters for it, so this does too.
+
+       Only in the four-channel modes, where 8 cannot be a voice number. Note
+       mode has eight voices, so there 8 means voice 8 and the escape is
+       dropped -- an allophone can be fired from any other mode. */
+    if (ch == 8 && drum_kind != DRUM_NOTE) {
+        sp0256_speak_push(drum_p[1] & 0x3F);
+        return;
+    }
+
+    switch (drum_kind) {
+    case DRUM_LEGACY: ld_trigger_legacy(ch - 1, drum_p[1], drum_p[2], drum_p[3]); break;
+    case DRUM_HZ:     ld_trigger_hz    (ch - 1, drum_p[1], drum_p[2], drum_p[3]); break;
+    /* The sample number is 1-based on the wire, like the channel number: a
+       parameter can never be 0, because 0 is the separator. That is the same
+       reason page 0 cannot hold samples in the legacy modes. */
+    case DRUM_NOTE:   ld_trigger_note  (ch - 1, drum_p[1] - 1u, drum_p[2], drum_p[3]); break;
+    }
+}
+
+/* Returns 1 if the byte was consumed by the drum parser. */
+static int drum_write(uint8_t b)
+{
+    if (b == 0) { drum_last_was_zero = 1; return 1; }
+    if (!drum_last_was_zero) return 1;            /* stray byte, as LS3 does */
+
+    if (drum_n == 0) {
+        /* Only a real channel, the SP0256 escape or the exit code is taken;
+           anything else leaves the parser waiting, exactly as LS3 does. */
+        int escape = (drum_kind != DRUM_NOTE) && (b == 8);
+        if (!((b >= 1 && b <= drum_channels) || escape || b == 255)) return 1;
+        if (b == 255) { ld_stop_all(); ls4_proto_reset(); return 1; }
+    }
+
+    drum_p[drum_n++]   = b;
+    drum_last_was_zero = 0;
+
+    /* Always four parameters. Note mode's fourth is velocity, 1..255 -- it
+       cannot be omitted or sent as 0, because the separator scheme reserves
+       0 and the parser has no other way to know the command has ended. */
+    if (drum_n == 4) { drum_fire(); drum_n = 0; }
+    return 1;
+}
+
+int16_t ls4_proto_drum_sample(void) { return ld_next_sample(); }
 
 static int mode_is_allo_emu(ls4_mode_t m)
 {
@@ -77,6 +153,9 @@ void ls4_proto_reset(void)
     text_len = 0;
     allo_len = 0;
     allo_dirty = 0;
+    drum_n = 0;
+    drum_last_was_zero = 0;
+    ld_stop_all();
     sp0256_speak_init();
 }
 
@@ -105,6 +184,12 @@ void ls4_proto_write(uint8_t b)
         return;
     }
 
+    /* In LambdaDrum mode every byte is a parameter, including 255 -- the
+       zero-separator scheme exists precisely so they cannot be mistaken for
+       control bytes. LambdaSpeak 3 got this for free by running the mode as a
+       blocking sub-loop; here the check has to come first. */
+    if (mode == LS4_MODE_LAMBDADRUM && drum_write(b)) return;
+
     if (b >= 0x80) {
         switch (b) {
         case LS4_CB_RESET:    ls4_proto_reset();          return;
@@ -120,7 +205,18 @@ void ls4_proto_write(uint8_t b)
                               ls4_speak_stop();              return;
         case LS4_CB_LED:      mode_before_led = mode;
                               mode = LS4_MODE_LED;        return;
-        default:              return;   /* not implemented yet: ignore */
+        default:
+            if (b >= LS4_CB_DRUM_LEGACY && b <= LS4_CB_DRUM_LEGACY + 3) {
+                speak_buffered();
+                drum_enter(DRUM_LEGACY, b - LS4_CB_DRUM_LEGACY + 1u);
+            } else if (b >= LS4_CB_DRUM_HZ && b <= LS4_CB_DRUM_HZ + 3) {
+                speak_buffered();
+                drum_enter(DRUM_HZ, b - LS4_CB_DRUM_HZ + 1u);
+            } else if (b == LS4_CB_DRUM_NOTE) {
+                speak_buffered();
+                drum_enter(DRUM_NOTE, LD_MAX_VOICES);
+            }
+            return;                     /* anything else: not implemented */
         }
     }
 
@@ -187,6 +283,10 @@ uint8_t ls4_proto_status(void)
     case LS4_MODE_EPSON:
         /* LambdaSpeak 3's native modes use 32 for READY, 0 for BUSY. */
         return ls4_speak_idle() ? 32 : 0;
+    case LS4_MODE_LAMBDADRUM:
+        /* The parser always has room for the next byte, so this is only ever
+           a "still playing" indication for software that wants one. */
+        return ld_active_voices() ? 0 : 32;
     default:
         return 0;                            /* BUSY */
     }
