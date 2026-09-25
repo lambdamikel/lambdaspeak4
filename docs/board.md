@@ -767,9 +767,17 @@ it unconditionally.
 
 The Core2350B has **no USB socket and no buttons** -- not a reset, not a
 BOOTSEL. Its schematic has none, and its USB reaches the outside world
-either through an FPC connector for Waveshare's own adapter board, or as
-`USBD_N` and `USBD_P` on header `P2`. So the carrier has to provide all of
-it, and this card needs USB anyway for the firmware console.
+two ways: an FPC connector, or `USBD_N` and `USBD_P` on header `P2`. So the
+carrier has to provide all of it, and this card needs USB anyway for the
+firmware console.
+
+**Ignore the FPC connector.** FPC is *flexible printed circuit* -- the flat
+ribbon sort, like a Raspberry Pi camera cable, clamped by a small latch. Its
+only purpose here is to carry USB out to Waveshare's own Type-C adapter
+board, for someone using the module standalone on a breadboard. Taking USB
+from `P2` instead is better in every way that matters: no adapter dangling
+off the card, no fragile flex cable, and the socket goes wherever it suits
+the CPC's case rather than wherever the ribbon reaches.
 
 ```
   J10 USB socket          SW4 BOOTSEL            J11 SWD header
