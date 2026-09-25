@@ -171,67 +171,89 @@ U1 for that footprint costs nothing now and saves a respin later.
 
 No amplifier. Perfect Paul II needs one because an Apple II has nowhere to
 send audio; a CPC has the SOUND pin on the expansion connector and the user
-has speakers. So the card offers a **line out** and a route **back into the
-CPC**, and lets whatever is downstream do the amplifying.
-
-That removes the PAM8403, its 5 V draw from the CPC's supply, the speaker
-header and the mute GPIO.
+has speakers. So the card offers a **line out** and a route **into the CPC's
+own audio**, and lets whatever is downstream do the amplifying. That removes
+the PAM8403, its draw from the CPC's +5 V, the speaker header and the mute
+GPIO.
 
 ```
-                R1 1k          R2 1k         C3 10u        RV1 20k
- GP32 ─────────/\/\/\──┬──────/\/\/\──┬───────┤├──────────┬─┴─┐
+                R1 1k          R2 1k          C3 10u       RV1 20k
+ GP32 ─────────/\/\/\──┬──────/\/\/\──┬────────┤├─────────┬─┴─┐
  (PWM 586 kHz)          │              │                   │   │
                     C1 10n         C2 10n              GND ─┘   │ wiper
                         │              │                       │
-                        │        C10 4n7                       ├── R16 100R ── tip  ┐ J9
-                        │         [SW2.2]                      ├── R17 100R ── ring ┘ 3.5 mm
-                       GND            GND                      │        sleeve ─ GND
+                       GND         [SW2.2]                     ├── R16 100R ── tip  ┐ J9
+                                       │                       ├── R17 100R ── ring ┘ 3.5 mm
+                                      GND                      │        sleeve ─ GND
                                                                │
-                                                     [SW2.1] ──┴── R18 10k ── CPC pin 1
+                                             [SW2.1] ── R18 4k7 ─┴─ RV2 10k ── CPC pin 1
 ```
 
 **`SW2`, a 2-way DIP.**
 
 | | |
 |---|---|
-| `SW2.1` | route the mix into the CPC's own audio (connector pin 1) |
-| `SW2.2` | filter corner: open is bright, closed is standard |
+| `SW2.1` | inject the mix into the CPC's own audio, connector pin 1 |
+| `SW2.2` | filter: closed is two poles, open is one |
 
-**On bypassing the filter.** It is worth being blunt about, because the
-instinct is reasonable and the result is not. The PWM carrier is a **3.3 Vpp
-square wave at 586 kHz**. Bypassing the filter does not give a wider audio
-band -- it puts that square wave on the cable, where it is an RF source
-looking for an antenna, and downstream line inputs slew-limit and
-intermodulate on it rather than ignoring it.
+### Injecting into SOUND
 
-And there is nothing to gain. The mixer runs at 22050 Hz, so **nothing above
-11 kHz exists in the signal at all**; a wider filter cannot uncover content
-that was never there. So `SW2.2` moves the corner rather than removing it:
+Pin 1 is documented as an *output* -- it is the AY tap -- but it is a
+passive summing node and expansion cards inject there routinely. Both of the
+earlier boards touch this net through **10 kΩ**: LambdaSpeak 3 in its
+routing matrix, and LambdaSpeak FS as `R3`/`R4` in its bill of materials.
+10 kΩ is therefore the known-good order of magnitude.
 
-| `SW2.2` | corner | at 5 kHz | at 11 kHz | carrier on the cable |
+**A trimmer here is a good idea, with one precaution.** Wired as a plain
+rheostat it can reach 0 Ω, and at that end the card drives the full 3.3 Vpp
+straight into the node -- which is the one way to make this unpleasant, or
+to load the AY. So the adjustment sits **behind a fixed minimum**: `R18` at
+4.7 kΩ in series with `RV2`, a 10 kΩ trimmer. The range is 4.7 kΩ to
+14.7 kΩ, it brackets the 10 kΩ both earlier boards use, and it cannot be
+turned into a short however enthusiastically it is adjusted.
+
+### The filter, and how light it can safely be
+
+The earlier draft of this section argued against opening the filter up. That
+was too cautious, and LambdaSpeak FS is the evidence: its bill of materials
+lists `R5`, `C9` and `C10` as **jumper wires**, so the schematic's 220 Ω and
+10 nF are not what gets built. What FS actually ships is the ATmega's own
+output impedance into a single 68 nF -- a corner around 67 kHz against a
+78 kHz carrier, which is **3.7 dB of attenuation**. FS puts roughly 3.3 V of
+carrier on its output and is the board its author calls crystal clear.
+
+The 586 kHz carrier here is seven and a half times higher than FS's, so far
+less filtering buys far more rejection:
+
+| `SW2.2` | poles | at 5 kHz | at 11 kHz | carrier on the cable |
 |---|---|---:|---:|---:|
-| open, bright | 15.9 kHz both stages | −0.8 dB | −3.4 dB | 2.4 mVpp |
-| closed, standard | 15.9 + 10.8 kHz | −1.2 dB | −4.8 dB | 1.7 mVpp |
-| *(bypassed)* | — | — | — | *3300 mVpp* |
+| open, sharp | one, 15.9 kHz | −0.4 dB | −1.7 dB | 90 mV |
+| closed, clean | two, 15.9 kHz | −0.8 dB | −3.4 dB | 2.4 mV |
+| *(LambdaSpeak FS, for scale)* | *one, 67 kHz* | — | — | *≈3300 mV* |
 
-Both settings keep two poles. If a true bypass is ever wanted for
-measurement, it is a build option rather than a switch: leave `C1` and `C2`
-unfitted and link `R1`/`R2` out.
+So even the open position is **thirty-six times cleaner than a board that
+already sounds good**. Open for the sharp, Amiga-filter-off character FS is
+liked for; closed when feeding hi-fi equipment or a long cable, where 90 mV
+of ultrasonic is worth removing for nothing audible in return.
 
-**Levels.** The filter output swings about 3.3 Vpp centred on 1.65 V. `C3`
-removes the DC; `RV1`, Perfect Paul II's 20 kΩ Piher trimmer, sets the level
-once — around a third of travel gives roughly 1 Vpp, which is consumer line
-level.
+A complete bypass stays a build option rather than a switch -- leave `C1`
+and `C2` unfitted -- but there is little reason: the mixer runs at 22050 Hz,
+so nothing above 11 kHz exists in the signal, and the open position already
+reaches 11 kHz down only 1.7 dB.
+
+### Levels
+
+The filter output swings about 3.3 Vpp centred on 1.65 V. `C3` removes the
+DC once, for both destinations. `RV1`, Perfect Paul II's 20 kΩ Piher
+trimmer, sets the line-out level -- about a third of travel gives roughly
+1 Vpp, consumer line level.
 
 `R16`/`R17` feed tip and ring from the same mono signal, so a stereo plug
-hears it on both sides and a mono plug does not short ring to sleeve.
-
-`R18` at 10 kΩ into the CPC's SOUND pin follows LambdaSpeak 3, which uses
-10 kΩ series resistors in its routing matrix for the same job.
+hears it on both sides and a mono plug cannot short ring to sleeve.
 
 **No thump to suppress.** Without a class-D amplifier there is nothing to
 mute: the PWM is initialised to mid-scale before the DMA starts, and `C3`
-blocks the DC step that follows. GP45 is free again.
+blocks the DC step. GP45 is free again.
 
 ## Serial, MP3 and MIDI
 
@@ -262,17 +284,17 @@ does not need.
 | `R4`–`R13` | 10 | 330 Ω | axial | LED bar series — see Current budget |
 | `R14`,`R15` | 2 | 220 Ω | axial | MIDI out |
 | `R16`,`R17` | 2 | 100 Ω | axial | line out, tip and ring |
-| `R18` | 1 | 10 kΩ | axial | into the CPC's SOUND pin |
+| `R18` | 1 | 4.7 kΩ | axial | fixed minimum in series with `RV2` |
 | `C1`,`C2` | 2 | 10 nF | ceramic | PWM low-pass, shunt — see Audio |
-| `C10` | 1 | 4.7 nF | ceramic | switched in by `SW2.2` for the standard corner |
 | `C3` | 1 | 10 µF | radial, 5 mm | PWM DC block, + toward the filter |
 | `C4`–`C8` | 5 | 100 nF | ceramic | decoupling at U1–U5 |
 | `C9` | 1 | 10 µF | radial, 5 mm | reservoir on the 5 V rail |
-| `RV1` | 1 | 20 kΩ | Piher PT-6 trimmer | output level, set once |
+| `RV1` | 1 | 20 kΩ | Piher PT-6 trimmer | line-out level |
+| `RV2` | 1 | 10 kΩ | Piher PT-6 trimmer | CPC SOUND injection level |
 | `DS1` | 1 | 10-segment LED bar | DIP-20, **in a socket** | mode, meter, and an 8-bit output port |
 | `OK1` | 1 | `6N138` or `H11L1` | DIP-8 | MIDI in optocoupler |
 | `SW1` | 1 | — | 6 mm tactile | reset |
-| `SW2` | 1 | — | 2-way DIP | 1: CPC audio, 2: filter corner |
+| `SW2` | 1 | — | 2-way DIP | 1: CPC audio, 2: one pole or two |
 | `J1` | 1 | — | 50-way edge fingers | CPC expansion |
 | `J2` | 1 | — | 1 × 4 header | UART: MP3 module, FTDI, or MIDI |
 | `J3` | 1 | — | 1 × 4 header | I2C: DS3231 |
@@ -397,9 +419,10 @@ Still open:
    once, but no longer a question with a speaker in it.
 3. **Series resistors on D0–D7**, between the buffer and the connector, to
    bound the current if two drivers ever overlap.
-4. **What the CPC's SOUND pin actually wants.** 10 kΩ in series follows
-   LambdaSpeak 3, but the right level is worth checking by ear against the
-   AY once there is a board.
+4. **The right injection level into SOUND.** `R18` + `RV2` spans 4.7-14.7 kΩ
+   around the 10 kΩ both earlier boards use, so the setting is adjustable by
+   ear against the AY rather than guessed. Worth confirming the range is the
+   useful one.
 4. **Whether the RP2350 should see /RSET at all.** Wiring CPC pin 41 to a
    GPIO lets the card notice a machine reset; wiring it to RUN would reset
    the chip outright, which would lose an in-progress sample upload. The
