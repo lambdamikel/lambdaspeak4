@@ -635,6 +635,22 @@ the chip's pins are still inputs. Brief and bounded, but it is real.
 Each step needs only the one before it, and each has something on the host
 side to check against.
 
+0. **Confirm the module is what it says.** Before anything is soldered to
+   it. Hold BOOTSEL, plug in, and run `picotool info -a`: it reports the
+   chip, the bootrom version, the flash size and the device's unique ID. A
+   genuine Core2350B reports an **RP2350** with **16 MB**.
+
+   Then walk the pins. This design needs 48 GPIO, so the substitution that
+   would actually hurt -- an RP2350**A** in a board marked B -- shows up
+   immediately, because GP32 to GP47 simply will not exist. Toggling GP44
+   and GP45 is a complete test: they are the highest pins the design uses,
+   and an A-variant has neither.
+
+   Counterfeit RP2350 silicon is unlikely on its own terms -- it is a cheap,
+   widely stocked part, and fakes cluster around expensive or scarce ones --
+   but a marketplace seller shipping something other than the photograph is
+   a real risk, and this check costs five minutes.
+
 1. Power, and the chip enumerating over USB.
 2. Audio: `sp0256/host/render_wav` produces the same WAV the board should.
 3. The CPC bus, reading and writing `&FBEE` — the first thing no host test
