@@ -589,7 +589,7 @@ does not need.
 | `U2`,`U3` | 2 | `74LVC245` | SOIC-20 | A0-A15 |
 | `U4` | 1 | `74LVC245` | SOIC-20 | /IORQ, /RD, /WR, /ROMEN, /RSET |
 | `U5` | 1 | `74LVC32` | SOIC-14 | ROMDIS buffer |
-| `U6` | 1 | `MCP6002-I/P` | **DIP-8, socketed** | optional output buffers — see Audio. Fit `LK1`/`LK2` instead |
+| `U6` | 0 | `MCP6002-I/P` | **DIP-8, socket fitted** | optional output buffers — see Audio. Ship with `LK1`/`LK2` instead |
 | `D1` | 1 | `1N5817` | DO-41 | CPC +5 V into the card's rail |
 | `D2` | 1 | `1N4148` | DO-35 | across `OK1`'s LED, reverse protection |
 | `R1`,`R2` | 2 | 1 kΩ | axial | PWM low-pass, series |
