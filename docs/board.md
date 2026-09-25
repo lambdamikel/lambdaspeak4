@@ -241,6 +241,27 @@ and `C2` unfitted -- but there is little reason: the mixer runs at 22050 Hz,
 so nothing above 11 kHz exists in the signal, and the open position already
 reaches 11 kHz down only 1.7 dB.
 
+### One optional part worth a footprint
+
+`RV1` and `RV2` share one source, the filter output at roughly 2 kΩ. That
+means they interact: winding up the CPC injection pulls the line-out level
+down, because `R18` + `RV2` is as low as 4.7 kΩ against a wiper impedance of
+a few kΩ. `RV1` at 20 kΩ across a 2 kΩ source also costs about 10% and
+nudges the corner.
+
+None of that is fatal -- set one, then the other -- but a unity-gain buffer
+per output removes all of it and drives a cable better. One dual rail-to-rail
+op-amp on 3.3 V does it: an `MCP6002` or `TLV2372` in SOIC-8, each half
+buffering one output ahead of its own DC block.
+
+**This is not the op-amp LambdaSpeak 3 had.** That LM741 *summed* analogue
+sources, which is exactly what LambdaSpeak FS removed and what digital
+mixing already replaced here. This would be two followers and no gain.
+
+Not in the bill of materials, because the card works without it. But it is a
+now-or-respin decision, so leaving the SOIC-8 footprint and two links on the
+board costs nothing -- the same insurance as the space beside `U1`.
+
 ### Levels
 
 The filter output swings about 3.3 Vpp centred on 1.65 V. `C3` removes the
@@ -254,6 +275,42 @@ hears it on both sides and a mono plug cannot short ring to sleeve.
 **No thump to suppress.** Without a class-D amplifier there is nothing to
 mute: the PWM is initialised to mid-scale before the DMA starts, and `C3`
 blocks the DC step. GP45 is free again.
+
+## MIDI, and what shares the UART
+
+There is **one UART**, on GP30/GP31, and three things want it: the MP3
+module, an FTDI cable, and MIDI. They are alternatives, not simultaneous --
+which is how LambdaSpeak 3 and FS work too, and why the protocol only ever
+exposes a single serial mode. Fit whichever the card is for; `J2` and the
+DIN sockets are wired to the same pair.
+
+MIDI in is the standard opto-isolated receiver and nothing exotic:
+
+```
+  J6 pin 4 ──/\/\/\── OK1 anode          R19  220R
+  J6 pin 5 ─────────── OK1 cathode
+               D2 1N4148 across the two, reverse
+  OK1 out ──┬── GP31 (UART RX)
+            └──/\/\/\── +3.3 V          R20  1k pull-up
+  J6 pin 2 ── shield, to ground
+```
+
+MIDI out is two resistors:
+
+```
+  +3.3 V ──/\/\/\── J7 pin 4            R14  220R
+  GP30   ──/\/\/\── J7 pin 5            R15  220R
+  J7 pin 2 ── ground
+```
+
+**220 Ω is right at 3.3 V here, not a compromise.** The MIDI specification
+asks for a 5 mA current loop. A classic 5 V output with 220 Ω on each leg
+actually delivers about 8.6 mA; at 3.3 V the same resistors give
+(3.3 − 1.2) / 440 ≈ **4.8 mA**, which is closer to the specification than
+the circuit everyone copies.
+
+`OK1` may be a 6N138 or an H11L1. The H11L1 is the better part for MIDI --
+faster, with a Schmitt trigger -- and both want `R20`.
 
 ## Serial, MP3 and MIDI
 
@@ -279,35 +336,41 @@ does not need.
 | `U4` | 1 | `74LVC245` | SOIC-20 | /IORQ, /RD, /WR, /ROMEN, /RSET |
 | `U5` | 1 | `74LVC32` | SOIC-14 | ROMDIS buffer |
 | `D1` | 1 | `1N5817` | DO-41 | CPC +5 V into the card's rail |
+| `D2` | 1 | `1N4148` | DO-35 | across `OK1`'s LED, reverse protection |
 | `R1`,`R2` | 2 | 1 kΩ | axial | PWM low-pass, series |
 | `R3` | 1 | 2.2 kΩ | axial | ROMDIS pull-down |
 | `R4`–`R13` | 10 | 330 Ω | axial | LED bar series — see Current budget |
 | `R14`,`R15` | 2 | 220 Ω | axial | MIDI out |
 | `R16`,`R17` | 2 | 100 Ω | axial | line out, tip and ring |
 | `R18` | 1 | 4.7 kΩ | axial | fixed minimum in series with `RV2` |
+| `R19` | 1 | 220 Ω | axial | MIDI in, series with `OK1`'s LED |
+| `R20` | 1 | 1 kΩ | axial | MIDI in, pull-up on `OK1`'s output |
 | `C1`,`C2` | 2 | 10 nF | ceramic | PWM low-pass, shunt — see Audio |
 | `C3` | 1 | 10 µF | radial, 5 mm | PWM DC block, + toward the filter |
 | `C4`–`C8` | 5 | 100 nF | ceramic | decoupling at U1–U5 |
 | `C9` | 1 | 10 µF | radial, 5 mm | reservoir on the 5 V rail |
+| `C10` | 1 | 100 nF | ceramic | decoupling at `OK1` |
+| `C11` | 1 | 47 µF | radial | bulk on the 3.3 V rail, beside `A1` |
 | `RV1` | 1 | 20 kΩ | Piher PT-6 trimmer | line-out level |
 | `RV2` | 1 | 10 kΩ | Piher PT-6 trimmer | CPC SOUND injection level |
 | `DS1` | 1 | 10-segment LED bar | DIP-20, **in a socket** | mode, meter, and an 8-bit output port |
-| `OK1` | 1 | `6N138` or `H11L1` | DIP-8 | MIDI in optocoupler |
-| `SW1` | 1 | — | 6 mm tactile | reset |
+| `OK1` | 1 | `6N138` or `H11L1` | DIP-8 | MIDI in optocoupler — H11L1 preferred |
+| `SW1` | 1 | — | 6 mm tactile | reset, to `A1`'s RUN pin — not a GPIO |
 | `SW2` | 1 | — | 2-way DIP | 1: CPC audio, 2: one pole or two |
 | `J1` | 1 | — | 50-way edge fingers | CPC expansion |
 | `J2` | 1 | — | 1 × 4 header | UART: MP3 module, FTDI, or MIDI |
 | `J3` | 1 | — | 1 × 4 header | I2C: DS3231 |
-| `J6`,`J7` | 2 | — | DIN-5 socket | MIDI in and out |
-| `J9` | 1 | — | 3.5 mm stereo socket | line out |
+| `J6`,`J7` | 2 | — | 5-pin DIN 180°, PCB mount | MIDI in (`J6`) and out (`J7`) |
+| `J9` | 1 | — | 3.5 mm stereo jack, PCB mount | line out |
+| — | 1 | DIP-20 socket | for `DS1` | **required**, not optional — see The socket |
+| — | 1 | DIP-8 socket | for `OK1` | optional |
 
 Off-board modules:
 
 | Qty | Part | Notes |
 |---:|---|---|
 | 1 | DS3231 module + CR2032 | into `J3` |
-| 1 | Catalex MP3 module | optional, into `J2` — or an FTDI cable, or MIDI |
-| 1 | 1N4148 | across the MIDI in optocoupler, the usual |
+| 1 | Catalex MP3 module | optional, into `J2` — see the note below |
 
 **`DS1` must be red, yellow or green — not blue.** Blue and pure-green bars
 are InGaN, forward voltage around 3.2 V, which is above what a 3.3 V GPIO
