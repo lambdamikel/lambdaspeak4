@@ -119,5 +119,9 @@ built yet, and nothing here has met a CPC.
 
 ## Licence
 
-GPL-3, matching LambdaSpeak 3. See [`sp0256/vendor/README-VENDOR.md`](sp0256/vendor/README-VENDOR.md)
-for the provenance of the vendored SP0256 core.
+GPL-3, matching LambdaSpeak 3 — see [`LICENSE`](LICENSE).
+
+**The DECtalk core is not in this repository**, and neither is TFM's RSX
+ROM. [`LICENSE-NOTE.md`](LICENSE-NOTE.md) says what is here, what is not,
+and why; [`sp0256/vendor/README-VENDOR.md`](sp0256/vendor/README-VENDOR.md)
+has the provenance of the vendored SP0256 core.
