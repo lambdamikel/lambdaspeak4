@@ -63,7 +63,10 @@ const ls4_allophone_t ls4_allophones[64] = {
 /* 2D */ { "LL",  "Lake",     "ll",  819, C },
 /* 2E */ { "WW",  "Wool",     "w",  1456, C },
          /* XR is the /air/ of "repair", which is DECtalk "er"; "ar" is the
-            /ar/ of "alarm" and belongs to 3B. */
+            /ar/ of "alarm" and belongs to 3B. DECtalk's own letter-to-sound
+            rules render "repair" as ey + r, and "er" is bit-identical to
+            that -- the single symbol is used because a single duration then
+            covers the whole r-coloured vowel, as it does on the SP0256. */
 /* 2F */ { "XR",  "Repair",   "er", 2457, V },
          /* DECtalk has no voiceless w; the aspiration is dropped rather than
             spelled as hx + w, which comes out as a separate /h/. */
@@ -76,7 +79,12 @@ const ls4_allophone_t ls4_allophones[64] = {
 /* 33 */ { "ER1", "Letter",   "rr", 1092, V },
 /* 34 */ { "ER2", "Fir",      "rr", 2093, V },
 /* 35 */ { "OW",  "Beau",     "ow", 1729, V },
-/* 36 */ { "DH2", "Bath",     "dh", 1820, C },
+         /* The one entry that does not follow its example word: DECtalk says
+            "bath" with a voiceless th, but DH1 and DH2 are a positional pair
+            like KK1/KK2/KK3 and NN1/NN2, so both are the voiced sound. The
+            voiceless one is TH at 0x1D. Printings of the datasheet that give
+            the example as "bathe" are the consistent ones. */
+/* 36 */ { "DH2", "Bathe",    "dh", 1820, C },
 /* 37 */ { "SS",  "Vest",     "s",   640, C },
 /* 38 */ { "NN2", "No",       "n",  1365, C },
 /* 39 */ { "HH2", "Hoe",      "hx", 1260, C },

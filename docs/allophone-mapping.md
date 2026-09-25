@@ -86,6 +86,46 @@ Pauses of 90 ms and over (PA4, PA5) also get a word boundary, since those are
 the ones SP0256 programs use between words; the shorter ones are stop
 closures inside a word and stay inline.
 
+## Validating the whole table against the core
+
+DECtalk can be made to report the phonemes its own letter-to-sound rules
+produce:
+
+```
+[:log phoneme on]anchor letter fir brain clear repair store alarm whig
+```
+
+which writes them to `log.txt` and to stderr. Running every one of the
+datasheet's example words through it checks the table against the
+synthesiser's own pronunciation rather than against anybody's reading of the
+phoneme chart. All 64 entries now agree with it:
+
+| word | DECtalk's own phonemes | confirms |
+|---|---|---|
+| anchor | `ae nx k rr` | NG → `nx`, ER1 → `rr` |
+| letter | `ll eh t rr` | ER1 → `rr`, LL → `ll` |
+| fir | `f rr` | ER2 → `rr` |
+| brain | `b r ey n` | RR2 → `r`, not `rr` |
+| whig | `w ih g` | WH → `w`, with no aspiration |
+| clear | `k ll iy r` | YR → `ir` |
+| repair | `r ix p ey r` | XR → `er` |
+| store | `s t ow r` | OR → `or` |
+| alarm | `ax ll aa r m` | AR → `ar` |
+
+The last four need a note. DECtalk's front end never emits the r-coloured
+symbols `ir er ar or ur` at all — it spells every one of them as a plain
+vowel followed by `r`. They are not different sounds, though: `ir` renders
+**bit-identically** to `iy`+`r`, `er` to `ey`+`r`, `ar` to `aa`+`r` and `or`
+to `ow`+`r`. The single symbol is used here because a single `<ms>` then
+covers the whole r-coloured vowel, which is what the SP0256 has — spelling it
+as two phonemes would attach the duration to the `r` alone.
+
+One entry deliberately disagrees with its example word. DECtalk says *bath*
+with a voiceless `th`, but DH1 and DH2 are a positional pair in the SP0256's
+own naming, like KK1/KK2/KK3 and NN1/NN2, so both are the voiced sound; the
+voiceless one is TH at 0x1D. The datasheet printings that give DH2's example
+as *bathe* are the self-consistent ones.
+
 ## Timing modes
 
 `ls4_proto_set_allo_timing()` selects how much of the SP0256's own timing to
