@@ -183,17 +183,62 @@ the PAM8403, its draw from the CPC's +5 V, the speaker header and the mute
 GPIO.
 
 ```
-                R1 1k          R2 1k          C3 10u       RV1 20k
- GP32 ─────────/\/\/\──┬──────/\/\/\──┬────────┤├─────────┬─┴─┐
- (PWM 586 kHz)          │              │                   │   │
-                    C1 10n         C2 10n              GND ─┘   │ wiper
-                        │              │                       │
-                       GND         [SW2.2]                     ├── R16 100R ── tip  ┐ J9
-                                       │                       ├── R17 100R ── ring ┘ 3.5 mm
-                                      GND                      │        sleeve ─ GND
-                                                               │
-                                             [SW2.1] ── R18 4k7 ─┴─ RV2 10k ── CPC pin 1
+Filter and DC block
+-------------------
+
+    GP32 ──[R1 1k]──┬──[R2 1k]──┬──[C3 10u]──● OUT
+    (PWM)           │           │
+               [C1 10n]    [C2 10n]
+                    │           │
+                   GND       [SW2.2]
+                                │
+                               GND
+
+Level, and the two destinations
+-------------------------------
+
+                         RV1 20k, as a divider
+                       ┌─────────────────┐
+         OUT ●──── 1 ──┤                 ├── 3 ──── GND
+                       │        2        │
+                       └────────┬────────┘
+                                │ wiper
+              ┌─────────────────┘
+              │
+              ├──[R16 100R]──────────── J9 tip
+              ├──[R17 100R]──────────── J9 ring
+              │                         J9 sleeve ──── GND
+              │
+              └──[SW2.1]──[R18 4k7]──[RV2 10k]──● CPC pin 1 (SOUND)
 ```
+
+**`RV1` is a three-terminal divider**, not a variable resistor: pin 1 to the
+filter output, pin 3 to ground, and the wiper on pin 2 carries the signal.
+Wiring it as a two-terminal rheostat instead would leave the output floating
+at one end of travel and make the level depend on whatever is loading it.
+
+**`RV2` is the opposite -- a rheostat**, because what it sets is how much
+current is injected into a summing node, and that is a series resistance.
+Tie its wiper to one end so a lost wiper contact fails to the full 10 kΩ
+rather than to an open circuit. With `R18` it spans 4.7–14.7 kΩ.
+
+| net | from | to |
+|---|---|---|
+| PWM | `A1` GP32 | `R1` |
+| — | `R1` | `R2`, `C1` |
+| — | `C1` | GND |
+| — | `R2` | `C3`, `C2` |
+| — | `C2` | `SW2.2` |
+| — | `SW2.2` | GND |
+| OUT | `C3` (+ toward the filter) | `RV1` pin 1 |
+| — | `RV1` pin 3 | GND |
+| LEVEL | `RV1` pin 2, wiper | `R16`, `R17`, `SW2.1` |
+| — | `R16` | `J9` tip |
+| — | `R17` | `J9` ring |
+| — | `J9` sleeve | GND |
+| — | `SW2.1` | `R18` |
+| — | `R18` | `RV2` pins 1+2 |
+| SOUND | `RV2` pin 3 | `J1` pin 1 |
 
 **`SW2`, a 2-way DIP.**
 
@@ -290,24 +335,47 @@ which is how LambdaSpeak 3 and FS work too, and why the protocol only ever
 exposes a single serial mode. Fit whichever the card is for; `J2` and the
 DIN sockets are wired to the same pair.
 
-MIDI in is the standard opto-isolated receiver and nothing exotic:
+MIDI in is the standard opto-isolated receiver, and out is two resistors:
 
 ```
-  J6 pin 4 ──/\/\/\── OK1 anode          R19  220R
-  J6 pin 5 ─────────── OK1 cathode
-               D2 1N4148 across the two, reverse
-  OK1 out ──┬── GP31 (UART RX)
-            └──/\/\/\── +3.3 V          R20  1k pull-up
-  J6 pin 2 ── shield, to ground
+MIDI in                                   MIDI out
+-------                                   --------
+
+  J6 pin 4 ──[R19 220R]──┬── OK1 pin 2      +3.3V ──[R14 220R]── J7 pin 4
+                         │   (anode)
+  J6 pin 5 ──────────────┼── OK1 pin 3      GP30  ──[R15 220R]── J7 pin 5
+                         │   (cathode)
+                      [D2 1N4148]           J7 pin 2 ──── GND
+                       reverse across
+                       the two
+
+  OK1 pin 6 ──┬──────────── GP31 (UART RX)
+              │
+              └──[R20 1k]── +3.3V
+
+  OK1 pin 5 ──── GND      OK1 pin 8 ──── +3.3V
+  J6 pin 2  ──── GND      (shield)
 ```
 
-MIDI out is two resistors:
+| net | from | to |
+|---|---|---|
+| — | `J6` pin 4 | `R19` |
+| — | `R19` | `OK1` pin 2, `D2` cathode |
+| — | `J6` pin 5 | `OK1` pin 3, `D2` anode |
+| — | `OK1` pin 5 | GND |
+| — | `OK1` pin 8 | +3.3 V |
+| — | `OK1` pin 6 | `A1` GP31, `R20` |
+| — | `R20` | +3.3 V |
+| — | `J6` pin 2 | GND |
+| — | +3.3 V | `R14` |
+| — | `R14` | `J7` pin 4 |
+| — | `A1` GP30 | `R15` |
+| — | `R15` | `J7` pin 5 |
+| — | `J7` pin 2 | GND |
 
-```
-  +3.3 V ──/\/\/\── J7 pin 4            R14  220R
-  GP30   ──/\/\/\── J7 pin 5            R15  220R
-  J7 pin 2 ── ground
-```
+Pin numbers above are the 6N138's. An H11L1 is a 6-pin part with a different
+arrangement -- anode 1, cathode 2, output 4, ground 3, supply 5 -- so pick
+one and draw its own footprint rather than hoping they overlap.
 
 **220 Ω is right at 3.3 V here, not a compromise.** The MIDI specification
 asks for a 5 mA current loop. A classic 5 V output with 220 Ω on each leg
