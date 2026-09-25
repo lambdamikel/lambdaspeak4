@@ -171,10 +171,28 @@ is free on both.
 
 Everything in this document names **GPIO numbers** -- GP0, GP8 and so on --
 because those belong to the RP2350B and are the same whichever module
-carries it. What differs is which physical pin each one appears on, and the
-two candidate modules are not alike at all: the PGA2350 brings its 64 pins
-out as two concentric rings in a 25.4 mm square, the Core2350B as four
-separate 2×8 headers. One footprint cannot take both.
+carries it. What differs is which physical pin each one appears on.
+
+**Both modules are physically the same shape**, which an earlier draft of
+this document got wrong. The Core2350B's schematic draws its 64 pins as four
+`Header 8X2` symbols, `P1`–`P4`, and that reads like four separate
+connectors -- but Waveshare's dimension drawing shows they are the four
+*sides* of a square ring, exactly as the PGA2350 is described. Each side is
+sixteen pins in two rows, which is why the schematic splits them that way.
+
+| | |
+|---|---|
+| board | 25.40 × 25.40 mm |
+| pin field | 22.86 × 22.86 mm |
+| pitch | 2.54 mm |
+| outer ring | 10 positions a side, on 22.86 mm — 36 pads |
+| inner ring | 8 positions a side, on 17.78 mm — 28 pads |
+
+Not PLCC, which is 1.27 mm — half this pitch.
+
+So one footprint can very likely serve both modules, and only the pin
+numbering differs. Worth checking the PGA2350's own drawing before relying
+on it, but the pad pattern above is measured from Waveshare's.
 
 For the Core2350B, read from its schematic:
 
@@ -195,6 +213,10 @@ For the Core2350B, read from its schematic:
 | I2C SCL | GP34 | `P4` pin 5 |
 | LED0–LED9 | GP35–GP44 | `P4` pins 7–16 |
 | /RSET | GP46 | `P2` pin 4 |
+
+`P1` is the left side of the ring, `P3` the bottom, `P4` the right and `P2`
+the top -- which the silkscreen confirms, since the board prints the GPIO
+number beside each pad.
 
 The pattern on `P1`, `P3` and `P4` is the same throughout: **pin 1 is GND,
 pin 2 starts the run, then odd pins carry the higher of each pair and even
