@@ -338,34 +338,85 @@ and `C2` unfitted -- but there is little reason: the mixer runs at 22050 Hz,
 so nothing above 11 kHz exists in the signal, and the open position already
 reaches 11 kHz down only 1.7 dB.
 
-### The two trimmers interact, by about 3 dB
+### The optional buffer: `U6`, and the two links
 
 Both outputs hang off `RV1`'s wiper, which at mid-travel looks like a 5 kΩ
 source. The CPC path loads it with `R18` + `RV2`, anywhere from 4.7 kΩ to
-14.7 kΩ, so **adjusting the CPC injection moves the line-out level too**:
+14.7 kΩ, so **adjusting the CPC injection moves the line-out level too** --
+39% at one end of `RV2`, 54% at the other, about **2.9 dB**.
 
-| `RV2` | line out |
+Two unity-gain followers remove it entirely, one per output, fed in parallel
+from the filter node so neither control can load the other. `U6` is an
+**MCP6002-I/P**: dual, rail-to-rail in and out, 1.8-6 V, **DIP-8**, and
+about $0.27.
+
+The same part does the same job on the Philips MC6400 vector graphics board,
+buffering the output of an R-2R ladder -- a passive network with an
+inconvenient source impedance, which is exactly the situation here.
+
+```
+    GP32 ──[R1 1k]──┬──[R2 1k]──┬────● F
+    (PWM)           │           │
+               [C1 10n]    [C2 10n]
+                    │           │
+                   GND       [SW2.2]
+                                │
+                               GND
+
+    buffer A -- line out
+    F ●──── U6 pin 3  (+)
+            U6 pin 1  (out) ──┬──[C3 10u]───● LINE
+            U6 pin 2  (-)  ───┘
+
+    buffer B -- CPC injection
+    F ●──── U6 pin 5  (+)
+            U6 pin 7  (out) ──┬──[C15 10u]──● INJECT
+            U6 pin 6  (-)  ───┘
+
+    U6 pin 8 ──── +3.3 V   with C16 100n across pins 8 and 4
+    U6 pin 4 ──── GND
+```
+
+**The two links.** `LK1` shorts `F` to `U6` pin 1; `LK2` shorts `F` to `U6`
+pin 7. **Fit the links or fit `U6`, never both** -- with the chip in, a link
+would short its output back to the filter.
+
+**Fit a DIP-8 socket and decide later.** That is the point of choosing the
+through-hole part: this stops being a respin decision and becomes a
+five-minute one.
+
+And the unbuffered version is *better wired this way* than the current
+topology, because the two paths then split at the filter node's 2 kΩ rather
+than at the wiper's 5 kΩ:
+
+| | interaction |
 |---|---:|
-| minimum, CPC injection loudest | 39% |
-| maximum, CPC injection quietest | 54% |
+| paths split at `RV1`'s wiper (the old arrangement) | 2.9 dB |
+| **`LK1`/`LK2` fitted, `U6` empty** | **1.8 dB** |
+| `U6` fitted | 0 dB |
 
-**About 2.9 dB across the whole range.** Real, but small — a couple of
-clicks on a volume knob. It is set-and-forget on both, so in practice it
-means adjusting one, then the other, once.
+So laying out for the buffer costs nothing and improves the board even
+unpopulated.
 
-A unity-gain buffer per output removes it completely and drives a cable
-better: one dual rail-to-rail op-amp on 3.3 V, an `MCP6002` or `TLV2372` in
-SOIC-8, each half feeding one output ahead of its own DC block.
+**Biasing, which is why the buffers sit before the DC blocks.** At `F` the
+signal is still centred on 1.65 V, the PWM's idle level, so a single 3.3 V
+supply suits it. `C3` and `C15` then block the DC separately, one per
+output. Buffering *after* a single DC block would need the signal re-biased
+first, and two more resistors.
 
 **This is not the op-amp LambdaSpeak 3 had.** That LM741 *summed* analogue
-sources, which is exactly what LambdaSpeak FS removed and what digital
-mixing already replaced here. This would be two followers with no gain.
+sources, which is what LambdaSpeak FS removed and what digital mixing
+already replaced here. These are two followers with no gain in the path.
 
-**Recommendation: leave the footprint, do not fit the part.** 2.9 dB does
-not justify an IC on a card whose whole point is that the mixing already
-happened in the digital domain. But adding it later is a respin, and an
-unpopulated SOIC-8 with two links costs nothing now -- the same insurance as
-the space beside `U1`.
+| net | from | to |
+|---|---|---|
+| F | `R2`, `C2` | `U6` pins 3 and 5, `LK1`, `LK2` |
+| — | `U6` pin 1 | `U6` pin 2, `C3`, `LK1` |
+| — | `U6` pin 7 | `U6` pin 6, `C15`, `LK2` |
+| — | `U6` pin 8 | +3.3 V, `C16` |
+| — | `U6` pin 4 | GND, `C16` |
+| LINE | `C3` | `RV1` pin 1 |
+| INJECT | `C15` | `SW2.1` |
 
 ### Levels
 
@@ -486,6 +537,7 @@ does not need.
 | `U2`,`U3` | 2 | `74LVC245` | SOIC-20 | A0-A15 |
 | `U4` | 1 | `74LVC245` | SOIC-20 | /IORQ, /RD, /WR, /ROMEN, /RSET |
 | `U5` | 1 | `74LVC32` | SOIC-14 | ROMDIS buffer |
+| `U6` | 1 | `MCP6002-I/P` | **DIP-8, socketed** | optional output buffers — see Audio. Fit `LK1`/`LK2` instead |
 | `D1` | 1 | `1N5817` | DO-41 | CPC +5 V into the card's rail |
 | `D2` | 1 | `1N4148` | DO-35 | across `OK1`'s LED, reverse protection |
 | `R1`,`R2` | 2 | 1 kΩ | axial | PWM low-pass, series |
@@ -505,6 +557,9 @@ does not need.
 | `C12` | 1 | 100 nF | ceramic | debounce, across `SW1` |
 | `C13` | 1 | 100 nF | ceramic | decoupling at `A1` |
 | `C14` | 1 | 10 µF | radial | bulk beside `U1`–`U4`, the bus buffers |
+| `C15` | 1 | 10 µF | radial, 5 mm | DC block on the CPC injection path |
+| `C16` | 1 | 100 nF | ceramic | decoupling at `U6` |
+| `LK1`,`LK2` | 2 | — | 2 pads, 2.54 mm | bypass `U6` — fit these **or** `U6` |
 | `RV1` | 1 | 20 kΩ | Piher PT-6 trimmer | line-out level |
 | `RV2` | 1 | 10 kΩ | Piher PT-6 trimmer | CPC SOUND injection level |
 | `DS1` | 1 | 10-segment LED bar | DIP-20, **in a socket** | mode, meter, and an 8-bit output port |
@@ -519,6 +574,7 @@ does not need.
 | `J9` | 1 | — | 3.5 mm stereo jack, PCB mount | line out |
 | — | 1 | DIP-20 socket | for `DS1` | **required**, not optional — see The socket |
 | — | 1 | DIP-8 socket | for `OK1` | optional |
+| — | 1 | DIP-8 socket | for `U6` | **fit even if `U6` is not** |
 
 Off-board modules:
 
@@ -562,8 +618,8 @@ alone is sufficient and no external pull-up is needed. `C12`, 100 nF across
 the switch, debounces it -- the same arrangement Perfect Paul II uses on its
 own reset.
 
-`RUN` is not a GPIO and is not in the pin map. On the Core2350B it is on
-`P2`; on the PGA2350 it is a named pin.
+`RUN` is not a GPIO and is not in the pin map. On the Core2350B it is on that module's own
+header `P2`; on the PGA2350 it is a named pin. Neither is a board part.
 
 This is a *hardware* reset, distinct from the `&FF` control byte, which
 restarts the protocol but leaves flash, the sample store and the ROM number
