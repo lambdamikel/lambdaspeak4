@@ -5,9 +5,15 @@ firmware actually implies, written down so a schematic can follow it.
 
 ## The expansion connector
 
-50-way MX4-compatible edge connector. Odd pins are 1..49, even 2..50, and the
-ordering was taken from LambdaSpeak 3's own schematic and checked against
-CPCWiki's pinout -- they agree.
+50-way, MX4-compatible. Odd pins are 1..49, even 2..50, and the ordering was
+taken from LambdaSpeak 3's own schematic and checked against CPCWiki's
+pinout -- they agree.
+
+**A 2×25 right-angle shrouded IDC box header, not edge fingers.** This is an
+MX4 *I/O extension board*, exactly as LambdaSpeak 3 and FS are, and it
+reaches the CPC one of two ways: a 50-pin ribbon cable to an edge-connector
+adapter, or plugged straight into a backplane -- MotherX4, LambdaBoard, or
+MegaLambda x6.
 
 Of the 50, thirty are used. Everything to do with bus mastering, interrupts,
 refresh and the light pen is left alone.
@@ -357,7 +363,7 @@ does not need.
 | `OK1` | 1 | `6N138` or `H11L1` | DIP-8 | MIDI in optocoupler — H11L1 preferred |
 | `SW1` | 1 | — | 6 mm tactile | reset, to `A1`'s RUN pin — not a GPIO |
 | `SW2` | 1 | — | 2-way DIP | 1: CPC audio, 2: one pole or two |
-| `J1` | 1 | — | 50-way edge fingers | CPC expansion |
+| `J1` | 1 | — | 2×25 right-angle shrouded IDC box header | CPC expansion, MX4 |
 | `J2` | 1 | — | 1 × 4 header | UART: MP3 module, FTDI, or MIDI |
 | `J3` | 1 | — | 1 × 4 header | I2C: DS3231 |
 | `J6`,`J7` | 2 | — | 5-pin DIN 180°, PCB mount | MIDI in (`J6`) and out (`J7`) |
@@ -473,9 +479,18 @@ Settled since the first draft: the pinout, ROMDIS's polarity and pull-down,
 
 Still open:
 
-1. **Daisy-chaining.** Whether this card must pass the bus through to a
-   second connector, which changes buffering and loading. LambdaSpeak 3 did
-   not; `CPCConnector` and `LambdaBoard` exist to do it separately.
+1. ~~**Daisy-chaining.**~~ **Settled: no pass-through.** A CPC has one
+   expansion connector, so a card plugged directly into it blocks every
+   other card unless it carries a second connector wired in parallel --
+   which is what "daisy-chaining" would mean here, and what costs extra
+   buffering and loading.
+
+   This card does not do it, because it does not have to: MX4 backplanes
+   already solve the problem properly and better. `MegaLambda x6` offers six
+   slots with a pass-through edge connector, and its x6++ version can even
+   disable IORQ per slot for cards that share I/O ranges. `LambdaBoard` and
+   `CPCConnector` do the same on a smaller scale. One card with one
+   connector, and the backplane handles the rest.
 2. **Power budget.** Largely answered by dropping the amplifier: the 3.3 V
    side has the PGA2350's own 300 mA regulator and sits well inside it, and
    the +5 V side is now little more than the module. Still worth measuring
