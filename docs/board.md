@@ -117,6 +117,38 @@ diode; MIDI out wants two 220 Ω resistors. No breakout board.
 Both regions are uploaded over the protocol and survive a power cycle. The
 ROM slots are 16 KB-aligned, which the PIO pointer trick requires.
 
+## Before routing
+
+Everything above comes from the firmware side. These are the CPC-side facts
+it assumes and that have **not** been checked against Amstrad documentation
+or a real machine — they are the schematic's job, not the firmware's.
+
+1. **The edge connector pinout.** Nothing in this project has yet looked at
+   which physical pins carry A0–A15, D0–D7, /IORQ, /RD, /WR, /ROMEN, ROMDIS,
+   /RESET, +5 V and ground. The signal *names* here are right; the pin
+   numbers are unknown.
+2. **ROMDIS drive.** Whether the CPC wants it pushed high, wants an open
+   collector, or wants a pull-down when no card drives it.
+3. **/ROMEN's exact sense and availability** on the connector.
+4. **Daisy-chaining.** Whether this card must pass the bus through to a
+   second connector, which changes buffering and loading.
+5. **Power budget.** An RP2350B at 150 MHz with DECtalk running, plus the
+   amplifier, against what the expansion port's +5 V will actually give on a
+   464 or 6128. This wants measuring, not estimating.
+6. **Series resistors on D0–D7**, between the buffer and the connector, to
+   bound the current if two drivers ever overlap.
+
+One thing that *is* settled, and is worth knowing because it is a common
+fault: the card does not respond during interrupt acknowledge. The read
+responder needs /RD and /IORQ both low, and a Z80 interrupt acknowledge holds
+/M1 and /IORQ low with /RD high, so it is excluded without needing /M1 wired
+at all.
+
+One thing to watch in the PIO, which a series resistor also covers: the data
+buffer's direction pin and the RP2350's own pin directions change on adjacent
+instructions, so for about 7 ns the buffer is enabled towards the CPC while
+the chip's pins are still inputs. Brief and bounded, but it is real.
+
 ## Bring-up order
 
 Each step needs only the one before it, and each has something on the host
