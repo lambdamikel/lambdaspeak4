@@ -10,6 +10,7 @@
 #include "lambdadrum.h"
 #include "rom_emu.h"
 #include "ls4_serial_mode.h"
+#include "ls4_leds.h"
 
 static int fails;
 static void check(const char *what, long got, long want)
@@ -140,21 +141,55 @@ int main(void)
     check("slot 1 last byte",  ld_rom_image(1)[ROM_SIZE-1], (uint8_t)((ROM_SIZE-1)*7));
     check("slot 0 untouched",  ld_rom_image(0)[100],   0);
 
+    check("nothing answers before a number is assigned", ld_rom_active_slot(), -1);
     ls4_proto_write(0xD0); ls4_proto_write(1); ls4_proto_write(6);  /* slot 1 -> ROM 6 */
-    check("nothing answers while disabled", ld_rom_active_slot(), -1);
-    ls4_proto_write(0xC4); ls4_proto_write(1);       /* enable */
 
     /* The CPC broadcasts the ROM number to every expansion; only ours answers. */
     ld_rom_select(6);  check("&DF00,6 selects slot 1", ld_rom_active_slot(), 1);
     ld_rom_select(2);  check("&DF00,2 is another card", ld_rom_active_slot(), -1);
     ld_rom_select(6);  check("and back again", ld_rom_active_slot(), 1);
-    ls4_proto_write(0xC4); ls4_proto_write(0);       /* disable */
-    check("&C4,0 stops answering", ld_rom_active_slot(), -1);
+    /* 255 is the off switch: no separate enable byte, which leaves &C4 to
+       LambdaSpeak FS's echo-byte mode. */
+    ls4_proto_write(0xD0); ls4_proto_write(1); ls4_proto_write(255);
+    check("&D0 slot 255 stops it answering", ld_rom_active_slot(), -1);
 
     /* A reset clears the mapping but must not cost the user the upload. */
     ls4_proto_write(0xFF);
     check("reset clears the ROM number", ld_rom_number(1), ROM_NUM_NONE);
     check("reset keeps the image",       ld_rom_image(1)[100], (uint8_t)(100*7));
+
+    printf("\nLED bar (&F0 one byte, &C4 echo-byte, mode display):\n");
+    ls4_proto_reset();
+    check("reset shows SSA1 emu, 10001", ls4_leds_get(), 0x11);
+    ls4_proto_write(0xEE);
+    check("&EE shows DECtalk, 10000", ls4_leds_get(), 0x10);
+    ls4_proto_write(0xE2);
+    check("&E2 shows SSA1 SP0, 01001", ls4_leds_get(), 0x09);
+
+    ls4_proto_write(0xF0); ls4_proto_write(0xA5);
+    check("&F0 puts one byte on the bar", ls4_leds_get(), 0xA5);
+    check("  and the mode comes back", ls4_proto_mode(), LS4_MODE_SSA1_SP0);
+
+    /* Echo-byte mode, from LambdaSpeak FS: the bar is an 8-bit output port
+       and the CPC owns it until &FF. */
+    ls4_proto_write(LS4_CB_ECHO);
+    for (unsigned i = 0; i < 4; i++) ls4_proto_write((uint8_t)(1u << i));
+    check("&C4 echoes every byte", ls4_leds_get(), 8);
+    ls4_proto_write(0x7F);
+    check("  including one that is not a mode", ls4_leds_get(), 0x7F);
+    ls4_proto_write(0xFF);
+    check("&FF leaves echo-byte mode", ls4_proto_mode() != LS4_MODE_ECHO, 1);
+
+    /* The meter: a bar graph, and it falls back. */
+    ls4_leds_level(30000);
+    check("loud -> eight segments", ls4_leds_get(), 0xFF);
+    ls4_leds_level(1000);
+    check("quiet, but peak holds", ls4_leds_get(), 0xFF);
+    for (int i = 0; i < 8; i++) ls4_leds_tick();
+    ls4_leds_level(1000);
+    check("after decay, two segments", ls4_leds_get(), 0x03);
+    ls4_leds_level(12000);
+    check("a louder hit, six", ls4_leds_get(), 0x3F);
 
     printf("\n%s\n", fails ? "FAILURES" : "all checks passed");
     return fails ? 1 : 0;

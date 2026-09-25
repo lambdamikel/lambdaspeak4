@@ -7,6 +7,7 @@
 #include "ls4_serial.h"
 #include "rom_emu.h"
 #include "ls4_serial_mode.h"
+#include "ls4_leds.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -80,6 +81,25 @@ static uint32_t dl_off, dl_end;    /* download in progress, read back at &FBEE *
 static ls4_mode_t mode;
 static ls4_mode_t mode_before_led;
 static uint8_t    led_byte;
+
+/* EPS SPO AM DK SSA1, exactly as LambdaSpeak 3's leds.txt tabulates them,
+   so the bar reads the same on both boards. */
+static uint8_t mode_leds(ls4_mode_t m)
+{
+    switch (m) {
+    case LS4_MODE_EPSON:      return 0x13;   /* 10011 */
+    case LS4_MODE_DECTALK:    return 0x10;   /* 10000 */
+    case LS4_MODE_SSA1_EMU:   return 0x11;   /* 10001 */
+    case LS4_MODE_DK_EMU:     return 0x12;   /* 10010 */
+    case LS4_MODE_SSA1_SP0:   return 0x09;   /* 01001 */
+    case LS4_MODE_DK_SP0:     return 0x0A;   /* 01010 */
+    case LS4_MODE_AMDRUM:     return 0x04;   /* 00100 */
+    case LS4_MODE_LAMBDADRUM: return 0x0F;   /* 01111, as "eeprom pcm play" */
+    case LS4_MODE_SERIAL:     return 0x00;   /* 00000 */
+    default:                  return 0x10;
+    }
+}
+
 
 /* --- getters -------------------------------------------------------------
    A getter does not answer on the next read. LambdaSpeak 3 puts 0 on the bus
@@ -257,6 +277,7 @@ void ls4_proto_reset(void)
        that SSA-1 software such as Roland in Space speaks without being
        configured first. Now that DECtalk is here, so does this. */
     mode = LS4_MODE_SSA1_EMU;
+    ls4_leds_mode(mode_leds(mode));
     text_len = 0;
     allo_len = 0;
     allo_dirty = 0;
@@ -289,12 +310,20 @@ void ls4_proto_tick(uint32_t ms)
 static void enter(ls4_mode_t m)
 {
     mode = m;
+    ls4_leds_mode(mode_leds(m));
 }
 
 void ls4_proto_write(uint8_t b)
 {
+    if (mode == LS4_MODE_ECHO) {        /* &C4: every byte, until &FF */
+        if (b == LS4_CB_RESET) { ls4_leds_echo(0); ls4_proto_reset(); return; }
+        ls4_leds_byte(b);
+        return;
+    }
+
     if (mode == LS4_MODE_LED) {         /* &F0 consumes exactly one byte */
         led_byte = b;
+        ls4_leds_byte(b);
         mode = mode_before_led;
         return;
     }
@@ -339,7 +368,6 @@ void ls4_proto_write(uint8_t b)
         case 0xDA: ls4_rtc_set_date(param_buf[0], param_buf[1],
                                     param_buf[2], param_buf[3]);              break;
         case 0xD0: ld_rom_set_number(param_buf[0], param_buf[1]);             break;
-        case 0xC4: ld_rom_enable(param_buf[0]);                               break;
         }
         return;
     }
@@ -461,7 +489,19 @@ void ls4_proto_write(uint8_t b)
             up_test  = 3;
             return;
         case 0xD0: param_want = 2; param_n = 0; param_for = 0xD0; return;
-        case 0xC4: param_want = 1; param_n = 0; param_for = 0xC4; return;
+
+        /* Echo-byte mode, from LambdaSpeak FS: every byte from here on goes
+           to the LED bar, which in a DIL socket is an eight-bit output port.
+           &FF leaves, as it does everywhere else.
+
+           A ROM enable byte used to live here, which was a collision with
+           FS. It was redundant anyway -- a slot with no ROM number assigned
+           already answers to nothing, so &D0 slot 255 is the off switch. */
+        case 0xC4:
+            speak_buffered();
+            mode = LS4_MODE_ECHO;
+            ls4_leds_echo(1);
+            return;
 
         /* Serial, which is also the MP3 player: the Catalex module is a UART
            device, so there is no separate MP3 command group. */

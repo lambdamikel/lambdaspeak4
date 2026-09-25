@@ -38,6 +38,7 @@ add_executable(lambdaspeak4
     drum_store.c
     rom_hw.c
     serial_hw.c
+    led_hw.c
     ${LS4}/src/audio_mix.c
     ${LS4}/src/sp0256_speak.c
     ${LS4}/src/sp0256_rom.cpp
@@ -48,6 +49,7 @@ add_executable(lambdaspeak4
     ${LS4}/src/ls4_serial.c
     ${LS4}/src/rom_emu.c
     ${LS4}/src/ls4_serial_mode.c
+    ${LS4}/src/ls4_leds.c
     ${LS4}/src/cpc_bus.c
     ${LS4}/vendor/sp0256.c
     ${LS4}/vendor/sp0256_al2.cpp

@@ -36,12 +36,11 @@ const uint8_t *ld_rom_image(unsigned s);
 void ld_rom_write(unsigned s, uint32_t off, const uint8_t *d, uint32_t n);
 
 /* Which CPC ROM number this slot answers to. TFM's ROM conventionally sits
-   at 1..7 with the other background ROMs. ROM_NUM_NONE disables the slot. */
+   at 1..7 with the other background ROMs. ROM_NUM_NONE disables the slot,
+   and is the only off switch there is -- a separate enable byte would be
+   redundant, and &C4 belongs to LambdaSpeak FS's echo-byte mode. */
 void    ld_rom_set_number(unsigned s, uint8_t rom_number);
 uint8_t ld_rom_number(unsigned s);
-
-void ld_rom_enable(int on);
-int  ld_rom_enabled(void);
 
 /* The CPC selects a ROM by writing its number to &DFxx. cpc_bus passes those
    writes here; the answer is which slot should now be answering, or -1. */

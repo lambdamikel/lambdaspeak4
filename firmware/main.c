@@ -15,8 +15,10 @@
 #include "cpc_bus.h"
 #include "dectalk_speak.h"
 #include "rom_emu.h"
+#include "ls4_leds.h"
 
 void rom_hw_init(void);
+void led_hw_init(void);
 void rom_hw_poll(void);
 
 /* Audio sits above the bus pins. GP16 -- the obvious default -- is A8: the
@@ -42,6 +44,7 @@ int main(void)
     audio_mix_init(AUDIO_GPIO);
     cpc_bus_init();
     rom_hw_init();
+    led_hw_init();
     dectalk_init();
 
     printf("LambdaSpeak 4: SP0256 + Amdrum + DECtalk + drum + ROM, %u MHz\n",
@@ -52,7 +55,15 @@ int main(void)
         rom_hw_poll();          /* no-op unless the bring-up responder is in */
         /* Drives the &ED / &EC flush timer: an allophone stream is spoken
            once the CPC stops writing to it. */
-        ls4_proto_tick(to_ms_since_boot(get_absolute_time()));
+        {
+            uint32_t now = to_ms_since_boot(get_absolute_time());
+            static uint32_t led_at;
+            ls4_proto_tick(now);
+            /* Decays the meter at about 30 Hz, which is what makes it read
+               as a bar falling back rather than latching at the loudest
+               thing that ever happened. */
+            if ((uint32_t)(now - led_at) >= 33u) { led_at = now; ls4_leds_tick(); }
+        }
         audio_mix_direct(ls4_proto_wants_direct_audio());
         if (audio_mix_needs_fill()) audio_mix_fill();
     }

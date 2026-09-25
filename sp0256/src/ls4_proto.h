@@ -22,6 +22,7 @@ typedef enum {
     LS4_MODE_LAMBDADRUM,     /* &FA-&FD, &C0, &C1: sample playback         */
     LS4_MODE_DRUM_ARM,       /* &C0/&C1 sent, waiting for the voice count  */
     LS4_MODE_SERIAL,         /* &F1  UART passthrough -- and the MP3 path  */
+    LS4_MODE_ECHO,           /* &C4  every byte to the LED bar / output port*/
     LS4_MODE_LED,            /* &F0  next byte goes to the LED bar          */
     LS4_MODE_DECTALK,        /* &EE  DECtalk text, inline commands and all  */
     LS4_MODE_EPSON           /* &EF  the simplified Epson control language  */
@@ -30,7 +31,8 @@ typedef enum {
 /* Control bytes implemented so far. The full LambdaSpeak 3 table is larger;
    the clock, serial and EEPROM groups are still missing. */
 #define LS4_CB_RESET      0xFF
-#define LS4_CB_LED        0xF0
+#define LS4_CB_LED        0xF0   /* one byte to the LED bar                */
+#define LS4_CB_ECHO       0xC4   /* echo-byte mode, from LambdaSpeak FS     */
 #define LS4_CB_AMDRUM     0xE3
 #define LS4_CB_EPSON      0xEF
 #define LS4_CB_DECTALK    0xEE

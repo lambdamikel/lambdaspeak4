@@ -1,6 +1,7 @@
 /* LambdaSpeak 4, GPL-3. */
 #include "audio_mix.h"
 #include "lambdadrum.h"
+#include "ls4_leds.h"
 #include "sp0256_speak.h"
 #include "sp0256_resample.h"
 #include "pico/stdlib.h"
@@ -129,6 +130,7 @@ bool audio_mix_needs_fill(void) { return started && !direct && free_buf >= 0; }
 void audio_mix_fill(void)
 {
     int b = free_buf;
+    int32_t peak = 0;
     if (b < 0) return;
     free_buf = -1;
 
@@ -139,7 +141,16 @@ void audio_mix_fill(void)
         if (v < -32768) v = -32768;
         int level = (v >> 8) + 128;
         buf[b][i] = (uint16_t)(level < 0 ? 0 : (level > 255 ? 255 : level));
+        peak = (v < 0 ? -v : v) > peak ? (v < 0 ? -v : v) : peak;
     }
+
+    /* The lightshow. One peak per buffer -- 86 a second at 22050 -- which is
+       faster than an eye needs and costs a comparison per sample. It runs on
+       whatever is playing: LambdaDrum, Amdrum, or speech. LambdaSpeak FS had
+       to offer an Amdrum mode with this turned off, because there it meant
+       sampling the data bus less often; here the mixer already has the value
+       in a register. */
+    ls4_leds_level((int16_t)(peak > 32767 ? 32767 : peak));
 }
 
 void audio_mix_direct(bool on)
@@ -160,4 +171,8 @@ void audio_mix_direct(bool on)
 void audio_mix_write(uint8_t level)
 {
     pwm_set_chan_level(audio_slice, audio_chan, level);
+    /* Amdrum bypasses the mixer, so the meter is fed from here instead.
+       Unsigned 8-bit around 128, scaled to the same range as a mixed
+       sample. */
+    ls4_leds_level((int16_t)(((int)level - 128) << 8));
 }

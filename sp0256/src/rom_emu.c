@@ -7,7 +7,6 @@
 static uint8_t  rom_number[ROM_SLOTS];
 static uint8_t  selected = ROM_NUM_NONE;
 static int      active = -1;
-static int      enabled;
 
 /* Default store, as in lambdadrum.c: real enough for the host harness, and
    garbage-collected on the firmware, which overrides both hooks to point at
@@ -40,7 +39,6 @@ void ld_rom_init(void)
     for (s = 0; s < ROM_SLOTS; s++) rom_number[s] = ROM_NUM_NONE;
     selected = ROM_NUM_NONE;
     active   = -1;
-    enabled  = 0;
     ld_rom_point_at(0);
 }
 
@@ -56,14 +54,6 @@ uint8_t ld_rom_number(unsigned s)
     return s < ROM_SLOTS ? rom_number[s] : ROM_NUM_NONE;
 }
 
-void ld_rom_enable(int on)
-{
-    enabled = on ? 1 : 0;
-    ld_rom_select(selected);
-}
-
-int ld_rom_enabled(void) { return enabled; }
-
 /* A write to &DFxx. The CPC broadcasts the number to every expansion, and
    each answers only for its own -- so an unmatched number is not an error,
    it means another card is being addressed and this one must go quiet. */
@@ -74,12 +64,13 @@ void ld_rom_select(uint8_t n)
     selected = n;
     active   = -1;
 
-    if (enabled) {
-        for (s = 0; s < ROM_SLOTS; s++) {
-            if (rom_number[s] != ROM_NUM_NONE && rom_number[s] == n) {
-                active = (int)s;
-                break;
-            }
+    /* A slot with no number assigned answers to nothing, which is the whole
+       of the enable logic: there is no separate on switch, because &D0 with
+       a ROM number of 255 already is one. */
+    for (s = 0; s < ROM_SLOTS; s++) {
+        if (rom_number[s] != ROM_NUM_NONE && rom_number[s] == n) {
+            active = (int)s;
+            break;
         }
     }
 
