@@ -123,10 +123,10 @@ else lives from GP32 up.
 | GP31 | UART RX | MP3 module, FTDI, or MIDI IN |
 | GP32 | AUDIO | 8-bit PWM, 586 kHz carrier |
 | GP33/GP34 | SDA/SCL | DS3231 clock |
-| GP35-GP42 | LED0-7 | the bar that `&F0` writes to |
-| GP43 | /MUTE | the amplifier's shutdown pin |
-| GP44 | /RSET | CPC pin 41, so a machine reset resets the card |
-| GP45-GP47 | — | spare |
+| GP35-GP44 | LED0-9 | the ten-segment bar; GP35-42 double as an 8-bit port |
+| GP45 | /MUTE | the amplifier's shutdown pin |
+| GP46 | /RSET | CPC pin 41, so a machine reset resets the card |
+| GP47 | — | spare |
 
 Two constraints are not negotiable, because PIO depends on them. A0-A15 must
 be consecutive from GP8, since one `IN` snapshots the whole address; and
@@ -266,7 +266,8 @@ New for this card, none of it exotic:
 | 1 | Catalex MP3 module | optional, on the UART header |
 | 1 | 6N138 or H11L1 | MIDI in |
 | 2 | DIN-5 socket | MIDI in and out |
-| 8 | LED + resistor | the `&F0` bar |
+| 1 | 10-segment LED bar, DIL socket | ten is the easy size to buy; the socket makes it an output port |
+| 10 | resistor | LED series, match to the bar |
 | — | 2 × 220 Ω, 1N4148 | MIDI in and out, the usual |
 
 The 74LVC family is the right part for one specific reason, the same one

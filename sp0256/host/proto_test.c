@@ -158,49 +158,39 @@ int main(void)
     check("reset clears the ROM number", ld_rom_number(1), ROM_NUM_NONE);
     check("reset keeps the image",       ld_rom_image(1)[100], (uint8_t)(100*7));
 
-    printf("\nLED bar (&F0 one byte, &C4 echo-byte, mode display):\n");
+    printf("\nLED bar -- ten segments: meter on 0-4, mode on 5-9:\n");
     ls4_proto_reset();
-    check("reset shows SSA1 emu, 10001", ls4_leds_get(), 0x11);
+    check("reset: SSA1 emu on the top five", ls4_leds_get() >> 5, 0x11);
     ls4_proto_write(0xEE);
-    check("&EE shows DECtalk, 10000", ls4_leds_get(), 0x10);
-    ls4_proto_write(0xE2);
-    check("&E2 shows SSA1 SP0, 01001", ls4_leds_get(), 0x09);
+    check("&EE: DECtalk", ls4_leds_get() >> 5, 0x10);
+    ls4_proto_write(0xE3);
+    check("&E3: Amdrum", ls4_leds_get() >> 5, 0x04);
 
+    /* The point of ten segments: audio never hides the mode, however
+       continuously it plays. */
+    ls4_leds_level(30000);
+    check("  meter full on the bottom five", ls4_leds_get() & 0x1F, 0x1F);
+    check("  and Amdrum still legible above it", ls4_leds_get() >> 5, 0x04);
+
+    for (int i = 0; i < 6; i++) ls4_leds_tick();
+    check("  meter decays to nothing", ls4_leds_get() & 0x1F, 0);
+    check("  mode unaffected", ls4_leds_get() >> 5, 0x04);
+    ls4_leds_level(2000);
+    check("  a quiet hit lights two", ls4_leds_get() & 0x1F, 0x03);
+
+    /* A byte spans the bottom eight, so it lends three mode lights. */
     ls4_proto_write(0xF0); ls4_proto_write(0xA5);
-    check("&F0 puts one byte on the bar", ls4_leds_get(), 0xA5);
-    check("  and the mode comes back", ls4_proto_mode(), LS4_MODE_SSA1_SP0);
+    check("&F0 puts a byte across 0-7", ls4_leds_get() & 0xFF, 0xA5);
+    ls4_proto_write(0xE2);
+    check("a mode change takes the bar back", ls4_leds_get() >> 5, 0x09);
 
-    /* Echo-byte mode, from LambdaSpeak FS: the bar is an 8-bit output port
-       and the CPC owns it until &FF. */
     ls4_proto_write(LS4_CB_ECHO);
-    for (unsigned i = 0; i < 4; i++) ls4_proto_write((uint8_t)(1u << i));
-    check("&C4 echoes every byte", ls4_leds_get(), 8);
-    ls4_proto_write(0x7F);
-    check("  including one that is not a mode", ls4_leds_get(), 0x7F);
+    ls4_proto_write(0x3C);
+    check("&C4 echoes", ls4_leds_get() & 0xFF, 0x3C);
+    ls4_leds_level(30000);
+    check("  and audio cannot take it", ls4_leds_get() & 0xFF, 0x3C);
     ls4_proto_write(0xFF);
     check("&FF leaves echo-byte mode", ls4_proto_mode() != LS4_MODE_ECHO, 1);
-
-    /* Entering a mode holds the pattern, so it stays readable in exactly
-       the modes that stream audio continuously and would otherwise keep the
-       meter on the bar forever. */
-    ls4_proto_write(0xE3);                          /* Amdrum */
-    check("&E3 shows Amdrum, 00100", ls4_leds_get(), 0x04);
-    ls4_leds_level(30000);
-    check("  and audio does not steal it yet", ls4_leds_get(), 0x04);
-    for (int i = 0; i < 46; i++) ls4_leds_tick();   /* let the hold expire */
-    ls4_leds_level(30000);
-    check("  after the hold, the meter takes over", ls4_leds_get(), 0xFF);
-
-    /* The meter: a bar graph, and it falls back. */
-    ls4_leds_level(30000);
-    check("loud -> eight segments", ls4_leds_get(), 0xFF);
-    ls4_leds_level(1000);
-    check("quiet, but peak holds", ls4_leds_get(), 0xFF);
-    for (int i = 0; i < 8; i++) ls4_leds_tick();
-    ls4_leds_level(1000);
-    check("after decay, two segments", ls4_leds_get(), 0x03);
-    ls4_leds_level(12000);
-    check("a louder hit, six", ls4_leds_get(), 0x3F);
 
     printf("\n%s\n", fails ? "FAILURES" : "all checks passed");
     return fails ? 1 : 0;

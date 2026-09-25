@@ -1,81 +1,74 @@
 # The LED bar
 
-Eight segments in a DIL socket. That is LambdaSpeak FS's arrangement and the
-good one: pull the bar out, put DuPont wires in the socket, and the same
-eight lines are a general-purpose output port for the CPC.
+**Ten segments**, in a DIL socket.
 
-Four things want the bar. In descending priority:
+Ten rather than eight for two reasons. Ten-segment bars are the easy size to
+buy -- eight is the awkward one -- and ten is exactly enough to stop the
+meter and the mode fighting over the same lights.
+
+```
+        9 8 7 6 5     4 3 2 1 0
+        └───────┘     └───────┘
+          mode          meter
+      EPS SPO AM DK SSA1
+```
+
+The bottom five are a level meter, the top five are the mode, and **both are
+on at once**. That matters most in Amdrum and LambdaDrum, where the audio
+never stops: with eight shared segments the meter claimed the bar on the
+first sample and the mode flashed past unread. No timers, no priority
+juggling -- there is simply room for both.
+
+## The output port
+
+The bottom **eight** segments are also a general-purpose 8-bit output port.
+Pull the bar out of its socket, put DuPont wires in, and the CPC has eight
+digital lines.
 
 | | |
 |---|---|
-| `&C4` echo-byte | the CPC owns it outright, until `&FF` |
-| `&F0` + one byte | stays up until the next mode change |
-| the mode, just after changing | held for about 1.5 s |
-| the level meter | while audio is playing |
-| the mode | otherwise |
+| `&F0` + one byte | LambdaSpeak 3's: show a byte, until the next mode change |
+| `&C4` echo-byte | LambdaSpeak FS's: every byte from here on, until `&FF` |
 
-## Why the mode is held
+A byte spans segments 0-7, so while one is up it borrows three of the five
+mode lights. The top two survive, and a mode change takes the bar back --
+except in echo-byte mode, where the CPC owns the port outright and keeps it.
 
-One bar cannot show two things, and the naive priority -- meter whenever
-there is audio, mode otherwise -- fails in exactly the modes you most want
-to check. Amdrum and LambdaDrum stream audio continuously, so the meter
-would claim the bar on the first sample and never give it back: `00100`
-would flash past too quickly to read, and then never return.
+`&C4` is FS's and the better of the two: a mode rather than a one-shot, so
+the CPC can drive the port continuously without a control byte between every
+value. An earlier draft of this project used `&C4` for a ROM-emulation
+enable, which collided with FS and was redundant besides -- a ROM slot with
+no number assigned already answers to nothing, so `&D0 slot 255` is the off
+switch.
 
-So entering a mode holds its pattern for about 1.5 seconds before the meter
-may take over. Select a mode, read it, and then watch the audio. A reset
-does the same, so a card that comes up already in some mode says which.
+## The meter
 
-A byte put up with `&F0` is not on a timer: it was asked for explicitly, and
-the CPC may be driving the bar as an output port rather than as a display.
-The next mode change releases it.
+Five segments, thresholds about 7 dB apart, so a 35 dB window. Linear steps
+would leave the bar dark until the signal was nearly clipping. The peak is
+held and decays at about 30 Hz, which makes it fall back like a meter rather
+than latch at the loudest thing that ever happened.
 
-## Where each came from
+It is fed from the audio path rather than from any mode, so **everything**
+drives it: LambdaDrum, Amdrum, DECtalk, Epson and the SP0256 emulation.
+Amdrum is the one exception to the route, since it bypasses the mixer and
+writes the PWM directly, so it feeds the meter from there.
 
-**`&F0`** is LambdaSpeak 3's: one control byte, one data byte, and that byte
-appears on the LED outputs. Implemented as it was.
+LambdaSpeak 3 showed the incoming allophone bytes during the SP0256 modes
+instead. The meter is more useful and is what runs here, on those modes too.
 
-**`&C4`** is LambdaSpeak FS's echo-byte mode, and it is the better idea --
-a mode rather than a one-shot, so the CPC can drive the port continuously
-without a control byte between every value. An earlier draft of this project
-used `&C4` for a ROM-emulation enable, which would have collided with FS.
-That enable turned out to be redundant anyway: a ROM slot with no number
-assigned already answers to nothing, so `&D0 slot 255` is the off switch and
-`&C4` goes back to FS's meaning.
-
-**The level meter** is FS's "lightshow". On LambdaSpeak FS it was offered
-with an off switch, and there was a real reason: that board sampled the CPC
-data bus in a tight loop, so time spent on the meter was time not spent
-reading samples, and the Amdrum modes traded one against the other.
-
-That trade does not exist here. The mixer already has each sample in a
-register, so the meter costs one comparison per sample and a write only when
-the pattern changes. There is no option to turn it off and no control byte
-spent on one.
-
-It runs on whatever is playing, because it is fed from the audio path rather
-than from any particular mode: **LambdaDrum, Amdrum, DECtalk, Epson and the
-SP0256 emulation all drive it.** Amdrum is the one exception to the route,
-since it bypasses the mixer and writes the PWM directly -- it feeds the meter
-from there instead.
-
-## The meter itself
-
-A bar graph, not a bit pattern: n segments lit for the current peak. The
-thresholds are 6 dB apart rather than linear, because eight linear steps
-would sit dark until the signal was nearly clipping.
-
-The peak is held and decays at about 30 Hz, which is what makes the bar fall
-back like a meter instead of latching at the loudest thing that ever
-happened.
+LambdaSpeak FS offered an Amdrum mode with its lightshow turned off, and had
+a good reason: that board sampled the CPC data bus in a tight loop, so time
+spent on the meter was time not spent reading samples. That trade does not
+exist here -- the mixer already has each sample in a register, so the meter
+costs one comparison per sample and a pin write only when the pattern
+changes. No option, and no control byte spent on one.
 
 ## The mode patterns
 
-Five of the eight segments show the mode, in LambdaSpeak 3's own encoding --
-`EPS SPO AM DK SSA1`, straight from its `leds.txt` -- so the bar reads the
-same on both boards.
+LambdaSpeak 3's own encoding, straight from its `leds.txt`, so the bar reads
+the same on both boards.
 
-| Pattern | Mode |
+| `EPS SPO AM DK SSA1` | Mode |
 |---|---|
 | `00000` | serial |
 | `10000` | DECtalk |
@@ -87,7 +80,7 @@ same on both boards.
 | `00100` | Amdrum |
 | `01111` | LambdaDrum |
 
-LambdaSpeak 3 also has VCC, SBY, LRQ, RDY and TR on a ten-segment bar, with
-the SP0256's own standby and load-request pins wired to two of them. Those
-are emulated here rather than physical, so they are not on the bar; the five
-mode bits are what carries over.
+LambdaSpeak 3's ten segments were VCC, SBY, LRQ, RDY, TR and those five mode
+lights. Here the five mode lights carry over and the other five become the
+meter: VCC is better served by a discrete power LED, and SBY and LRQ are
+emulated rather than physical pins.

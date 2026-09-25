@@ -1,86 +1,77 @@
 /* The LED bar. LambdaSpeak 4, GPL-3. */
 #include "ls4_leds.h"
 
-static ls4_led_src_t src;
-static uint8_t       byte_val, mode_val, level_val;
-static uint8_t       peak;          /* decays, so the meter is readable */
+static uint8_t  byte_val;       /* &F0 / echo-byte: spans segments 0-7     */
+static uint8_t  mode_val;       /* five bits, shown on segments 5-9        */
+static uint8_t  meter_val;      /* bar graph, segments 0-4                 */
+static uint8_t  peak;           /* decays, so the meter reads as a meter   */
+static uint8_t  showing_byte;   /* a byte is up, from &F0 or echo-byte     */
+static uint8_t  echo;           /* echo-byte mode: the CPC owns the port   */
 
-/* Ticks during which the meter may not take the bar. Without it the mode
-   would be unreadable in exactly the modes you most want to check: Amdrum
-   and LambdaDrum stream audio continuously, so the meter would claim the
-   bar on the first sample and never give it back. Changing mode therefore
-   holds the pattern for a moment first, and the meter resumes after. */
-#define MODE_HOLD_TICKS 45u         /* about 1.5 s at the 30 Hz tick */
-static uint8_t mode_hold;
-
-__attribute__((weak)) void ls4_leds_write(uint8_t b) { (void)b; }
+__attribute__((weak)) void ls4_leds_write(uint16_t b) { (void)b; }
 
 /* The meter is fed from the audio path -- per buffer from the mixer, and per
-   CPC write in Amdrum mode, which is tens of thousands of times a second. So
-   the pins are only touched when the pattern actually changes. */
+   CPC write in Amdrum mode, tens of thousands of times a second -- so the
+   pins are only touched when the pattern actually changes. */
 static void refresh(void)
 {
-    static int     have_last;
-    static uint8_t last;
-    uint8_t v = src == LS4_LED_ECHO  ? byte_val
-              : src == LS4_LED_BYTE  ? byte_val
-              : src == LS4_LED_LEVEL ? level_val
-                                     : mode_val;
+    static int      have_last;
+    static uint16_t last;
+    uint16_t v;
+
+    if (showing_byte) {
+        /* A byte covers segments 0-7, so the two top mode lights survive
+           and the other three are lent out for the duration. */
+        v = (uint16_t)byte_val | ((uint16_t)(mode_val & 0x18u) << LS4_LED_MODE_SHIFT);
+    } else {
+        v = (uint16_t)meter_val
+          | ((uint16_t)(mode_val & 0x1Fu) << LS4_LED_MODE_SHIFT);
+    }
+
     if (have_last && v == last) return;
     last = v; have_last = 1;
     ls4_leds_write(v);
 }
 
-/* &F0 and echo-byte both land here. A byte put up with &F0 stays up: it was
-   asked for explicitly, and the CPC may be using the bar as an output port
-   rather than as a display. The next mode change releases it. */
 void ls4_leds_byte(uint8_t b)
 {
-    byte_val = b;
-    if (src != LS4_LED_ECHO) src = LS4_LED_BYTE;
+    byte_val     = b;
+    showing_byte = 1;
     refresh();
 }
 
 void ls4_leds_echo(int on)
 {
-    src = on ? LS4_LED_ECHO : LS4_LED_MODE;
+    echo = on ? 1u : 0u;
+    if (!on) showing_byte = 0;
     refresh();
 }
 
 void ls4_leds_mode(uint8_t pattern)
 {
-    mode_val  = pattern;
-    mode_hold = MODE_HOLD_TICKS;
-    if (src != LS4_LED_ECHO) src = LS4_LED_MODE;
+    mode_val = pattern;
+    /* Selecting a mode takes the bar back from a byte put up with &F0. Echo
+       mode keeps it, because there the CPC owns the port outright. */
+    if (!echo) showing_byte = 0;
     refresh();
 }
 
-/* A bar graph, not a bit pattern: n lit segments for the current peak. The
-   thresholds are roughly 6 dB apart, so the meter behaves like an ear rather
-   than like a linear scale -- eight linear steps would sit dark until the
-   signal was almost clipping. */
+/* A bar graph over five segments rather than eight, with thresholds about
+   7 dB apart: a 35 dB window, which is what a level meter wants. Linear
+   steps would sit dark until the signal was nearly clipping. */
 void ls4_leds_level(int16_t sample)
 {
     uint16_t mag = (uint16_t)(sample < 0 ? -(int32_t)sample : sample);
     uint8_t  n   = 0;
 
-    if (mag > 256)   n = 1;
-    if (mag > 724)   n = 2;
-    if (mag > 1448)  n = 3;
-    if (mag > 2896)  n = 4;
-    if (mag > 5793)  n = 5;
-    if (mag > 11585) n = 6;
-    if (mag > 16384) n = 7;
-    if (mag > 23170) n = 8;
+    if (mag > 600)   n = 1;
+    if (mag > 1800)  n = 2;
+    if (mag > 5000)  n = 3;
+    if (mag > 13000) n = 4;
+    if (mag > 26000) n = 5;
 
     if (n > peak) peak = n;
-    if (!peak) { if (src == LS4_LED_LEVEL) { src = LS4_LED_MODE; refresh(); } return; }
-
-    level_val = (uint8_t)((1u << peak) - 1u);
-    /* Echo-byte mode owns the bar outright, a byte from &F0 keeps it until
-       the mode changes, and a just-changed mode keeps it for a moment. */
-    if (src == LS4_LED_ECHO || src == LS4_LED_BYTE || mode_hold) return;
-    src = LS4_LED_LEVEL;
+    meter_val = (uint8_t)((1u << peak) - 1u);
     refresh();
 }
 
@@ -88,14 +79,15 @@ void ls4_leds_level(int16_t sample)
    latch at whatever the loudest moment was and never come down. */
 void ls4_leds_tick(void)
 {
-    if (peak) peak--;
-    if (mode_hold) {
-        if (--mode_hold == 0 && src == LS4_LED_MODE) refresh();
-    }
+    if (!peak) return;
+    peak--;
+    meter_val = (uint8_t)((1u << peak) - 1u);
+    refresh();
 }
 
-uint8_t ls4_leds_get(void)
+uint16_t ls4_leds_get(void)
 {
-    return src == LS4_LED_LEVEL ? level_val
-         : src == LS4_LED_MODE  ? mode_val : byte_val;
+    if (showing_byte)
+        return (uint16_t)byte_val | ((uint16_t)(mode_val & 0x18u) << LS4_LED_MODE_SHIFT);
+    return (uint16_t)meter_val | ((uint16_t)(mode_val & 0x1Fu) << LS4_LED_MODE_SHIFT);
 }

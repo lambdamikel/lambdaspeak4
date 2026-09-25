@@ -1,21 +1,25 @@
 /* The LED bar.  LambdaSpeak 4, GPL-3.
  *
- * Eight segments in a DIL socket, which is LambdaSpeak FS's arrangement and
- * the good one: pull the bar out, put DuPont wires in, and the same eight
- * lines are a general-purpose output port for the CPC.
+ * Ten segments, because ten-segment bars are the easy ones to buy -- eight
+ * is the awkward size -- and because ten happens to solve a real problem
+ * that eight could only paper over.
  *
- * Four things want the bar, in descending priority:
+ * The bar is split. The bottom five are a level meter, the top five are the
+ * mode, and both are on at once, so the mode stays readable in Amdrum and
+ * LambdaDrum where the audio never stops. With eight shared segments the
+ * meter took the bar on the first sample and the mode flashed past unread.
  *
- *   1. echo-byte mode (&C4) -- the CPC owns it outright
- *   2. a byte sent with &F0 -- until something else claims it
- *   3. a level meter, while sample audio is playing
- *   4. the current mode, otherwise
+ *     9 8 7 6 5   4 3 2 1 0
+ *     └───────┘   └───────┘
+ *       mode        meter
+ *     EPS SPO AM
+ *      DK SSA1
  *
- * LambdaSpeak FS had to offer an Amdrum mode with the meter turned off,
- * because running it cost PCM quality on an ATmega sampling the data bus in
- * a tight loop. That trade does not exist here -- the mixer already has the
- * sample in hand, so the meter is a comparison and a shift -- so there is no
- * option to turn it off and no control byte spent on one.
+ * The eight bottom segments double as a general-purpose output port, which
+ * is LambdaSpeak FS's echo-byte mode (&C4) and LambdaSpeak 3's &F0: pull the
+ * bar out of its DIL socket and put DuPont wires in. A byte therefore spans
+ * segments 0-7 and covers three of the mode lights while it is up, which is
+ * the one case where the split gives way.
  */
 #ifndef LS4_LEDS_H
 #define LS4_LEDS_H
@@ -24,23 +28,20 @@
 extern "C" {
 #endif
 
-typedef enum {
-    LS4_LED_MODE = 0,   /* showing what mode the card is in      */
-    LS4_LED_BYTE,       /* showing a byte from &F0               */
-    LS4_LED_ECHO,       /* echo-byte mode: the CPC owns the port */
-    LS4_LED_LEVEL       /* bar-graph meter on the audio          */
-} ls4_led_src_t;
+#define LS4_LED_SEGMENTS 10
+#define LS4_LED_METER_SEGMENTS 5   /* bits 0-4 */
+#define LS4_LED_MODE_SHIFT 5       /* bits 5-9 */
 
-void    ls4_leds_byte(uint8_t b);       /* &F0, and echo-byte mode      */
-void    ls4_leds_echo(int on);          /* &C4 in and out               */
-void    ls4_leds_mode(uint8_t pattern); /* five mode bits, see leds.txt */
-void    ls4_leds_level(int16_t sample); /* fed from the mixer           */
-uint8_t ls4_leds_get(void);             /* what the eight lines show    */
-void    ls4_leds_tick(void);            /* decays the meter             */
+void     ls4_leds_byte(uint8_t b);       /* &F0, and echo-byte mode      */
+void     ls4_leds_echo(int on);          /* &C4 in and out               */
+void     ls4_leds_mode(uint8_t pattern); /* five mode bits, see leds.txt */
+void     ls4_leds_level(int16_t sample); /* fed from the mixer           */
+uint16_t ls4_leds_get(void);             /* what the ten lines show      */
+void     ls4_leds_tick(void);            /* decays the meter             */
 
 /* Overridden by the firmware to drive the pins; the host harness just
    watches the value. */
-void    ls4_leds_write(uint8_t b);
+void     ls4_leds_write(uint16_t b);
 
 #ifdef __cplusplus
 }
