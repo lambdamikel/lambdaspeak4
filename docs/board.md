@@ -59,8 +59,8 @@ refresh and the light pen is left alone.
 | 37 | /BUSRQ | — | — not connected |
 | 38 | /BUSAK | — | — not connected |
 | 39 | READY | — | — not connected |
-| 40 | /BRST | — | — not connected |
-| 41 | /RSET | GP44 | U4 74LVC245 |
+| 40 | /BRST | — | `SW3`, CPC reset button — optional |
+| 41 | /RSET | GP46 | U4 74LVC245 |
 | 42 | /ROMEN | GP28 | U4 74LVC245 |
 | 43 | ROMDIS | GP29 | U5 74LVC32, 2k2 pull-down |
 | 44 | /RAMRD | — | — not connected |
@@ -130,9 +130,10 @@ else lives from GP32 up.
 | GP32 | AUDIO | 8-bit PWM, 586 kHz carrier |
 | GP33/GP34 | SDA/SCL | DS3231 clock |
 | GP35-GP44 | LED0-9 | the ten-segment bar; GP35-42 double as an 8-bit port |
-| GP46 | /RSET | CPC pin 41, so a machine reset resets the card |
 | GP45 | — | spare |
+| GP46 | /RSET | CPC pin 41, so a machine reset reaches the card as a signal |
 | GP47 | — | **PSRAM chip select** on the PGA2350, via a cuttable trace |
+| — | RUN | `SW1`, the card's own reset — a module pin, not a GPIO |
 
 ### Choosing the module
 
@@ -493,12 +494,16 @@ does not need.
 | `C9` | 1 | 10 µF | radial, 5 mm | reservoir on the 5 V rail |
 | `C10` | 1 | 100 nF | ceramic | decoupling at `OK1` |
 | `C11` | 1 | 47 µF | radial | bulk on the 3.3 V rail, beside `A1` |
+| `C12` | 1 | 100 nF | ceramic | debounce, across `SW1` |
+| `C13` | 1 | 100 nF | ceramic | decoupling at `A1` |
+| `C14` | 1 | 10 µF | radial | bulk beside `U1`–`U4`, the bus buffers |
 | `RV1` | 1 | 20 kΩ | Piher PT-6 trimmer | line-out level |
 | `RV2` | 1 | 10 kΩ | Piher PT-6 trimmer | CPC SOUND injection level |
 | `DS1` | 1 | 10-segment LED bar | DIP-20, **in a socket** | mode, meter, and an 8-bit output port |
 | `OK1` | 1 | **`6N137`** (or `6N138`) | DIP-8 | MIDI in optocoupler — runs from **+5 V**, see MIDI |
-| `SW1` | 1 | — | 6 mm tactile | reset, to `A1`'s RUN pin — not a GPIO |
+| `SW1` | 1 | — | 6 mm tactile | **card reset**, to `A1`'s RUN pin — see Reset |
 | `SW2` | 1 | — | 2-way DIP | 1: CPC audio, 2: one pole or two |
+| `SW3` | 1 | — | 6 mm tactile | **CPC reset**, to `J1` pin 40 `/BRST` — optional |
 | `J1` | 1 | — | 2×25 right-angle shrouded IDC box header | CPC expansion, MX4 |
 | `J2` | 1 | — | 1 × 4 header | UART: MP3 module, FTDI, or MIDI |
 | `J3` | 1 | — | 1 × 4 header | I2C: DS3231 |
@@ -527,6 +532,69 @@ The 74LVC family is the right part for one specific reason, the same one
 Perfect Paul II gives: its inputs have no clamp diode to VCC, so a 3.3 V
 part tolerates 5 V in. 74HC or 74LV would conduct the CPC's +5 V into the
 3.3 V rail.
+
+## Reset
+
+Two buttons, doing different things, as LambdaSpeak 3 has.
+
+```
+   SW1 ──┬── A1 RUN pin        card reset
+         │
+      [C12 100n]
+         │
+        GND ── SW1 other side
+
+   SW3 ───── J1 pin 40 (/BRST)  CPC reset
+        └──── GND
+```
+
+**`SW1` resets the card.** It pulls the module's `RUN` pin to ground. `RUN`
+is active low and has an internal pull-up inside the RP2350, so the button
+alone is sufficient and no external pull-up is needed. `C12`, 100 nF across
+the switch, debounces it -- the same arrangement Perfect Paul II uses on its
+own reset.
+
+`RUN` is not a GPIO and is not in the pin map. On the Core2350B it is on
+`P2`; on the PGA2350 it is a named pin.
+
+This is a *hardware* reset, distinct from the `&FF` control byte, which
+restarts the protocol but leaves flash, the sample store and the ROM number
+map alone. `SW1` restarts the firmware itself.
+
+**`SW3` resets the CPC**, by pulling `/BRST` (connector pin 40) low.
+LambdaSpeak 3 has this and MegaLambda has it too, for the obvious reason:
+once a card is in the expansion port, the machine's own reset is behind it.
+Optional, and one part.
+
+Note the asymmetry: the card can reset the CPC, and the CPC's reset reaches
+the card only as a *signal* on GP46, not as a reset. That is deliberate --
+a machine reset should not abandon a sample upload halfway through. The
+firmware can decide what a CPC reset means; `SW1` is the one that restarts
+it unconditionally.
+
+## Decoupling
+
+One 100 nF ceramic at every IC, as close to its supply pin as the layout
+allows, plus bulk where current is drawn in bursts.
+
+| | |
+|---|---|
+| `C4`–`C8` | 100 nF at `U1`–`U5` |
+| `C10` | 100 nF at `OK1` |
+| `C13` | 100 nF at `A1` |
+| `C9` | 10 µF, reservoir on the incoming 5 V |
+| `C11` | 47 µF, bulk on the 3.3 V rail beside `A1` |
+| `C14` | 10 µF, bulk beside the bus buffers |
+
+`C14` is the one that is easy to leave out and shouldn't be. `U1`–`U4` can
+switch twenty-four lines within a few nanoseconds of each other on a bus
+cycle, and each of those edges draws its charge from somewhere. A single
+100 nF per package supplies the high-frequency part; the bulk cap is what
+keeps the rail from sagging across a whole transition.
+
+The module carries its own decoupling and its own regulator, so `C13` and
+`C11` are belt and braces rather than strictly required -- but they cost
+almost nothing and the alternative is finding out on a scope.
 
 ## Power
 
