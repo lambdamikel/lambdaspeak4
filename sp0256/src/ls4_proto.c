@@ -1,6 +1,9 @@
 /* LambdaSpeak 4, GPL-3. */
 #include "ls4_proto.h"
 #include "sp0256_speak.h"
+#include "allophone_map.h"
+#include <stdio.h>
+#include <string.h>
 
 /* Weak so the host harness can capture samples instead of driving hardware. */
 __attribute__((weak)) void ls4_audio_sample(uint8_t level) { (void)level; }
@@ -13,26 +16,80 @@ __attribute__((weak)) int  ls4_speak_idle(void) { return 1; }
 static char text_buf[TEXT_MAX + 1];
 static int  text_len;
 
+/* Allophones arriving the same way in the &ED / &EC modes. They are held
+   rather than spoken one at a time, because DECtalk needs the whole word to
+   coarticulate it -- speaking each allophone alone is what made LambdaSpeak
+   3's emulation modes sound clipped. */
+#define ALLO_MAX 200
+static uint8_t allo_buf[ALLO_MAX];
+static int     allo_len;
+
+/* Nothing new for this long means the utterance is over. LambdaSpeak 3 calls
+   this the flush delay and makes it configurable; 120 ms is its default. */
+#define FLUSH_DELAY_MS 120
+static uint32_t last_write_ms;
+static int      allo_dirty;      /* a write happened since the last tick */
+
+static ls4_allo_timing_t allo_timing = LS4_ALLO_TIMING_PAUSES;
+
+static ls4_mode_t mode;
+static ls4_mode_t mode_before_led;
+static uint8_t    led_byte;
+
+static int mode_is_allo_emu(ls4_mode_t m)
+{
+    return m == LS4_MODE_SSA1_EMU || m == LS4_MODE_DK_EMU;
+}
+
+static void speak_allophones(void)
+{
+    /* "[:phone arpa speak on][" + body + "]" -- two DECtalk symbols and an
+       optional <dddd> per allophone, so six characters each is ample. */
+    char line[32 + ALLO_MAX * 8];
+    int  n;
+
+    if (!allo_len) return;
+    n = snprintf(line, sizeof line, "[:phone arpa speak on][");
+    if (ls4_allo_to_dectalk(allo_buf, (size_t)allo_len,
+                            line + n, sizeof line - (size_t)n - 2,
+                            allo_timing) < sizeof line - (size_t)n - 2) {
+        strcat(line, "]");
+        ls4_speak_line(line);
+    }
+    allo_len = 0;
+}
+
 static void speak_buffered(void)
 {
+    if (mode_is_allo_emu(mode)) { speak_allophones(); return; }
     if (!text_len) return;
     text_buf[text_len] = 0;
     ls4_speak_line(text_buf);
     text_len = 0;
 }
 
-static ls4_mode_t mode;
-static ls4_mode_t mode_before_led;
-static uint8_t    led_byte;
-
 void ls4_proto_reset(void)
 {
-    /* LambdaSpeak 3 comes up in SSA-1 emulation, which is its DECtalk-backed
-       mode. Until DECtalk lands in stage 4 the nearest honest equivalent is
-       the SP0256-backed SSA-1 mode, which is also the more authentic one. */
-    mode = LS4_MODE_SSA1_SP0;
+    /* LambdaSpeak 3 comes up in &ED, the DECtalk-backed SSA-1 emulation, so
+       that SSA-1 software such as Roland in Space speaks without being
+       configured first. Now that DECtalk is here, so does this. */
+    mode = LS4_MODE_SSA1_EMU;
     text_len = 0;
+    allo_len = 0;
+    allo_dirty = 0;
     sp0256_speak_init();
+}
+
+void ls4_proto_set_allo_timing(ls4_allo_timing_t t) { allo_timing = t; }
+
+/* The flush timer for &ED / &EC. This layer has no clock of its own, so the
+   caller supplies one: a write only marks the buffer dirty, and the next
+   tick stamps it with the current time. */
+void ls4_proto_tick(uint32_t now_ms)
+{
+    if (allo_dirty) { last_write_ms = now_ms; allo_dirty = 0; return; }
+    if (!mode_is_allo_emu(mode) || !allo_len) return;
+    if ((uint32_t)(now_ms - last_write_ms) >= FLUSH_DELAY_MS) speak_allophones();
 }
 
 static void enter(ls4_mode_t m)
@@ -51,13 +108,16 @@ void ls4_proto_write(uint8_t b)
     if (b >= 0x80) {
         switch (b) {
         case LS4_CB_RESET:    ls4_proto_reset();          return;
-        case LS4_CB_SSA1_SP0: enter(LS4_MODE_SSA1_SP0);   return;
-        case LS4_CB_DK_SP0:   enter(LS4_MODE_DK_SP0);     return;
+        case LS4_CB_SSA1_SP0: speak_buffered(); enter(LS4_MODE_SSA1_SP0); return;
+        case LS4_CB_DK_SP0:   speak_buffered(); enter(LS4_MODE_DK_SP0);   return;
+        case LS4_CB_SSA1_EMU: speak_buffered(); enter(LS4_MODE_SSA1_EMU); return;
+        case LS4_CB_DK_EMU:   speak_buffered(); enter(LS4_MODE_DK_EMU);   return;
         case LS4_CB_AMDRUM:   enter(LS4_MODE_AMDRUM);     return;
         case LS4_CB_DECTALK:  speak_buffered(); enter(LS4_MODE_DECTALK); return;
         case LS4_CB_EPSON:    speak_buffered(); enter(LS4_MODE_EPSON);   return;
         case LS4_CB_FLUSH:    speak_buffered();              return;
-        case LS4_CB_STOP:     text_len = 0; ls4_speak_stop(); return;
+        case LS4_CB_STOP:     text_len = 0; allo_len = 0;
+                              ls4_speak_stop();              return;
         case LS4_CB_LED:      mode_before_led = mode;
                               mode = LS4_MODE_LED;        return;
         default:              return;   /* not implemented yet: ignore */
@@ -68,6 +128,16 @@ void ls4_proto_write(uint8_t b)
        six bits, so anything above 63 wraps exactly as the real chip does. */
     if (mode == LS4_MODE_SSA1_SP0 || mode == LS4_MODE_DK_SP0) {
         sp0256_speak_push(b & 0x3F);
+        return;
+    }
+
+    /* Same six-bit allophone stream, but held for DECtalk. The buffer is
+       flushed when it fills, when &DE arrives, or when the tick decides the
+       CPC has stopped writing. */
+    if (mode_is_allo_emu(mode)) {
+        allo_dirty = 1;          /* the tick stamps it; this layer has no clock */
+        allo_buf[allo_len++] = (uint8_t)(b & 0x3F);
+        if (allo_len == ALLO_MAX) speak_allophones();
         return;
     }
 
@@ -104,6 +174,15 @@ uint8_t ls4_proto_status(void)
         return (uint8_t)((sby ? 0x80 : 0) | (lrq_low ? 0 : 0x40));
     case LS4_MODE_DK_SP0:
         return (uint8_t)((sby ? 0x40 : 0) | (lrq_low ? 0 : 0x80));
+    /* The emulation modes are polled through the same port by the same
+       software, so they report the same bits -- driven by DECtalk, and by a
+       buffer that can always take another allophone until it is full. */
+    case LS4_MODE_SSA1_EMU:
+        return (uint8_t)((ls4_speak_idle() && !allo_len ? 0x80 : 0) |
+                         (allo_len < ALLO_MAX ? 0 : 0x40));
+    case LS4_MODE_DK_EMU:
+        return (uint8_t)((ls4_speak_idle() && !allo_len ? 0x40 : 0) |
+                         (allo_len < ALLO_MAX ? 0 : 0x80));
     case LS4_MODE_DECTALK:
     case LS4_MODE_EPSON:
         /* LambdaSpeak 3's native modes use 32 for READY, 0 for BUSY. */

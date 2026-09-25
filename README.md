@@ -56,8 +56,18 @@ leave on a single pin, so the summing op-amp and the ten-way routing DIP switch
 are gone. Dropping `pico_audio_pwm` for the mixer also removed the 96 MHz clock
 clamp its PIO program forced, so the chip runs at full speed.
 
-Next: the SSA-1 and DK'tronics emulation modes via DECtalk, then
-[stage 5](docs/stage5-lambdadrum.md).
+**Stage 4b: the DECtalk-backed SSA-1 and DK'tronics modes (`&ED` / `&EC`) --
+working.** An allophone stream is buffered and spoken by DECtalk. The
+allophone mapping was reworked against the DECtalk core's own phoneme table
+and against rendered audio: eleven of the 64 entries were wrong, the pause
+codes had lost their durations entirely, and a stray space after every
+allophone was breaking coarticulation across whole utterances. The details,
+with measurements, are in
+[`docs/allophone-mapping.md`](docs/allophone-mapping.md). `&ED` is also the
+reset default, as it is on LambdaSpeak 3, so SSA-1 software speaks without
+being configured first.
+
+Next: [stage 5](docs/stage5-lambdadrum.md), then the ROM Pico and MIDI.
 
 ## Licence
 

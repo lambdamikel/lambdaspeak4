@@ -3,9 +3,9 @@ CFLAGS   = -O2 -std=gnu11 -I../vendor -I../src -Wall
 CXXFLAGS = -O2 -std=gnu++11 -I../vendor -I../src -Wall
 COMMON = sp0256.o sp0256_al2.o sp0256_rom.o sp0256_speak.o
 OBJS = $(COMMON) render_wav.o
-OBJS2 = $(COMMON) ls4_proto.o cpc_stream.o
+OBJS2 = $(COMMON) ls4_proto.o allophone_map.o cpc_stream.o
 
-all: render_wav cpc_stream
+all: render_wav cpc_stream allo2dec
 
 render_wav: $(OBJS)
 	$(CXX) -o $@ $(OBJS)
@@ -20,6 +20,11 @@ sp0256_speak.o: ../src/sp0256_speak.c ; $(CC) $(CFLAGS) -c -o $@ $<
 render_wav.o: render_wav.c ; $(CC) $(CFLAGS) -c -o $@ $<
 
 ls4_proto.o: ../src/ls4_proto.c ; $(CC) $(CFLAGS) -c -o $@ $<
+allophone_map.o: ../src/allophone_map.c ; $(CC) $(CFLAGS) -c -o $@ $<
+allo2dec.o: allo2dec.c ; $(CC) $(CFLAGS) -c -o $@ $<
+
+allo2dec: allo2dec.o allophone_map.o
+	$(CC) -o $@ allo2dec.o allophone_map.o
 cpc_stream.o: cpc_stream.c ; $(CC) $(CFLAGS) -c -o $@ $<
 
-clean: ; rm -f $(COMMON) render_wav.o cpc_stream.o ls4_proto.o render_wav cpc_stream
+clean: ; rm -f $(COMMON) render_wav.o cpc_stream.o ls4_proto.o allophone_map.o allo2dec.o render_wav cpc_stream allo2dec

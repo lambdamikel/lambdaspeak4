@@ -6,6 +6,11 @@
    usage: cpc_stream out.wav E2 1B 07 2D 35        (hex, as the CPC would OUT)
           cpc_stream out.wav --hello
           cpc_stream out.wav --amdrum                (&E3, then PCM to &FFxx)
+          cpc_stream out.wav --emu                   (&ED, allophones to DECtalk)
+
+   In the &ED / &EC modes there is no audio here, because DECtalk is not part
+   of the host build: what those modes produce is a phoneme line, which is
+   printed so the mapping can be checked without hardware.
 */
 #include <stdio.h>
 #include <stdlib.h>
@@ -51,6 +56,14 @@ static int can_accept(void)
     return ls4_proto_mode() == LS4_MODE_DK_SP0 ? !(s & 0x80) : !(s & 0x40);
 }
 
+/* Overrides the weak stub in ls4_proto.c: on hardware this goes to DECtalk on
+   core 1, here it is printed, which is the whole point of --emu. */
+int ls4_speak_line(const char *t)
+{
+    printf("  DECtalk <- %s\n", t);
+    return 1;
+}
+
 /* Overrides the weak stub in ls4_proto.c: on hardware this drives the PWM,
    here it lands in the WAV -- the same routing, checked without a CPC. */
 void ls4_audio_sample(uint8_t level)
@@ -89,7 +102,16 @@ int main(int argc, char **argv)
 
     static uint8_t stream[4096]; int n = 0;
     int amdrum = !strcmp(argv[2], "--amdrum");
+    int emu    = !strcmp(argv[2], "--emu");
     if (amdrum) out_rate = AMDRUM_RATE;
+
+    if (emu) {
+        /* &ED, then "hello world" and "a clear anchor" as an SSA-1 driver
+           would send them: PA4 between words, PA5 to end the utterance. */
+        const uint8_t s1[] = { 0xED, 27,7,45,53, 3, 46,14,45,21, 4,
+                               0x0F, 3, 42,45,60, 3, 26,44,42,51, 4 };
+        memcpy(stream, s1, sizeof s1); n = sizeof s1;
+    }
 
     if (!strcmp(argv[2], "--hello")) {
         const uint8_t hello[] = { 0xE2, 27, 7, 45, 53, 3, 3 }; /* &E2 HH1 EH LL OW PA4 PA4 */
@@ -117,6 +139,13 @@ int main(int argc, char **argv)
 
     for (int i = 0; i < n; i++) {
         uint8_t b = stream[i];
+        if (emu) {
+            if (b < 0x80) printf("  %2d: write %3u (%s)\n", i, b,
+                                 ls4_allophones[b & 0x3F].name);
+            else          printf("  %2d: control &%02X\n", i, b);
+            ls4_proto_write(b);
+            continue;
+        }
         if (b < 0x80) {                       /* content: honour the handshake */
             long guard = 0;
             while (!can_accept()) {
@@ -132,6 +161,17 @@ int main(int argc, char **argv)
             printf("  %2d: control &%02X\n", i, b);
         }
         ls4_proto_write(b);
+    }
+
+    if (emu) {
+        /* Two ticks past the flush delay: the first stamps the last write,
+           the second finds the stream quiet and speaks. */
+        ls4_proto_tick(0);
+        ls4_proto_tick(1000);
+        printf("final: mode %d, status 0x%02X (%u)\n",
+               ls4_proto_mode(), ls4_proto_status(), ls4_proto_status());
+        fseek(out, 0, SEEK_SET); wav_header(nsamples); fclose(out);
+        return 0;
     }
 
     while (!sp0256_speak_idle() && nsamples < SP0256_SAMPLE_RATE * 60) tick();
