@@ -124,9 +124,8 @@ else lives from GP32 up.
 | GP32 | AUDIO | 8-bit PWM, 586 kHz carrier |
 | GP33/GP34 | SDA/SCL | DS3231 clock |
 | GP35-GP44 | LED0-9 | the ten-segment bar; GP35-42 double as an 8-bit port |
-| GP45 | /MUTE | the amplifier's shutdown pin |
 | GP46 | /RSET | CPC pin 41, so a machine reset resets the card |
-| GP47 | — | spare |
+| GP45, GP47 | — | spare |
 
 Two constraints are not negotiable, because PIO depends on them. A0-A15 must
 be consecutive from GP8, since one `IN` snapshots the whole address; and
@@ -170,59 +169,69 @@ U1 for that footprint costs nothing now and saves a respin later.
 
 ## Audio
 
-Perfect Paul II's filter topology, with one capacitor value changed.
+No amplifier. Perfect Paul II needs one because an Apple II has nowhere to
+send audio; a CPC has the SOUND pin on the expansion connector and the user
+has speakers. So the card offers a **line out** and a route **back into the
+CPC**, and lets whatever is downstream do the amplifying.
+
+That removes the PAM8403, its 5 V draw from the CPC's supply, the speaker
+header and the mute GPIO.
 
 ```
-              R1 1k            R2 1k           C3 10u
- GP32 ───────/\/\/\──┬────────/\/\/\──┬────────┤├───┐
- (PWM, 586 kHz)       │                │             │
-                  C1 15n           C2 15n         ┌──┴──┐
-                      │                │          │ RV1 │ 20k trimmer
-                     GND              GND         │     ├──── PAM8403 IN
-                                                  └──┬──┘
-                                                    GND
- GP43 ─────────────────────────────────────────────────────── PAM8403 /SHUTDOWN
+                R1 1k          R2 1k         C3 10u        RV1 20k
+ GP32 ─────────/\/\/\──┬──────/\/\/\──┬───────┤├──────────┬─┴─┐
+ (PWM 586 kHz)          │              │                   │   │
+                    C1 10n         C2 10n              GND ─┘   │ wiper
+                        │              │                       │
+                        │        C10 4n7                       ├── R16 100R ── tip  ┐ J9
+                        │         [SW2.2]                      ├── R17 100R ── ring ┘ 3.5 mm
+                       GND            GND                      │        sleeve ─ GND
+                                                               │
+                                                     [SW2.1] ──┴── R18 10k ── CPC pin 1
 ```
 
-**Why not 22 nF, as on Perfect Paul II.** That card only ever plays DECtalk,
-which is 11025 Hz and has nothing above 5.5 kHz, so a 7.2 kHz corner costs it
-nothing. This one also plays LambdaDrum, whose kits are recorded at 16 kHz
-and carry real content to 8 kHz -- a hi-hat is mostly up there. Measured on
-the demo kit, **23% of its energy sits above 5.5 kHz**. 15 nF moves the
-corner to 10.6 kHz and keeps that band:
+**`SW2`, a 2-way DIP.**
 
-| | 22 nF | **15 nF** | 10 nF |
-|---|---:|---:|---:|
-| corner | 7.2 kHz | **10.6 kHz** | 15.9 kHz |
-| 5.5 kHz (speech Nyquist) | −4.0 dB | **−2.1 dB** | −1.0 dB |
-| 8 kHz (kit top end) | −6.9 dB | **−3.9 dB** | −2.0 dB |
-| 586 kHz (carrier) | −76 dB | **−70 dB** | −63 dB |
+| | |
+|---|---|
+| `SW2.1` | route the mix into the CPC's own audio (connector pin 1) |
+| `SW2.2` | filter corner: open is bright, closed is standard |
 
-15 nF is the balance: it keeps the drums and still buries the carrier 70 dB
-down, about 520 µV at the amplifier input. 10 nF is brighter if the hats
-still sound soft, at the cost of 7 dB of carrier rejection, which there is
-room for.
+**On bypassing the filter.** It is worth being blunt about, because the
+instinct is reasonable and the result is not. The PWM carrier is a **3.3 Vpp
+square wave at 586 kHz**. Bypassing the filter does not give a wider audio
+band -- it puts that square wave on the cable, where it is an RF source
+looking for an antenna, and downstream line inputs slew-limit and
+intermodulate on it rather than ignoring it.
 
-**No jumper needed, and it was worth checking.** A switchable filter -- one
-corner for speech, another for samples -- is the right answer if the mixer
-runs at 11025 Hz, because then the two really do want different things and
-no single value serves both. Raising the mixer to 22050 removes the conflict
-instead: the output Nyquist becomes 11 kHz, every source fits underneath it,
-and one corner at 10.6 kHz suits all of them. Fixing it in the sample rate
-costs nothing on the board; fixing it with a jumper costs a part, a
-silkscreen legend and something for a user to get wrong.
+And there is nothing to gain. The mixer runs at 22050 Hz, so **nothing above
+11 kHz exists in the signal at all**; a wider filter cannot uncover content
+that was never there. So `SW2.2` moves the corner rather than removing it:
 
-C3 removes the mid-scale DC the PWM idles at, and RV1 is Perfect Paul II's
-20 kΩ Piher trimmer. Most PAM8403 modules have a pot of their own, in which
-case RV1 is omitted and the filter feeds the module directly.
+| `SW2.2` | corner | at 5 kHz | at 11 kHz | carrier on the cable |
+|---|---|---:|---:|---:|
+| open, bright | 15.9 kHz both stages | −0.8 dB | −3.4 dB | 2.4 mVpp |
+| closed, standard | 15.9 + 10.8 kHz | −1.2 dB | −4.8 dB | 1.7 mVpp |
+| *(bypassed)* | — | — | — | *3300 mVpp* |
 
-**Mute** on GP43, to the PAM8403's shutdown pin: class-D amplifiers thump on
-power-up, and holding shutdown until the PWM is idling at mid-scale avoids
-it.
+Both settings keep two poles. If a true bypass is ever wanted for
+measurement, it is a build option rather than a switch: leave `C1` and `C2`
+unfitted and link `R1`/`R2` out.
 
-**Into the CPC.** Pin 1 of the connector is SOUND, which lets a card inject
-audio into the machine's own output; LambdaSpeak 3 routed its mix there.
-Optional, through a series resistor and a blocking capacitor.
+**Levels.** The filter output swings about 3.3 Vpp centred on 1.65 V. `C3`
+removes the DC; `RV1`, Perfect Paul II's 20 kΩ Piher trimmer, sets the level
+once — around a third of travel gives roughly 1 Vpp, which is consumer line
+level.
+
+`R16`/`R17` feed tip and ring from the same mono signal, so a stereo plug
+hears it on both sides and a mono plug does not short ring to sleeve.
+
+`R18` at 10 kΩ into the CPC's SOUND pin follows LambdaSpeak 3, which uses
+10 kΩ series resistors in its routing matrix for the same job.
+
+**No thump to suppress.** Without a class-D amplifier there is nothing to
+mute: the PWM is initialised to mid-scale before the DMA starts, and `C3`
+blocks the DC step that follows. GP45 is free again.
 
 ## Serial, MP3 and MIDI
 
@@ -237,7 +246,8 @@ diode; MIDI out wants two 220 Ω resistors. No breakout board.
 ## Parts
 
 Deliberately the same parts as Perfect Paul II wherever they do the same job,
-so nothing new has to be ordered for them.
+so nothing new has to be ordered for them -- minus the amplifier, which a CPC
+does not need.
 
 | Ref | Qty | Value | Footprint | Function |
 |---|---:|---|---|---|
@@ -251,30 +261,31 @@ so nothing new has to be ordered for them.
 | `R3` | 1 | 2.2 kΩ | axial | ROMDIS pull-down |
 | `R4`–`R13` | 10 | 330 Ω | axial | LED bar series — see Current budget |
 | `R14`,`R15` | 2 | 220 Ω | axial | MIDI out |
-| `C1`,`C2` | 2 | 15 nF | ceramic | PWM low-pass, shunt — see Audio |
+| `R16`,`R17` | 2 | 100 Ω | axial | line out, tip and ring |
+| `R18` | 1 | 10 kΩ | axial | into the CPC's SOUND pin |
+| `C1`,`C2` | 2 | 10 nF | ceramic | PWM low-pass, shunt — see Audio |
+| `C10` | 1 | 4.7 nF | ceramic | switched in by `SW2.2` for the standard corner |
 | `C3` | 1 | 10 µF | radial, 5 mm | PWM DC block, + toward the filter |
 | `C4`–`C8` | 5 | 100 nF | ceramic | decoupling at U1–U5 |
 | `C9` | 1 | 10 µF | radial, 5 mm | reservoir on the 5 V rail |
-| `RV1` | 1 | 20 kΩ | Piher PT-6 trimmer | PAM8403 volume |
+| `RV1` | 1 | 20 kΩ | Piher PT-6 trimmer | output level, set once |
 | `DS1` | 1 | 10-segment LED bar | DIP-20, **in a socket** | mode, meter, and an 8-bit output port |
 | `OK1` | 1 | `6N138` or `H11L1` | DIP-8 | MIDI in optocoupler |
 | `SW1` | 1 | — | 6 mm tactile | reset |
+| `SW2` | 1 | — | 2-way DIP | 1: CPC audio, 2: filter corner |
 | `J1` | 1 | — | 50-way edge fingers | CPC expansion |
 | `J2` | 1 | — | 1 × 4 header | UART: MP3 module, FTDI, or MIDI |
 | `J3` | 1 | — | 1 × 4 header | I2C: DS3231 |
-| `J4`,`J5` | 2 | — | 1 × 7 header | PAM8403 module |
 | `J6`,`J7` | 2 | — | DIN-5 socket | MIDI in and out |
-| `J8` | 1 | — | 1 × 2 header | speaker |
+| `J9` | 1 | — | 3.5 mm stereo socket | line out |
 
 Off-board modules:
 
 | Qty | Part | Notes |
 |---:|---|---|
-| 1 | PAM8403 module (HW-104) | into `J4`/`J5`, as Perfect Paul II |
 | 1 | DS3231 module + CR2032 | into `J3` |
 | 1 | Catalex MP3 module | optional, into `J2` — or an FTDI cable, or MIDI |
 | 1 | 1N4148 | across the MIDI in optocoupler, the usual |
-| 1 | small 4–8 Ω speaker | to `J8`; keep its power modest, it comes from the CPC |
 
 **`DS1` must be red, yellow or green — not blue.** Blue and pure-green bars
 are InGaN, forward voltage around 3.2 V, which is above what a 3.3 V GPIO
@@ -303,9 +314,10 @@ milliamp or two. The 300 mA should be comfortable, but it is a budget with a
 number on it now rather than an assumption, and it is worth measuring once
 the board exists.
 
-The PAM8403 runs from +5 V directly and never touches the 3.3 V rail, which
-is what keeps the speaker off the regulator. Keep speaker power modest all
-the same -- it is the CPC's supply it is coming out of.
+With no amplifier on the card there is no speaker current to budget for at
+all: the outputs are line level into whatever is downstream. That makes the
++5 V side almost nothing beyond the module itself, and removes the one term
+that was genuinely unknown.
 
 ## Current budget, and the LED colour
 
@@ -379,12 +391,15 @@ Still open:
 1. **Daisy-chaining.** Whether this card must pass the bus through to a
    second connector, which changes buffering and loading. LambdaSpeak 3 did
    not; `CPCConnector` and `LambdaBoard` exist to do it separately.
-2. **Power budget.** The 3.3 V side has a number now -- the PGA2350's own
-   regulator, 300 mA -- and should sit well inside it. What is still unknown
-   is the +5 V side: the amplifier plus everything else against what the
-   expansion port will actually give on a 464 or 6128. Worth measuring.
+2. **Power budget.** Largely answered by dropping the amplifier: the 3.3 V
+   side has the PGA2350's own 300 mA regulator and sits well inside it, and
+   the +5 V side is now little more than the module. Still worth measuring
+   once, but no longer a question with a speaker in it.
 3. **Series resistors on D0–D7**, between the buffer and the connector, to
    bound the current if two drivers ever overlap.
+4. **What the CPC's SOUND pin actually wants.** 10 kΩ in series follows
+   LambdaSpeak 3, but the right level is worth checking by ear against the
+   AY once there is a board.
 4. **Whether the RP2350 should see /RSET at all.** Wiring CPC pin 41 to a
    GPIO lets the card notice a machine reset; wiring it to RUN would reset
    the chip outright, which would lose an in-progress sample upload. The
