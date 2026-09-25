@@ -125,24 +125,50 @@ static inline int16_t sp0256_pop(void)
     return sp0256_rs_next(&sp_rs, SP0256_INC, sp0256_speak_next_sample);
 }
 
-bool audio_mix_needs_fill(void) { return started && !direct && free_buf >= 0; }
+/* Filled in bounded chunks rather than a whole buffer at a time. A 256-sample
+   buffer is about 85 us of work, and the main loop cannot service the CPC bus
+   while it runs -- long enough for a Z80 poll loop to read a getter port
+   several times and find nothing queued. A 32-sample chunk is about 11 us,
+   which is inside one Z80 IN instruction. */
+#define FILL_CHUNK 32
+
+static int     fill_buf = -1;     /* buffer under construction, -1 if none */
+static int     fill_pos;
+static int32_t fill_peak;
+
+bool audio_mix_needs_fill(void)
+{
+    return started && !direct && (fill_buf >= 0 || free_buf >= 0);
+}
 
 void audio_mix_fill(void)
 {
-    int b = free_buf;
-    int32_t peak = 0;
-    if (b < 0) return;
-    free_buf = -1;
+    int b, end;
 
-    for (int i = 0; i < BUF_SAMPLES; i++) {
+    if (fill_buf < 0) {
+        if (free_buf < 0) return;
+        fill_buf  = free_buf;
+        free_buf  = -1;
+        fill_pos  = 0;
+        fill_peak = 0;
+    }
+    b   = fill_buf;
+    end = fill_pos + FILL_CHUNK;
+    if (end > BUF_SAMPLES) end = BUF_SAMPLES;
+
+    for (int i = fill_pos; i < end; i++) {
         int32_t v = (int32_t)dectalk_pop() + (int32_t)sp0256_pop()
                   + (int32_t)ld_next_sample();
         if (v >  32767) v =  32767;
         if (v < -32768) v = -32768;
         int level = (v >> 8) + 128;
         buf[b][i] = (uint16_t)(level < 0 ? 0 : (level > 255 ? 255 : level));
-        peak = (v < 0 ? -v : v) > peak ? (v < 0 ? -v : v) : peak;
+        fill_peak = (v < 0 ? -v : v) > fill_peak ? (v < 0 ? -v : v) : fill_peak;
     }
+
+    fill_pos = end;
+    if (fill_pos < BUF_SAMPLES) return;     /* more chunks to come */
+    fill_buf = -1;                          /* this buffer is complete */
 
     /* The lightshow. One peak per buffer -- 86 a second at 22050 -- which is
        faster than an eye needs and costs a comparison per sample. It runs on
@@ -150,7 +176,7 @@ void audio_mix_fill(void)
        to offer an Amdrum mode with this turned off, because there it meant
        sampling the data bus less often; here the mixer already has the value
        in a register. */
-    ls4_leds_level((int16_t)(peak > 32767 ? 32767 : peak));
+    ls4_leds_level((int16_t)(fill_peak > 32767 ? 32767 : fill_peak));
 }
 
 void audio_mix_direct(bool on)

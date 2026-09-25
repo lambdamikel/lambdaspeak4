@@ -1,8 +1,8 @@
 # A read-triggered handshake
 
-**Status: proposal.** Nothing here is implemented. Written in response to
-TFM's suggestion on the CPC Discord, so there is something concrete to argue
-with.
+**Status: implemented.** Both halves. Written in response to TFM's
+suggestion on the CPC Discord; this document now describes what the firmware
+does, and `sp0256/host/proto_test` checks it.
 
 ## What was suggested
 
@@ -168,6 +168,37 @@ So bulk reads must be fed by **DMA from a RAM buffer into the TX FIFO**, not
 by the CPU — the same shape as the ROM responder. Single-byte getters are
 fine from the CPU; `&F7` sample downloads are not, and would want this
 anyway.
+
+## As built
+
+**Change (i) is unconditional.** The five-step sequence is identical, but
+each step is advanced by a completed read rather than by a delay. The PIO
+read responder pushes a word when the CPC has taken a byte; `cpc_bus_poll()`
+drains those and calls `ls4_proto_read_event()`.
+
+`&E4`, `&E0` and `&E5` remain legal and now change nothing about timing --
+obsolete exactly as predicted.
+
+**Change (ii) is `&C7`.** One command, one read, one value: no busy byte, no
+255, no previous-value bookkeeping.
+
+**Leaving handshake mode costs no byte.** `&E4`, `&E0` and `&E5` ask for
+timed getters, which is the same as asking for the old five-step protocol,
+so they also clear it. The delay value they carry is ignored; the intent
+behind them is not.
+
+**Two implementation details that matter:**
+
+*Only one byte is queued while a sequence is in flight.* The TX FIFO is four
+deep and is normally kept full, because the ready byte is the same every
+time. During a getter that would hand the CPC up to four stale copies of a
+value that has already moved on, so the refill switches to one at a time.
+
+*The audio mixer now fills in 32-sample chunks.* A whole 256-sample buffer
+is about 85 us of work, during which the main loop cannot service the bus --
+long enough for a Z80 poll loop to read several times and find nothing
+queued. A chunk is about 11 us, inside one `IN` instruction. This bounds the
+main loop's worst case for everything, not just getters.
 
 ## What it buys
 

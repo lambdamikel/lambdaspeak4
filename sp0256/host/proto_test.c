@@ -38,16 +38,26 @@ void ls4_serial_write(uint8_t b) { if (ser_n < (int)sizeof ser) ser[ser_n++] = b
 
 /* The documented getter handshake: 0, then the value, then 255, then 0. The
    value is whatever was on the bus immediately before the 255. */
+/* The documented poll: watch for 255 and take the byte seen just before it.
+   Each read now advances the sequence, exactly as the PIO reports it. */
 static long read_getter(void)
 {
     long prev = -1, v;
     for (int i = 0; i < 40; i++) {
-        ls4_proto_tick((uint32_t)i * 30u);       /* slow BASIC-speed polling */
         v = ls4_proto_status();
+        ls4_proto_read_event();
         if (v == 255) return prev;
         prev = v;
     }
     return -2;
+}
+
+/* &C7: one command, one read, one value. */
+static long read_handshake(void)
+{
+    long v = ls4_proto_status();
+    ls4_proto_read_event();
+    return v;
 }
 
 int main(void)
@@ -72,6 +82,42 @@ int main(void)
     printf("  %s\n", last_line);
     check("voice letter used, not a digit", strstr(last_line,"[:nb]") != NULL, 1);
     check("rate 6 -> 165 words/min", strstr(last_line,"[:rate 165]") != NULL, 1);
+
+    printf("\nread-triggered handshake:\n");
+    /* Reads drive the sequence, so the getter delay commands change nothing
+       -- which is the point. Same answer whichever is selected. */
+    for (unsigned d = 0; d < 3; d++) {
+        ls4_proto_write((uint8_t[]){0xE4, 0xE0, 0xE5}[d]);
+        ls4_proto_write(0xC9);
+        check("  delay setting makes no difference", read_getter(), LS4_FIRMWARE_VERSION);
+    }
+    /* Exactly the documented sequence, one step per read. In DECtalk mode
+       the ready byte is 32. */
+    ls4_proto_write(0xB4);                          /* voice 4, to have a value */
+    ls4_proto_write(0xCD);
+    check("  step 1 is busy, 0", ls4_proto_status(), 0);
+    ls4_proto_read_event();
+    check("  step 2 is the value", ls4_proto_status(), 4);
+    ls4_proto_read_event();
+    check("  step 3 is the 255 sentinel", ls4_proto_status(), 255);
+    ls4_proto_read_event();
+    check("  step 4 is 0", ls4_proto_status(), 0);
+    ls4_proto_read_event();
+    check("  then the mode's ready byte", ls4_proto_status(), 32);
+
+    /* &C7 shortens it to one read. */
+    ls4_proto_write(LS4_CB_HANDSHAKE);
+    ls4_proto_write(0xC9);
+    check("&C7: one read gives the value", read_handshake(), LS4_FIRMWARE_VERSION);
+    check("  and the card is ready again", ls4_proto_status(), 32);
+    ls4_proto_write(0xCD);
+    check("&C7: again, no sentinel", read_handshake(), 4);
+
+    /* &E4 asks for timed getters, which is also how you leave handshake
+       mode -- no byte spent on an off switch. */
+    ls4_proto_write(0xE4);
+    ls4_proto_write(0xCD);
+    check("&E4 returns to the five-step protocol", read_getter(), 4);
 
     printf("\nclock (&DD, &DC, &D3-&D9):\n");
     ls4_proto_write(0xDD); printf("  &DD %s\n", last_line);
@@ -123,10 +169,15 @@ int main(void)
     check("upload left the mode", ls4_proto_mode() != LS4_MODE_LAMBDADRUM, 1);
 
     ls4_proto_write(0xF7); ls4_proto_write(3); ls4_proto_write(1);
+    /* A download is read-driven too: each byte is handed over when the CPC
+       actually takes the previous one. */
     long ok = 1;
-    for (unsigned i = 0; i < LD_PAGE_BYTES; i++)
+    for (unsigned i = 0; i < LD_PAGE_BYTES; i++) {
         if (ls4_proto_status() != (uint8_t)(i & 0xFF)) { ok = 0; break; }
+        ls4_proto_read_event();
+    }
     check("&F7 reads the same page back", ok, 1);
+    check("  and stops at the end", ls4_proto_read_pending(), 0);
 
     ls4_proto_write(0xF8);
     check("&F8 erase leaves 0xFF", ld_store()[3*LD_PAGE_BYTES + 10], 255);

@@ -33,6 +33,7 @@ typedef enum {
 #define LS4_CB_RESET      0xFF
 #define LS4_CB_LED        0xF0   /* one byte to the LED bar                */
 #define LS4_CB_ECHO       0xC4   /* echo-byte mode, from LambdaSpeak FS     */
+#define LS4_CB_HANDSHAKE  0xC7   /* short getters: one command, one read    */
 #define LS4_CB_AMDRUM     0xE3
 #define LS4_CB_EPSON      0xEF
 #define LS4_CB_DECTALK    0xEE
@@ -85,6 +86,12 @@ void       ls4_proto_set_allo_timing(ls4_allo_timing_t t);
 int16_t    ls4_proto_drum_sample(void);
 void       ls4_proto_write(uint8_t b);   /* a CPC write to &FBEE            */
 uint8_t    ls4_proto_status(void);       /* what a CPC read of &FBEE gives  */
+
+/* Called when the CPC has actually completed a read. The read cycle is what
+   advances a getter or a download, rather than a timer -- see
+   docs/read-triggered-handshake.md. */
+void       ls4_proto_read_event(void);
+int        ls4_proto_read_pending(void);
 ls4_mode_t ls4_proto_mode(void);
 uint8_t    ls4_proto_led(void);          /* last byte sent to the LED bar   */
 

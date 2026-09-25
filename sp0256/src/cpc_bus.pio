@@ -75,6 +75,9 @@ flush:
     mov osr, null
     out pindirs, 8          ; let go of the bus
     set pins, 0             ; '245 listens again
+    push noblock            ; a read of our port completed -- ISR is null
+                            ; here, so this is an event, not data. The bus
+                            ; cycle is over, so it costs no timing budget.
 skip:
     wait 1 gpio 25          ; sit out the rest of the cycle rather than spin
 .wrap

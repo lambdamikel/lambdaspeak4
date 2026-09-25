@@ -112,12 +112,14 @@ static uint8_t mode_leds(ls4_mode_t m)
 typedef enum { GET_IDLE = 0, GET_BUSY, GET_VALUE, GET_SYNC, GET_ZERO } get_state_t;
 static get_state_t get_state;
 static uint8_t     get_value;
-static uint32_t    get_at_ms;
-static unsigned    get_reads;
-static uint32_t    get_delay_ms = 20;     /* &E4 is LambdaSpeak 3's default */
+/* Retained so the delay commands stay legal, but no longer consulted: with
+   reads driving the sequence there is nothing to wait for. Exactly the
+   obsolescence TFM predicted. */
+static uint32_t    get_delay_ms = 20;
+static uint8_t     handshake;             /* &C7: one read, one value      */
 static uint32_t    now_ms;                /* latched by ls4_proto_tick      */
 
-static void getter(uint8_t v) { get_value = v; get_state = GET_BUSY; get_reads = 0; }
+static void getter(uint8_t v) { get_value = v; get_state = GET_BUSY; }
 
 /* Speaks a sentence the device generated itself -- a clock reading, a mode
    announcement -- rather than text the CPC sent. */
@@ -286,6 +288,7 @@ void ls4_proto_reset(void)
     param_want = 0;
     up_stage = 0;
     up_fill = 0;
+    handshake = 0;
     dl_off = dl_end = 0;
     get_state = GET_IDLE;
     /* Deliberately not ld_rom_init(): the slot-to-ROM-number map is
@@ -416,8 +419,17 @@ void ls4_proto_write(uint8_t b)
         /* Getter delay. Only &E4's 20 ms is representable in a millisecond
            clock; the two fast settings advance once per read instead, which
            from the CPC's side is the same thing. */
-        case 0xE4: get_delay_ms = 20; return;
-        case 0xE0: case 0xE5: get_delay_ms = 0; return;
+        /* The delay itself is meaningless now -- reads advance the sequence
+           -- but asking for timed getters still means something: it says
+           the caller wants the old five-step protocol. So these are also
+           the way back out of handshake mode, and no byte is spent on an
+           off switch. */
+        case 0xE4: get_delay_ms = 20; handshake = 0; return;
+        case 0xE0: case 0xE5: get_delay_ms = 0; handshake = 0; return;
+
+        /* &C7 was LambdaSpeak 3's HAL 9000 quote, which this card does not
+           want, so the byte pays for the short getter protocol instead. */
+        case LS4_CB_HANDSHAKE: handshake = 1; return;
 
         case 0xE7: set_lang = 0; return;      /* English  */
         case 0xE6: set_lang = 1; return;      /* Spanish  */
@@ -576,25 +588,43 @@ void ls4_proto_write(uint8_t b)
     between DK EMU and DK SP0 is one "the existing software does not care"
     about, since only BUSY matters there. Left as the straight bit swap until
     Roland in Space and Jump Jet say otherwise on real hardware. */
+/* The CPC has completed a read of one of our ports. This is the whole point
+   of the read-triggered handshake: the bus cycle itself advances whatever
+   sequence is in flight, so neither side has to count time. On LambdaSpeak 3
+   the CPLD held a byte and the ATmega could not learn in time that it had
+   been taken; here the PIO state machine *is* the read and says so. */
+void ls4_proto_read_event(void)
+{
+    if (dl_off < dl_end) { dl_off++; return; }
+
+    if (get_state == GET_IDLE) return;
+
+    /* In handshake mode a getter is one command, one read, one value --
+       no busy byte, no 255 sentinel, no previous-value bookkeeping. */
+    if (handshake) { get_state = GET_IDLE; return; }
+
+    get_state = get_state == GET_BUSY  ? GET_VALUE
+              : get_state == GET_VALUE ? GET_SYNC
+              : get_state == GET_SYNC  ? GET_ZERO : GET_IDLE;
+}
+
+/* True while a read-advanced sequence is in flight, so the bus layer knows
+   to queue one byte at a time instead of filling the FIFO. */
+int ls4_proto_read_pending(void)
+{
+    return dl_off < dl_end || get_state != GET_IDLE;
+}
+
 uint8_t ls4_proto_status(void)
 {
     /* A download streams a byte per read, until the requested pages run out. */
-    if (dl_off < dl_end) return ld_store()[dl_off++];
+    if (dl_off < dl_end) return ld_store()[dl_off];
 
     /* A getter in progress owns the bus until its sequence has played out. */
     if (get_state != GET_IDLE) {
-        uint8_t v = get_state == GET_VALUE ? get_value
-                  : get_state == GET_SYNC  ? 255u : 0u;
-        /* Each step is held for at least one read, and for the getter delay
-           on top of that, so a slow BASIC poll cannot miss one. */
-        if (get_reads++ && (uint32_t)(now_ms - get_at_ms) >= get_delay_ms) {
-            get_at_ms = now_ms;
-            get_reads = 0;
-            get_state = get_state == GET_BUSY  ? GET_VALUE
-                      : get_state == GET_VALUE ? GET_SYNC
-                      : get_state == GET_SYNC  ? GET_ZERO : GET_IDLE;
-        }
-        return v;
+        if (handshake) return get_value;     /* &C7: the value, and that is all */
+        return get_state == GET_VALUE ? get_value
+             : get_state == GET_SYNC  ? 255u : 0u;
     }
 
     int sby     = sp0256_speak_sby();        /* 1 = idle                     */

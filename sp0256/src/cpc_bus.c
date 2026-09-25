@@ -101,12 +101,33 @@ void cpc_bus_poll(void)
         }
     }
 
-    /* Keep every read responder's FIFO topped up with the current status, so
-     * a read never falls back to the PIO underrun value. */
-    uint8_t status = ls4_proto_status();
+    /* Each read responder pushes a word when the CPC has taken a byte. That
+     * is what advances a getter or a download -- the bus cycle itself,
+     * rather than a timer on either side. */
     for (uint i = 0; i < N_PORTS; i++) {
         uint sm = SM_READ0 + i;
-        while (!pio_sm_is_tx_fifo_full(pio, sm)) pio_sm_put(pio, sm, status);
+        while (!pio_sm_is_rx_fifo_empty(pio, sm)) {
+            (void)pio_sm_get(pio, sm);
+            ls4_proto_read_event();
+        }
+    }
+
+    /* Refill. While a sequence is in flight only ONE byte may be queued: a
+     * deeper queue would hand the CPC stale copies of a value that has
+     * already been superseded. When nothing is in flight the byte is the
+     * same every time, so the FIFO is filled and the refill cost disappears.
+     */
+    uint8_t status = ls4_proto_status();
+    if (ls4_proto_read_pending()) {
+        for (uint i = 0; i < N_PORTS; i++) {
+            uint sm = SM_READ0 + i;
+            if (pio_sm_is_tx_fifo_empty(pio, sm)) pio_sm_put(pio, sm, status);
+        }
+    } else {
+        for (uint i = 0; i < N_PORTS; i++) {
+            uint sm = SM_READ0 + i;
+            while (!pio_sm_is_tx_fifo_full(pio, sm)) pio_sm_put(pio, sm, status);
+        }
     }
 }
 
