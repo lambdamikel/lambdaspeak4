@@ -134,6 +134,38 @@ else lives from GP32 up.
 | GP45 | — | spare |
 | GP47 | — | **PSRAM chip select** on the PGA2350, via a cuttable trace |
 
+### Choosing the module
+
+Two modules fit, and they are **not** footprint-compatible -- pick one before
+laying anything out.
+
+| | Pimoroni PGA2350 (PIM722) | Waveshare Core2350B |
+|---|---|---|
+| chip | RP2350B | RP2350B |
+| GPIO | 48 | 48 |
+| flash | 16 MB | 16 MB (`W25Q128JVSIQ`) |
+| PSRAM | 8 MB | 0, 2 or 8 MB by variant |
+| pins | 64, **two concentric rings**, 25.4 mm square | 64, **four 2×8 headers** |
+| USB | on the module | `USBD_N`/`USBD_P` on the header, or an FPC adapter |
+| where | DigiKey, Farnell, Pi Hut, Pimoroni | Amazon, Waveshare |
+
+Neither is better across the board:
+
+* The **Core2350B's four 2×8 headers are easier to hand-solder** than two
+  concentric rings, and the 0 MB PSRAM variant is the honest choice here,
+  since this design keeps everything in flash and never touches PSRAM.
+* It also brings `USBD_N` and `USBD_P` out on the header, so a USB socket
+  can go on the carrier board -- useful, because the firmware's console is
+  on USB and that is how bring-up steps 1 and 2 are checked.
+* The **PGA2350 is the better-distributed part** and has USB on the module
+  itself.
+
+**GP47 is caveated on both, for different reasons.** On the PGA2350 it is
+the PSRAM chip select, joined by a cuttable trace. On the Core2350B it is
+tied to `BOOTSEL` through `R11`, a 0 Ω link. Either can be freed by removing
+one thing, but neither should be assumed. This design needs only GP45, which
+is free on both.
+
 **46 of the 48 are used**, which is why the part is not negotiable either.
 The CPC bus alone takes 30 -- sixteen address, eight data, /IORQ, /RD, /WR,
 DIR, /ROMEN and ROMDIS -- and audio, UART, I2C, the ten-segment bar and
@@ -417,7 +449,7 @@ does not need.
 
 | Ref | Qty | Value | Footprint | Function |
 |---|---:|---|---|---|
-| `A1` | 1 | Pimoroni **PGA2350** (PIM722) | 64 pins, 2×ring, 2.54 mm, 25.4 mm square | RP2350**B**, 16 MB flash, 8 MB PSRAM, all 48 GPIO. Headers sold separately |
+| `A1` | 1 | **RP2350B module** — see Choosing the module | 64 pins, 2.54 mm | RP2350**B**, 16 MB flash, all 48 GPIO |
 | `U1` | 1 | `74LVC245` | SOIC-20 | data bus, DIR = GP27 |
 | `U2`,`U3` | 2 | `74LVC245` | SOIC-20 | A0-A15 |
 | `U4` | 1 | `74LVC245` | SOIC-20 | /IORQ, /RD, /WR, /ROMEN, /RSET |
