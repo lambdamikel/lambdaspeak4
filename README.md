@@ -28,13 +28,31 @@ untested.** The `&FBEE` control-byte dispatcher reproduces LambdaSpeak 3's
 documented READY/BUSY indicators and is exercised from the host; the PIO bus
 interface compiles and is reasoned through, but no CPC has seen it.
 
-Everything lives in [`sp0256/`](sp0256/) for now and builds for the PGA2350 and
-a plain Pico 2.
+**Stage 3: Amdrum — routing working.**
 
-**Stage 3: Amdrum — routing working.** `&FFxx` writes drive the PWM directly,
-with the sample clock stopped, as the original's DAC did. Verified on the host.
+**Stage 4: DECtalk — building and linking.** [`firmware/`](firmware/) is the
+combined target: SP0256, the CPC bus, Amdrum and DECtalk in one image.
 
-Next: DECtalk (stage 4).
+| | |
+|---|---|
+| Flash | 833 KB of the PGA2350's 16 MB, 397 KB of it DECtalk's dictionary |
+| RAM | about 36 KB of 520 KB |
+
+[`sp0256/`](sp0256/) remains the standalone harness, and still builds on its
+own for a plain Pico 2.
+
+**DECtalk is not vendored here** -- the core carries proprietary notices from
+DEC, Fonix and Force. Point the build at your own checkout:
+
+```sh
+cd firmware
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+      -DDECTALKMINI_PATH=/path/to/DECtalkMini
+cmake --build build
+```
+
+Next: one digital mixer in place of the two PWM pins, then
+[stage 5](docs/stage5-lambdadrum.md).
 
 ## Licence
 

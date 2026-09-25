@@ -4,6 +4,22 @@
 
 /* Weak so the host harness can capture samples instead of driving hardware. */
 __attribute__((weak)) void ls4_audio_sample(uint8_t level) { (void)level; }
+__attribute__((weak)) int  ls4_speak_line(const char *t) { (void)t; return 1; }
+__attribute__((weak)) void ls4_speak_stop(void) { }
+__attribute__((weak)) int  ls4_speak_idle(void) { return 1; }
+
+/* Text arriving a byte at a time from the CPC, spoken on CR or on &DE. */
+#define TEXT_MAX 200
+static char text_buf[TEXT_MAX + 1];
+static int  text_len;
+
+static void speak_buffered(void)
+{
+    if (!text_len) return;
+    text_buf[text_len] = 0;
+    ls4_speak_line(text_buf);
+    text_len = 0;
+}
 
 static ls4_mode_t mode;
 static ls4_mode_t mode_before_led;
@@ -15,6 +31,7 @@ void ls4_proto_reset(void)
        mode. Until DECtalk lands in stage 4 the nearest honest equivalent is
        the SP0256-backed SSA-1 mode, which is also the more authentic one. */
     mode = LS4_MODE_SSA1_SP0;
+    text_len = 0;
     sp0256_speak_init();
 }
 
@@ -37,6 +54,10 @@ void ls4_proto_write(uint8_t b)
         case LS4_CB_SSA1_SP0: enter(LS4_MODE_SSA1_SP0);   return;
         case LS4_CB_DK_SP0:   enter(LS4_MODE_DK_SP0);     return;
         case LS4_CB_AMDRUM:   enter(LS4_MODE_AMDRUM);     return;
+        case LS4_CB_DECTALK:  speak_buffered(); enter(LS4_MODE_DECTALK); return;
+        case LS4_CB_EPSON:    speak_buffered(); enter(LS4_MODE_EPSON);   return;
+        case LS4_CB_FLUSH:    speak_buffered();              return;
+        case LS4_CB_STOP:     text_len = 0; ls4_speak_stop(); return;
         case LS4_CB_LED:      mode_before_led = mode;
                               mode = LS4_MODE_LED;        return;
         default:              return;   /* not implemented yet: ignore */
@@ -45,8 +66,16 @@ void ls4_proto_write(uint8_t b)
 
     /* Content byte. In both SP0 modes that is an allophone; the SP0256 latches
        six bits, so anything above 63 wraps exactly as the real chip does. */
-    if (mode == LS4_MODE_SSA1_SP0 || mode == LS4_MODE_DK_SP0)
+    if (mode == LS4_MODE_SSA1_SP0 || mode == LS4_MODE_DK_SP0) {
         sp0256_speak_push(b & 0x3F);
+        return;
+    }
+
+    if (mode == LS4_MODE_DECTALK || mode == LS4_MODE_EPSON) {
+        if (b == 13 || b == 10) { speak_buffered(); return; }
+        if (text_len < TEXT_MAX) text_buf[text_len++] = (char)b;
+        return;
+    }
 }
 
 /*  Status byte, read back from &FBEE.
@@ -75,6 +104,10 @@ uint8_t ls4_proto_status(void)
         return (uint8_t)((sby ? 0x80 : 0) | (lrq_low ? 0 : 0x40));
     case LS4_MODE_DK_SP0:
         return (uint8_t)((sby ? 0x40 : 0) | (lrq_low ? 0 : 0x80));
+    case LS4_MODE_DECTALK:
+    case LS4_MODE_EPSON:
+        /* LambdaSpeak 3's native modes use 32 for READY, 0 for BUSY. */
+        return ls4_speak_idle() ? 32 : 0;
     default:
         return 0;                            /* BUSY */
     }
