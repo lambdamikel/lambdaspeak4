@@ -31,7 +31,10 @@ interface compiles and is reasoned through, but no CPC has seen it.
 Everything lives in [`sp0256/`](sp0256/) for now and builds for the PGA2350 and
 a plain Pico 2.
 
-Next: Amdrum (stage 3), then DECtalk (stage 4).
+**Stage 3: Amdrum — routing working.** `&FFxx` writes drive the PWM directly,
+with the sample clock stopped, as the original's DAC did. Verified on the host.
+
+Next: DECtalk (stage 4).
 
 ## Licence
 

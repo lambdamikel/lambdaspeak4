@@ -14,6 +14,8 @@
 
 static uint16_t buf[2][BUF_SAMPLES];
 static int dma_a, dma_b, pacer;
+static uint audio_slice, audio_chan;
+static bool direct;
 static volatile int free_buf = -1;   /* buffer index waiting to be refilled */
 static volatile bool started;
 
@@ -36,6 +38,7 @@ void audio_pwm_init(unsigned gpio, uint32_t rate)
     gpio_set_function(gpio, GPIO_FUNC_PWM);
     uint slice = pwm_gpio_to_slice_num(gpio);
     uint chan  = pwm_gpio_to_channel(gpio);
+    audio_slice = slice; audio_chan = chan;
 
     pwm_config cfg = pwm_get_default_config();
     pwm_config_set_wrap(&cfg, 255);          /* 8-bit; ~586 kHz carrier at 150 MHz */
@@ -78,7 +81,27 @@ void audio_pwm_init(unsigned gpio, uint32_t rate)
 
 bool audio_pwm_needs_fill(void)
 {
-    return started && free_buf >= 0;
+    return started && !direct && free_buf >= 0;
+}
+
+void audio_pwm_direct(bool on)
+{
+    if (on == direct) return;
+    direct = on;
+    if (on) {
+        dma_channel_abort(dma_a);
+        dma_channel_abort(dma_b);
+        pwm_set_chan_level(audio_slice, audio_chan, 128);
+    } else {
+        dma_channel_set_read_addr(dma_a, buf[0], false);
+        dma_channel_set_read_addr(dma_b, buf[1], false);
+        dma_channel_start(dma_a);
+    }
+}
+
+void audio_pwm_write(uint8_t level)
+{
+    pwm_set_chan_level(audio_slice, audio_chan, level);
 }
 
 void audio_pwm_fill(int16_t (*next)(void))

@@ -33,6 +33,14 @@ uint8_t    ls4_proto_status(void);       /* what a CPC read of &FBEE gives  */
 ls4_mode_t ls4_proto_mode(void);
 uint8_t    ls4_proto_led(void);          /* last byte sent to the LED bar   */
 
+/* A write to &FFxx while in Amdrum mode: one 8-bit PCM sample, straight
+   through, exactly as the original's DAC saw it. Ignored in other modes. */
+void       ls4_proto_amdrum(uint8_t sample);
+
+/* Set by the protocol layer whenever the mode changes, so the caller can
+   switch the audio path. Returns true if the sink must be write-driven. */
+int        ls4_proto_wants_direct_audio(void);
+
 #ifdef __cplusplus
 }
 #endif

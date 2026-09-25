@@ -11,7 +11,7 @@ render_wav: $(OBJS)
 	$(CXX) -o $@ $(OBJS)
 
 cpc_stream: $(OBJS2)
-	$(CXX) -o $@ $(OBJS2)
+	$(CXX) -o $@ $(OBJS2) -lm
 
 sp0256.o: ../vendor/sp0256.c ; $(CC) $(CFLAGS) -c -o $@ $<
 sp0256_al2.o: ../vendor/sp0256_al2.cpp ; $(CXX) $(CXXFLAGS) -c -o $@ $<

@@ -16,6 +16,7 @@
 #include "hardware/pio.h"
 #include "hardware/gpio.h"
 #include "cpc_bus.pio.h"
+#include "audio_pwm.h"
 
 /* The three addresses LambdaSpeak answers on: &FBEE and its &FAEE mirror for
  * the SSA-1, and &FBFE for the DK'tronics. One read state machine each. */
@@ -79,10 +80,14 @@ void cpc_bus_poll(void)
 
         if (iorq) continue;                          /* memory write, not ours */
 
+        if ((addr >> 8) == 0xFF) {          /* &FFxx: an Amdrum sample */
+            ls4_proto_amdrum(data);
+            write_count++;
+            continue;
+        }
         for (uint i = 0; i < N_PORTS; i++) {
             if (addr == ports[i]) { ls4_proto_write(data); write_count++; break; }
         }
-        /* &FFxx -- Amdrum -- lands here too, and is stage 3. */
     }
 
     /* Keep every read responder's FIFO topped up with the current status, so
@@ -95,3 +100,12 @@ void cpc_bus_poll(void)
 }
 
 uint32_t cpc_bus_writes(void) { return write_count; }
+
+/* The firmware's audio sink for Amdrum, overriding the weak stub in
+   ls4_proto.c. Called straight from the bus poll, so a sample reaches the PWM
+   within a poll iteration -- against the ~66 us between CPC writes at typical
+   Amdrum rates, that is well under a percent of a sample period. */
+void ls4_audio_sample(uint8_t level)
+{
+    audio_pwm_write(level);
+}

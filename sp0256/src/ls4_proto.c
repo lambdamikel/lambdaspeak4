@@ -2,6 +2,9 @@
 #include "ls4_proto.h"
 #include "sp0256_speak.h"
 
+/* Weak so the host harness can capture samples instead of driving hardware. */
+__attribute__((weak)) void ls4_audio_sample(uint8_t level) { (void)level; }
+
 static ls4_mode_t mode;
 static ls4_mode_t mode_before_led;
 static uint8_t    led_byte;
@@ -75,6 +78,16 @@ uint8_t ls4_proto_status(void)
     default:
         return 0;                            /* BUSY */
     }
+}
+
+void ls4_proto_amdrum(uint8_t sample)
+{
+    if (mode == LS4_MODE_AMDRUM) ls4_audio_sample(sample);
+}
+
+int ls4_proto_wants_direct_audio(void)
+{
+    return mode == LS4_MODE_AMDRUM;
 }
 
 ls4_mode_t ls4_proto_mode(void) { return mode; }

@@ -89,7 +89,30 @@ machine does not fit PIO's two scratch registers.
 Together the two programs are 25 instructions and four state machines in a
 single PIO block, leaving two blocks for Amdrum and the audio path.
 
-## Interface for stage 3
+## Stage 3: Amdrum
+
+```sh
+./cpc_stream out.wav --amdrum
+```
+
+The original Amdrum is a latch and a DAC on the data bus: there is no sample
+clock, the CPC's `OUT &FFxx` **is** the sample, at whatever rate its Z80 loop
+manages. So Amdrum mode stops the DMA pacing and writes the PWM level directly
+on each bus write, rather than resampling into the 10 kHz speech path.
+
+Routing is checked on the host, since `ls4_audio_sample()` is a weak symbol the
+test harness overrides: the demo renders a 440 Hz tone and a decaying noise
+burst through exactly the path the firmware uses, and confirms that &FFxx
+writes arriving *outside* Amdrum mode reach nothing at all.
+
+Still to do here: `&FFxx` currently goes through the CPU in `cpc_bus_poll()`.
+That is about a microsecond against the ~66 us between writes, so under a
+percent of a sample period -- fine, but a dedicated state machine feeding the
+PWM by DMA would remove the CPU from the path entirely. It needs two state
+machines rather than one, because matching the address and capturing the data
+want different IN bases.
+
+## Interface for later stages
 
 `sp0256_speak.h` is what the CPC side will talk to:
 

@@ -61,6 +61,7 @@ int main(void)
     for (;;) {
         if (audio_pwm_needs_fill()) audio_pwm_fill(sp0256_speak_next_sample);
         cpc_bus_poll();
+        audio_pwm_direct(ls4_proto_wants_direct_audio());
 
         int c = getchar_timeout_us(0);
         if (c == PICO_ERROR_TIMEOUT) continue;
