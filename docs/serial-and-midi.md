@@ -75,9 +75,10 @@ board decision, not a firmware one, since the protocol only ever exposes a
 single serial mode. There is GPIO spare for a second UART if it ever grows a
 way to choose.
 
-MIDI in needs an optocoupler — a 6N138 or H11L1 — and MIDI out two
-resistors. That is the entire interface, with no breakout board, which is
-what was asked for.
+MIDI in needs an optocoupler — a **6N137**, supplied from the card's +5 V
+rail with its output pulled up to +3.3 V — and MIDI out two resistors. That
+is the entire interface, with no breakout board, which is what was asked
+for. See `docs/board.md` for why the two rails are deliberate.
 
 ## One thing corrected, which never mattered
 

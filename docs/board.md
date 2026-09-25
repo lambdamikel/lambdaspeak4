@@ -460,8 +460,9 @@ FTDI cable already share it. Whichever is fitted is a board decision, since
 the protocol exposes a single serial mode. There is GPIO spare for a second
 UART if it ever grows a way to choose.
 
-MIDI in wants an optocoupler (6N138 or H11L1) with the usual 220 Ω and
-diode; MIDI out wants two 220 Ω resistors. No breakout board.
+MIDI in wants an optocoupler -- a 6N137, on the card's +5 V rail -- with the
+usual 220 Ω and diode; MIDI out wants two 220 Ω resistors. No breakout
+board.
 
 ## Parts
 
