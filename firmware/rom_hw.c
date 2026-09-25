@@ -1,0 +1,170 @@
+/* Expansion-ROM emulation, the hardware half.  LambdaSpeak 4, GPL-3.
+ *
+ * Images live in flash just below the LambdaDrum sample store, so both
+ * survive a power cycle and neither costs any RAM. Slots are 16 KB and
+ * 16 KB-aligned, which the PIO program depends on: it builds a complete
+ * pointer by shifting the address in underneath a preloaded base, and that
+ * only works if the base's low 14 bits are zero.
+ *
+ * The response path is PIO -> DMA -> PIO and never touches a core, because a
+ * Z80 memory cycle is about 250 ns and both cores here are committed.
+ *
+ * NOT VERIFIED ON HARDWARE. The DMA chain below is the one piece of this
+ * project that really needs a logic analyser rather than reasoning, so
+ * ROM_HW_CPU_LOOP compiles a plainly-correct CPU responder instead, for
+ * bring-up: it is the same protocol, slow enough to be wrong at full speed
+ * but fast enough to prove the wiring and the image.
+ */
+#include <string.h>
+#include "pico/stdlib.h"
+#include "pico/multicore.h"
+#include "hardware/flash.h"
+#include "hardware/sync.h"
+#include "hardware/pio.h"
+#include "hardware/dma.h"
+#include "rom_emu.h"
+#include "lambdadrum.h"
+#include "rom_emu.pio.h"
+
+#define ROM_ROMRD_PIN   28      /* /ROMEN AND A14 AND A15, made on the board */
+#define ROM_ROMDIS_PIN  29
+#define ROM_D0_PIN       0      /* shared with cpc_bus */
+#define ROM_A0_PIN       8
+
+/* Below the sample store, which takes the top 128 KB. */
+#define ROM_FLASH_OFFSET (PICO_FLASH_SIZE_BYTES - LD_STORE_BYTES \
+                          - (ROM_SLOTS * ROM_SIZE))
+
+static PIO      rom_pio = pio1;
+static uint     rom_sm;
+static int      ch_addr = -1, ch_data = -1;
+
+const uint8_t *ld_rom_image(unsigned s)
+{
+    return (const uint8_t *)(XIP_BASE + ROM_FLASH_OFFSET
+                             + (s % ROM_SLOTS) * ROM_SIZE);
+}
+
+void ld_rom_write(unsigned s, uint32_t off, const uint8_t *d, uint32_t n)
+{
+    static uint8_t  sector[FLASH_SECTOR_SIZE];
+    uint32_t base, ints;
+
+    if (s >= ROM_SLOTS || off >= ROM_SIZE) return;
+    if (off + n > ROM_SIZE) n = ROM_SIZE - off;
+
+    while (n) {
+        uint32_t abs  = ROM_FLASH_OFFSET + s * ROM_SIZE + off;
+        uint32_t sec  = abs & ~(uint32_t)(FLASH_SECTOR_SIZE - 1);
+        uint32_t skip = abs - sec;
+        uint32_t take = FLASH_SECTOR_SIZE - skip;
+        if (take > n) take = n;
+
+        memcpy(sector, (const uint8_t *)(XIP_BASE + sec), FLASH_SECTOR_SIZE);
+        memcpy(sector + skip, d, take);
+
+        /* Neither core may run from flash during this, and DECtalk is on
+           core 1. Answering a ROM read mid-erase is impossible anyway, so
+           the state machine is stopped for the duration. */
+        pio_sm_set_enabled(rom_pio, rom_sm, false);
+        multicore_lockout_start_blocking();
+        ints = save_and_disable_interrupts();
+        flash_range_erase(sec, FLASH_SECTOR_SIZE);
+        flash_range_program(sec, sector, FLASH_SECTOR_SIZE);
+        restore_interrupts(ints);
+        multicore_lockout_end_blocking();
+
+        off += take; d += take; n -= take;
+    }
+    ld_rom_select(0xFFu);           /* force a re-evaluation of the mapping */
+}
+
+/* Called whenever the selected slot changes. Stopping the machine when no
+   slot matches is what keeps this card off the bus while another card's ROM
+   is being read -- there is no other gate. */
+void ld_rom_point_at(const uint8_t *image)
+{
+    pio_sm_set_enabled(rom_pio, rom_sm, false);
+    if (!image) return;
+
+    pio_sm_clear_fifos(rom_pio, rom_sm);
+    /* Y is the base shifted down by 14; the PIO shifts the address in under
+       it to make a whole pointer. */
+    pio_sm_put_blocking(rom_pio, rom_sm, ((uintptr_t)image) >> 14);
+    pio_sm_exec(rom_pio, rom_sm, pio_encode_pull(false, true));
+    pio_sm_exec(rom_pio, rom_sm, pio_encode_mov(pio_y, pio_osr));
+    pio_sm_set_enabled(rom_pio, rom_sm, true);
+}
+
+void rom_hw_init(void)
+{
+    uint offset;
+    pio_sm_config c;
+
+    offset = pio_add_program(rom_pio, &rom_read_program);
+    rom_sm = (uint)pio_claim_unused_sm(rom_pio, true);
+
+    c = rom_read_program_get_default_config(offset);
+    sm_config_set_in_pins(&c, ROM_A0_PIN);          /* A0-A13          */
+    sm_config_set_out_pins(&c, ROM_D0_PIN, 8);      /* D0-D7           */
+    sm_config_set_sideset_pins(&c, ROM_ROMDIS_PIN);
+    /* IN shifts left so the address lands underneath the preloaded base. */
+    sm_config_set_in_shift(&c, false, false, 32);
+    sm_config_set_out_shift(&c, true, false, 32);
+
+    pio_gpio_init(rom_pio, ROM_ROMDIS_PIN);
+    pio_sm_set_consecutive_pindirs(rom_pio, rom_sm, ROM_ROMDIS_PIN, 1, true);
+    gpio_init(ROM_ROMRD_PIN);
+    gpio_set_dir(ROM_ROMRD_PIN, GPIO_IN);
+
+    pio_sm_init(rom_pio, rom_sm, offset, &c);
+    /* Left stopped: nothing answers until a ROM number has been assigned. */
+
+#ifndef ROM_HW_CPU_LOOP
+    ch_addr = dma_claim_unused_channel(true);
+    ch_data = dma_claim_unused_channel(true);
+
+    /* Address out of the PIO, straight into the other channel's read-address
+       trigger: writing that register both aims the second channel and starts
+       it, so the two of them turn an address into a byte with no arithmetic
+       and no CPU. TRIGGER_SELF re-arms each channel after its single
+       transfer, which is what RP2350 added the mode for. */
+    {
+        dma_channel_config a = dma_channel_get_default_config((uint)ch_addr);
+        channel_config_set_transfer_data_size(&a, DMA_SIZE_32);
+        channel_config_set_read_increment(&a, false);
+        channel_config_set_write_increment(&a, false);
+        channel_config_set_dreq(&a, pio_get_dreq(rom_pio, rom_sm, false));
+        dma_channel_configure((uint)ch_addr, &a,
+            &dma_hw->ch[ch_data].al3_read_addr_trig,
+            &rom_pio->rxf[rom_sm],
+            dma_encode_transfer_count_with_self_trigger(1), false);
+
+        dma_channel_config d = dma_channel_get_default_config((uint)ch_data);
+        channel_config_set_transfer_data_size(&d, DMA_SIZE_8);
+        channel_config_set_read_increment(&d, false);
+        channel_config_set_write_increment(&d, false);
+        channel_config_set_dreq(&d, pio_get_dreq(rom_pio, rom_sm, true));
+        dma_channel_configure((uint)ch_data, &d,
+            &rom_pio->txf[rom_sm], NULL,
+            dma_encode_transfer_count_with_self_trigger(1), false);
+
+        dma_channel_start((uint)ch_addr);
+    }
+#endif
+}
+
+#ifdef ROM_HW_CPU_LOOP
+/* Bring-up path: obviously correct, certainly too slow at full CPC speed,
+   but enough to prove the gate, the wiring and the image before trusting
+   the DMA chain. Call from the main loop. */
+void rom_hw_poll(void)
+{
+    while (!pio_sm_is_rx_fifo_empty(rom_pio, rom_sm)) {
+        uintptr_t p = (uintptr_t)pio_sm_get(rom_pio, rom_sm);
+        pio_sm_put(rom_pio, rom_sm, *(const uint8_t *)p);
+    }
+}
+#else
+void rom_hw_poll(void) { }
+#endif

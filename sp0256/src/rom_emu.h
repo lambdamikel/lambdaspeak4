@@ -1,0 +1,54 @@
+/* CPC expansion-ROM emulation.  LambdaSpeak 4, GPL-3.
+ *
+ * Houses TFM's LambdaSpeak III RSX ROM, so the card brings its own command
+ * set rather than needing a ROM board beside it.
+ *
+ * The ROM image is NOT vendored here -- it is third-party. It is uploaded
+ * into flash over the protocol (&F6), exactly as sample data is, which also
+ * means it can be swapped without rebuilding.
+ *
+ * A second RP2040 was the original plan for this. It turned out not to be
+ * needed: the main chip already has A0-A15 and D0-D7 wired for cpc_bus, so
+ * ROM emulation costs two more pins rather than a whole chip. What it does
+ * need is to answer inside a Z80 memory cycle, which no CPU here has the
+ * slack for -- so the path is PIO to DMA to PIO and never touches a core.
+ * See rom_emu.pio. If that timing does not hold on real hardware, the second
+ * chip is still the fallback and this code moves to it unchanged.
+ */
+#ifndef LS4_ROM_EMU_H
+#define LS4_ROM_EMU_H
+#include <stdint.h>
+#include <stddef.h>
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+#define ROM_SIZE      16384u    /* one CPC expansion ROM */
+#define ROM_SLOTS     4u        /* 64 KB of flash, above the sample store */
+#define ROM_NUM_NONE  0xFFu     /* slot answers to no ROM number          */
+
+void ld_rom_init(void);
+
+/* Where slot `s` lives, for reading and for the PIO base register. */
+const uint8_t *ld_rom_image(unsigned s);
+
+/* Upload: &F6 sends a slot then ROM_SIZE bytes. */
+void ld_rom_write(unsigned s, uint32_t off, const uint8_t *d, uint32_t n);
+
+/* Which CPC ROM number this slot answers to. TFM's ROM conventionally sits
+   at 1..7 with the other background ROMs. ROM_NUM_NONE disables the slot. */
+void    ld_rom_set_number(unsigned s, uint8_t rom_number);
+uint8_t ld_rom_number(unsigned s);
+
+void ld_rom_enable(int on);
+int  ld_rom_enabled(void);
+
+/* The CPC selects a ROM by writing its number to &DFxx. cpc_bus passes those
+   writes here; the answer is which slot should now be answering, or -1. */
+void ld_rom_select(uint8_t rom_number);
+int  ld_rom_active_slot(void);
+
+#ifdef __cplusplus
+}
+#endif
+#endif

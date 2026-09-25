@@ -1,0 +1,91 @@
+/* CPC expansion-ROM emulation. LambdaSpeak 4, GPL-3. */
+#include "rom_emu.h"
+#include "lambdadrum.h"
+#include <string.h>
+
+
+static uint8_t  rom_number[ROM_SLOTS];
+static uint8_t  selected = ROM_NUM_NONE;
+static int      active = -1;
+static int      enabled;
+
+/* Default store, as in lambdadrum.c: real enough for the host harness, and
+   garbage-collected on the firmware, which overrides both hooks to point at
+   flash above the sample store. */
+static uint8_t rom_default[ROM_SLOTS * ROM_SIZE];
+
+/* Overridden on the firmware, where changing slot means repointing the PIO
+   state machine's base register at another image. */
+__attribute__((weak)) void ld_rom_point_at(const uint8_t *image) { (void)image; }
+
+__attribute__((weak)) const uint8_t *ld_rom_image(unsigned s)
+{
+    return rom_default + (s % ROM_SLOTS) * ROM_SIZE;
+}
+
+__attribute__((weak)) void ld_rom_write(unsigned s, uint32_t off,
+                                        const uint8_t *d, uint32_t n)
+{
+    if (s >= ROM_SLOTS || off >= ROM_SIZE) return;
+    if (off + n > ROM_SIZE) n = ROM_SIZE - off;
+    memcpy(rom_default + s * ROM_SIZE + off, d, n);
+}
+
+/* Clears the mapping and stops answering, but deliberately leaves the images
+   alone: they live in flash, and a protocol reset should not cost the user a
+   16 KB upload. An unprogrammed slot is simply one with no ROM number. */
+void ld_rom_init(void)
+{
+    unsigned s;
+    for (s = 0; s < ROM_SLOTS; s++) rom_number[s] = ROM_NUM_NONE;
+    selected = ROM_NUM_NONE;
+    active   = -1;
+    enabled  = 0;
+    ld_rom_point_at(0);
+}
+
+void ld_rom_set_number(unsigned s, uint8_t n)
+{
+    if (s >= ROM_SLOTS) return;
+    rom_number[s] = n;
+    ld_rom_select(selected);       /* the mapping may have just changed */
+}
+
+uint8_t ld_rom_number(unsigned s)
+{
+    return s < ROM_SLOTS ? rom_number[s] : ROM_NUM_NONE;
+}
+
+void ld_rom_enable(int on)
+{
+    enabled = on ? 1 : 0;
+    ld_rom_select(selected);
+}
+
+int ld_rom_enabled(void) { return enabled; }
+
+/* A write to &DFxx. The CPC broadcasts the number to every expansion, and
+   each answers only for its own -- so an unmatched number is not an error,
+   it means another card is being addressed and this one must go quiet. */
+void ld_rom_select(uint8_t n)
+{
+    unsigned s;
+
+    selected = n;
+    active   = -1;
+
+    if (enabled) {
+        for (s = 0; s < ROM_SLOTS; s++) {
+            if (rom_number[s] != ROM_NUM_NONE && rom_number[s] == n) {
+                active = (int)s;
+                break;
+            }
+        }
+    }
+
+    /* Repointing rather than gating: when no slot matches, the state machine
+       is stopped, so nothing can reach the data bus or ROMDIS by accident. */
+    ld_rom_point_at(active >= 0 ? ld_rom_image((unsigned)active) : 0);
+}
+
+int ld_rom_active_slot(void) { return active; }

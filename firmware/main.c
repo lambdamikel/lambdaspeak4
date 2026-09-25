@@ -14,6 +14,10 @@
 #include "ls4_proto.h"
 #include "cpc_bus.h"
 #include "dectalk_speak.h"
+#include "rom_emu.h"
+
+void rom_hw_init(void);
+void rom_hw_poll(void);
 
 #ifndef AUDIO_GPIO
 #define AUDIO_GPIO 16
@@ -33,13 +37,15 @@ int main(void)
     ls4_proto_reset();
     audio_mix_init(AUDIO_GPIO);
     cpc_bus_init();
+    rom_hw_init();
     dectalk_init();
 
-    printf("LambdaSpeak 4: SP0256 + Amdrum + DECtalk, %u MHz\n",
+    printf("LambdaSpeak 4: SP0256 + Amdrum + DECtalk + drum + ROM, %u MHz\n",
            (unsigned)(clock_get_hz(clk_sys) / 1000000));
 
     for (;;) {
         cpc_bus_poll();
+        rom_hw_poll();          /* no-op unless the bring-up responder is in */
         /* Drives the &ED / &EC flush timer: an allophone stream is spoken
            once the CPC stops writing to it. */
         ls4_proto_tick(to_ms_since_boot(get_absolute_time()));

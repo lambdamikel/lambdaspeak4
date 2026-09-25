@@ -5,6 +5,7 @@
 #include "lambdadrum.h"
 #include "ls4_rtc.h"
 #include "ls4_serial.h"
+#include "rom_emu.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -112,7 +113,8 @@ static void say(const char *text)
 static void upload_flush(void)
 {
     if (!up_fill) return;
-    ld_store_write(up_off, up_buf, up_fill);
+    if (up_test == 3) ld_rom_write(up_start, up_off, up_buf, up_fill);
+    else              ld_store_write(up_off, up_buf, up_fill);
     up_off += up_fill;
     up_fill = 0;
 }
@@ -121,6 +123,7 @@ static void upload_end(void)
 {
     upload_flush();
     up_stage = 0;
+    if (up_test == 3) return;          /* a ROM upload has nothing to play */
     /* &FE plays back what just arrived; &F9 is the same upload without it. */
     if (up_test) {
         ld_set_voices(1);
@@ -266,6 +269,7 @@ void ls4_proto_reset(void)
     serial_esc = 0;
     dl_off = dl_end = 0;
     get_state = GET_IDLE;
+    ld_rom_init();
     ld_stop_all();
     sp0256_speak_init();
 }
@@ -299,7 +303,15 @@ void ls4_proto_write(uint8_t b)
     /* An upload owns the port completely while it runs: the payload can
        contain any byte, including what would otherwise be control bytes. */
     if (up_stage) {
-        if (up_stage == 1) { up_start = b; up_stage = 2; return; }
+        if (up_stage == 1) {
+            up_start = b;
+            if (up_test == 3) {        /* &F6: the slot, then a fixed 16 KB */
+                up_off = 0; up_end = ROM_SIZE; up_fill = 0; up_stage = 3;
+            } else {
+                up_stage = 2;
+            }
+            return;
+        }
         if (up_stage == 2) {
             up_pages = b ? b : 1u;
             up_off   = (uint32_t)up_start * LD_PAGE_BYTES;
@@ -323,9 +335,13 @@ void ls4_proto_write(uint8_t b)
         param_buf[param_n++] = b;
         if (param_n < param_want) return;
         param_want = 0;
-        if (param_for == 0xDB) ls4_rtc_set_time(param_buf[0], param_buf[1], param_buf[2]);
-        else                   ls4_rtc_set_date(param_buf[0], param_buf[1],
-                                                param_buf[2], param_buf[3]);
+        switch (param_for) {
+        case 0xDB: ls4_rtc_set_time(param_buf[0], param_buf[1], param_buf[2]); break;
+        case 0xDA: ls4_rtc_set_date(param_buf[0], param_buf[1],
+                                    param_buf[2], param_buf[3]);              break;
+        case 0xD0: ld_rom_set_number(param_buf[0], param_buf[1]);             break;
+        case 0xC4: ld_rom_enable(param_buf[0]);                               break;
+        }
         return;
     }
 
@@ -445,6 +461,18 @@ void ls4_proto_write(uint8_t b)
             up_stage = 1;
             up_test  = 2;                /* download rather than upload */
             return;
+
+        /* Expansion ROM. &F6 takes a slot then a whole 16 KB image, &D0 a
+           slot and the CPC ROM number it should answer to, &C4 one byte to
+           turn the emulation on or off. These are the last three control
+           bytes LambdaSpeak 3 left unassigned. */
+        case 0xF6:
+            speak_buffered();
+            up_stage = 1;
+            up_test  = 3;
+            return;
+        case 0xD0: param_want = 2; param_n = 0; param_for = 0xD0; return;
+        case 0xC4: param_want = 1; param_n = 0; param_for = 0xC4; return;
 
         /* Serial, which is also the MP3 player: the Catalex module is a UART
            device, so there is no separate MP3 command group. */

@@ -13,7 +13,7 @@ The plan, in short:
 | CPLD decode + data latch | **PIO** — the CPLD disappears |
 | PCM, SP0256 and Epson mixed in an op-amp | **mixed digitally**, one PWM output |
 | 128 KB EEPROM sample store | **the top 128 KB of the module's flash** |
-| — | optional second Pico as a **ROM emulator** for the RSX ROM |
+| — | **ROM emulation** for the RSX ROM, on the same chip |
 
 MP3 module, RTC and the UART carry over unchanged — the MP3 module is driven
 through serial mode, as it was. MIDI in/out is a candidate
@@ -93,7 +93,18 @@ and the sample store's upload, download and erase (`&F5`-`&FE`).
 Serial mode is also the MP3 player: the Catalex module is a UART device, so
 there is no separate MP3 command group.
 
-Next: the ROM Pico for TFM's RSX ROM, and MIDI in/out.
+**Stage 7: expansion-ROM emulation — written, the DMA path unproven.** The
+card carries TFM's RSX ROM itself. This was going to be a second Pico; it is
+not, because the main chip already has A0-A15 and D0-D7 wired for the bus, so
+it costs two pins rather than a chip. Answering inside a Z80 memory cycle
+leaves no room for a CPU, so the path is PIO to DMA to DMA to PIO and never
+touches a core. One small gate on the board supplies
+`/ROMEN AND A14 AND A15`, because the CPC asserts `/ROMEN` for lower-ROM
+reads too and PIO cannot test three pins at one instant.
+[`docs/rom-emulation.md`](docs/rom-emulation.md) has the details and the
+bring-up path. The image is **not vendored** -- it is uploaded over `&F6`.
+
+Next: MIDI in/out, and then the board.
 
 ## Licence
 

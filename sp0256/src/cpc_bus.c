@@ -13,6 +13,7 @@
  */
 #include "cpc_bus.h"
 #include "ls4_proto.h"
+#include "rom_emu.h"
 #include "hardware/pio.h"
 #include "hardware/gpio.h"
 #include "cpc_bus.pio.h"
@@ -82,6 +83,16 @@ void cpc_bus_poll(void)
 
         if ((addr >> 8) == 0xFF) {          /* &FFxx: an Amdrum sample */
             ls4_proto_amdrum(data);
+            write_count++;
+            continue;
+        }
+
+        /* The upper-ROM select register. The CPC decodes it on A13 being low
+           rather than on the whole address, which is why software writes to
+           &DF00 but hardware must not insist on it. The number goes to every
+           expansion at once and each answers only for its own. */
+        if (!(addr & 0x2000u)) {
+            ld_rom_select(data);
             write_count++;
             continue;
         }

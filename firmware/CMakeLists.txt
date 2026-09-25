@@ -36,6 +36,7 @@ add_executable(lambdaspeak4
     main.c
     dectalk_speak.c
     drum_store.c
+    rom_hw.c
     ${LS4}/src/audio_mix.c
     ${LS4}/src/sp0256_speak.c
     ${LS4}/src/sp0256_rom.cpp
@@ -44,12 +45,24 @@ add_executable(lambdaspeak4
     ${LS4}/src/lambdadrum.c
     ${LS4}/src/ls4_rtc.c
     ${LS4}/src/ls4_serial.c
+    ${LS4}/src/rom_emu.c
     ${LS4}/src/cpc_bus.c
     ${LS4}/vendor/sp0256.c
     ${LS4}/vendor/sp0256_al2.cpp
 )
 
 pico_generate_pio_header(lambdaspeak4 ${LS4}/src/cpc_bus.pio)
+pico_generate_pio_header(lambdaspeak4 ${LS4}/src/rom_emu.pio)
+
+# Bring-up switch for the ROM responder: answers from the CPU instead of the
+# DMA chain. Too slow for full CPC speed, but obviously correct, so it proves
+# the gate and the wiring first. Pass -DROM_HW_CPU_LOOP=ON -- never via
+# CMAKE_C_FLAGS, which would replace the SDK's own flags rather than add to
+# them, and the first thing to go is -mcpu=cortex-m33.
+option(ROM_HW_CPU_LOOP "Answer ROM reads from the CPU, for bring-up" OFF)
+if(ROM_HW_CPU_LOOP)
+    target_compile_definitions(lambdaspeak4 PRIVATE ROM_HW_CPU_LOOP=1)
+endif()
 
 target_include_directories(lambdaspeak4 PRIVATE
     ${CMAKE_CURRENT_LIST_DIR}

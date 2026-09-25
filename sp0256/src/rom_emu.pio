@@ -1,0 +1,42 @@
+; CPC expansion-ROM responder for LambdaSpeak 4.  GPL-3.
+;
+; NOT YET VERIFIED ON HARDWARE.
+;
+; A ROM read has to be answered inside a Z80 memory cycle -- about 250 ns at
+; 4 MHz -- which is far too tight for a CPU that is also running DECtalk. So
+; nothing here touches the CPU: PIO captures the address, a pair of chained
+; DMA channels turns it into a byte, and PIO drives it out. See rom_emu.c.
+;
+; Pin map (the address and data buses are already wired for cpc_bus.pio):
+;   GP0 ..GP7   D0-D7    via the same 74LVC245
+;   GP8 ..GP21  A0-A13   the low 14 bits of the address the CPC is reading
+;   GP28        ROMRD    qualified strobe, active low -- see below
+;   GP29        ROMDIS   output, high to silence the CPC's internal ROM
+;
+; ROMRD is /ROMEN AND A14 AND A15, made by one small gate on the board. The
+; CPC asserts /ROMEN for lower-ROM reads too, and this card answers only for
+; the upper ROM, so the qualification has to happen before the pin: PIO can
+; wait on one level but cannot test a conjunction of three at an instant, and
+; doing it in the CPU would cost the whole timing budget. Conventional CPC ROM
+; boards decode it the same way.
+
+.program rom_read
+.side_set 1 opt                 ; side-set drives ROMDIS
+
+; Y holds the image's base address shifted down by 14, loaded once at start-up.
+; Because IN shifts left, seeding the ISR with Y and then shifting in the 14
+; address bits produces base|offset -- a complete pointer. That is what makes
+; the DMA side pure plumbing: it never has to add anything.
+.wrap_target
+    wait 0 gpio 28              ; ROMRD low: the CPC wants a ROM byte
+    mov isr, y                  ; high bits of where the image lives
+    in pins, 14                 ; A0-A13 shifted in underneath them
+    push noblock                ; a whole pointer -> DMA, which fetches the byte
+    pull block          side 1  ; the byte; ROMDIS high now that we will answer
+    out pins, 8                 ; drive D0-D7
+    mov osr, ~null              ; all ones, ready to turn the pins around
+    wait 1 gpio 28              ; hold until the CPC has taken it
+    out pindirs, 8      side 0  ; release the bus, ROMDIS low again
+    mov osr, null
+    out pindirs, 8              ; leave D0-D7 as inputs between cycles
+.wrap

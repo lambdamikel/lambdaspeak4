@@ -8,6 +8,7 @@
 #include "ls4_rtc.h"
 #include "ls4_serial.h"
 #include "lambdadrum.h"
+#include "rom_emu.h"
 
 static int fails;
 static void check(const char *what, long got, long want)
@@ -117,6 +118,32 @@ int main(void)
 
     ls4_proto_write(0xF8);
     check("&F8 erase leaves 0xFF", ld_store()[3*LD_PAGE_BYTES + 10], 255);
+
+    printf("\nexpansion ROM (&F6 upload, &D0 assign, &C4 enable):\n");
+    ls4_proto_reset();
+    ls4_proto_write(0xF6); ls4_proto_write(1);       /* slot 1 */
+    for (unsigned i = 0; i < ROM_SIZE; i++)
+        ls4_proto_write((uint8_t)(i * 7u));
+    check("slot 1 byte 0",     ld_rom_image(1)[0],     0);
+    check("slot 1 byte 100",   ld_rom_image(1)[100],   (uint8_t)(100*7));
+    check("slot 1 last byte",  ld_rom_image(1)[ROM_SIZE-1], (uint8_t)((ROM_SIZE-1)*7));
+    check("slot 0 untouched",  ld_rom_image(0)[100],   0);
+
+    ls4_proto_write(0xD0); ls4_proto_write(1); ls4_proto_write(6);  /* slot 1 -> ROM 6 */
+    check("nothing answers while disabled", ld_rom_active_slot(), -1);
+    ls4_proto_write(0xC4); ls4_proto_write(1);       /* enable */
+
+    /* The CPC broadcasts the ROM number to every expansion; only ours answers. */
+    ld_rom_select(6);  check("&DF00,6 selects slot 1", ld_rom_active_slot(), 1);
+    ld_rom_select(2);  check("&DF00,2 is another card", ld_rom_active_slot(), -1);
+    ld_rom_select(6);  check("and back again", ld_rom_active_slot(), 1);
+    ls4_proto_write(0xC4); ls4_proto_write(0);       /* disable */
+    check("&C4,0 stops answering", ld_rom_active_slot(), -1);
+
+    /* A reset clears the mapping but must not cost the user the upload. */
+    ls4_proto_write(0xFF);
+    check("reset clears the ROM number", ld_rom_number(1), ROM_NUM_NONE);
+    check("reset keeps the image",       ld_rom_image(1)[100], (uint8_t)(100*7));
 
     printf("\n%s\n", fails ? "FAILURES" : "all checks passed");
     return fails ? 1 : 0;
