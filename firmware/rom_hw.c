@@ -26,8 +26,9 @@
 #include "lambdadrum.h"
 #include "rom_emu.pio.h"
 
-#define ROM_ROMRD_PIN   28      /* /ROMEN AND A14 AND A15, made on the board */
-#define ROM_ROMDIS_PIN  29
+#define ROM_ROMEN_PIN   28      /* CPC pin 42, active low                    */
+#define ROM_ROMDIS_PIN  29      /* CPC pin 43, active high                   */
+#define ROM_A15_PIN     23      /* the JMP pin: upper ROM or lower           */
 #define ROM_D0_PIN       0      /* shared with cpc_bus */
 #define ROM_A0_PIN       8
 
@@ -114,8 +115,11 @@ void rom_hw_init(void)
 
     pio_gpio_init(rom_pio, ROM_ROMDIS_PIN);
     pio_sm_set_consecutive_pindirs(rom_pio, rom_sm, ROM_ROMDIS_PIN, 1, true);
-    gpio_init(ROM_ROMRD_PIN);
-    gpio_set_dir(ROM_ROMRD_PIN, GPIO_IN);
+    gpio_init(ROM_ROMEN_PIN);
+    gpio_set_dir(ROM_ROMEN_PIN, GPIO_IN);
+    /* A15 decides upper ROM from lower in a single JMP, which is why the
+       board needs no decode gate. */
+    sm_config_set_jmp_pin(&c, ROM_A15_PIN);
 
     pio_sm_init(rom_pio, rom_sm, offset, &c);
     /* Left stopped: nothing answers until a ROM number has been assigned. */
