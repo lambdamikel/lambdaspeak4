@@ -19,7 +19,9 @@ typedef enum {
     LS4_MODE_SSA1_EMU,       /* &ED  SSA-1 allophones spoken by DECtalk     */
     LS4_MODE_DK_EMU,         /* &EC  DK'tronics allophones spoken by DECtalk*/
     LS4_MODE_AMDRUM,         /* &E3  write-driven 8-bit PCM at &FFxx        */
-    LS4_MODE_LAMBDADRUM,     /* &FA-&FD, &B0-&B3, &B8: sample playback      */
+    LS4_MODE_LAMBDADRUM,     /* &FA-&FD, &C0, &C1: sample playback         */
+    LS4_MODE_DRUM_ARM,       /* &C0/&C1 sent, waiting for the voice count  */
+    LS4_MODE_SERIAL,         /* &F1  UART passthrough -- and the MP3 path  */
     LS4_MODE_LED,            /* &F0  next byte goes to the LED bar          */
     LS4_MODE_DECTALK,        /* &EE  DECtalk text, inline commands and all  */
     LS4_MODE_EPSON           /* &EF  the simplified Epson control language  */
@@ -34,18 +36,35 @@ typedef enum {
 #define LS4_CB_DECTALK    0xEE
 #define LS4_CB_FLUSH      0xDE   /* speak what is buffered now */
 #define LS4_CB_STOP       0xDF   /* asynchronous stop          */
+#define LS4_CB_SERIAL     0xF1   /* UART passthrough, and the MP3 module   */
+#define LS4_CB_SERIAL_EXIT 0x14  /* only after &FF: the two-byte way out   */
 #define LS4_CB_SSA1_SP0   0xE2
 #define LS4_CB_DK_SP0     0xE1
 #define LS4_CB_SSA1_EMU   0xED
 #define LS4_CB_DK_EMU     0xEC
 
 /* LambdaDrum. &FA-&FD are LambdaSpeak 3's, one to four channels, with the
-   legacy `speed` byte. &B0-&B3 are the same but the fourth byte is Hz/125,
-   and &B8 is note mode against the sample table. &80-&BF is almost entirely
-   unused in LambdaSpeak 3, which is why the new ones live there. */
-#define LS4_CB_DRUM_LEGACY  0xFA   /* .. 0xFD, channels = b - 0xFA + 1 */
-#define LS4_CB_DRUM_HZ      0xB0   /* .. 0xB3, channels = b - 0xB0 + 1 */
-#define LS4_CB_DRUM_NOTE    0xB8   /* eight voices, note + velocity    */
+   legacy `speed` byte.
+
+   The two new modes sit at &C0 and &C1, each followed by one byte giving the
+   number of voices (1..8). &80-&BF is NOT free -- it is LambdaSpeak 3's
+   parameter space: &8x flush delay, &9x speak rate, &Ax volume, &Bx voice.
+   Of the whole control-byte range only &F6, &D0, &C4, &C1 and &C0 are
+   unassigned, which is why the new modes take a parameter byte rather than
+   a run of opcodes. */
+#define LS4_CB_DRUM_LEGACY  0xFA   /* .. 0xFD, channels = b - 0xFA + 1   */
+#define LS4_CB_DRUM_HZ      0xC0   /* + one byte: voices; rate is Hz/125 */
+#define LS4_CB_DRUM_NOTE    0xC1   /* + one byte: voices; note+velocity  */
+
+/* LambdaSpeak 3's parameter groups: the low nibble is the value, and 0 means
+   "use the default". These are the reason &80-&BF is spoken for. */
+#define LS4_CB_FLUSH_DELAY  0x80   /* &8x  delay = 10 + 10x ms           */
+#define LS4_CB_SPEAK_RATE   0x90   /* &9x  rate  = 15 + 25x words/min    */
+#define LS4_CB_VOLUME       0xA0   /* &Ax  14 levels, default 13         */
+#define LS4_CB_VOICE        0xB0   /* &Bx  8 voices, default Perfect Paul*/
+
+/* Reported by &C9. */
+#define LS4_FIRMWARE_VERSION 40
 
 void       ls4_proto_reset(void);
 

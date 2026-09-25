@@ -15,7 +15,8 @@ The plan, in short:
 | 128 KB EEPROM sample store | **the top 128 KB of the module's flash** |
 | — | optional second Pico as a **ROM emulator** for the RSX ROM |
 
-MP3 module, RTC and the UART carry over unchanged. MIDI in/out is a candidate
+MP3 module, RTC and the UART carry over unchanged — the MP3 module is driven
+through serial mode, as it was. MIDI in/out is a candidate
 addition (optocoupler and two resistors, no breakout board).
 
 ## Status
@@ -80,8 +81,17 @@ has the reverse-engineered protocol and the measurements.
 
 | | |
 |---|---|
-| Flash | 813 KB of 16 MB, plus 128 KB reserved for samples |
-| RAM | 13 KB of 520 KB |
+| Flash | 817 KB of 16 MB, plus 128 KB reserved for samples |
+| RAM | 18 KB of 520 KB |
+
+**Stage 6: the rest of the control-byte table — working.** Voice, volume,
+speak rate and flush delay (`&8x`-`&Bx`), the getters and their 255-sync
+handshake (`&C9`-`&CF`), the DS3231 clock (`&D1`-`&DD`), serial/UART (`&F1`)
+and the sample store's upload, download and erase (`&F5`-`&FE`).
+`sp0256/host/proto_test` checks them against what LambdaSpeak 3 documents.
+
+Serial mode is also the MP3 player: the Catalex module is a UART device, so
+there is no separate MP3 command group.
 
 Next: the ROM Pico for TFM's RSX ROM, and MIDI in/out.
 

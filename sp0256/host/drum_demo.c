@@ -2,7 +2,7 @@
    CPC software would drive it -- zero separators and all.
    LambdaSpeak 4, GPL-3.
 
-   usage: drum_demo out.wav [--legacy | --hz | --notes | --pitch]
+   usage: drum_demo out.wav [--legacy | --hz | --notes | --scale | --pitch]
 
    The kit is synthesised here rather than loaded, so the demo needs no
    sample disk. Everything else is the real path. */
@@ -160,7 +160,28 @@ int main(int argc, char **argv)
     if (!out) { perror(argv[1]); return 1; }
     wav_header(0);
 
-    if (!strcmp(what, "--notes")) {
+    if (!strcmp(what, "--scale")) {
+        /* The same rising scale twice: first with the legacy speed byte
+           rounded to the nearest reachable value, then through note mode.
+           Four octaves, because that is where 2500000/n gives up. */
+        printf("scale: legacy speed, then note mode, four octaves\n");
+        for (int pass = 0; pass < 2; pass++) {
+            if (pass == 0) ls4_proto_write(0xFD);      /* legacy, 4 channels */
+            else           ls4_proto_write(LS4_CB_DRUM_NOTE);
+            for (int n = 0; n <= 48; n += 2) {
+                if (pass == 0) {
+                    double want = KIT_RATE * pow(2.0, n / 12.0);
+                    int    sp   = (int)lrint(2500000.0 / want);
+                    if (sp < 1) sp = 1;
+                    cmd((uint8_t)(n / 2 % 4 + 1), P_TONE, n_tone, (uint8_t)sp);
+                } else {
+                    cmd((uint8_t)(n / 2 % 6 + 1), 1, (uint8_t)(60 + n), 200);
+                }
+                render_ms(150);
+            }
+            render_ms(500);
+        }
+    } else if (!strcmp(what, "--notes")) {
         /* &B8: eight voices, pitched from the sample table. */
         printf("control &B8 -> note mode, %u voices\n", LD_MAX_VOICES);
         ls4_proto_write(LS4_CB_DRUM_NOTE);

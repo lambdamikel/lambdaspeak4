@@ -1,0 +1,123 @@
+/* Exercises the LambdaSpeak control-byte groups that have no audio of their
+   own -- settings, getters, the clock, serial and the sample store -- and
+   checks each against what LambdaSpeak 3 documents.
+   LambdaSpeak 4, GPL-3. */
+#include <stdio.h>
+#include <string.h>
+#include "ls4_proto.h"
+#include "ls4_rtc.h"
+#include "ls4_serial.h"
+#include "lambdadrum.h"
+
+static int fails;
+static void check(const char *what, long got, long want)
+{
+    int ok = got == want;
+    if (!ok) fails++;
+    printf("  %-46s %5ld %s\n", what, got, ok ? "ok" : "FAIL");
+    if (!ok) printf("  %-46s %5ld expected\n", "", want);
+}
+
+/* A fixed clock, so the spoken output is reproducible. */
+int ls4_rtc_get(ls4_time_t *t)
+{
+    t->sec = 7; t->min = 5; t->hour = 9; t->weekday = 3;
+    t->date = 24; t->month = 9; t->year = 26; t->temp_c = 21;
+    return 1;
+}
+
+static char last_line[512];
+int ls4_speak_line(const char *t) { snprintf(last_line,sizeof last_line,"%s",t); return 1; }
+int ls4_speak_idle(void) { return 1; }
+
+static uint8_t ser[64]; static int ser_n;
+void ls4_serial_write(uint8_t b) { if (ser_n < (int)sizeof ser) ser[ser_n++] = b; }
+
+/* The documented getter handshake: 0, then the value, then 255, then 0. The
+   value is whatever was on the bus immediately before the 255. */
+static long read_getter(void)
+{
+    long prev = -1, v;
+    for (int i = 0; i < 40; i++) {
+        ls4_proto_tick((uint32_t)i * 30u);       /* slow BASIC-speed polling */
+        v = ls4_proto_status();
+        if (v == 255) return prev;
+        prev = v;
+    }
+    return -2;
+}
+
+int main(void)
+{
+    ld_init(11025);
+    ls4_proto_reset();
+
+    printf("settings (&8x-&Bx), read back through the getters:\n");
+    ls4_proto_write(0xB3);  check("&B3 voice 3 -> &CD", (ls4_proto_write(0xCD), read_getter()), 3);
+    ls4_proto_write(0xA7);  check("&A7 volume 7 -> &CE", (ls4_proto_write(0xCE), read_getter()), 7);
+    ls4_proto_write(0x95);  check("&95 rate 5 -> &CC", (ls4_proto_write(0xCC), read_getter()), 5);
+    ls4_proto_write(0x84);  check("&84 flush delay 4 -> &CA", (ls4_proto_write(0xCA), read_getter()), 4);
+    ls4_proto_write(0xB0);  check("&B0 default voice -> &CD", (ls4_proto_write(0xCD), read_getter()), 1);
+    ls4_proto_write(0xA0);  check("&A0 default volume -> &CE", (ls4_proto_write(0xCE), read_getter()), 13);
+    ls4_proto_write(0xC9);  check("&C9 firmware version", read_getter(), LS4_FIRMWARE_VERSION);
+
+    printf("\nthe settings reach DECtalk (not '[:n0]', which it reads aloud):\n");
+    ls4_proto_write(0xB2); ls4_proto_write(0x96);
+    ls4_proto_write(0xEE);                       /* DECtalk mode */
+    for (const char *p = "hi"; *p; p++) ls4_proto_write((uint8_t)*p);
+    ls4_proto_write(0xDE);                       /* flush */
+    printf("  %s\n", last_line);
+    check("voice letter used, not a digit", strstr(last_line,"[:nb]") != NULL, 1);
+    check("rate 6 -> 165 words/min", strstr(last_line,"[:rate 165]") != NULL, 1);
+
+    printf("\nclock (&DD, &DC, &D3-&D9):\n");
+    ls4_proto_write(0xDD); printf("  &DD %s\n", last_line);
+    ls4_proto_write(0xDC); printf("  &DC %s\n", last_line);
+    ls4_proto_write(0xD1); printf("  &D1 %s\n", last_line);
+    ls4_proto_write(0xD3); check("&D3 hours",   read_getter(), 9);
+    ls4_proto_write(0xD4); check("&D4 minutes", read_getter(), 5);
+    ls4_proto_write(0xD8); check("&D8 date",    read_getter(), 24);
+    ls4_proto_write(0xD2); check("&D2 temperature", read_getter(), 21);
+
+    printf("\nserial (&F1) -- the MP3 module's path:\n");
+    ls4_proto_reset();
+    ls4_proto_write(0xF1);
+    /* A Catalex play command, which contains bytes that are control bytes
+       anywhere else -- they must pass through untouched. */
+    const uint8_t mp3[] = { 0x7E, 0xFF, 0x06, 0x03, 0x00, 0x00, 0x01, 0xEF };
+    for (unsigned i = 0; i < sizeof mp3; i++) ls4_proto_write(mp3[i]);
+    check("bytes passed to the UART", ser_n, (long)sizeof mp3);
+    check("passed through unaltered", memcmp(ser, mp3, sizeof mp3) == 0, 1);
+    /* A lone &FF is data, not the escape: it must reach the UART once the
+       next byte shows it was not followed by &14. */
+    ser_n = 0;
+    ls4_proto_write(0xFF); ls4_proto_write(0x06);
+    check("a lone &FF passes through as data", ser_n, 2);
+    check("  and in the right order", ser[0] == 0xFF && ser[1] == 0x06, 1);
+    check("still in serial mode", ls4_proto_mode() == LS4_MODE_SERIAL, 1);
+
+    ls4_proto_write(0xFF); ls4_proto_write(0x14);   /* the documented way out */
+    check("&FF &14 leaves serial mode", ls4_proto_mode() != LS4_MODE_SERIAL, 1);
+
+    printf("\nsample store (&FE upload, &F7 download, &F8 erase):\n");
+    ls4_proto_write(0xF9);                       /* upload, no test playback */
+    ls4_proto_write(3);                          /* start page 3 */
+    ls4_proto_write(1);                          /* one page */
+    for (unsigned i = 0; i < LD_PAGE_BYTES; i++)
+        ls4_proto_write((uint8_t)(i & 0xFF));    /* payload includes 0xFF, 0xEE... */
+    check("page 3 byte 0",   ld_store()[3*LD_PAGE_BYTES + 0],   0);
+    check("page 3 byte 255", ld_store()[3*LD_PAGE_BYTES + 255], 255);
+    check("upload left the mode", ls4_proto_mode() != LS4_MODE_LAMBDADRUM, 1);
+
+    ls4_proto_write(0xF7); ls4_proto_write(3); ls4_proto_write(1);
+    long ok = 1;
+    for (unsigned i = 0; i < LD_PAGE_BYTES; i++)
+        if (ls4_proto_status() != (uint8_t)(i & 0xFF)) { ok = 0; break; }
+    check("&F7 reads the same page back", ok, 1);
+
+    ls4_proto_write(0xF8);
+    check("&F8 erase leaves 0xFF", ld_store()[3*LD_PAGE_BYTES + 10], 255);
+
+    printf("\n%s\n", fails ? "FAILURES" : "all checks passed");
+    return fails ? 1 : 0;
+}

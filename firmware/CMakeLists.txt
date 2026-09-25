@@ -42,6 +42,8 @@ add_executable(lambdaspeak4
     ${LS4}/src/ls4_proto.c
     ${LS4}/src/allophone_map.c
     ${LS4}/src/lambdadrum.c
+    ${LS4}/src/ls4_rtc.c
+    ${LS4}/src/ls4_serial.c
     ${LS4}/src/cpc_bus.c
     ${LS4}/vendor/sp0256.c
     ${LS4}/vendor/sp0256_al2.cpp

@@ -3,6 +3,8 @@
 #include "sp0256_speak.h"
 #include "allophone_map.h"
 #include "lambdadrum.h"
+#include "ls4_rtc.h"
+#include "ls4_serial.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -27,15 +29,111 @@ static int     allo_len;
 
 /* Nothing new for this long means the utterance is over. LambdaSpeak 3 calls
    this the flush delay and makes it configurable; 120 ms is its default. */
-#define FLUSH_DELAY_MS 120
 static uint32_t last_write_ms;
 static int      allo_dirty;      /* a write happened since the last tick */
 
 static ls4_allo_timing_t allo_timing = LS4_ALLO_TIMING_PAUSES;
 
+/* --- LambdaSpeak 3's settable parameters, the &8x-&Bx groups -------------
+   The low nibble is the value and 0 selects the documented default. */
+static uint8_t set_voice   = 1;    /* 1..9                                */
+static uint8_t set_volume  = 13;   /* 1..14                               */
+static uint8_t set_rate_x  = 9;    /* words/min = 15 + 25x                */
+static uint8_t set_flush_x = 10;   /* flush delay ms = 10 + 10x           */
+static uint8_t set_lang;           /* 0 English (&E7), 1 Spanish (&E6)    */
+
+/* DECtalk names its voices by letter. LambdaSpeak 3 emitted "[:n%d]" with a
+   digit, which DECtalk does not recognise -- it reads the command out loud
+   instead of obeying it, turning every utterance into "colon en zero...".
+   Measured: "[:n0]test" runs 2.31 s against 0.73 s for "[:np]test". */
+static const char voice_letter[] = "pbhfdkurw";
+
+static uint32_t flush_delay_ms(void) { return 10u + 10u * set_flush_x; }
+static unsigned speak_rate_wpm(void) { return 15u + 25u * set_rate_x; }
+
+/* Voice, rate and volume are carried on every utterance rather than being
+   set once, because DECtalk is reset between lines. */
+static int settings_prefix(char *out, size_t cap)
+{
+    return snprintf(out, cap, "[:n%c][:rate %u][:volume set %u]",
+                    voice_letter[(set_voice - 1u) % (sizeof voice_letter - 1u)],
+                    speak_rate_wpm(), set_volume);
+}
+
+
+/* &DB and &DA take three and four following bytes. */
+static uint8_t param_want, param_n, param_buf[4], param_for;
+
+/* Sample upload (&FE, &F9) and download (&F7). The CPC sends a start page and
+   a page count, then that many pages of raw bytes -- no zero separators here,
+   because the payload has to be able to contain any value. */
+static uint8_t  up_stage;          /* 0 idle, 1 want start, 2 want count, 3 data */
+static uint8_t  up_start, up_pages, up_test;
+static uint32_t up_off, up_end;
+static uint8_t  up_buf[LD_PAGE_BYTES];
+static unsigned up_fill;
+
+static uint32_t dl_off, dl_end;    /* download in progress, read back at &FBEE */
+
+static uint8_t serial_esc;         /* an &FF is held, awaiting the next byte */
+
 static ls4_mode_t mode;
 static ls4_mode_t mode_before_led;
 static uint8_t    led_byte;
+
+/* --- getters -------------------------------------------------------------
+   A getter does not answer on the next read. LambdaSpeak 3 puts 0 on the bus
+   while it works, then the value, then 255 as a synchronisation byte, then 0,
+   then the mode's normal ready byte. Software watches for the 255 and takes
+   the value it saw immediately before it, because no clock register can be
+   255. Each step is held for the getter delay: &E4 20 ms, &E0 50 us, &E5
+   10 us. This clock is in milliseconds, so both fast settings advance once
+   per read instead, which is the same thing from the CPC's side. */
+typedef enum { GET_IDLE = 0, GET_BUSY, GET_VALUE, GET_SYNC, GET_ZERO } get_state_t;
+static get_state_t get_state;
+static uint8_t     get_value;
+static uint32_t    get_at_ms;
+static unsigned    get_reads;
+static uint32_t    get_delay_ms = 20;     /* &E4 is LambdaSpeak 3's default */
+static uint32_t    now_ms;                /* latched by ls4_proto_tick      */
+
+static void getter(uint8_t v) { get_value = v; get_state = GET_BUSY; get_reads = 0; }
+
+/* Speaks a sentence the device generated itself -- a clock reading, a mode
+   announcement -- rather than text the CPC sent. */
+static void say(const char *text)
+{
+    char line[64 + 160];
+    int  n = settings_prefix(line, sizeof line);
+    snprintf(line + n, sizeof line - (size_t)n, "%s", text);
+    ls4_speak_line(line);
+}
+
+static void upload_flush(void)
+{
+    if (!up_fill) return;
+    ld_store_write(up_off, up_buf, up_fill);
+    up_off += up_fill;
+    up_fill = 0;
+}
+
+static void upload_end(void)
+{
+    upload_flush();
+    up_stage = 0;
+    /* &FE plays back what just arrived; &F9 is the same upload without it. */
+    if (up_test) {
+        ld_set_voices(1);
+        ld_trigger_hz(0, up_start, up_pages, 128);   /* 16 kHz */
+    }
+}
+
+static void say_rtc(int (*render)(char *, unsigned))
+{
+    char sentence[160];
+    if (render(sentence, sizeof sentence)) say(sentence);
+    else say("No clock is fitted.");
+}
 
 /* LambdaDrum's parameter parser. Every parameter byte is preceded by a 0,
    which is what lets a parameter take any value 0-255 without colliding with
@@ -44,6 +142,7 @@ static uint8_t    led_byte;
    cannot hold samples. Reproduced from LambdaSpeak 3 exactly. */
 typedef enum { DRUM_LEGACY, DRUM_HZ, DRUM_NOTE } drum_kind_t;
 static drum_kind_t drum_kind;
+static drum_kind_t pending_drum_kind;   /* while &C0/&C1 awaits its count */
 static unsigned    drum_channels;
 static int         drum_last_was_zero;
 static uint8_t     drum_p[4];      /* channel, startPage, nPages, speed  */
@@ -121,11 +220,12 @@ static void speak_allophones(void)
 {
     /* "[:phone arpa speak on][" + body + "]" -- two DECtalk symbols and an
        optional <dddd> per allophone, so six characters each is ample. */
-    char line[32 + ALLO_MAX * 8];
+    char line[96 + ALLO_MAX * 8];
     int  n;
 
     if (!allo_len) return;
-    n = snprintf(line, sizeof line, "[:phone arpa speak on][");
+    n  = settings_prefix(line, sizeof line);
+    n += snprintf(line + n, sizeof line - (size_t)n, "[:phone arpa speak on][");
     if (ls4_allo_to_dectalk(allo_buf, (size_t)allo_len,
                             line + n, sizeof line - (size_t)n - 2,
                             allo_timing) < sizeof line - (size_t)n - 2) {
@@ -137,10 +237,15 @@ static void speak_allophones(void)
 
 static void speak_buffered(void)
 {
+    char line[64 + TEXT_MAX + 1];
+    int  n;
+
     if (mode_is_allo_emu(mode)) { speak_allophones(); return; }
     if (!text_len) return;
     text_buf[text_len] = 0;
-    ls4_speak_line(text_buf);
+    n = settings_prefix(line, sizeof line);
+    snprintf(line + n, sizeof line - (size_t)n, "%s", text_buf);
+    ls4_speak_line(line);
     text_len = 0;
 }
 
@@ -155,6 +260,12 @@ void ls4_proto_reset(void)
     allo_dirty = 0;
     drum_n = 0;
     drum_last_was_zero = 0;
+    param_want = 0;
+    up_stage = 0;
+    up_fill = 0;
+    serial_esc = 0;
+    dl_off = dl_end = 0;
+    get_state = GET_IDLE;
     ld_stop_all();
     sp0256_speak_init();
 }
@@ -164,11 +275,12 @@ void ls4_proto_set_allo_timing(ls4_allo_timing_t t) { allo_timing = t; }
 /* The flush timer for &ED / &EC. This layer has no clock of its own, so the
    caller supplies one: a write only marks the buffer dirty, and the next
    tick stamps it with the current time. */
-void ls4_proto_tick(uint32_t now_ms)
+void ls4_proto_tick(uint32_t ms)
 {
+    now_ms = ms;
     if (allo_dirty) { last_write_ms = now_ms; allo_dirty = 0; return; }
     if (!mode_is_allo_emu(mode) || !allo_len) return;
-    if ((uint32_t)(now_ms - last_write_ms) >= FLUSH_DELAY_MS) speak_allophones();
+    if ((uint32_t)(now_ms - last_write_ms) >= flush_delay_ms()) speak_allophones();
 }
 
 static void enter(ls4_mode_t m)
@@ -181,6 +293,64 @@ void ls4_proto_write(uint8_t b)
     if (mode == LS4_MODE_LED) {         /* &F0 consumes exactly one byte */
         led_byte = b;
         mode = mode_before_led;
+        return;
+    }
+
+    /* An upload owns the port completely while it runs: the payload can
+       contain any byte, including what would otherwise be control bytes. */
+    if (up_stage) {
+        if (up_stage == 1) { up_start = b; up_stage = 2; return; }
+        if (up_stage == 2) {
+            up_pages = b ? b : 1u;
+            up_off   = (uint32_t)up_start * LD_PAGE_BYTES;
+            up_end   = up_off + (uint32_t)up_pages * LD_PAGE_BYTES;
+            if (up_end > LD_STORE_BYTES) up_end = LD_STORE_BYTES;
+            up_fill  = 0;
+            if (up_test == 2) {          /* &F7: read back, not write */
+                dl_off = up_off; dl_end = up_end; up_stage = 0;
+            } else {
+                up_stage = 3;
+            }
+            return;
+        }
+        up_buf[up_fill++] = b;
+        if (up_fill == LD_PAGE_BYTES) upload_flush();
+        if (up_off + up_fill >= up_end) upload_end();
+        return;
+    }
+
+    if (param_want) {                   /* &DB and &DA collect their bytes */
+        param_buf[param_n++] = b;
+        if (param_n < param_want) return;
+        param_want = 0;
+        if (param_for == 0xDB) ls4_rtc_set_time(param_buf[0], param_buf[1], param_buf[2]);
+        else                   ls4_rtc_set_date(param_buf[0], param_buf[1],
+                                                param_buf[2], param_buf[3]);
+        return;
+    }
+
+    /* Serial mode passes everything through, which is why leaving it takes
+       the two-byte sequence &FF &14 rather than a bare &FF. A Catalex MP3
+       command is 7E FF 06 .. EF -- its second byte is &FF -- so treating &FF
+       alone as the escape would break MP3 playback on the first command. A
+       lone &FF is therefore held back and sent on once the next byte proves
+       it was not an escape. */
+    if (mode == LS4_MODE_SERIAL) {
+        if (serial_esc) {
+            serial_esc = 0;
+            if (b == LS4_CB_SERIAL_EXIT) { ls4_serial_close(); ls4_proto_reset(); return; }
+            ls4_serial_write(LS4_CB_RESET);      /* it was just data */
+            ls4_serial_write(b);
+            return;
+        }
+        if (b == LS4_CB_RESET) { serial_esc = 1; return; }
+        ls4_serial_write(b);
+        return;
+    }
+
+    if (mode == LS4_MODE_DRUM_ARM) {    /* &C0/&C1 likewise: the voice count */
+        mode = mode_before_led;
+        drum_enter(pending_drum_kind, b ? b : 4u);
         return;
     }
 
@@ -205,16 +375,101 @@ void ls4_proto_write(uint8_t b)
                               ls4_speak_stop();              return;
         case LS4_CB_LED:      mode_before_led = mode;
                               mode = LS4_MODE_LED;        return;
+
+        /* Getter delay. Only &E4's 20 ms is representable in a millisecond
+           clock; the two fast settings advance once per read instead, which
+           from the CPC's side is the same thing. */
+        case 0xE4: get_delay_ms = 20; return;
+        case 0xE0: case 0xE5: get_delay_ms = 0; return;
+
+        case 0xE7: set_lang = 0; return;      /* English  */
+        case 0xE6: set_lang = 1; return;      /* Spanish  */
+
+        /* Getters. &CF's mode byte is LambdaSpeak 1.95's numbering, kept
+           because software written for it still asks. */
+        case 0xCF: getter((uint8_t)mode);          return;
+        case 0xCE: getter(set_volume);             return;
+        case 0xCD: getter(set_voice);              return;
+        case 0xCC: getter(set_rate_x);             return;
+        case 0xCB: getter(set_lang);               return;
+        case 0xCA: getter(set_flush_x);            return;
+        case 0xC9: getter(LS4_FIRMWARE_VERSION);   return;
+
+        /* Clock. The getters answer through the same 255-sync handshake. */
+        case 0xDD: speak_buffered(); say_rtc(ls4_rtc_say_time); return;
+        case 0xDC: speak_buffered(); say_rtc(ls4_rtc_say_date); return;
+        case 0xD1: speak_buffered(); say_rtc(ls4_rtc_say_temp); return;
+        case 0xDB: param_want = 3; param_n = 0; param_for = 0xDB; return;
+        case 0xDA: param_want = 4; param_n = 0; param_for = 0xDA; return;
+        case 0xD9: case 0xD8: case 0xD7: case 0xD6:
+        case 0xD5: case 0xD4: case 0xD3: case 0xD2: {
+            ls4_time_t t;
+            if (!ls4_rtc_get(&t)) { getter(0); return; }
+            switch (b) {
+            case 0xD9: getter(t.weekday); break;
+            case 0xD8: getter(t.date);    break;
+            case 0xD7: getter(t.month);   break;
+            case 0xD6: getter(t.year);    break;
+            case 0xD5: getter(t.sec);     break;
+            case 0xD4: getter(t.min);     break;
+            case 0xD3: getter(t.hour);    break;
+            default:   getter((uint8_t)(t.temp_c < 0 ? 0 : t.temp_c)); break;
+            }
+            return;
+        }
+
+        /* Sample store. &F8 and &F5 erase; a flash erase leaves 0xFF, which
+           is what the 25LC1024's chip-erase left too, so a blank store reads
+           the same on both. &F5 additionally verifies. */
+        case 0xF8: case 0xF5: {
+            uint8_t  ff[64];
+            uint32_t off;
+            memset(ff, 0xFF, sizeof ff);
+            for (off = 0; off < LD_STORE_BYTES; off += sizeof ff)
+                ld_store_write(off, ff, sizeof ff);
+            if (b == 0xF5) {
+                const uint8_t *st = ld_store();
+                uint32_t i, bad = 0;
+                for (i = 0; i < LD_STORE_BYTES; i++) if (st[i] != 0xFF) bad++;
+                say(bad ? "The sample store did not erase cleanly."
+                        : "The sample store is erased.");
+            }
+            return;
+        }
+        case 0xFE: case 0xF9:
+            speak_buffered();
+            up_stage = 1;
+            up_test  = (b == 0xFE);
+            return;
+        case 0xF7:
+            up_stage = 1;
+            up_test  = 2;                /* download rather than upload */
+            return;
+
+        /* Serial, which is also the MP3 player: the Catalex module is a UART
+           device, so there is no separate MP3 command group. */
+        case 0xF1:
+            speak_buffered();
+            ls4_serial_open(9600, 8, 'N', 1);
+            mode = LS4_MODE_SERIAL;
+            return;
         default:
+            /* The &8x-&Bx parameter groups: low nibble is the value, 0 is
+               the documented default. */
+            if ((b & 0xF0u) == LS4_CB_FLUSH_DELAY) { set_flush_x = b & 0x0Fu ? b & 0x0Fu : 10u; return; }
+            if ((b & 0xF0u) == LS4_CB_SPEAK_RATE)  { set_rate_x  = b & 0x0Fu ? b & 0x0Fu :  9u; return; }
+            if ((b & 0xF0u) == LS4_CB_VOLUME)      { set_volume  = b & 0x0Fu ? b & 0x0Fu : 13u; return; }
+            if ((b & 0xF0u) == LS4_CB_VOICE)       { set_voice   = b & 0x0Fu ? b & 0x0Fu :  1u; return; }
+
             if (b >= LS4_CB_DRUM_LEGACY && b <= LS4_CB_DRUM_LEGACY + 3) {
                 speak_buffered();
                 drum_enter(DRUM_LEGACY, b - LS4_CB_DRUM_LEGACY + 1u);
-            } else if (b >= LS4_CB_DRUM_HZ && b <= LS4_CB_DRUM_HZ + 3) {
+            } else if (b == LS4_CB_DRUM_HZ || b == LS4_CB_DRUM_NOTE) {
+                /* One more byte gives the voice count, like &F0 and the LEDs. */
                 speak_buffered();
-                drum_enter(DRUM_HZ, b - LS4_CB_DRUM_HZ + 1u);
-            } else if (b == LS4_CB_DRUM_NOTE) {
-                speak_buffered();
-                drum_enter(DRUM_NOTE, LD_MAX_VOICES);
+                pending_drum_kind = (b == LS4_CB_DRUM_HZ) ? DRUM_HZ : DRUM_NOTE;
+                mode_before_led   = mode;
+                mode              = LS4_MODE_DRUM_ARM;
             }
             return;                     /* anything else: not implemented */
         }
@@ -262,6 +517,25 @@ void ls4_proto_write(uint8_t b)
     Roland in Space and Jump Jet say otherwise on real hardware. */
 uint8_t ls4_proto_status(void)
 {
+    /* A download streams a byte per read, until the requested pages run out. */
+    if (dl_off < dl_end) return ld_store()[dl_off++];
+
+    /* A getter in progress owns the bus until its sequence has played out. */
+    if (get_state != GET_IDLE) {
+        uint8_t v = get_state == GET_VALUE ? get_value
+                  : get_state == GET_SYNC  ? 255u : 0u;
+        /* Each step is held for at least one read, and for the getter delay
+           on top of that, so a slow BASIC poll cannot miss one. */
+        if (get_reads++ && (uint32_t)(now_ms - get_at_ms) >= get_delay_ms) {
+            get_at_ms = now_ms;
+            get_reads = 0;
+            get_state = get_state == GET_BUSY  ? GET_VALUE
+                      : get_state == GET_VALUE ? GET_SYNC
+                      : get_state == GET_SYNC  ? GET_ZERO : GET_IDLE;
+        }
+        return v;
+    }
+
     int sby     = sp0256_speak_sby();        /* 1 = idle                     */
     int lrq_low = sp0256_speak_lrq();        /* 1 = can accept -> /LRQ low   */
 
@@ -283,6 +557,8 @@ uint8_t ls4_proto_status(void)
     case LS4_MODE_EPSON:
         /* LambdaSpeak 3's native modes use 32 for READY, 0 for BUSY. */
         return ls4_speak_idle() ? 32 : 0;
+    case LS4_MODE_SERIAL:
+        return 32;                       /* always ready to pass a byte */
     case LS4_MODE_LAMBDADRUM:
         /* The parser always has room for the next byte, so this is only ever
            a "still playing" indication for software that wants one. */

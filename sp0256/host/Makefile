@@ -3,10 +3,10 @@ CFLAGS   = -O2 -std=gnu11 -I../vendor -I../src -Wall
 CXXFLAGS = -O2 -std=gnu++11 -I../vendor -I../src -Wall
 COMMON = sp0256.o sp0256_al2.o sp0256_rom.o sp0256_speak.o
 OBJS = $(COMMON) render_wav.o
-OBJS2 = $(COMMON) ls4_proto.o allophone_map.o lambdadrum.o cpc_stream.o
-OBJS3 = $(COMMON) ls4_proto.o allophone_map.o lambdadrum.o drum_demo.o
+OBJS2 = $(COMMON) ls4_proto.o allophone_map.o lambdadrum.o ls4_rtc.o ls4_serial.o cpc_stream.o
+OBJS3 = $(COMMON) ls4_proto.o allophone_map.o lambdadrum.o ls4_rtc.o ls4_serial.o drum_demo.o
 
-all: render_wav cpc_stream allo2dec drum_demo
+all: render_wav cpc_stream allo2dec drum_demo proto_test
 
 render_wav: $(OBJS)
 	$(CXX) -o $@ $(OBJS)
@@ -23,14 +23,20 @@ render_wav.o: render_wav.c ; $(CC) $(CFLAGS) -c -o $@ $<
 ls4_proto.o: ../src/ls4_proto.c ; $(CC) $(CFLAGS) -c -o $@ $<
 allophone_map.o: ../src/allophone_map.c ; $(CC) $(CFLAGS) -c -o $@ $<
 lambdadrum.o: ../src/lambdadrum.c ; $(CC) $(CFLAGS) -c -o $@ $<
+ls4_rtc.o: ../src/ls4_rtc.c ; $(CC) $(CFLAGS) -c -o $@ $<
+ls4_serial.o: ../src/ls4_serial.c ; $(CC) $(CFLAGS) -c -o $@ $<
 drum_demo.o: drum_demo.c ; $(CC) $(CFLAGS) -c -o $@ $<
 
 drum_demo: $(OBJS3)
 	$(CXX) -o $@ $(OBJS3) -lm
+
+proto_test.o: proto_test.c ; $(CC) $(CFLAGS) -c -o $@ $<
+proto_test: ls4_proto.o allophone_map.o lambdadrum.o ls4_rtc.o ls4_serial.o $(COMMON) proto_test.o
+	$(CXX) -o $@ ls4_proto.o allophone_map.o lambdadrum.o ls4_rtc.o ls4_serial.o $(COMMON) proto_test.o -lm
 allo2dec.o: allo2dec.c ; $(CC) $(CFLAGS) -c -o $@ $<
 
 allo2dec: allo2dec.o allophone_map.o
 	$(CC) -o $@ allo2dec.o allophone_map.o
 cpc_stream.o: cpc_stream.c ; $(CC) $(CFLAGS) -c -o $@ $<
 
-clean: ; rm -f $(COMMON) render_wav.o cpc_stream.o ls4_proto.o allophone_map.o lambdadrum.o allo2dec.o drum_demo.o render_wav cpc_stream allo2dec drum_demo drum_demo
+clean: ; rm -f $(COMMON) render_wav.o cpc_stream.o ls4_proto.o allophone_map.o lambdadrum.o ls4_rtc.o ls4_serial.o allo2dec.o drum_demo.o render_wav cpc_stream allo2dec drum_demo drum_demo
