@@ -241,7 +241,7 @@ so nothing new has to be ordered for them.
 
 | Ref | Qty | Value | Footprint | Function |
 |---|---:|---|---|---|
-| `A1` | 1 | Pimoroni PGA2350 | module on headers | RP2350B, 16 MB flash, 8 MB PSRAM |
+| `A1` | 1 | Pimoroni PGA2350 | 64-pin module on headers | RP2350B, 16 MB flash, 8 MB PSRAM, all 48 GPIO brought out |
 | `U1` | 1 | `74LVC245` | SOIC-20 | data bus, DIR = GP27 |
 | `U2`,`U3` | 2 | `74LVC245` | SOIC-20 | A0-A15 |
 | `U4` | 1 | `74LVC245` | SOIC-20 | /IORQ, /RD, /WR, /ROMEN, /RSET |
@@ -267,13 +267,29 @@ New for this card, none of it exotic:
 | 1 | 6N138 or H11L1 | MIDI in |
 | 2 | DIN-5 socket | MIDI in and out |
 | 8 | LED + resistor | the `&F0` bar |
-| 1 | 3.3 V regulator | from the CPC's +5 V |
 | — | 2 × 220 Ω, 1N4148 | MIDI in and out, the usual |
 
 The 74LVC family is the right part for one specific reason, the same one
 Perfect Paul II gives: its inputs have no clamp diode to VCC, so a 3.3 V
 part tolerates 5 V in. 74HC or 74LV would conduct the CPC's +5 V into the
 3.3 V rail.
+
+## Power
+
+The PGA2350 has its own 3.3 V regulator, rated 300 mA, so the card needs no
+separate one -- the same arrangement Perfect Paul II uses with the Pico's
+`3V3_OUT`. Feed the module the CPC's +5 V through `D1`, and run U1-U5 from
+the module's 3.3 V rail.
+
+Everything on 3.3 V is small: the RP2350B at 150 MHz with DECtalk running,
+four '245s and a '32 mostly switching short traces, and the DS3231 at a
+milliamp or two. The 300 mA should be comfortable, but it is a budget with a
+number on it now rather than an assumption, and it is worth measuring once
+the board exists.
+
+The PAM8403 runs from +5 V directly and never touches the 3.3 V rail, which
+is what keeps the speaker off the regulator. Keep speaker power modest all
+the same -- it is the CPC's supply it is coming out of.
 
 ## What flash holds
 
@@ -301,9 +317,10 @@ Still open:
 1. **Daisy-chaining.** Whether this card must pass the bus through to a
    second connector, which changes buffering and loading. LambdaSpeak 3 did
    not; `CPCConnector` and `LambdaBoard` exist to do it separately.
-2. **Power budget.** An RP2350B at 150 MHz with DECtalk running, plus the
-   amplifier, against what the expansion port's +5 V will actually give on a
-   464 or 6128. This wants measuring, not estimating.
+2. **Power budget.** The 3.3 V side has a number now -- the PGA2350's own
+   regulator, 300 mA -- and should sit well inside it. What is still unknown
+   is the +5 V side: the amplifier plus everything else against what the
+   expansion port will actually give on a 464 or 6128. Worth measuring.
 3. **Series resistors on D0–D7**, between the buffer and the connector, to
    bound the current if two drivers ever overlap.
 4. **Whether the RP2350 should see /RSET at all.** Wiring CPC pin 41 to a
