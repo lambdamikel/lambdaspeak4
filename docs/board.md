@@ -249,26 +249,41 @@ so nothing new has to be ordered for them.
 | `D1` | 1 | `1N5817` | DO-41 | CPC +5 V into the card's rail |
 | `R1`,`R2` | 2 | 1 kΩ | axial | PWM low-pass, series |
 | `R3` | 1 | 2.2 kΩ | axial | ROMDIS pull-down |
+| `R4`–`R13` | 10 | 330 Ω | axial | LED bar series — see Current budget |
+| `R14`,`R15` | 2 | 220 Ω | axial | MIDI out |
 | `C1`,`C2` | 2 | 15 nF | ceramic | PWM low-pass, shunt — see Audio |
 | `C3` | 1 | 10 µF | radial, 5 mm | PWM DC block, + toward the filter |
 | `C4`–`C8` | 5 | 100 nF | ceramic | decoupling at U1–U5 |
 | `C9` | 1 | 10 µF | radial, 5 mm | reservoir on the 5 V rail |
 | `RV1` | 1 | 20 kΩ | Piher PT-6 trimmer | PAM8403 volume |
+| `DS1` | 1 | 10-segment LED bar | DIP-20, **in a socket** | mode, meter, and an 8-bit output port |
+| `OK1` | 1 | `6N138` or `H11L1` | DIP-8 | MIDI in optocoupler |
 | `SW1` | 1 | — | 6 mm tactile | reset |
 | `J1` | 1 | — | 50-way edge fingers | CPC expansion |
+| `J2` | 1 | — | 1 × 4 header | UART: MP3 module, FTDI, or MIDI |
+| `J3` | 1 | — | 1 × 4 header | I2C: DS3231 |
+| `J4`,`J5` | 2 | — | 1 × 7 header | PAM8403 module |
+| `J6`,`J7` | 2 | — | DIN-5 socket | MIDI in and out |
+| `J8` | 1 | — | 1 × 2 header | speaker |
 
-New for this card, none of it exotic:
+Off-board modules:
 
 | Qty | Part | Notes |
 |---:|---|---|
-| 1 | PAM8403 module (HW-104) | as Perfect Paul II |
-| 1 | DS3231 module + CR2032 | clock, and the temperature `&D1` speaks |
-| 1 | Catalex MP3 module | optional, on the UART header |
-| 1 | 6N138 or H11L1 | MIDI in |
-| 2 | DIN-5 socket | MIDI in and out |
-| 1 | 10-segment LED bar, DIL socket | red, yellow or green — **not blue**, see Current budget. The socket makes it an output port |
-| 10 | 330 Ω resistor | LED series — see Current budget |
-| — | 2 × 220 Ω, 1N4148 | MIDI in and out, the usual |
+| 1 | PAM8403 module (HW-104) | into `J4`/`J5`, as Perfect Paul II |
+| 1 | DS3231 module + CR2032 | into `J3` |
+| 1 | Catalex MP3 module | optional, into `J2` — or an FTDI cable, or MIDI |
+| 1 | 1N4148 | across the MIDI in optocoupler, the usual |
+| 1 | small 4–8 Ω speaker | to `J8`; keep its power modest, it comes from the CPC |
+
+**`DS1` must be red, yellow or green — not blue.** Blue and pure-green bars
+are InGaN, forward voltage around 3.2 V, which is above what a 3.3 V GPIO
+guarantees. See Current budget. Ten-segment bars are also the easy size to
+buy; eight is the awkward one.
+
+**`DS1` goes in a socket, not soldered down.** Pull the bar out and the
+bottom eight segment pins are a general-purpose 8-bit output port for the
+CPC, which is what `&C4` echo-byte mode drives.
 
 The 74LVC family is the right part for one specific reason, the same one
 Perfect Paul II gives: its inputs have no clamp diode to VCC, so a 3.3 V

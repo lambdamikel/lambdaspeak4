@@ -63,6 +63,51 @@ exist here -- the mixer already has each sample in a register, so the meter
 costs one comparison per sample and a pin write only when the pattern
 changes. No option, and no control byte spent on one.
 
+## Electrically
+
+`DS1`, a ten-segment bar in a DIP-20 socket on GP35–GP44, each segment
+through a 330 Ω resistor (`R4`–`R13`).
+
+**Colour is a constraint, not a preference.** A GPIO is not a 3.3 V source:
+`VOH` is guaranteed only to **2.62 V** at IOVDD = 3.3 V while delivering the
+selected drive current, so the pin behaves like 3.3 V behind about 170 Ω.
+That is a bigger term than the series resistor, and it decides which bars
+light.
+
+| colour | Vf | 220 Ω | **330 Ω** | 470 Ω | 680 Ω |
+|---|---:|---:|---:|---:|---:|
+| red, DC-10EWA | 1.95 V | 3.5 mA | **2.7 mA** | 2.1 mA | 1.6 mA |
+| yellow, DC-10YWA | 2.10 V | 3.1 mA | **2.4 mA** | 1.9 mA | 1.4 mA |
+| green, DC-10GWA | 2.20 V | 2.8 mA | **2.2 mA** | 1.7 mA | 1.3 mA |
+| blue, InGaN | ~3.2 V | 0.3 mA | **0.2 mA** | 0.2 mA | dark |
+
+**Red, yellow, green and orange work. Blue does not**, and neither does
+"pure green", which is the same InGaN chemistry at about 3.2 V forward --
+above the pin's guaranteed output, with nothing left over for a resistor.
+Kingbright's DC-10 bar graph family has no blue member at all, which is the
+same fact approached from the other side. A blue bar would have to be driven
+from +5 V through 74HCT buffers, whose TTL input thresholds accept 3.3 V, at
+the cost of two more SOIC-20 packages for ten channels.
+
+330 Ω gives 2.2–2.7 mA a segment on any workable colour. These bars are
+efficient and that is bright.
+
+**The budget.** RP2350 allows **100 mA** summed across all GPIO sourcing
+(`IIOVDD_MAX`) and the same sunk — a bank limit, separate from the core
+supply, so speech and drums never compete with the bar. (Forum answers give
+50 mA; that is not this part.) Ten segments at 330 Ω is **27 mA**, about a
+quarter, and the pins stay on the 4 mA drive setting, which `led_hw.c` sets
+explicitly so it does not get raised to 12 mA by accident.
+
+All ten genuinely can be lit at once, so that is the worst case and not a
+typical one: five meter segments at full scale plus `01111` for LambdaDrum
+is nine, and `&C4` with `0xFF` up is eight plus two mode lights.
+
+**The socket matters.** `DS1` is socketed rather than soldered down because
+pulling the bar out turns the bottom eight segment pins into a
+general-purpose 8-bit output port — which is the whole point of `&C4`.
+Ten-segment bars are also the easy size to source; eight is the awkward one.
+
 ## The mode patterns
 
 LambdaSpeak 3's own encoding, straight from its `leds.txt`, so the bar reads
