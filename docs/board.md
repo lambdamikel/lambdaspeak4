@@ -338,26 +338,34 @@ and `C2` unfitted -- but there is little reason: the mixer runs at 22050 Hz,
 so nothing above 11 kHz exists in the signal, and the open position already
 reaches 11 kHz down only 1.7 dB.
 
-### One optional part worth a footprint
+### The two trimmers interact, by about 3 dB
 
-`RV1` and `RV2` share one source, the filter output at roughly 2 kΩ. That
-means they interact: winding up the CPC injection pulls the line-out level
-down, because `R18` + `RV2` is as low as 4.7 kΩ against a wiper impedance of
-a few kΩ. `RV1` at 20 kΩ across a 2 kΩ source also costs about 10% and
-nudges the corner.
+Both outputs hang off `RV1`'s wiper, which at mid-travel looks like a 5 kΩ
+source. The CPC path loads it with `R18` + `RV2`, anywhere from 4.7 kΩ to
+14.7 kΩ, so **adjusting the CPC injection moves the line-out level too**:
 
-None of that is fatal -- set one, then the other -- but a unity-gain buffer
-per output removes all of it and drives a cable better. One dual rail-to-rail
-op-amp on 3.3 V does it: an `MCP6002` or `TLV2372` in SOIC-8, each half
-buffering one output ahead of its own DC block.
+| `RV2` | line out |
+|---|---:|
+| minimum, CPC injection loudest | 39% |
+| maximum, CPC injection quietest | 54% |
+
+**About 2.9 dB across the whole range.** Real, but small — a couple of
+clicks on a volume knob. It is set-and-forget on both, so in practice it
+means adjusting one, then the other, once.
+
+A unity-gain buffer per output removes it completely and drives a cable
+better: one dual rail-to-rail op-amp on 3.3 V, an `MCP6002` or `TLV2372` in
+SOIC-8, each half feeding one output ahead of its own DC block.
 
 **This is not the op-amp LambdaSpeak 3 had.** That LM741 *summed* analogue
 sources, which is exactly what LambdaSpeak FS removed and what digital
-mixing already replaced here. This would be two followers and no gain.
+mixing already replaced here. This would be two followers with no gain.
 
-Not in the bill of materials, because the card works without it. But it is a
-now-or-respin decision, so leaving the SOIC-8 footprint and two links on the
-board costs nothing -- the same insurance as the space beside `U1`.
+**Recommendation: leave the footprint, do not fit the part.** 2.9 dB does
+not justify an IC on a card whose whole point is that the mixing already
+happened in the digital domain. But adding it later is a respin, and an
+unpopulated SOIC-8 with two links costs nothing now -- the same insurance as
+the space beside `U1`.
 
 ### Levels
 
