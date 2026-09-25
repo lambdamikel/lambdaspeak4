@@ -159,9 +159,10 @@ CPC's, so the 3.3 V output level has to be read by the Z80. An original NMOS
 Z80A wants 2.0 V for a high and is comfortable; a CMOS Z84C00, which some
 repaired machines now have, wants 0.7 x VCC = 3.5 V and is marginal.
 
-Going ahead at 3.3 V anyway, because it is what is already on order and
-because it is demonstrably fine in practice: `mattcallow/CPC_PICOROM` drives
-the CPC data bus straight from a Pico at 3.3 V with no translator at all. If
+Going ahead at 3.3 V anyway, on better evidence than a datasheet threshold:
+BluePillCPC drives this bus from an STM32F103 at 3.3 V and the CPC reads it
+without complaint, and `mattcallow/CPC_PICOROM` does the same from a Pico
+with no translator at all. If
 a machine ever does turn out to be fussy, the fix is a 74LVC4245A -- a
 dual-supply translating transceiver, 3.3 V one side and 5 V the other -- on
 the data bus alone. It is SOIC-24 rather than SOIC-20, so leaving room beside
@@ -169,15 +170,13 @@ U1 for that footprint costs nothing now and saves a respin later.
 
 ## Audio
 
-Perfect Paul II already solved this, with the same synthesiser at the same
-sample rate into the same amplifier, so the filter is its filter, component
-for component.
+Perfect Paul II's filter topology, with one capacitor value changed.
 
 ```
               R1 1k            R2 1k           C3 10u
  GP32 ───────/\/\/\──┬────────/\/\/\──┬────────┤├───┐
  (PWM, 586 kHz)       │                │             │
-                  C1 22n           C2 22n         ┌──┴──┐
+                  C1 15n           C2 15n         ┌──┴──┐
                       │                │          │ RV1 │ 20k trimmer
                      GND              GND         │     ├──── PAM8403 IN
                                                   └──┬──┘
@@ -185,20 +184,33 @@ for component.
  GP43 ─────────────────────────────────────────────────────── PAM8403 /SHUTDOWN
 ```
 
-Two poles at 7.2 kHz. Against the RP2350's 586 kHz carrier -- a little higher
-than the RP2040's 488 kHz, so slightly better -- that gives:
+**Why not 22 nF, as on Perfect Paul II.** That card only ever plays DECtalk,
+which is 11025 Hz and has nothing above 5.5 kHz, so a 7.2 kHz corner costs it
+nothing. This one also plays LambdaDrum, whose kits are recorded at 16 kHz
+and carry real content to 8 kHz -- a hi-hat is mostly up there. Measured on
+the demo kit, **23% of its energy sits above 5.5 kHz**. 15 nF moves the
+corner to 10.6 kHz and keeps that band:
 
-| | |
-|---|---|
-| 1 kHz | −0.2 dB |
-| 3 kHz | −1.4 dB |
-| 5.5 kHz (Nyquist) | −4.0 dB |
-| 586 kHz (carrier) | −76 dB |
+| | 22 nF | **15 nF** | 10 nF |
+|---|---:|---:|---:|
+| corner | 7.2 kHz | **10.6 kHz** | 15.9 kHz |
+| 5.5 kHz (speech Nyquist) | −4.0 dB | **−2.1 dB** | −1.0 dB |
+| 8 kHz (kit top end) | −6.9 dB | **−3.9 dB** | −2.0 dB |
+| 586 kHz (carrier) | −76 dB | **−70 dB** | −63 dB |
 
-The 4 dB at Nyquist is more rolloff than a filter designed from scratch would
-take, but there is nothing up there: DECtalk at 11025 Hz has little energy
-near Nyquist, and this is the response that already sounds right on Perfect
-Paul II. Matching a working board beats improving a calculation.
+15 nF is the balance: it keeps the drums and still buries the carrier 70 dB
+down, about 520 µV at the amplifier input. 10 nF is brighter if the hats
+still sound soft, at the cost of 7 dB of carrier rejection, which there is
+room for.
+
+**No jumper needed, and it was worth checking.** A switchable filter -- one
+corner for speech, another for samples -- is the right answer if the mixer
+runs at 11025 Hz, because then the two really do want different things and
+no single value serves both. Raising the mixer to 22050 removes the conflict
+instead: the output Nyquist becomes 11 kHz, every source fits underneath it,
+and one corner at 10.6 kHz suits all of them. Fixing it in the sample rate
+costs nothing on the board; fixing it with a jumper costs a part, a
+silkscreen legend and something for a user to get wrong.
 
 C3 removes the mid-scale DC the PWM idles at, and RV1 is Perfect Paul II's
 20 kΩ Piher trimmer. Most PAM8403 modules have a pot of their own, in which
@@ -206,8 +218,7 @@ case RV1 is omitted and the filter feeds the module directly.
 
 **Mute** on GP43, to the PAM8403's shutdown pin: class-D amplifiers thump on
 power-up, and holding shutdown until the PWM is idling at mid-scale avoids
-it. One GPIO, and Perfect Paul II did not need it only because its amplifier
-module is socketed separately.
+it.
 
 **Into the CPC.** Pin 1 of the connector is SOUND, which lets a card inject
 audio into the machine's own output; LambdaSpeak 3 routed its mix there.
@@ -238,7 +249,7 @@ so nothing new has to be ordered for them.
 | `D1` | 1 | `1N5817` | DO-41 | CPC +5 V into the card's rail |
 | `R1`,`R2` | 2 | 1 kΩ | axial | PWM low-pass, series |
 | `R3` | 1 | 2.2 kΩ | axial | ROMDIS pull-down |
-| `C1`,`C2` | 2 | 22 nF | ceramic | PWM low-pass, shunt |
+| `C1`,`C2` | 2 | 15 nF | ceramic | PWM low-pass, shunt — see Audio |
 | `C3` | 1 | 10 µF | radial, 5 mm | PWM DC block, + toward the filter |
 | `C4`–`C8` | 5 | 100 nF | ceramic | decoupling at U1–U5 |
 | `C9` | 1 | 10 µF | radial, 5 mm | reservoir on the 5 V rail |

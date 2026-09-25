@@ -3,6 +3,7 @@
    LambdaSpeak 4, GPL-3.
 
    usage: drum_demo out.wav [--legacy|--hz|--notes|--scale|--midi|--pitch]
+                            [--rate HZ]
 
    The kit is synthesised here rather than loaded, so the demo needs no
    sample disk. Everything else is the real path. */
@@ -15,7 +16,7 @@
 #include "ls4_serial_mode.h"
 
 #define KIT_RATE  16000u       /* what the kit is "recorded" at */
-#define OUT_RATE  11025u
+static unsigned OUT_RATE = 22050;   /* --rate overrides */
 
 static FILE *out;
 static uint32_t nsamples;
@@ -160,6 +161,8 @@ static void pitch_report(void)
 int main(int argc, char **argv)
 {
     const char *what = argc > 2 ? argv[2] : "--legacy";
+    for (int i = 2; i < argc - 1; i++)
+        if (!strcmp(argv[i], "--rate")) { OUT_RATE = (unsigned)atoi(argv[i+1]); what = argv[2]; }
     if (argc < 2) { fprintf(stderr,"usage: %s out.wav [--legacy|--hz|--notes|--pitch]\n",argv[0]); return 2; }
 
     ld_init(OUT_RATE);

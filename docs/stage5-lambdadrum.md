@@ -173,6 +173,23 @@ with real sample data once the inter-sample timer first elapsed. Since 127 is
 full scale away from silence in the mixing arithmetic, every trigger began
 with a step — an audible tick. The replacement starts at the sample itself.
 
+## Bandwidth
+
+The mixer runs at 22050 Hz, not DECtalk's native 11025, and LambdaDrum is
+the reason. A kit is recorded at 16 kHz and carries real content to 8 kHz --
+measured on the demo kit, 23% of its energy is above 5.5 kHz, most of it the
+hi-hat. An 11025 Hz mixer would not merely lose that: sample playback with
+nearest-neighbour lookup folds it back down, so 7 kHz would reappear as a
+4 kHz rattle.
+
+LambdaSpeak 3 had no such limit, because its PCM loop drove the PWM at the
+sample's own rate. Running a 16 kHz kit through an 11025 Hz mixer would have
+been a step backwards from a 2018 board.
+
+Playback also interpolates between neighbouring sample bytes rather than
+taking the nearest, which is what stops resampling from aliasing when a
+sample is pitched down. Two loads and a multiply per voice.
+
 ## And then MIDI
 
 MIDI IN is already wanted on this board. Note mode plus MIDI IN makes

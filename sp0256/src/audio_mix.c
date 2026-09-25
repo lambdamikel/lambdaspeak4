@@ -8,8 +8,10 @@
 #include "hardware/dma.h"
 #include "hardware/clocks.h"
 
-#define BUF_SAMPLES 128                 /* 11.6 ms per buffer at 11025 Hz */
-#define DECTALK_RING 2048               /* power of two, ~186 ms          */
+#define BUF_SAMPLES 256                 /* 11.6 ms per buffer at 22050 Hz */
+#define DECTALK_RING 2048               /* power of two, ~186 ms at 11025 */
+#define DECTALK_INC ((uint32_t)(((uint64_t)DECTALK_NATIVE_RATE << 16) \
+                                / AUDIO_MIX_RATE))
 
 /* 10000 / 11025 in 16.16: how far the SP0256 source advances per output
    sample. Under 1.0, so some output samples reuse the source sample. */
@@ -98,12 +100,22 @@ void audio_mix_push_dectalk(const int16_t *samples, int n)
 
 void audio_mix_flush_dectalk(void) { dr_tail = dr_head; }
 
-static inline int16_t dectalk_pop(void)
+static int16_t dectalk_pop_raw(void)
 {
     if (dr_tail == dr_head) return 0;
     int16_t v = dring[dr_tail];
     dr_tail = (dr_tail + 1u) & (DECTALK_RING - 1u);
     return v;
+}
+
+/* DECtalk still arrives at 11025 and is interpolated up, using the same
+   accumulator the SP0256 uses. At exactly 2:1 this is a half-sample average
+   on every other output, which is as gentle as upsampling gets. */
+static sp0256_rs_t dt_rs;
+
+static inline int16_t dectalk_pop(void)
+{
+    return sp0256_rs_next(&dt_rs, DECTALK_INC, dectalk_pop_raw);
 }
 
 /* One output sample of SP0256, interpolated from its 10 kHz stream. */

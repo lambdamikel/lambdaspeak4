@@ -149,8 +149,20 @@ int16_t ld_next_sample(void)
         idx = voices[v].phase >> 16;
         if (idx >= voices[v].len) { voices[v].active = 0; continue; }
 
-        /* Unsigned 8-bit with 127 as silence, as it sat in the EEPROM. */
-        s = (int32_t)store[voices[v].start + idx] - 127;
+        /* Unsigned 8-bit with 127 as silence, as it sat in the EEPROM.
+
+           Interpolated between neighbours rather than taken nearest: a kit
+           recorded at 16 kHz and played through a 22050 Hz mixer is being
+           resampled, and picking the nearest sample folds everything above
+           the output Nyquist back down as a rattle instead of letting it
+           roll off. Two loads and a multiply. */
+        {
+            uint32_t frac = voices[v].phase & 0xFFFFu;
+            int32_t  a = (int32_t)store[voices[v].start + idx] - 127;
+            int32_t  b = (idx + 1u < voices[v].len)
+                       ? (int32_t)store[voices[v].start + idx + 1u] - 127 : 0;
+            s = a + (((b - a) * (int32_t)frac) >> 16);
+        }
         if (voices[v].vel != 255) s = (s * (int32_t)voices[v].vel) >> 8;
         sum += s;
 

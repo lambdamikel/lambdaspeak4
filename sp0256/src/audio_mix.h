@@ -10,9 +10,20 @@
 #include <stdint.h>
 #include <stdbool.h>
 
-/* DECtalk's native rate, so the quality-critical source is never resampled.
-   The SP0256's 10 kHz is resampled up to meet it. */
-#define AUDIO_MIX_RATE 11025
+/* Twice DECtalk's native 11025 Hz.
+
+   The obvious choice is 11025 -- it leaves the quality-critical speech
+   untouched and every other source is slower. It is wrong for LambdaDrum:
+   a kit is recorded at 16 kHz, so half its bandwidth is above an 11025 Hz
+   Nyquist, and sample playback folds that band back down rather than losing
+   it quietly. LambdaSpeak 3 had no such limit, because its PCM loop drove
+   the PWM at the sample's own rate; running a 16 kHz kit through an
+   11025 Hz mixer would have been a step backwards from a 2018 board.
+
+   At 22050 a 16 kHz kit fits whole, and DECtalk upsamples by exactly two,
+   which is the cheapest ratio there is. */
+#define AUDIO_MIX_RATE   22050
+#define DECTALK_NATIVE_RATE 11025
 
 void audio_mix_init(unsigned gpio);
 
