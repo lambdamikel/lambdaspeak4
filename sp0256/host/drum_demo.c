@@ -2,7 +2,7 @@
    CPC software would drive it -- zero separators and all.
    LambdaSpeak 4, GPL-3.
 
-   usage: drum_demo out.wav [--legacy | --hz | --notes | --scale | --pitch]
+   usage: drum_demo out.wav [--legacy|--hz|--notes|--scale|--midi|--pitch]
 
    The kit is synthesised here rather than loaded, so the demo needs no
    sample disk. Everything else is the real path. */
@@ -12,6 +12,7 @@
 #include <math.h>
 #include "ls4_proto.h"
 #include "lambdadrum.h"
+#include "ls4_serial_mode.h"
 
 #define KIT_RATE  16000u       /* what the kit is "recorded" at */
 #define OUT_RATE  11025u
@@ -81,6 +82,23 @@ static void build_kit(void)
     n_hat   = (uint8_t)gen(60,  f_hat);   store(P_HAT,   page_buf, n_hat   * LD_PAGE_BYTES);
     n_tom   = (uint8_t)gen(200, f_tom);   store(P_TOM,   page_buf, n_tom   * LD_PAGE_BYTES);
     n_tone  = (uint8_t)gen(400, f_tone);  store(P_TONE,  page_buf, n_tone  * LD_PAGE_BYTES);
+}
+
+/* --- a MIDI keyboard, as far as the serial backend is concerned ---------- */
+
+static uint8_t midi_q[4096];
+static unsigned midi_head, midi_tail;
+
+int ls4_serial_read(uint8_t *b)
+{
+    if (midi_head == midi_tail) return 0;
+    *b = midi_q[midi_tail++ % sizeof midi_q];
+    return 1;
+}
+static void midi_push(uint8_t b) { midi_q[midi_head++ % sizeof midi_q] = b; }
+static void note_on(uint8_t ch, uint8_t note, uint8_t vel)
+{
+    midi_push((uint8_t)(0x90u | (ch & 0x0Fu))); midi_push(note); midi_push(vel);
 }
 
 /* --- the wire: every parameter byte preceded by a 0 --- */
@@ -160,7 +178,27 @@ int main(int argc, char **argv)
     if (!out) { perror(argv[1]); return 1; }
     wav_header(0);
 
-    if (!strcmp(what, "--scale")) {
+    if (!strcmp(what, "--midi")) {
+        /* Serial mode, MIDI baud, realtime monitor -- which is all it takes.
+           The MIDI channel picks the sample, so channel 1 on a keyboard --
+           0 on the wire -- plays sample 1, and channel 2 plays sample 2. */
+        printf("&F1, then &FF 30 6 (31250 baud), then &FF 50 (realtime)\n");
+        ls4_proto_write(LS4_CB_SERIAL);
+        ls4_proto_write(0xFF); ls4_proto_write(30); ls4_proto_write(6);
+        ls4_proto_write(0xFF); ls4_proto_write(50);
+
+        static const uint8_t tune[] = { 60,64,67,72,67,64,60,62,65,69,65,62 };
+        for (unsigned i = 0; i < sizeof tune; i++) {
+            note_on(0, tune[i], (uint8_t)(70 + (i % 3) * 20));   /* sample 1 */
+            if (i % 2 == 0) note_on(1, 60, 100);                 /* sample 2 */
+            ls4_proto_tick(i * 1000u);        /* drains the UART into the mix */
+            render_ms(200);
+        }
+        /* A chord straight from the keyboard. */
+        note_on(0, 60, 90); note_on(0, 64, 90); note_on(0, 67, 90);
+        ls4_proto_tick(99000);
+        render_ms(1200);
+    } else if (!strcmp(what, "--scale")) {
         /* The same rising scale twice: first with the legacy speed byte
            rounded to the nearest reachable value, then through note mode.
            Four octaves, because that is where 2500000/n gives up. */

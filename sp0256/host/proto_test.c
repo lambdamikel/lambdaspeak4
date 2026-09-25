@@ -9,6 +9,7 @@
 #include "ls4_serial.h"
 #include "lambdadrum.h"
 #include "rom_emu.h"
+#include "ls4_serial_mode.h"
 
 static int fails;
 static void check(const char *what, long got, long want)
@@ -80,25 +81,35 @@ int main(void)
     ls4_proto_write(0xD8); check("&D8 date",    read_getter(), 24);
     ls4_proto_write(0xD2); check("&D2 temperature", read_getter(), 21);
 
-    printf("\nserial (&F1) -- the MP3 module's path:\n");
+    printf("\nserial (&F1) -- the MP3 and MIDI path:\n");
     ls4_proto_reset();
-    ls4_proto_write(0xF1);
-    /* A Catalex play command, which contains bytes that are control bytes
-       anywhere else -- they must pass through untouched. */
-    const uint8_t mp3[] = { 0x7E, 0xFF, 0x06, 0x03, 0x00, 0x00, 0x01, 0xEF };
-    for (unsigned i = 0; i < sizeof mp3; i++) ls4_proto_write(mp3[i]);
-    check("bytes passed to the UART", ser_n, (long)sizeof mp3);
-    check("passed through unaltered", memcmp(ser, mp3, sizeof mp3) == 0, 1);
-    /* A lone &FF is data, not the escape: it must reach the UART once the
-       next byte shows it was not followed by &14. */
+    ls4_proto_write(LS4_CB_SERIAL);
+    ls4_proto_write(0xFF); ls4_proto_write(16);   /* direct mode on */
     ser_n = 0;
-    ls4_proto_write(0xFF); ls4_proto_write(0x06);
-    check("a lone &FF passes through as data", ser_n, 2);
-    check("  and in the right order", ser[0] == 0xFF && ser[1] == 0x06, 1);
-    check("still in serial mode", ls4_proto_mode() == LS4_MODE_SERIAL, 1);
+    /* A Catalex MP3 play command. Its second byte is &FF, which inside
+       serial mode introduces a command -- so it has to be escaped as &FF
+       &FF, and must arrive as a single 255. */
+    const uint8_t mp3[] = { 0x7E, 0xFF, 0x06, 0x03, 0x00, 0x00, 0x01, 0xEF };
+    for (unsigned i = 0; i < sizeof mp3; i++) {
+        if (mp3[i] == 0xFF) ls4_proto_write(0xFF);   /* escape it */
+        ls4_proto_write(mp3[i]);
+    }
+    check("bytes reaching the UART", ser_n, (long)sizeof mp3);
+    check("&FF &FF sent one 255, not two", memcmp(ser, mp3, sizeof mp3) == 0, 1);
 
-    ls4_proto_write(0xFF); ls4_proto_write(0x14);   /* the documented way out */
-    check("&FF &14 leaves serial mode", ls4_proto_mode() != LS4_MODE_SERIAL, 1);
+    printf("\n  baud table -- index 6 is why MIDI needs no commands:\n");
+    printf("    index 2 = %u, index 6 = %u\n",
+           ls4_serial_baud(2), ls4_serial_baud(6));
+    check("index 6 is MIDI baud", (long)ls4_serial_baud(6), 31250);
+
+    ls4_proto_write(0xFF); ls4_proto_write(30); ls4_proto_write(6);  /* MIDI */
+    ls4_proto_write(0xFF); ls4_proto_write(14);
+    check("&FF 14 reports direct mode", ls4_proto_status(), 1);
+    check("  then 0", ls4_proto_status(), 0);
+    check("  then ready", ls4_proto_status(), 32);
+
+    ls4_proto_write(0xFF); ls4_proto_write(20);   /* the documented way out */
+    check("&FF 20 leaves serial mode", ls4_proto_mode() != LS4_MODE_SERIAL, 1);
 
     printf("\nsample store (&FE upload, &F7 download, &F8 erase):\n");
     ls4_proto_write(0xF9);                       /* upload, no test playback */

@@ -6,6 +6,7 @@
 #include "ls4_rtc.h"
 #include "ls4_serial.h"
 #include "rom_emu.h"
+#include "ls4_serial_mode.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -75,8 +76,6 @@ static uint8_t  up_buf[LD_PAGE_BYTES];
 static unsigned up_fill;
 
 static uint32_t dl_off, dl_end;    /* download in progress, read back at &FBEE */
-
-static uint8_t serial_esc;         /* an &FF is held, awaiting the next byte */
 
 static ls4_mode_t mode;
 static ls4_mode_t mode_before_led;
@@ -266,7 +265,6 @@ void ls4_proto_reset(void)
     param_want = 0;
     up_stage = 0;
     up_fill = 0;
-    serial_esc = 0;
     dl_off = dl_end = 0;
     get_state = GET_IDLE;
     ld_rom_init();
@@ -282,6 +280,7 @@ void ls4_proto_set_allo_timing(ls4_allo_timing_t t) { allo_timing = t; }
 void ls4_proto_tick(uint32_t ms)
 {
     now_ms = ms;
+    if (mode == LS4_MODE_SERIAL) ls4_serialmode_poll();
     if (allo_dirty) { last_write_ms = now_ms; allo_dirty = 0; return; }
     if (!mode_is_allo_emu(mode) || !allo_len) return;
     if ((uint32_t)(now_ms - last_write_ms) >= flush_delay_ms()) speak_allophones();
@@ -345,22 +344,12 @@ void ls4_proto_write(uint8_t b)
         return;
     }
 
-    /* Serial mode passes everything through, which is why leaving it takes
-       the two-byte sequence &FF &14 rather than a bare &FF. A Catalex MP3
-       command is 7E FF 06 .. EF -- its second byte is &FF -- so treating &FF
-       alone as the escape would break MP3 playback on the first command. A
-       lone &FF is therefore held back and sent on once the next byte proves
-       it was not an escape. */
+    /* Serial mode has a command language of its own, so the whole byte
+       stream belongs to it -- including &FF, which introduces a command
+       there rather than resetting the card. See ls4_serial_mode.c. */
     if (mode == LS4_MODE_SERIAL) {
-        if (serial_esc) {
-            serial_esc = 0;
-            if (b == LS4_CB_SERIAL_EXIT) { ls4_serial_close(); ls4_proto_reset(); return; }
-            ls4_serial_write(LS4_CB_RESET);      /* it was just data */
-            ls4_serial_write(b);
-            return;
-        }
-        if (b == LS4_CB_RESET) { serial_esc = 1; return; }
-        ls4_serial_write(b);
+        ls4_serialmode_write(b);
+        if (ls4_serialmode_left()) { ls4_serial_close(); ls4_proto_reset(); }
         return;
     }
 
@@ -476,10 +465,10 @@ void ls4_proto_write(uint8_t b)
 
         /* Serial, which is also the MP3 player: the Catalex module is a UART
            device, so there is no separate MP3 command group. */
-        case 0xF1:
+        case LS4_CB_SERIAL:
             speak_buffered();
-            ls4_serial_open(9600, 8, 'N', 1);
             mode = LS4_MODE_SERIAL;
+            ls4_serialmode_enter();
             return;
         default:
             /* The &8x-&Bx parameter groups: low nibble is the value, 0 is
@@ -586,7 +575,7 @@ uint8_t ls4_proto_status(void)
         /* LambdaSpeak 3's native modes use 32 for READY, 0 for BUSY. */
         return ls4_speak_idle() ? 32 : 0;
     case LS4_MODE_SERIAL:
-        return 32;                       /* always ready to pass a byte */
+        return ls4_serialmode_status();
     case LS4_MODE_LAMBDADRUM:
         /* The parser always has room for the next byte, so this is only ever
            a "still playing" indication for software that wants one. */

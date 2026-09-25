@@ -1,0 +1,188 @@
+/* LambdaSpeak 3's serial mode. LambdaSpeak 4, GPL-3. */
+#include "ls4_serial_mode.h"
+#include "ls4_serial.h"
+#include "lambdadrum.h"
+#include <string.h>
+
+/* The rates LambdaSpeak 3 offers, by index. 6 is MIDI, which is why MIDI
+   needs no command group of its own. */
+static const uint32_t baud_table[16] = {
+    2400, 4800, 9600, 14400, 19200, 28800, 31250, 38400,
+    57600, 76800, 115200, 208333, 250000, 312500, 416667, 625000
+};
+
+uint32_t ls4_serial_baud(uint8_t i) { return baud_table[i & 15u]; }
+
+static uint8_t  cfg_baud = 2, cfg_width = 8, cfg_parity, cfg_stop = 1;
+static uint8_t  direct_mode;          /* 0 = buffered, LambdaSpeak 3's default */
+static uint8_t  monitor;              /* &FF 10 / &FF 50: realtime pass-through */
+static uint8_t  monitor_tx;           /* &FF 50 also sends                      */
+static uint8_t  left;
+
+static uint8_t  buf[LS4_SER_BUF];
+static unsigned in_cur, read_cur;
+
+/* &FF has been seen; the next byte is a command, or another &FF for a
+   literal 255. Some commands take arguments, counted down in arg_want. */
+static uint8_t  esc, cmd, arg_want, arg_n, arg[2];
+
+/* The reply protocol inside serial mode is not the clock's: a value appears,
+   then 0, then 32. No 255 synchronisation byte, because a serial byte can
+   legitimately be 255. */
+static uint8_t  reply_stage, reply_val;
+
+static void reply(uint8_t v) { reply_val = v; reply_stage = 1; }
+
+static void apply_config(void)
+{
+    ls4_serial_open(baud_table[cfg_baud & 15u], cfg_width,
+                    cfg_parity == 1 ? 'O' : cfg_parity == 2 ? 'E' : 'N',
+                    cfg_stop);
+}
+
+void ls4_serialmode_enter(void)
+{
+    in_cur = read_cur = 0;
+    esc = arg_want = reply_stage = 0;
+    monitor = monitor_tx = left = 0;
+    direct_mode = 0;
+    apply_config();
+}
+
+int ls4_serialmode_left(void) { return left; }
+
+static void tx(uint8_t b)
+{
+    if (direct_mode || monitor_tx) { ls4_serial_write(b); return; }
+    if (in_cur < LS4_SER_BUF) buf[in_cur++] = b;   /* shared send/receive */
+}
+
+static void store_rx(uint8_t b)
+{
+    if (in_cur < LS4_SER_BUF) buf[in_cur++] = b;
+    else                      in_cur = 0;          /* overflows by design */
+}
+
+/* --- MIDI to LambdaDrum ------------------------------------------------- */
+
+static uint8_t midi_drum, midi_status, midi_data[2], midi_n, midi_rr;
+
+void ls4_midi_to_drum(int on) { midi_drum = on ? 1u : 0u; midi_n = 0; }
+
+static void midi_byte(uint8_t b)
+{
+    if (b & 0x80u) {                       /* status byte */
+        if (b >= 0xF8u) return;            /* realtime, no data follows  */
+        midi_status = b;
+        midi_n = 0;
+        return;
+    }
+    if (!midi_status) return;
+    midi_data[midi_n++] = b;
+    if (midi_n < 2) return;
+    midi_n = 0;
+
+    /* Note-on with velocity 0 is a note-off, which is most of what
+       keyboards actually send. Samples are one-shot, so a note-off has
+       nothing to do. */
+    if ((midi_status & 0xF0u) == 0x90u && midi_data[1]) {
+        ld_trigger_note(midi_rr, (unsigned)(midi_status & 0x0Fu),
+                        midi_data[0], midi_data[1] << 1);
+        midi_rr = (uint8_t)((midi_rr + 1u) % LD_MAX_VOICES);
+    }
+}
+
+/* --- the CPC side ------------------------------------------------------- */
+
+static void command(uint8_t c)
+{
+    switch (c) {
+    case 1:  arg_want = 1; cmd = 1; return;        /* read x, transmit it   */
+    case 2:                                        /* flush the buffer      */
+        for (unsigned i = 0; i < in_cur; i++) ls4_serial_write(buf[i]);
+        in_cur = read_cur = 0;
+        return;
+    case 3:  reply((uint8_t)(in_cur & 0xFFu));       return;
+    case 4:  reply((uint8_t)(in_cur >> 8));          return;
+    case 5:  reply(in_cur >= LS4_SER_BUF);           return;
+    case 6:  in_cur = read_cur = 0;                  return;
+    case 7:  reply(read_cur < in_cur);               return;
+    case 8:  reply(read_cur < in_cur ? buf[read_cur] : 0); return;
+    case 9:  reply(read_cur < in_cur ? buf[read_cur++] : 0); return;
+    /* Monitor mode at MIDI baud is a sampler: there is no command for that
+       because none is free, and none is needed -- asking for realtime
+       pass-through at 31250 says plainly enough what the port is for. At any
+       other rate it stays an ordinary serial monitor. */
+    case 10: monitor = 1; monitor_tx = 0; ls4_midi_to_drum(cfg_baud == 6u); return;
+    case 11: arg_want = 2; cmd = 11;                 return;
+    case 12: read_cur = 0;                           return;
+    case 13: read_cur = in_cur ? in_cur - 1u : 0u;   return;
+    case 14: reply(direct_mode);                     return;
+    case 16: direct_mode = 1;                        return;
+    case 17: direct_mode = 0;                        return;
+    case 20: left = 1;                               return;
+    case 30: case 31: case 32: case 33:
+        arg_want = 1; cmd = c;                       return;
+    case 50: monitor = 1; monitor_tx = 1; ls4_midi_to_drum(cfg_baud == 6u); return;
+    default: return;                                 /* &C3, &F2 and the rest */
+    }
+}
+
+static void argument(uint8_t b)
+{
+    arg[arg_n++] = b;
+    if (arg_n < arg_want) return;
+    arg_want = arg_n = 0;
+
+    switch (cmd) {
+    case 1:  ls4_serial_write(b);                       break;
+    case 11: read_cur = (unsigned)arg[0] + 256u * arg[1];
+             if (read_cur > LS4_SER_BUF) read_cur = LS4_SER_BUF;
+             break;
+    case 30:
+        cfg_baud = b > 15u ? 2u : b;
+        apply_config();
+        if (monitor) ls4_midi_to_drum(cfg_baud == 6u);
+        break;
+    case 31: cfg_width  = (b >= 5u && b <= 8u) ? b : 8u; apply_config(); break;
+    case 32: cfg_parity = b <= 2u ? b : 0u;              apply_config(); break;
+    /* LambdaSpeak 3 has this pair the wrong way round -- asking for one stop
+       bit set USBS0, which is two, and its own comments say so. Straight
+       here. */
+    case 33: cfg_stop   = (b == 2u) ? 2u : 1u;           apply_config(); break;
+    default: break;
+    }
+}
+
+void ls4_serialmode_write(uint8_t b)
+{
+    if (arg_want) { argument(b); return; }
+
+    if (esc) {
+        esc = 0;
+        if (b == 0xFFu) { tx(0xFFu); return; }   /* &FF &FF is a literal 255 */
+        command(b);
+        return;
+    }
+    if (b == 0xFFu) { esc = 1; return; }
+    tx(b);
+}
+
+uint8_t ls4_serialmode_status(void)
+{
+    if (reply_stage == 1) { reply_stage = 2; return reply_val; }
+    if (reply_stage == 2) { reply_stage = 0; return 0; }
+    return 32;                                   /* the standard READY byte */
+}
+
+void ls4_serialmode_poll(void)
+{
+    uint8_t b;
+    while (ls4_serial_read(&b)) {
+        if (midi_drum) midi_byte(b);
+        /* In monitor mode received bytes are the point, so they are still
+           buffered for the CPC to read; the mode only means the CPC is not
+           expected to be driving the transmit side. */
+        store_rx(b);
+    }
+}

@@ -16,8 +16,8 @@ The plan, in short:
 | — | **ROM emulation** for the RSX ROM, on the same chip |
 
 MP3 module, RTC and the UART carry over unchanged — the MP3 module is driven
-through serial mode, as it was. MIDI in/out is a candidate
-addition (optocoupler and two resistors, no breakout board).
+through serial mode, as it was. MIDI in and out share that UART, needing only an optocoupler and two
+resistors -- no breakout board.
 
 ## Status
 
@@ -104,7 +104,16 @@ reads too and PIO cannot test three pins at one instant.
 [`docs/rom-emulation.md`](docs/rom-emulation.md) has the details and the
 bring-up path. The image is **not vendored** -- it is uploaded over `&F6`.
 
-Next: MIDI in/out, and then the board.
+**Stage 8: serial mode in full, and MIDI — working.** Serial mode turned out
+to be a command language rather than a byte pipe, with an `&FF` escape, a
+524-byte cursor-walked buffer, direct and buffered modes and a sixteen-entry
+baud table. MIDI needed no subsystem of its own: baud index 6 is 31250 and
+the realtime monitor sub-modes are what LambdaSpeak 3 already calls MIDI, so
+the work was implementing serial mode properly. What is new is that at MIDI
+baud, incoming notes play LambdaDrum samples directly, with the CPC not
+involved. [`docs/serial-and-midi.md`](docs/serial-and-midi.md).
+
+Next: the board -- schematic and PCB -- and then real hardware.
 
 ## Licence
 

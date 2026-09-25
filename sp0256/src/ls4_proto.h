@@ -37,7 +37,8 @@ typedef enum {
 #define LS4_CB_FLUSH      0xDE   /* speak what is buffered now */
 #define LS4_CB_STOP       0xDF   /* asynchronous stop          */
 #define LS4_CB_SERIAL     0xF1   /* UART passthrough, and the MP3 module   */
-#define LS4_CB_SERIAL_EXIT 0x14  /* only after &FF: the two-byte way out   */
+/* Inside serial mode &FF introduces a command of its own -- see
+   ls4_serial_mode.h -- and &FF 20 is the way out. */
 #define LS4_CB_SSA1_SP0   0xE2
 #define LS4_CB_DK_SP0     0xE1
 #define LS4_CB_SSA1_EMU   0xED
