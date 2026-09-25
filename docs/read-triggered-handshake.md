@@ -109,8 +109,37 @@ FS's echo-byte mode. So (ii) needs a decision rather than an opcode:
    way**, since `&C9` already reports firmware version 40 and lets software
    detect LambdaSpeak 4.
 
-Option 2 is the neatest and option 1 the most honest. This is TFM's call as
-much as anyone's, since his ROM is the software that would use it.
+### Which byte, concretely
+
+LambdaSpeak 3's `&C2`-`&C8` group is the place to look, and there is a
+useful fact: **LambdaSpeak 4 implements none of them yet.** So this is not
+retiring a feature, it is deciding which ones to write.
+
+| | | keep? |
+|---|---|---|
+| `&C5` | Run port echo test | **Yes, and early.** This is the bring-up tool for `cpc_bus.pio`, which is the least proven thing on the board. More valuable here than it was on LambdaSpeak 3 |
+| `&C3` | Speak current mode | **Yes.** LambdaSpeak 3's own manual points at it — the card boots silently, and this is how you ask what it is doing |
+| `&C8` | Speak copyright/info | Yes. It is how the card says what it is |
+| `&C6` | Sing *Daisy* | Yes. It costs one string, and this card has a real DECtalk to sing it with |
+| `&C7` | HAL 9000 quote | Yes. Same — one string |
+| `&C2` | Run PCM test program | **This is the one to spend.** |
+
+`&C2` is the weakest of the six. Its job — prove PCM works — is done better
+by uploading a kit and playing it, and LambdaSpeak 3's own table notes that
+it needs a reset to escape, which is hostile. Nothing is lost by not writing
+it, where `&C7` and `&C6` cost a single string each and are part of the
+card's character.
+
+The residual risk is the same whichever byte is chosen: software that sends
+it expecting the old behaviour gets a silent mode change instead. `&C2` is a
+diagnostic somebody types once, so that risk is about as small as it gets.
+
+Option 2 stays attractive for change (i) alone, because software asking for
+the fastest getters is asking for exactly what the handshake provides. It
+cannot carry (ii), though: old software sending `&E5` would break.
+
+This is TFM's call as much as anyone's, since his ROM is the software that
+would use it.
 
 ## Bulk reads, which this also unlocks
 
