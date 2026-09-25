@@ -40,6 +40,20 @@ int main(void)
        program assumes a 48 MHz PIO clock; the mixer paces its own DMA from
        clk_sys, so the chip runs at full speed and DECtalk gets the benefit. */
     stdio_init_all();
+
+    /* Park the PSRAM chip select. On a module fitted with PSRAM -- the
+       Core2350B ships in 0, 2 and 8 MB variants -- the chip select is a
+       GPIO, and QMI CS1n is only available on GP0, GP8, GP19 and GP47, of
+       which GP47 is the one any sane module picks. This design keeps
+       everything in flash and never enables PSRAM, which would leave that
+       pin floating: a PSRAM that selects itself at random drives the shared
+       QSPI data lines and fights the flash. Driving it high deselects it for
+       good. Harmless on a module without PSRAM, and harmless where GP47 is
+       linked to BOOTSEL, which is only sampled at boot and wants to be high
+       anyway. */
+    gpio_init(47);
+    gpio_set_dir(47, GPIO_OUT);
+    gpio_put(47, 1);
     ls4_proto_reset();
     audio_mix_init(AUDIO_GPIO);
     cpc_bus_init();

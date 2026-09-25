@@ -132,7 +132,7 @@ else lives from GP32 up.
 | GP35-GP44 | LED0-9 | the ten-segment bar; GP35-42 double as an 8-bit port |
 | GP45 | — | spare |
 | GP46 | /RSET | CPC pin 41, so a machine reset reaches the card as a signal |
-| GP47 | — | **PSRAM chip select** on the PGA2350, via a cuttable trace |
+| GP47 | — | **PSRAM chip select**, and tied to `BOOTSEL` on the Core2350B — see below |
 | — | RUN | `SW1`, the card's own reset — a module pin, not a GPIO |
 
 ### Choosing the module
@@ -245,11 +245,23 @@ DIR, /ROMEN and ROMDIS -- and audio, UART, I2C, the ten-segment bar and
 /RSET take the other sixteen. An RP2350**A** has 30 GPIO in total, so the
 bus would consume every one and leave nothing for anything else.
 
-GP47 is not really spare: on the PGA2350 it is the PSRAM chip select,
-joined by a cuttable trace. This design keeps its sample store and ROM
-images in flash and never touches the PSRAM, so the trace can be cut to free
-the pin -- but it is a decision to make deliberately, not a pin to assume.
-GP45 is genuinely free.
+GP47 is not really spare, on either module and for overlapping reasons. On
+the PGA2350 it is the PSRAM chip select, joined by a cuttable trace. On the
+Core2350B it reaches the header through `R11`, a 0 Ω link to `BOOTSEL` --
+and on the 2 MB and 8 MB variants it is the PSRAM chip select as well.
+
+That is not a coincidence: `QMI CS1n` is only available on **GP0, GP8, GP19
+and GP47**, and the first three are prime low-numbered pins that any module
+designer would keep free. GP47 is the one that gets used.
+
+It matters even though this design never enables PSRAM. An unconfigured
+chip select floats, and a PSRAM that selects itself at random will drive the
+shared QSPI data lines and fight the flash. So `main()` drives **GP47 high**
+at start-up and leaves it there -- deselected for good. That is harmless on
+a module without PSRAM, and harmless where GP47 is linked to `BOOTSEL`,
+which is only sampled during boot and wants to be high anyway.
+
+**GP45 is the one genuinely free GPIO.**
 
 Two constraints are not negotiable, because PIO depends on them. A0-A15 must
 be consecutive from GP8, since one `IN` snapshots the whole address; and
@@ -697,7 +709,8 @@ does not need.
 | `J3` | 1 | — | 1 × 4 header | I2C: DS3231 |
 | `J6`,`J7` | 2 | — | 5-pin DIN 180°, PCB mount | MIDI in (`J6`) and out (`J7`) |
 | `J9` | 1 | — | 3.5 mm stereo jack, PCB mount | line out |
-| `J10` | 1 | — | USB micro-B or Type-C, PCB mount | programming and the console |
+| `J10` | 1 | — | **USB Micro-B receptacle**, 5-pin + 4 through-hole tabs | programming, console, bench power — see Programming |
+| `D3` | 0 | `USBLC6-2SC6` | SOT-23-6, **optional** | ESD array across `D+`/`D-` |
 | `J11` | 1 | — | 1 × 3 header | SWD: `SWD`, `SWCLK`, GND |
 | — | 1 | DIP-20 socket | for `DS1` | **required**, not optional — see The socket |
 | — | 1 | DIP-8 socket | for `OK1` | optional |
@@ -724,44 +737,48 @@ Perfect Paul II gives: its inputs have no clamp diode to VCC, so a 3.3 V
 part tolerates 5 V in. 74HC or 74LV would conduct the CPC's +5 V into the
 3.3 V rail.
 
-## Reset
+## Buttons and switches
 
-Two buttons, doing different things, as LambdaSpeak 3 has.
+Four, and the module provides none of them -- the Core2350B's schematic
+contains no switches at all, so every one is the carrier's job.
+
+| | connects | debounce | what it does |
+|---|---|---|---|
+| `SW1` | `A1` `P2` `RUN` → GND | `C12` 100 nF | **resets the card** |
+| `SW2` | 2-way DIP, see Audio | — | 1: CPC audio on/off. 2: filter, one pole or two |
+| `SW3` | `J1` pin 40 `/BRST` → GND | — | **resets the CPC** |
+| `SW4` | `A1` `P2` `BOOTSEL` → GND | — | **BOOTSEL**, for loading firmware |
 
 ```
-   SW1 ──┬── A1 RUN pin        card reset
-         │
+   SW1 ──┬── P2 RUN         SW3 ──── J1 pin 40 (/BRST)
+         │                       └── GND
       [C12 100n]
-         │
-        GND ── SW1 other side
-
-   SW3 ───── J1 pin 40 (/BRST)  CPC reset
-        └──── GND
+         │                  SW4 ──── P2 BOOTSEL
+        GND ── SW1               └── GND
 ```
 
-**`SW1` resets the card.** It pulls the module's `RUN` pin to ground. `RUN`
-is active low and has an internal pull-up inside the RP2350, so the button
-alone is sufficient and no external pull-up is needed. `C12`, 100 nF across
-the switch, debounces it -- the same arrangement Perfect Paul II uses on its
-own reset.
+**`SW1` needs `C12`; the others do not**, and the difference is worth
+knowing rather than copying.
 
-`RUN` is not a GPIO and is not in the pin map. On the Core2350B it is on that module's own
-header `P2`; on the PGA2350 it is a named pin. Neither is a board part.
+`RUN` is a level the chip watches continuously, so a bouncing contact can
+reset it two or three times in quick succession. 100 nF across the switch
+settles that, exactly as Perfect Paul II does on its own reset. `RUN` is
+active low with an internal pull-up inside the RP2350, so no external
+resistor is wanted either.
 
-This is a *hardware* reset, distinct from the `&FF` control byte, which
-restarts the protocol but leaves flash, the sample store and the ROM number
-map alone. `SW1` restarts the firmware itself.
+`BOOTSEL` is sampled once, during boot, while you are still holding the
+button -- bouncing before or after is invisible. `/BRST` resets the CPC,
+and resetting it twice in two milliseconds looks exactly like resetting it
+once. Neither needs a capacitor.
 
-**`SW3` resets the CPC**, by pulling `/BRST` (connector pin 40) low.
-LambdaSpeak 3 has this and MegaLambda has it too, for the obvious reason:
-once a card is in the expansion port, the machine's own reset is behind it.
-Optional, and one part.
+**Reset is deliberately asymmetric.** The card can reset the CPC, but the
+CPC's reset reaches the card only as a *signal* on GP46 -- because a machine
+reset should not abandon a sample upload halfway through. The firmware
+decides what a CPC reset means; `SW1` is the one that restarts it
+unconditionally.
 
-Note the asymmetry: the card can reset the CPC, and the CPC's reset reaches
-the card only as a *signal* on GP46, not as a reset. That is deliberate --
-a machine reset should not abandon a sample upload halfway through. The
-firmware can decide what a CPC reset means; `SW1` is the one that restarts
-it unconditionally.
+`SW1` is also distinct from the `&FF` control byte, which restarts the
+protocol but leaves flash, the sample store and the ROM number map alone.
 
 ## Programming it
 
@@ -780,17 +797,55 @@ off the card, no fragile flex cable, and the socket goes wherever it suits
 the CPC's case rather than wherever the ribbon reaches.
 
 ```
-  J10 USB socket          SW4 BOOTSEL            J11 SWD header
-  ---------------         -----------            --------------
-   VBUS ─── P2 VBUS        P2 BOOTSEL ──┐         1  P2 SWD
-   D-   ─── P2 USBD_N                 [SW4]       2  P2 SWCLK
-   D+   ─── P2 USBD_P                   │         3  GND
-   GND  ─── GND                        GND
+  J10  USB Micro-B receptacle          SW4  BOOTSEL
+  ---------------------------          ------------
+   1  VBUS  ─────── P2 VBUS             P2 BOOTSEL ──┐
+   2  D-    ─────── P2 USBD_N                      [SW4]
+   3  D+    ─────── P2 USBD_P                        │
+   4  ID    ─────── no connection                   GND
+   5  GND   ─────── GND
+      shell  ────── GND  (all four mounting tabs)
+
+  J11  SWD header
+  --------------
+   1  P2 SWD
+   2  P2 SWCLK
+   3  GND
 ```
 
-**No series resistors needed.** The module already has `R5` and `R7`, 27 Ω,
-between the RP2350B's USB pins and the header. `D+` and `D-` go straight
-from the socket to `P2`.
+| net | from | to |
+|---|---|---|
+| — | `J10` pin 1 | `A1` `P2` `VBUS` |
+| — | `J10` pin 2 | `A1` `P2` `USBD_N` |
+| — | `J10` pin 3 | `A1` `P2` `USBD_P` |
+| — | `J10` pin 4 | **unconnected** |
+| — | `J10` pin 5, shell | GND |
+| — | `SW4` | `A1` `P2` `BOOTSEL`, GND |
+| — | `J11` pins 1–3 | `A1` `P2` `SWD`, `SWCLK`, GND |
+
+**Micro-B rather than Type-C**, on the grounds that it is easier to solder
+by hand and the card is a device, never a host. Two consequences worth
+knowing:
+
+*Pin 4, `ID`, is left open.* That is what declares the port a device.
+Grounding it would ask for OTG host mode, which this card has no use for.
+
+*No CC resistors.* Those are a Type-C requirement. A Type-C socket here
+would need 5.1 kΩ from each CC pin to ground before a host would supply
+power at all; Micro-B needs nothing.
+
+**Tie all four shell tabs to ground.** They are the mechanical strength of
+the joint as much as the shield, and a Micro-B socket that is only held by
+its five signal pins will eventually tear off the board.
+
+**No series resistors needed.**  The module already has `R5` and `R7`, 27 Ω, between the RP2350B's USB pins
+and the header, so `D+` and `D-` go straight from the socket to `P2`.
+
+**ESD protection is optional and cheap.** A USB-rated diode array across
+`D+`/`D-` -- a `USBLC6-2SC6` or similar, SOT-23-6 -- is worth the footprint
+on a card that gets plugged and unplugged by hand. The RP2350 has some
+internal protection and boards like this routinely ship without any, so it
+is a judgement call rather than a requirement.
 
 **Power sorts itself out.** `D1`, the Schottky carrying the CPC's +5 V into
 the card, blocks the reverse path -- so with USB plugged in, USB supplies
