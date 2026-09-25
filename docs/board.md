@@ -394,13 +394,32 @@ MIDI in                                   MIDI out
                        reverse across
                        the two
 
+  OK1 pin 8 ──── +5 V         <- NOT 3.3 V, see below
+  OK1 pin 7 ──── +5 V         <- VE, enable
+  OK1 pin 5 ──── GND
+  OK1 pins 1, 4  no connection
+
   OK1 pin 6 ──┬──────────── GP31 (UART RX)
               │
-              └──[R20 1k]── +3.3V
-
-  OK1 pin 5 ──── GND      OK1 pin 8 ──── +3.3V
-  J6 pin 2  ──── GND      (shield)
+              └──[R20 1k]── +3.3 V         <- pull-up to 3V3, not to 5 V
 ```
+
+**The optocoupler runs from +5 V, and its pull-up goes to +3.3 V.** Those are
+two different rails on purpose, and both halves matter.
+
+A 6N137 is specified for **Vcc 4.5–5.5 V** and will not work on a 3.3 V
+rail. Its output on pin 6 is **open drain**, though, so the pull-up may go
+anywhere within the output's 7 V rating -- and pulling it to +3.3 V is what
+makes the signal safe for GP31, which is not 5 V tolerant. The transistor
+only ever sinks; it never sources 5 V into the chip.
+
+An earlier draft of this document had the optocoupler on 3.3 V. That was
+optimistic even for the 6N138 it named, which datasheets characterise from
+4.5 V. Running any of these parts from the card's +5 V and pulling the
+output up to 3.3 V is the arrangement that works for all of them.
+
+`R20` at 1 kΩ draws 3.3 mA through the output, against the 6N137's 7 mA
+sink rating. Comfortable.
 
 | net | from | to |
 |---|---|---|
@@ -408,9 +427,10 @@ MIDI in                                   MIDI out
 | — | `R19` | `OK1` pin 2, `D2` cathode |
 | — | `J6` pin 5 | `OK1` pin 3, `D2` anode |
 | — | `OK1` pin 5 | GND |
-| — | `OK1` pin 8 | +3.3 V |
+| — | `OK1` pin 7 | **+5 V** (enable) |
+| — | `OK1` pin 8 | **+5 V** (supply) |
 | — | `OK1` pin 6 | `A1` GP31, `R20` |
-| — | `R20` | +3.3 V |
+| — | `R20` | **+3.3 V** |
 | — | `J6` pin 2 | GND |
 | — | +3.3 V | `R14` |
 | — | `R14` | `J7` pin 4 |
@@ -418,9 +438,13 @@ MIDI in                                   MIDI out
 | — | `R15` | `J7` pin 5 |
 | — | `J7` pin 2 | GND |
 
-Pin numbers above are the 6N138's. An H11L1 is a 6-pin part with a different
-arrangement -- anode 1, cathode 2, output 4, ground 3, supply 5 -- so pick
-one and draw its own footprint rather than hoping they overlap.
+**A 6N137 is the better part here, not a substitute.** It switches at
+10 Mbit against the 6N138's 100 kBd, so at MIDI's 31250 baud the edges are
+clean rather than merely adequate. Pin 7 is its enable, held high; the
+6N138 has a base connection there instead, and the H11L1 is a 6-pin part
+with a different arrangement again. Pins 2, 3, 5, 6 and 8 happen to agree
+across the 6N137 and 6N138, so a board laid out for one will take the other
+provided pin 7 is tied high.
 
 **220 Ω is right at 3.3 V here, not a compromise.** The MIDI specification
 asks for a 5 mA current loop. A classic 5 V output with 220 Ω on each leg
@@ -428,8 +452,6 @@ actually delivers about 8.6 mA; at 3.3 V the same resistors give
 (3.3 − 1.2) / 440 ≈ **4.8 mA**, which is closer to the specification than
 the circuit everyone copies.
 
-`OK1` may be a 6N138 or an H11L1. The H11L1 is the better part for MIDI --
-faster, with a Schmitt trigger -- and both want `R20`.
 
 ## Serial, MP3 and MIDI
 
@@ -473,7 +495,7 @@ does not need.
 | `RV1` | 1 | 20 kΩ | Piher PT-6 trimmer | line-out level |
 | `RV2` | 1 | 10 kΩ | Piher PT-6 trimmer | CPC SOUND injection level |
 | `DS1` | 1 | 10-segment LED bar | DIP-20, **in a socket** | mode, meter, and an 8-bit output port |
-| `OK1` | 1 | `6N138` or `H11L1` | DIP-8 | MIDI in optocoupler — H11L1 preferred |
+| `OK1` | 1 | **`6N137`** (or `6N138`) | DIP-8 | MIDI in optocoupler — runs from **+5 V**, see MIDI |
 | `SW1` | 1 | — | 6 mm tactile | reset, to `A1`'s RUN pin — not a GPIO |
 | `SW2` | 1 | — | 2-way DIP | 1: CPC audio, 2: one pole or two |
 | `J1` | 1 | — | 2×25 right-angle shrouded IDC box header | CPC expansion, MX4 |
