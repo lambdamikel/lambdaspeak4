@@ -76,6 +76,29 @@ Set the number once; from then on the ROM is simply there.
 Numbers 1-15 are the usual range. Avoid 0, which is BASIC, and 7 on a
 machine with a disc drive, which is AMSDOS.
 
+## Off until told otherwise
+
+**A card out of the box answers to no ROM number at all**, and this is
+deliberate rather than incidental. Plenty of CPCs already have a ROM board
+fitted, and two cards answering the same number would put two drivers on the
+data bus and on ROMDIS at the same instant. The card cannot detect that --
+it has no way to see whether something else answered -- so it must not
+guess.
+
+Three things enforce it:
+
+* The flash map starts with no valid magic, so nothing is loaded.
+* `ROM_NUM_NONE` is 255, which is also what erased flash reads as, so a
+  blank sector means "answer to nothing" even if the magic check were
+  bypassed.
+* `rom_number[]` is **initialised to 255 in its declaration**, not left to
+  zero-initialise. A static array of zeros would mean every slot claiming
+  ROM 0 -- BASIC -- which is the worst number it could pick. `proto_test`
+  walks all sixteen numbers on a fresh card and checks that none is claimed.
+
+Turning it on is one command and it sticks: `&D0`, slot, number. Turning it
+off again is the same command with 255.
+
 ## Selecting a ROM
 
 The CPC writes the ROM number to `&DFxx` — decoded on **A13 being low**, not

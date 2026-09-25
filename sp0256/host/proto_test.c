@@ -131,8 +131,20 @@ int main(void)
     ls4_proto_write(0xF8);
     check("&F8 erase leaves 0xFF", ld_store()[3*LD_PAGE_BYTES + 10], 255);
 
-    printf("\nexpansion ROM (&F6 upload, &D0 assign, &C4 enable):\n");
+    printf("\nexpansion ROM (&F6 upload, &D0 assign):\n");
     ls4_proto_reset();
+
+    /* Off by default, and that matters: plenty of CPCs already have a ROM
+       board, and a card that woke up claiming a number would put two
+       drivers on the data bus and on ROMDIS at once. A zero-initialised
+       map would claim ROM 0 -- BASIC -- which is the worst case. */
+    for (unsigned sl = 0; sl < ROM_SLOTS; sl++)
+        check("  fresh slot answers to nothing", ld_rom_number(sl), ROM_NUM_NONE);
+    for (unsigned n = 0; n < 16; n++) {
+        ld_rom_select((uint8_t)n);
+        if (ld_rom_active_slot() != -1) { fails++; printf("  slot claimed ROM %u  FAIL\n", n); }
+    }
+    check("  no ROM number is claimed at all", ld_rom_active_slot(), -1);
     ls4_proto_write(0xF6); ls4_proto_write(1);       /* slot 1 */
     for (unsigned i = 0; i < ROM_SIZE; i++)
         ls4_proto_write((uint8_t)(i * 7u));

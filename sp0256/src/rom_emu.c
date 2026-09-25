@@ -4,7 +4,15 @@
 #include <string.h>
 
 
-static uint8_t  rom_number[ROM_SLOTS];
+/* Initialised to "answers to nothing", not to zero. A static array would
+   otherwise start as all zeros, which is ROM number 0 -- BASIC -- and every
+   slot would fight the internal ROM before anything had configured it.
+   ld_rom_init() loads the saved map over the top; this is the safe state if
+   it is ever not called. */
+static uint8_t  rom_number[ROM_SLOTS] = {
+    ROM_NUM_NONE, ROM_NUM_NONE, ROM_NUM_NONE, ROM_NUM_NONE
+};
+_Static_assert(ROM_SLOTS == 4, "rom_number's initialiser lists one per slot");
 static uint8_t  selected = ROM_NUM_NONE;
 static int      active = -1;
 

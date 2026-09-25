@@ -44,6 +44,7 @@ int main(void)
     audio_mix_init(AUDIO_GPIO);
     cpc_bus_init();
     rom_hw_init();
+    ld_rom_init();          /* loads the saved slot-to-ROM-number map */
     led_hw_init();
     dectalk_init();
 
