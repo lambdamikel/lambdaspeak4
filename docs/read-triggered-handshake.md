@@ -121,18 +121,24 @@ retiring a feature, it is deciding which ones to write.
 | `&C3` | Speak current mode | **Yes.** LambdaSpeak 3's own manual points at it — the card boots silently, and this is how you ask what it is doing |
 | `&C8` | Speak copyright/info | Yes. It is how the card says what it is |
 | `&C6` | Sing *Daisy* | Yes. It costs one string, and this card has a real DECtalk to sing it with |
-| `&C7` | HAL 9000 quote | Yes. Same — one string |
-| `&C2` | Run PCM test program | **This is the one to spend.** |
+| `&C7` | HAL 9000 quote | **No — dropped.** Not wanted on this card |
+| `&C2` | Run PCM test program | No, but keep in reserve |
 
-`&C2` is the weakest of the six. Its job — prove PCM works — is done better
-by uploading a kit and playing it, and LambdaSpeak 3's own table notes that
-it needs a reset to escape, which is hostile. Nothing is lost by not writing
-it, where `&C7` and `&C6` cost a single string each and are part of the
-card's character.
+**`&C7` is the byte to spend on the handshake.** It is the only one being
+dropped as a feature rather than merely judged weak, so nothing is lost at
+all.
 
-The residual risk is the same whichever byte is chosen: software that sends
-it expecting the old behaviour gets a silent mode change instead. `&C2` is a
-diagnostic somebody types once, so that risk is about as small as it gets.
+`&C2` is the next weakest and is not being written either: its job — prove
+PCM works — is done better by uploading a kit and playing it, and
+LambdaSpeak 3's own table notes it needs a reset to escape, which is
+hostile. Leaving it unassigned gives the table **one spare byte**, which it
+has not had since the expansion ROM, LambdaDrum and echo-byte took the last
+five.
+
+The residual risk is the same whichever byte is chosen: software sending it
+expecting the old behaviour gets a silent mode change instead. For `&C7`
+that means an easter egg somebody types once, which is about as small as
+this risk gets.
 
 Option 2 stays attractive for change (i) alone, because software asking for
 the fastest getters is asking for exactly what the handshake provides. It
