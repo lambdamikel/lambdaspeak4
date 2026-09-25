@@ -36,6 +36,18 @@
 #define ROM_FLASH_OFFSET (PICO_FLASH_SIZE_BYTES - LD_STORE_BYTES \
                           - (ROM_SLOTS * ROM_SIZE))
 
+/* One sector below the images, for the slot-to-ROM-number map. It has to
+   persist: the CPC only looks for expansion ROMs during its boot ROM walk,
+   so an assignment that did not survive a power cycle would mean the ROM
+   was never found. */
+#define ROM_CFG_OFFSET (ROM_FLASH_OFFSET - FLASH_SECTOR_SIZE)
+#define ROM_CFG_MAGIC  0x4C533452u      /* "LS4R" */
+
+typedef struct {
+    uint32_t magic;
+    uint8_t  number[ROM_SLOTS];
+} rom_cfg_t;
+
 static PIO      rom_pio = pio1;
 static uint     rom_sm;
 static int      ch_addr = -1, ch_data = -1;
@@ -78,6 +90,40 @@ void ld_rom_write(unsigned s, uint32_t off, const uint8_t *d, uint32_t n)
         off += take; d += take; n -= take;
     }
     ld_rom_select(0xFFu);           /* force a re-evaluation of the mapping */
+}
+
+void ld_rom_load_numbers(uint8_t *numbers)
+{
+    const rom_cfg_t *cfg = (const rom_cfg_t *)(XIP_BASE + ROM_CFG_OFFSET);
+    unsigned s;
+
+    if (cfg->magic == ROM_CFG_MAGIC) {
+        for (s = 0; s < ROM_SLOTS; s++) numbers[s] = cfg->number[s];
+        return;
+    }
+    /* Erased flash reads 0xFF, which is ROM_NUM_NONE anyway, but be explicit
+       rather than rely on the two constants staying equal. */
+    for (s = 0; s < ROM_SLOTS; s++) numbers[s] = ROM_NUM_NONE;
+}
+
+void ld_rom_save_numbers(const uint8_t *numbers)
+{
+    static uint8_t sec[FLASH_SECTOR_SIZE];
+    rom_cfg_t *cfg = (rom_cfg_t *)sec;
+    uint32_t   ints;
+    unsigned   s;
+
+    memset(sec, 0xFF, sizeof sec);
+    cfg->magic = ROM_CFG_MAGIC;
+    for (s = 0; s < ROM_SLOTS; s++) cfg->number[s] = numbers[s];
+
+    pio_sm_set_enabled(rom_pio, rom_sm, false);
+    multicore_lockout_start_blocking();
+    ints = save_and_disable_interrupts();
+    flash_range_erase(ROM_CFG_OFFSET, FLASH_SECTOR_SIZE);
+    flash_range_program(ROM_CFG_OFFSET, sec, FLASH_SECTOR_SIZE);
+    restore_interrupts(ints);
+    multicore_lockout_end_blocking();
 }
 
 /* Called whenever the selected slot changes. Stopping the machine when no

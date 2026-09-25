@@ -288,7 +288,11 @@ void ls4_proto_reset(void)
     up_fill = 0;
     dl_off = dl_end = 0;
     get_state = GET_IDLE;
-    ld_rom_init();
+    /* Deliberately not ld_rom_init(): the slot-to-ROM-number map is
+       configuration held in flash, and the CPC can only act on it during
+       its boot ROM walk. Clearing it on &FF would silently unplug the ROM
+       until it was reassigned *and* the machine reset. */
+    ld_rom_select(ROM_NUM_NONE);
     ld_stop_all();
     sp0256_speak_init();
 }

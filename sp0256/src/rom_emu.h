@@ -27,7 +27,17 @@ extern "C" {
 #define ROM_SLOTS     4u        /* 64 KB of flash, above the sample store */
 #define ROM_NUM_NONE  0xFFu     /* slot answers to no ROM number          */
 
+/* Called once at start-up. Loads the slot-to-ROM-number map that was saved
+   last time: the CPC only scans for expansion ROMs during its boot ROM
+   walk, so an assignment made afterwards does nothing until the machine is
+   reset -- and if it did not survive a power cycle, the ROM would never be
+   found at all. */
 void ld_rom_init(void);
+
+/* Persist the map. Overridden by the firmware to write a flash sector;
+   the host default keeps it in memory. */
+void ld_rom_save_numbers(const uint8_t *numbers);
+void ld_rom_load_numbers(uint8_t *numbers);
 
 /* Where slot `s` lives, for reading and for the PIO base register. */
 const uint8_t *ld_rom_image(unsigned s);

@@ -153,10 +153,15 @@ int main(void)
     ls4_proto_write(0xD0); ls4_proto_write(1); ls4_proto_write(255);
     check("&D0 slot 255 stops it answering", ld_rom_active_slot(), -1);
 
-    /* A reset clears the mapping but must not cost the user the upload. */
+    /* Neither a reset nor a power cycle may lose the assignment: the CPC
+       only scans for expansion ROMs during its boot ROM walk, so a map that
+       did not survive would mean the ROM was never found. */
+    ls4_proto_write(0xD0); ls4_proto_write(1); ls4_proto_write(6);
     ls4_proto_write(0xFF);
-    check("reset clears the ROM number", ld_rom_number(1), ROM_NUM_NONE);
-    check("reset keeps the image",       ld_rom_image(1)[100], (uint8_t)(100*7));
+    check("reset keeps the ROM number", ld_rom_number(1), 6);
+    check("reset keeps the image",      ld_rom_image(1)[100], (uint8_t)(100*7));
+    ld_rom_select(6);
+    check("and it still answers",       ld_rom_active_slot(), 1);
 
     printf("\nLED bar -- ten segments: meter on 0-4, mode on 5-9:\n");
     ls4_proto_reset();

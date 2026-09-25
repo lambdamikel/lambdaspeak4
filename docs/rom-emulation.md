@@ -49,6 +49,33 @@ Everything else is already gated: which ROM *number* answers is a slower
 question, settled by writes to the select register, so it is handled in
 software by starting and stopping the state machine.
 
+## Where the ROM number comes from
+
+**Not from the ROM.** An expansion ROM's first four bytes are its prefix --
+type, mark number, version, modification level -- followed at byte 4 by a
+pointer to its RSX command table. The *type* byte says what kind of ROM it
+is: 0 foreground, 1 background (which is what an RSX ROM like TFM's is), 2
+extension. There is no slot number anywhere in it.
+
+The number is a property of the **hardware**. On a conventional ROM board it
+is a jumper or a switch; here it is `&D0`, which tells a slot which number
+to answer to. The same image works at any number.
+
+**And it must persist, which is the part that is easy to get wrong.** The
+CPC looks for expansion ROMs exactly once, during the ROM walk in its boot
+sequence: it selects each number in turn, reads the prefix at `&C000`, and
+initialises whatever answers. Nothing rescans afterwards.
+
+So an assignment made while the machine is running does nothing until the
+CPC is reset -- and if it did not survive a power cycle, the ROM would never
+be found at all, because by the time anything could assign a number the walk
+is long over. The map therefore lives in its own flash sector below the
+images, is loaded at start-up, and is **not** cleared by a protocol reset.
+Set the number once; from then on the ROM is simply there.
+
+Numbers 1-15 are the usual range. Avoid 0, which is BASIC, and 7 on a
+machine with a disc drive, which is AMSDOS.
+
 ## Selecting a ROM
 
 The CPC writes the ROM number to `&DFxx` — decoded on **A13 being low**, not
@@ -63,11 +90,13 @@ ROMDIS while another card's ROM is read.
 |---|---|
 | `&F6` | upload: slot, then 16384 bytes |
 | `&D0` | assign: slot, CPC ROM number (255 = never answer) |
-| `&C4` | enable or disable the emulation |
+| — | there is no enable byte: `&D0 slot 255` is the off switch |
 
-These are the last three control bytes LambdaSpeak 3 left unassigned; of the
-whole range only `&F6`, `&D0`, `&C4`, `&C1` and `&C0` were free, and the
-other two went to LambdaDrum.
+`&F6` and `&D0` are two of the five control bytes LambdaSpeak 3 left
+unassigned. `&C0` and `&C1` went to LambdaDrum, and `&C4` to LambdaSpeak
+FS's echo-byte mode -- an earlier draft spent it on a ROM enable, which was
+both a collision and redundant, since a slot with no number assigned already
+answers to nothing.
 
 Four slots live in flash just below the sample store, so both survive a power
 cycle and neither costs any RAM. A protocol reset clears the ROM *number*

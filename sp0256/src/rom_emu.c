@@ -30,13 +30,22 @@ __attribute__((weak)) void ld_rom_write(unsigned s, uint32_t off,
     memcpy(rom_default + s * ROM_SIZE + off, d, n);
 }
 
-/* Clears the mapping and stops answering, but deliberately leaves the images
-   alone: they live in flash, and a protocol reset should not cost the user a
-   16 KB upload. An unprogrammed slot is simply one with no ROM number. */
-void ld_rom_init(void)
+/* Host default: the map lives in memory and starts empty. The firmware
+   overrides both of these with a flash sector. */
+__attribute__((weak)) void ld_rom_save_numbers(const uint8_t *n) { (void)n; }
+__attribute__((weak)) void ld_rom_load_numbers(uint8_t *n)
 {
     unsigned s;
-    for (s = 0; s < ROM_SLOTS; s++) rom_number[s] = ROM_NUM_NONE;
+    for (s = 0; s < ROM_SLOTS; s++) n[s] = ROM_NUM_NONE;
+}
+
+/* Loads the saved map and stops answering until a number matches. Images and
+   assignments both survive: they live in flash, and neither a protocol reset
+   nor a power cycle should cost the user a 16 KB upload or a reconfiguration
+   the CPC can only act on at boot. */
+void ld_rom_init(void)
+{
+    ld_rom_load_numbers(rom_number);
     selected = ROM_NUM_NONE;
     active   = -1;
     ld_rom_point_at(0);
@@ -45,7 +54,9 @@ void ld_rom_init(void)
 void ld_rom_set_number(unsigned s, uint8_t n)
 {
     if (s >= ROM_SLOTS) return;
+    if (rom_number[s] == n) return;
     rom_number[s] = n;
+    ld_rom_save_numbers(rom_number);
     ld_rom_select(selected);       /* the mapping may have just changed */
 }
 
