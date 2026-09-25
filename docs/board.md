@@ -131,7 +131,20 @@ else lives from GP32 up.
 | GP33/GP34 | SDA/SCL | DS3231 clock |
 | GP35-GP44 | LED0-9 | the ten-segment bar; GP35-42 double as an 8-bit port |
 | GP46 | /RSET | CPC pin 41, so a machine reset resets the card |
-| GP45, GP47 | — | spare |
+| GP45 | — | spare |
+| GP47 | — | **PSRAM chip select** on the PGA2350, via a cuttable trace |
+
+**46 of the 48 are used**, which is why the part is not negotiable either.
+The CPC bus alone takes 30 -- sixteen address, eight data, /IORQ, /RD, /WR,
+DIR, /ROMEN and ROMDIS -- and audio, UART, I2C, the ten-segment bar and
+/RSET take the other sixteen. An RP2350**A** has 30 GPIO in total, so the
+bus would consume every one and leave nothing for anything else.
+
+GP47 is not really spare: on the PGA2350 it is the PSRAM chip select,
+joined by a cuttable trace. This design keeps its sample store and ROM
+images in flash and never touches the PSRAM, so the trace can be cut to free
+the pin -- but it is a decision to make deliberately, not a pin to assume.
+GP45 is genuinely free.
 
 Two constraints are not negotiable, because PIO depends on them. A0-A15 must
 be consecutive from GP8, since one `IN` snapshots the whole address; and
@@ -404,7 +417,7 @@ does not need.
 
 | Ref | Qty | Value | Footprint | Function |
 |---|---:|---|---|---|
-| `A1` | 1 | Pimoroni PGA2350 | 64-pin module on headers | RP2350B, 16 MB flash, 8 MB PSRAM, all 48 GPIO brought out |
+| `A1` | 1 | Pimoroni **PGA2350** (PIM722) | 64 pins, 2×ring, 2.54 mm, 25.4 mm square | RP2350**B**, 16 MB flash, 8 MB PSRAM, all 48 GPIO. Headers sold separately |
 | `U1` | 1 | `74LVC245` | SOIC-20 | data bus, DIR = GP27 |
 | `U2`,`U3` | 2 | `74LVC245` | SOIC-20 | A0-A15 |
 | `U4` | 1 | `74LVC245` | SOIC-20 | /IORQ, /RD, /WR, /ROMEN, /RSET |
