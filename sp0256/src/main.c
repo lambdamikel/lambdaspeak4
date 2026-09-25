@@ -14,7 +14,7 @@
 #include "pico/stdlib.h"
 #include "sp0256_speak.h"
 #include "sp0256_rom.h"
-#include "audio_pwm.h"
+#include "audio_mix.h"
 #include "ls4_proto.h"
 #include "cpc_bus.h"
 
@@ -49,7 +49,7 @@ int main(void)
 {
     stdio_init_all();
     ls4_proto_reset();              /* also does sp0256_speak_init() */
-    audio_pwm_init(AUDIO_GPIO, SP0256_SAMPLE_RATE);
+    audio_mix_init(AUDIO_GPIO);
     cpc_bus_init();
 
     say_list("HH1 EH LL OW");          /* audible sign of life at power-up */
@@ -59,9 +59,9 @@ int main(void)
     print_help();
 
     for (;;) {
-        if (audio_pwm_needs_fill()) audio_pwm_fill(sp0256_speak_next_sample);
+        if (audio_mix_needs_fill()) audio_mix_fill();
         cpc_bus_poll();
-        audio_pwm_direct(ls4_proto_wants_direct_audio());
+        audio_mix_direct(ls4_proto_wants_direct_audio());
 
         int c = getchar_timeout_us(0);
         if (c == PICO_ERROR_TIMEOUT) continue;
@@ -77,10 +77,10 @@ int main(void)
             } else if (!strcmp(line, "sweep")) {
                 for (int i = 0; i < SP0256_ALLOPHONE_COUNT; i++) {
                     while (!sp0256_speak_push((uint8_t)i)) {
-                        if (audio_pwm_needs_fill()) audio_pwm_fill(sp0256_speak_next_sample);
+                        if (audio_mix_needs_fill()) audio_mix_fill();
                     }
                     while (!sp0256_speak_push(3)) {
-                        if (audio_pwm_needs_fill()) audio_pwm_fill(sp0256_speak_next_sample);
+                        if (audio_mix_needs_fill()) audio_mix_fill();
                     }
                 }
                 printf("> ");

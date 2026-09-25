@@ -13,6 +13,10 @@
 #include <stdint.h>
 #include "sp0256_speak.h"
 #include "sp0256_rom.h"
+#include "sp0256_resample.h"
+
+static uint32_t out_rate = SP0256_SAMPLE_RATE;
+static sp0256_rs_t rs;
 
 static void put32(FILE *f, uint32_t v){ fputc(v&255,f); fputc((v>>8)&255,f); fputc((v>>16)&255,f); fputc((v>>24)&255,f); }
 static void put16(FILE *f, uint16_t v){ fputc(v&255,f); fputc((v>>8)&255,f); }
@@ -22,12 +26,11 @@ static void wav_header(FILE *f, uint32_t nsamples)
     uint32_t data = nsamples * 2;
     fwrite("RIFF",1,4,f); put32(f, 36 + data); fwrite("WAVE",1,4,f);
     fwrite("fmt ",1,4,f); put32(f,16); put16(f,1); put16(f,1);
-    put32(f, SP0256_SAMPLE_RATE); put32(f, SP0256_SAMPLE_RATE*2); put16(f,2); put16(f,16);
+    put32(f, out_rate); put32(f, out_rate*2); put16(f,2); put16(f,16);
     fwrite("data",1,4,f); put32(f, data);
 }
 
 /* ~200 ms of silence so players do not clip the tail */
-#define TAIL (SP0256_SAMPLE_RATE / 5)
 #define MAX_SAMPLES (SP0256_SAMPLE_RATE * 120)
 
 static int push_word(const char *tok)
@@ -52,8 +55,15 @@ static void push_list(const char *list)
 int main(int argc, char **argv)
 {
     if (argc < 3) {
-        fprintf(stderr, "usage: %s out.wav {--sweep|--demo|<allophone>...}\n", argv[0]);
+        fprintf(stderr, "usage: %s [--rate N] out.wav {--sweep|--demo|<allophone>...}\n", argv[0]);
         return 2;
+    }
+    /* --rate runs the output through the same resampler the firmware mixer
+       uses, so its arithmetic can be measured here rather than on hardware. */
+    if (!strcmp(argv[1], "--rate")) {
+        out_rate = (uint32_t)atoi(argv[2]);
+        argv += 2; argc -= 2;
+        if (argc < 3) { fprintf(stderr, "need out.wav and content\n"); return 2; }
     }
     sp0256_speak_init();
 
@@ -78,14 +88,17 @@ int main(int argc, char **argv)
     wav_header(f, 0);
 
     uint32_t n = 0;
+    uint32_t inc = (uint32_t)(((uint64_t)SP0256_SAMPLE_RATE << 16) / out_rate);
     while (!sp0256_speak_idle() && n < MAX_SAMPLES) {
-        int16_t s = sp0256_speak_next_sample();
+        int16_t s = (out_rate == SP0256_SAMPLE_RATE)
+                  ? sp0256_speak_next_sample()
+                  : sp0256_rs_next(&rs, inc, sp0256_speak_next_sample);
         put16(f, (uint16_t)s); n++;
     }
-    for (uint32_t i = 0; i < TAIL; i++) { put16(f, 0); n++; }
+    for (uint32_t i = 0; i < out_rate / 5; i++) { put16(f, 0); n++; }
 
     fseek(f, 0, SEEK_SET); wav_header(f, n); fclose(f);
     printf("\nwrote %s: %u samples, %.2f s at %d Hz\n",
-           argv[1], n, (double)n / SP0256_SAMPLE_RATE, SP0256_SAMPLE_RATE);
+           argv[1], n, (double)n / out_rate, out_rate);
     return 0;
 }

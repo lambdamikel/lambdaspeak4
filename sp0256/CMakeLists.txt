@@ -16,7 +16,7 @@ add_executable(sp0256_pico
     src/main.c
     src/ls4_proto.c
     src/cpc_bus.c
-    src/audio_pwm.c
+    src/audio_mix.c
     src/sp0256_speak.c
     src/sp0256_rom.cpp
     vendor/sp0256.c

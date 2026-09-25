@@ -51,7 +51,12 @@ cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
 cmake --build build
 ```
 
-Next: one digital mixer in place of the two PWM pins, then
+**One audio path.** DECtalk, the SP0256 and Amdrum are mixed digitally and
+leave on a single pin, so the summing op-amp and the ten-way routing DIP switch
+are gone. Dropping `pico_audio_pwm` for the mixer also removed the 96 MHz clock
+clamp its PIO program forced, so the chip runs at full speed.
+
+Next: the SSA-1 and DK'tronics emulation modes via DECtalk, then
 [stage 5](docs/stage5-lambdadrum.md).
 
 ## Licence

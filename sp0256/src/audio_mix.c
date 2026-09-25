@@ -1,0 +1,149 @@
+/* LambdaSpeak 4, GPL-3. */
+#include "audio_mix.h"
+#include "sp0256_speak.h"
+#include "sp0256_resample.h"
+#include "pico/stdlib.h"
+#include "hardware/pwm.h"
+#include "hardware/dma.h"
+#include "hardware/clocks.h"
+
+#define BUF_SAMPLES 128                 /* 11.6 ms per buffer at 11025 Hz */
+#define DECTALK_RING 2048               /* power of two, ~186 ms          */
+
+/* 10000 / 11025 in 16.16: how far the SP0256 source advances per output
+   sample. Under 1.0, so some output samples reuse the source sample. */
+#define SP0256_INC ((uint32_t)(((uint64_t)SP0256_SAMPLE_RATE << 16) / AUDIO_MIX_RATE))
+
+static uint16_t buf[2][BUF_SAMPLES];
+static int dma_a, dma_b, pacer;
+static uint audio_slice, audio_chan;
+static volatile int free_buf = -1;
+static volatile bool started, direct;
+
+/* DECtalk ring: written by core 1, read by core 0. Single producer, single
+   consumer, so the two indices never need a lock. */
+static int16_t  dring[DECTALK_RING];
+static volatile uint32_t dr_head, dr_tail;
+
+/* SP0256 resampler state. */
+static sp0256_rs_t sp_rs;
+
+static void __isr dma_handler(void)
+{
+    if (dma_hw->ints0 & (1u << dma_a)) {
+        dma_hw->ints0 = 1u << dma_a;
+        dma_channel_set_read_addr(dma_a, buf[0], false);
+        free_buf = 0;
+    }
+    if (dma_hw->ints0 & (1u << dma_b)) {
+        dma_hw->ints0 = 1u << dma_b;
+        dma_channel_set_read_addr(dma_b, buf[1], false);
+        free_buf = 1;
+    }
+}
+
+void audio_mix_init(unsigned gpio)
+{
+    gpio_set_function(gpio, GPIO_FUNC_PWM);
+    audio_slice = pwm_gpio_to_slice_num(gpio);
+    audio_chan  = pwm_gpio_to_channel(gpio);
+
+    pwm_config cfg = pwm_get_default_config();
+    pwm_config_set_wrap(&cfg, 255);      /* 8-bit; ~586 kHz carrier at 150 MHz */
+    pwm_init(audio_slice, &cfg, true);
+    pwm_set_chan_level(audio_slice, audio_chan, 128);
+
+    for (int b = 0; b < 2; b++)
+        for (int i = 0; i < BUF_SAMPLES; i++) buf[b][i] = 128;
+
+    pacer = dma_claim_unused_timer(true);
+    dma_timer_set_fraction(pacer, 1, (uint16_t)(clock_get_hz(clk_sys) / AUDIO_MIX_RATE));
+
+    dma_a = dma_claim_unused_channel(true);
+    dma_b = dma_claim_unused_channel(true);
+
+    volatile void *dest = audio_chan == PWM_CHAN_A
+        ? (volatile void *)&pwm_hw->slice[audio_slice].cc
+        : (volatile void *)((uint8_t *)&pwm_hw->slice[audio_slice].cc + 2);
+
+    for (int i = 0; i < 2; i++) {
+        int ch    = i ? dma_b : dma_a;
+        int other = i ? dma_a : dma_b;
+        dma_channel_config c = dma_channel_get_default_config(ch);
+        channel_config_set_transfer_data_size(&c, DMA_SIZE_16);
+        channel_config_set_read_increment(&c, true);
+        channel_config_set_write_increment(&c, false);
+        channel_config_set_dreq(&c, dma_get_timer_dreq(pacer));
+        channel_config_set_chain_to(&c, other);
+        dma_channel_configure(ch, &c, dest, buf[i], BUF_SAMPLES, false);
+        dma_channel_set_irq0_enabled(ch, true);
+    }
+
+    irq_set_exclusive_handler(DMA_IRQ_0, dma_handler);
+    irq_set_enabled(DMA_IRQ_0, true);
+    dma_channel_start(dma_a);
+    started = true;
+}
+
+void audio_mix_push_dectalk(const int16_t *samples, int n)
+{
+    for (int i = 0; i < n; i++) {
+        uint32_t next = (dr_head + 1u) & (DECTALK_RING - 1u);
+        while (next == dr_tail) tight_loop_contents();   /* full: let it drain */
+        dring[dr_head] = samples[i];
+        dr_head = next;
+    }
+}
+
+void audio_mix_flush_dectalk(void) { dr_tail = dr_head; }
+
+static inline int16_t dectalk_pop(void)
+{
+    if (dr_tail == dr_head) return 0;
+    int16_t v = dring[dr_tail];
+    dr_tail = (dr_tail + 1u) & (DECTALK_RING - 1u);
+    return v;
+}
+
+/* One output sample of SP0256, interpolated from its 10 kHz stream. */
+static inline int16_t sp0256_pop(void)
+{
+    return sp0256_rs_next(&sp_rs, SP0256_INC, sp0256_speak_next_sample);
+}
+
+bool audio_mix_needs_fill(void) { return started && !direct && free_buf >= 0; }
+
+void audio_mix_fill(void)
+{
+    int b = free_buf;
+    if (b < 0) return;
+    free_buf = -1;
+
+    for (int i = 0; i < BUF_SAMPLES; i++) {
+        int32_t v = (int32_t)dectalk_pop() + (int32_t)sp0256_pop();
+        if (v >  32767) v =  32767;
+        if (v < -32768) v = -32768;
+        int level = (v >> 8) + 128;
+        buf[b][i] = (uint16_t)(level < 0 ? 0 : (level > 255 ? 255 : level));
+    }
+}
+
+void audio_mix_direct(bool on)
+{
+    if (on == direct) return;
+    direct = on;
+    if (on) {
+        dma_channel_abort(dma_a);
+        dma_channel_abort(dma_b);
+        pwm_set_chan_level(audio_slice, audio_chan, 128);
+    } else {
+        dma_channel_set_read_addr(dma_a, buf[0], false);
+        dma_channel_set_read_addr(dma_b, buf[1], false);
+        dma_channel_start(dma_a);
+    }
+}
+
+void audio_mix_write(uint8_t level)
+{
+    pwm_set_chan_level(audio_slice, audio_chan, level);
+}

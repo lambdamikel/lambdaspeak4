@@ -16,7 +16,7 @@
 #include "hardware/pio.h"
 #include "hardware/gpio.h"
 #include "cpc_bus.pio.h"
-#include "audio_pwm.h"
+#include "audio_mix.h"
 
 /* The three addresses LambdaSpeak answers on: &FBEE and its &FAEE mirror for
  * the SSA-1, and &FBFE for the DK'tronics. One read state machine each. */
@@ -107,5 +107,5 @@ uint32_t cpc_bus_writes(void) { return write_count; }
    Amdrum rates, that is well under a percent of a sample period. */
 void ls4_audio_sample(uint8_t level)
 {
-    audio_pwm_write(level);
+    audio_mix_write(level);
 }

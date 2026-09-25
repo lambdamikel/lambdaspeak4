@@ -1,22 +1,22 @@
 /* LambdaSpeak 4 firmware.  GPL-3.
  *
  * Core 0 watches the CPC bus and dispatches control bytes; core 1 runs DECtalk.
- * SP0256 and Amdrum audio go out on their own PWM pin, DECtalk on its own --
- * summed in the analogue domain for now, as LambdaSpeak 3 does. Merging them
- * into one digital mixer is the next step.
+ * All three audio sources -- DECtalk, the SP0256 and Amdrum -- are mixed
+ * digitally and leave on one pin, which is what removes LambdaSpeak 3's summing
+ * op-amp and its ten-way routing DIP switch.
  */
 #include <stdio.h>
 #include "pico/stdlib.h"
 #include "hardware/clocks.h"
 #include "sp0256_speak.h"
 #include "sp0256_rom.h"
-#include "audio_pwm.h"
+#include "audio_mix.h"
 #include "ls4_proto.h"
 #include "cpc_bus.h"
 #include "dectalk_speak.h"
 
-#ifndef SP0256_AUDIO_GPIO
-#define SP0256_AUDIO_GPIO 16
+#ifndef AUDIO_GPIO
+#define AUDIO_GPIO 16
 #endif
 
 /* Platform bindings for the protocol layer's weak hooks. */
@@ -26,14 +26,12 @@ int  ls4_speak_idle(void)             { return dectalk_idle() ? 1 : 0; }
 
 int main(void)
 {
-    /* pico_audio_pwm's PIO program assumes a 48 MHz PIO clock, so the core has
-       to run at 96 MHz for DECtalk's output to play at the right pitch. The
-       SP0256 path derives its DMA pacing from clk_sys and follows along. */
-    set_sys_clock_khz(96000, false);
-
+    /* No clock clamp any more. pico_audio_pwm forced 96 MHz because its PIO
+       program assumes a 48 MHz PIO clock; the mixer paces its own DMA from
+       clk_sys, so the chip runs at full speed and DECtalk gets the benefit. */
     stdio_init_all();
     ls4_proto_reset();
-    audio_pwm_init(SP0256_AUDIO_GPIO, SP0256_SAMPLE_RATE);
+    audio_mix_init(AUDIO_GPIO);
     cpc_bus_init();
     dectalk_init();
 
@@ -42,7 +40,7 @@ int main(void)
 
     for (;;) {
         cpc_bus_poll();
-        audio_pwm_direct(ls4_proto_wants_direct_audio());
-        if (audio_pwm_needs_fill()) audio_pwm_fill(sp0256_speak_next_sample);
+        audio_mix_direct(ls4_proto_wants_direct_audio());
+        if (audio_mix_needs_fill()) audio_mix_fill();
     }
 }
