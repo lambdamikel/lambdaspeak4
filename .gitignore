@@ -1,0 +1,5 @@
+build/
+build-*/
+*.o
+*.wav
+sp0256/host/render_wav
