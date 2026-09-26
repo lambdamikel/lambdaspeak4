@@ -48,14 +48,39 @@ typedef struct {
     uint8_t  number[ROM_SLOTS];
 } rom_cfg_t;
 
+/* The images are mirrored into SRAM and served from there, not from flash.
+
+   Flash would have been fine on its own -- but DECtalk executes from flash
+   too, and a ROM read that missed the 32 KB XIP cache would turn into a QSPI
+   line fill of several hundred nanoseconds, on top of the ~220 ns the PIO and
+   DMA path already costs. Against a CPC budget of roughly 500 ns that is the
+   difference between comfortable and intermittent, and "intermittent" is the
+   worst failure mode a ROM board can have.
+
+   From SRAM the whole path is about 240 ns and, more importantly, it does not
+   vary: no cache, no QSPI, and no competing with core 1's instruction
+   fetches. It also means ROM reads keep working during a sample upload, when
+   XIP is disabled and both cores are parked but the DMA still runs.
+
+   16 KB alignment is required, not cosmetic: the PIO builds its pointer by
+   shifting the address in underneath a base whose low 14 bits must be zero. */
+static uint8_t rom_ram[ROM_SLOTS][ROM_SIZE] __attribute__((aligned(ROM_SIZE)));
+
 static PIO      rom_pio = pio1;
 static uint     rom_sm;
 static int      ch_addr = -1, ch_data = -1;
 
 const uint8_t *ld_rom_image(unsigned s)
 {
-    return (const uint8_t *)(XIP_BASE + ROM_FLASH_OFFSET
-                             + (s % ROM_SLOTS) * ROM_SIZE);
+    return rom_ram[s % ROM_SLOTS];
+}
+
+/* Flash holds the images across a power cycle; SRAM is what the bus reads. */
+static void rom_mirror(unsigned s)
+{
+    memcpy(rom_ram[s % ROM_SLOTS],
+           (const uint8_t *)(XIP_BASE + ROM_FLASH_OFFSET + (s % ROM_SLOTS) * ROM_SIZE),
+           ROM_SIZE);
 }
 
 void ld_rom_write(unsigned s, uint32_t off, const uint8_t *d, uint32_t n)
@@ -89,6 +114,7 @@ void ld_rom_write(unsigned s, uint32_t off, const uint8_t *d, uint32_t n)
 
         off += take; d += take; n -= take;
     }
+    rom_mirror(s);                  /* the bus reads SRAM, so refresh it */
     ld_rom_select(0xFFu);           /* force a re-evaluation of the mapping */
 }
 
@@ -147,6 +173,9 @@ void rom_hw_init(void)
 {
     uint offset;
     pio_sm_config c;
+    unsigned s;
+
+    for (s = 0; s < ROM_SLOTS; s++) rom_mirror(s);
 
     offset = pio_add_program(rom_pio, &rom_read_program);
     rom_sm = (uint)pio_claim_unused_sm(rom_pio, true);
