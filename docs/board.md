@@ -59,7 +59,7 @@ refresh and the light pen is left alone.
 | 37 | /BUSRQ | — | — not connected |
 | 38 | /BUSAK | — | — not connected |
 | 39 | READY | — | — not connected |
-| 40 | /BRST | — | `SW3`, CPC reset button — optional |
+| 40 | /BRST | — | `SW3`, CPC reset button |
 | 41 | /RSET | GP46 | U4 74LVC245 |
 | 42 | /ROMEN | GP28 | U4 74LVC245 |
 | 43 | ROMDIS | GP29 | U5 74LVC32, 2k2 pull-down |
@@ -708,7 +708,7 @@ does not need.
 | `OK1` | 1 | **`6N137`** (or `6N138`) | DIP-8 | MIDI in optocoupler — runs from **+5 V**, see MIDI |
 | `SW1` | 1 | — | 6 mm tactile | **card reset**, to `A1`'s RUN pin — see Reset |
 | `SW2` | 1 | — | 2-way DIP | 1: CPC audio, 2: one pole or two |
-| `SW3` | 1 | — | 6 mm tactile | **CPC reset**, to `J1` pin 40 `/BRST` — optional |
+| `SW3` | 1 | — | 6 mm tactile | **CPC reset**, to `J1` pin 40 `/BRST` |
 | `SW4` | 1 | — | 6 mm tactile | **BOOTSEL**, to `P2` `BOOTSEL` — see Programming |
 | `J1` | 1 | — | 2×25 right-angle shrouded IDC box header | CPC expansion, MX4 |
 | `J2` | 1 | — | 1 × 4 header | UART: MP3 module, FTDI, or MIDI |

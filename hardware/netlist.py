@@ -74,10 +74,16 @@ nets += [("A1.3V3","+3V3"), ("A1.GND","GND"), ("A1.VBUS","VBUS"),
 # The module carries no USB connector and no buttons, so both live here.
 # Without them there is no way to flash it: USB is the only practical
 # programming path, and BOOTSEL is the only way into the bootloader.
-# SW1 is the card's own reset; SW3 is the optional CPC reset on /BRST.
+# SW1 is the card's own reset; SW3 is the CPC reset on /BRST.
 nets += [("J10.1","VBUS"), ("J10.2","USB_DM"), ("J10.3","USB_DP"),
          ("J10.5","GND"), ("J10.SHIELD","GND"),
          ("SW4.1","BOOTSEL"), ("SW4.2","GND")]
+
+# --- the two reset buttons -------------------------------------------------
+# SW1 restarts this card only, by pulling the module's RUN low. SW3 restarts
+# the CPC, by pulling the bus reset line on connector pin 40. Expansion
+# cards conventionally carry one, and LambdaSpeak 3 does.
+nets += [("SW3.1","/BRST"), ("SW3.2","GND"), ("J1.40","/BRST")]
 
 # --- audio -----------------------------------------------------------------
 nets += [("R1.1","GP32"), ("R1.2","AUD_A"),
