@@ -1,0 +1,86 @@
+#!/usr/bin/env python3
+"""Read KiCad symbol libraries: pull out a symbol's definition and its pins.
+
+KiCad 10 keeps stock libraries as .kicad_symdir directories of one file per
+symbol; project libraries are still single .kicad_sym files. Both are
+handled, as is `extends`, which is how 74HC245 inherits 74LS245's pins.
+"""
+import os, re, glob
+
+STOCK = "/home/mike/.cache/kicad10/AppDir/share/kicad/symbols"
+LOCAL = os.path.join(os.path.dirname(os.path.abspath(__file__)), "lib")
+
+def _libfile(lib):
+    d = os.path.join(STOCK, f"{lib}.kicad_symdir")
+    if os.path.isdir(d): return d
+    for cand in (os.path.join(LOCAL, f"{lib}.kicad_sym"),
+                 os.path.join(STOCK, f"{lib}.kicad_sym")):
+        if os.path.isfile(cand): return cand
+    raise FileNotFoundError(lib)
+
+def _blocks(text):
+    """Split a library's text into {symbol name: its s-expression block}."""
+    out = {}
+    for m in re.finditer(r'\n\t\(symbol "([^"]+)"', text):
+        name, start = m.group(1), m.start()+1
+        depth, i = 0, start
+        while i < len(text):
+            if text[i] == '(': depth += 1
+            elif text[i] == ')':
+                depth -= 1
+                if depth == 0: break
+            elif text[i] == '"':
+                i += 1
+                while text[i] != '"' or text[i-1] == '\\': i += 1
+            i += 1
+        out[name] = text[start:i+1]
+    return out
+
+_cache = {}
+def _lib(lib):
+    if lib in _cache: return _cache[lib]
+    p = _libfile(lib)
+    blocks = {}
+    if os.path.isdir(p):
+        for f in glob.glob(os.path.join(p, "*.kicad_sym")):
+            blocks.update(_blocks(open(f).read()))
+    else:
+        blocks.update(_blocks(open(p).read()))
+    _cache[lib] = blocks
+    return blocks
+
+def definition(lib_id):
+    """The symbol block, with the library prefix in its name as a .kicad_sch
+       lib_symbols entry needs."""
+    lib, name = lib_id.split(":")
+    blk = _lib(lib)[name]
+    return re.sub(r'^\t\(symbol "[^"]+"', f'\t\t(symbol "{lib}:{name}"', blk, count=1)
+
+def pins(lib_id):
+    """[(number, name, x, y, rotation)] in symbol coordinates (Y up)."""
+    lib, name = lib_id.split(":")
+    blocks = _lib(lib)
+    seen, blk = set(), blocks[name]
+    while True:                                  # follow `extends`
+        m = re.search(r'\(extends "([^"]+)"', blk)
+        if not m or m.group(1) in seen: break
+        seen.add(m.group(1)); blk = blocks[m.group(1)]
+    out = []
+    for pm in re.finditer(
+            r'\(pin\s+\S+\s+\S+\s*\(at\s+([-\d.]+)\s+([-\d.]+)\s+([-\d.]+)\).*?'
+            r'\(name\s+"([^"]*)".*?\(number\s+"([^"]*)"', blk, re.S):
+        x, y, rot, nm, num = pm.groups()
+        out.append((num, nm, float(x), float(y), float(rot)))
+    return out
+
+if __name__ == "__main__":
+    for lid in ("74xx:74LS245", "74xx:74LS32", "Device:R", "Isolator:6N138",
+                "cpc:CPC_EXPANSION_PORT", "core2350b:Core2350B",
+                "bargraph:LED_Bargraph_10", "Connector:DIN-5_180degree",
+                "Switch:SW_Push", "Switch:SW_DIP_x02", "Device:R_Potentiometer",
+                "Device:C", "Device:C_Polarized", "Device:D"):
+        try:
+            p = pins(lid)
+            print(f"  {lid:34s} {len(p):3d} pins")
+        except Exception as e:
+            print(f"  {lid:34s} FAILED: {type(e).__name__} {e}")

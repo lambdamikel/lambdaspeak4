@@ -140,9 +140,10 @@ by_net = defaultdict(list)
 for node, net in nets:
     if net: by_net[net].append(node)
 
-if "--json" in sys.argv:
+if __name__ == "__main__":
+  if "--json" in sys.argv:
     json.dump({n: sorted(v) for n, v in by_net.items()}, sys.stdout, indent=1)
-else:
+  else:
     print(f"{len(by_net)} nets, {len(nets)} connections\n")
     for net in sorted(by_net, key=lambda n: (len(by_net[n]) < 3, n)):
         nodes = sorted(set(by_net[net]))

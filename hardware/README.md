@@ -74,3 +74,23 @@ inner 17.78 mm (eight pads), exactly one pitch inside.
 
 The symbol groups pins by what they are rather than where they sit: GPIO
 down both sides, supplies on top, system and USB below.
+
+## The MIDI socket footprint needs checking
+
+KiCad has **no** MIDI DIN-5 footprint. All 94 entries in `Connector_DIN` are
+DIN41612 backplane connectors, and Adafruit's MIDI FeatherWing board turns
+out to use 3.5 mm TRS jacks rather than DIN, so that reference does not help
+either.
+
+`lib/ls4.pretty/MIDI_DIN5.kicad_mod` is adopted from a community library
+(`dchwebb/Custom_Footprints.pretty`), upgraded to KiCad 10 format and
+plotting cleanly. It has the important thing right:
+
+**DIN-5 pin numbering is not sequential around the arc.** Left to right the
+pads run **1, 4, 2, 5, 3**, on a 12 mm pin circle, with a sixth pad for the
+shield tab. Getting that order wrong is silent -- the board assembles, and
+MIDI simply does not work.
+
+It is *a* DIN-5 socket, not necessarily *the* one being fitted: pin-circle
+diameter and tab positions vary by manufacturer. Worth a caliper against the
+actual part before the board is routed.
