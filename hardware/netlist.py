@@ -1,0 +1,129 @@
+#!/usr/bin/env python3
+"""The single authoritative netlist for LambdaSpeak 4.
+
+Generated rather than typed, for the same reason the connector table in
+docs/board.md is: thirty bus signals through three buffers is a lot of
+transcription, and a wrong pin number produces a netlist that looks right.
+
+Emits JSON for the schematic generator, a readable table for review, and is
+the reference a KiCad netlist export gets diffed against.
+"""
+import json, sys
+from collections import defaultdict
+
+# --- the CPC expansion connector, odd 1..49 / even 2..50 -------------------
+ODD  = ["SOUND","A15","A13","A11","A9","A7","A5","A3","A1","D7","D5","D3","D1",
+        "VCC","/M1","/IORQ","/WR","/INT","/BUSRQ","READY","/RSET","ROMDIS",
+        "RAMDIS","LPEN","GND"]
+EVEN = ["GND","A14","A12","A10","A8","A6","A4","A2","A0","D6","D4","D2","D0",
+        "/MREQ","/RFSH","/RD","/HALT","/NMI","/BUSAK","/BRST","/ROMEN","/RAMRD",
+        "CURSOR","/EXP","CLK4"]
+J1 = {}
+for i in range(25):
+    J1[2*i+1] = ODD[i]
+    J1[2*i+2] = EVEN[i]
+
+# --- 74LVC245, SOIC-20 -----------------------------------------------------
+#   1 DIR | 2..9 A1..A8 | 10 GND | 11..18 B8..B1 | 19 /OE | 20 VCC
+def lvc245(ref, pairs, dir_net, oe="GND"):
+    """pairs: list of (A-side net, B-side net) for bits 1..8, low bit first."""
+    n = []
+    n.append((f"{ref}.1", dir_net))
+    n.append((f"{ref}.19", oe))
+    n.append((f"{ref}.10", "GND"))
+    n.append((f"{ref}.20", "+3V3"))
+    for bit, (a, b) in enumerate(pairs):          # bit 0 -> A1/B1
+        if a: n.append((f"{ref}.{2 + bit}", a))   # A1 = pin 2
+        if b: n.append((f"{ref}.{18 - bit}", b))  # B1 = pin 18
+    return n
+
+nets = []
+
+# U1  data bus, bidirectional, DIR from GP27
+nets += lvc245("U1", [(f"D{i}", f"GP{i}") for i in range(8)], "GP27")
+# U2  A0-A7, U3  A8-A15, both CPC -> chip, so DIR tied for A->B
+nets += lvc245("U2", [(f"A{i}",  f"GP{8+i}")  for i in range(8)], "+3V3")
+nets += lvc245("U3", [(f"A{8+i}", f"GP{16+i}") for i in range(8)], "+3V3")
+# U4  control in: five of eight; unused inputs tied, not left floating
+nets += lvc245("U4", [("/IORQ","GP24"), ("/RD","GP25"), ("/WR","GP26"),
+                      ("/ROMEN","GP28"), ("/RSET","GP44_RSET"),
+                      ("GND",None), ("GND",None), ("GND",None)], "+3V3")
+
+# --- 74LVC32 quad OR, SOIC-14: ROMDIS buffer on gate 1 ---------------------
+#   1,2 in / 3 out | 4,5 in / 6 out | 7 GND | 8 out / 9,10 in | 11 out / 12,13 in | 14 VCC
+nets += [("U5.1","GP29"), ("U5.2","GND"), ("U5.3","ROMDIS_OUT"),
+         ("U5.7","GND"), ("U5.14","+3V3")]
+for p in (4,5,9,10,12,13):                        # unused gate inputs
+    nets.append((f"U5.{p}", "GND"))
+
+# --- the module ------------------------------------------------------------
+# Waveshare Core2350B: four 2x8 headers. P1 GPIO0-14, P3 GPIO15-29,
+# P4 GPIO30-44, P2 GPIO45/46/47 + power and USB.
+for gp in range(48):
+    nets.append((f"A1.GP{gp}", f"GP{gp}"))
+nets += [("A1.3V3","+3V3"), ("A1.GND","GND"), ("A1.VBUS","+5V_USB"),
+         ("A1.RUN","RUN")]
+
+# --- audio -----------------------------------------------------------------
+nets += [("R1.1","GP32"), ("R1.2","AUD_A"),
+         ("C1.1","AUD_A"), ("C1.2","GND"),
+         ("R2.1","AUD_A"), ("R2.2","AUD_B"),
+         ("C2.1","AUD_B"), ("C2.2","SW2_2"),
+         ("SW2.2","SW2_2"), ("SW2.2b","GND"),
+         ("C3.1","AUD_B"), ("C3.2","AUD_OUT"),
+         ("RV1.1","AUD_OUT"), ("RV1.3","GND"), ("RV1.2","AUD_LVL"),
+         ("R16.1","AUD_LVL"), ("R16.2","J9_TIP"),
+         ("R17.1","AUD_LVL"), ("R17.2","J9_RING"),
+         ("J9.TIP","J9_TIP"), ("J9.RING","J9_RING"), ("J9.SLEEVE","GND"),
+         ("SW2.1","AUD_LVL"), ("SW2.1b","SND_A"),
+         ("R18.1","SND_A"), ("R18.2","SND_B"),
+         ("RV2.1","SND_B"), ("RV2.2","SND_B"), ("RV2.3","SOUND")]
+
+# --- MIDI ------------------------------------------------------------------
+nets += [("J6.4","MIDI_IN_A"), ("R19.1","MIDI_IN_A"), ("R19.2","OK1_ANODE"),
+         ("OK1.2","OK1_ANODE"), ("D2.K","OK1_ANODE"),
+         ("J6.5","OK1_CATHODE"), ("OK1.3","OK1_CATHODE"), ("D2.A","OK1_CATHODE"),
+         ("J6.2","GND"),
+         ("OK1.5","GND"), ("OK1.8","+3V3"),
+         ("OK1.6","GP31"), ("R20.1","GP31"), ("R20.2","+3V3"),
+         ("R14.1","+3V3"), ("R14.2","J7_4"), ("J7.4","J7_4"),
+         ("R15.1","GP30"), ("R15.2","J7_5"), ("J7.5","J7_5"),
+         ("J7.2","GND")]
+
+# --- LED bar, ten segments, common cathode to GND --------------------------
+for i in range(10):
+    nets += [(f"R{4+i}.1", f"GP{35+i}"), (f"R{4+i}.2", f"DS1_{i}"),
+             (f"DS1.{i+1}", f"DS1_{i}"), (f"DS1.{i+11}", "GND")]
+
+# --- power -----------------------------------------------------------------
+nets += [("D1.A","VCC"), ("D1.K","+5V"),
+         ("C9.1","+5V"), ("C9.2","GND"),
+         ("C11.1","+3V3"), ("C11.2","GND"),
+         ("SW1.1","RUN"), ("SW1.2","GND"),
+         ("R3.1","ROMDIS_OUT"), ("R3.2","GND")]
+for i,ref in enumerate(("C4","C5","C6","C7","C8","C10")):
+    nets += [(f"{ref}.1","+3V3"), (f"{ref}.2","GND")]
+
+# connector pins that are simply nets of their own name
+for pin, sig in J1.items():
+    if sig in ("GND","VCC"):            nets.append((f"J1.{pin}", "GND" if sig=="GND" else "VCC"))
+    elif sig == "SOUND":                nets.append((f"J1.{pin}", "SOUND"))
+    elif sig.lstrip('/') in [s.lstrip('/') for s in
+         ("A0","A1","A2","A3","A4","A5","A6","A7","A8","A9","A10","A11","A12",
+          "A13","A14","A15","D0","D1","D2","D3","D4","D5","D6","D7",
+          "/IORQ","/RD","/WR","/ROMEN","/RSET")]:
+        nets.append((f"J1.{pin}", sig))
+    elif sig == "ROMDIS":               nets.append((f"J1.{pin}", "ROMDIS_OUT"))
+
+by_net = defaultdict(list)
+for node, net in nets:
+    if net: by_net[net].append(node)
+
+if "--json" in sys.argv:
+    json.dump({n: sorted(v) for n, v in by_net.items()}, sys.stdout, indent=1)
+else:
+    print(f"{len(by_net)} nets, {len(nets)} connections\n")
+    for net in sorted(by_net, key=lambda n: (len(by_net[n]) < 3, n)):
+        nodes = sorted(set(by_net[net]))
+        flag = "  <-- single node" if len(nodes) == 1 else ""
+        print(f"{net:14s} {' '.join(nodes)}{flag}")

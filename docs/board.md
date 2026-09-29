@@ -146,15 +146,21 @@ laying anything out.
 | GPIO | 48 | 48 |
 | flash | 16 MB | 16 MB (`W25Q128JVSIQ`) |
 | PSRAM | 8 MB | 0, 2 or 8 MB by variant |
-| pins | 64, **two concentric rings**, 25.4 mm square | 64, **four 2×8 headers** |
+| pins | 64, two concentric rings, 25.4 mm square | 64, **two concentric rings, 25.4 mm square — the same form** |
 | USB | on the module | `USBD_N`/`USBD_P` on the header, or an FPC adapter |
 | where | DigiKey, Farnell, Pi Hut, Pimoroni | Amazon, Waveshare |
 
 Neither is better across the board:
 
-* The **Core2350B's four 2×8 headers are easier to hand-solder** than two
-  concentric rings, and the 0 MB PSRAM variant is the honest choice here,
-  since this design keeps everything in flash and never touches PSRAM.
+* The two are **physically much alike**: both are 25.4 mm squares with a
+  two-ring perimeter of pads at 2.54 mm pitch, outer ring spanning 25.40 mm
+  and inner 22.86 mm. The Core2350B schematic's "four 8×2 headers" P1–P4 are
+  one per edge, not four separate connectors -- an earlier draft of this
+  document said otherwise and was wrong. **Their pin orders differ, so the
+  footprints are still not interchangeable**, but the mechanical work is the
+  same either way.
+* The 0 MB PSRAM variant is the honest choice here, since this design keeps
+  everything in flash and never touches PSRAM.
 * It also brings `USBD_N` and `USBD_P` out on the header, so a USB socket
   can go on the carrier board -- useful, because the firmware's console is
   on USB and that is how bring-up steps 1 and 2 are checked.
