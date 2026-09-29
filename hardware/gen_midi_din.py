@@ -1,68 +1,66 @@
 #!/usr/bin/env python3
-"""MIDI DIN-5 socket footprint, from Adafruit's own board file.
+"""MIDI DIN-5 socket footprint, from the manufacturer's drilling pattern.
 
-Geometry lifted from the CP-2350 package in
-adafruit/Adafruit-MIDI-FeatherWing-PCB -- the name is misleading, but it is
-the DIN-5 footprint that board fits, and it is the socket in the kit photo.
+Supersedes two earlier attempts. A community footprint was drawn for a
+different part; Adafruit's CP-2350 package was the right shape but their
+socket, not this one. This is the drilling diagram for the socket actually
+being bought, which beats both.
 
-It is *not* an arc. A 180-degree DIN-5 is three pins on one row with two
-above between them, and the numbering runs 3 5 2 4 1 left to right seen from
-this side -- the mirror of the 1 4 2 5 3 you read off the component side.
-Getting that order wrong is silent: the board assembles and MIDI is dead.
+It says: seven holes, all 1.5 mm, in three rows measured from a bottom
+reference line --
 
-Eagle's Y axis points up and KiCad's points down, so the Y values are
-flipped, and the origin is moved to the centre pin.
+    14.7   two pins,  10 mm apart   (pins 4 and 5)
+    12.5   three pins, 15 mm apart  (pins 3, 2, 1)
+     2.5   two support posts, 10 mm apart
 
-The two non-plated support-post holes are not in Adafruit's package. They
-sit on the far side of the pin row from the two-pin row, and are **9.4 mm
-apart, measured with a caliper**.
+so the pin rows are 2.2 mm apart and the posts sit 10.0 mm below the
+three-pin row. The drawing's own dimensions check out against each other at
+about 33 px/mm, which is the sort of thing worth confirming before trusting
+a scanned diagram.
 
-Worth recording how close a photograph got: scaled against the outer signal
-pins, whose 15.00 mm spacing is known exactly, the annotated image gave
-10.03 mm -- 0.6 mm out, about 6%. The scale itself was right, since the same
-calibration put the outer pins at -7.50 mm on the nose; the error was in
-where the hand-drawn marks sat on the holes. Close enough to confirm which
-holes were meant, not close enough to drill by.
+Two things this corrected:
 
-At 9.4 mm they are *not* Adafruit's PE1/PE2, which sit at +/-5.00. The inner
-pair stay as plated shield pads.
+  * The post diameter was a guess at 2.0 mm. It is 1.5 mm, like every other
+    hole -- the drawing says "7-D1.5" and means it.
+  * The post offset was measured off a photograph as 9.5 mm. It is 10.0.
 
-*** Two numbers are still estimates: the post DIAMETER, at 2.0 mm, and the
-9.5 mm offset from the pin row, which is photo-derived and carries the same
-6% uncertainty. ***
+And two things it confirmed: the posts are 10.0 mm apart, which a photograph
+put at 10.03, and the pin rows are 15 and 10 mm, as Adafruit's package also
+had them.
+
+*** It is not an arc. *** A 180-degree DIN-5 is three pins on one row with
+two above between them, and from the PCB side the holes read 3 5 2 4 1 left
+to right -- the mirror of the 1 4 2 5 3 on the component side. Either
+mistake is silent: the board assembles and MIDI is dead.
 """
-PADS = [  # name, x, y (Eagle), drill, diameter
- ("1",   7.5, 10.0,   1.3208, 2.5),
- ("2",   0.0, 10.0,   1.3208, 2.5),
- ("3",  -7.5, 10.0,   1.3208, 2.5),
- ("4",   5.0, 12.5,   1.3208, 2.5),
- ("5",  -5.0, 12.5,   1.3208, 2.5),
- ("PE1",-2.5,  0.0,   1.3208, 2.1844),   # shield, plated
- ("PE2", 2.5,  0.0,   1.3208, 2.1844),   # shield, plated
+D = 1.5                      # every hole, per "7-D1.5"
+
+PADS = [                     # name, x, y  (origin: centre pin, KiCad Y down)
+ ("3", -7.5,  0.0),
+ ("2",  0.0,  0.0),
+ ("1",  7.5,  0.0),
+ ("5", -5.0, -2.2),
+ ("4",  5.0, -2.2),
 ]
-# Support posts: non-plated, measured at +/-5.0 mm, same row as the shield
-# pads. Diameter unconfirmed.
-POSTS = [(-4.7, 0.0, 2.0), (4.7, 0.0, 2.0)]   # 9.4 mm apart, measured
-Y0 = 10.0          # centre pin, becomes the origin
+POSTS = [(-5.0, 10.0), (5.0, 10.0)]     # non-plated support posts
 
 L = ['(footprint "MIDI_DIN5"', '\t(version 20241229)',
      '\t(generator "lambdaspeak4")', '\t(layer "F.Cu")',
-     '\t(descr "5-pin DIN 180 degree MIDI socket. Geometry from Adafruit\'s '
-     'MIDI FeatherWing (package CP-2350). Pins: three on one row, two above; '
-     'left to right from this side they read 3 5 2 4 1. Four shield pads. '
-     'Two non-plated support holes still to be added.")',
+     '\t(descr "5-pin DIN 180 degree MIDI socket, from the manufacturer '
+     'drilling pattern: 7 holes at 1.5 mm, pin rows 15 and 10 mm and 2.2 mm '
+     'apart, two support posts 10 mm apart and 10 mm below. From the PCB '
+     'side the pins read 3 5 2 4 1 left to right.")',
      '\t(tags "MIDI DIN-5 socket")', '\t(attr through_hole)']
-for name, x, ey, drill, dia in PADS:
-    y = Y0 - ey                                  # Eagle Y up -> KiCad Y down
+for name, x, y in PADS:
     L.append(f'\t(pad "{name}" thru_hole circle (at {x:.2f} {y:.2f}) '
-             f'(size {dia:.2f} {dia:.2f}) (drill {drill:.2f}) '
+             f'(size {D+0.8:.2f} {D+0.8:.2f}) (drill {D:.2f}) '
              f'(layers "*.Cu" "*.Mask"))')
-for x, ey, drill in POSTS:
-    y = Y0 - ey
+for x, y in POSTS:
     L.append(f'\t(pad "" np_thru_hole circle (at {x:.2f} {y:.2f}) '
-             f'(size {drill:.2f} {drill:.2f}) (drill {drill:.2f}) (layers "*.Cu" "*.Mask"))')
-for a,b,c,d in ((-10.5,-6.0,10.5,-6.0),(10.5,-6.0,10.5,12.0),
-                (10.5,12.0,-10.5,12.0),(-10.5,12.0,-10.5,-6.0)):
+             f'(size {D:.2f} {D:.2f}) (drill {D:.2f}) (layers "*.Cu" "*.Mask"))')
+# body: 20 wide x 19.7 tall, per the front view
+for a,b,c,d in ((-10.0,-5.0,10.0,-5.0),(10.0,-5.0,10.0,14.7),
+                (10.0,14.7,-10.0,14.7),(-10.0,14.7,-10.0,-5.0)):
     L.append(f'\t(fp_line (start {a} {b}) (end {c} {d}) '
              f'(stroke (width 0.12) (type solid)) (layer "F.SilkS"))')
 L.append(')')

@@ -75,29 +75,30 @@ inner 17.78 mm (eight pads), exactly one pitch inside.
 The symbol groups pins by what they are rather than where they sit: GPIO
 down both sides, supplies on top, system and USB below.
 
-## The MIDI socket footprint needs checking
+## The MIDI socket footprint
 
-KiCad has **no** MIDI DIN-5 footprint. All 94 entries in `Connector_DIN` are
-DIN41612 backplane connectors, and Adafruit's MIDI FeatherWing board turns
-out to use 3.5 mm TRS jacks rather than DIN, so that reference does not help
-either.
+`gen_midi_din.py` builds it from the **manufacturer's drilling pattern** for
+the socket actually being bought. That beat two earlier attempts: a
+community footprint drawn for a different part, and Adafruit's `CP-2350`
+package, which was the right shape but their socket rather than this one.
 
-`gen_midi_din.py` builds it from Adafruit's own board file -- the `CP-2350`
-package in `Adafruit-MIDI-FeatherWing-PCB`, whose name is misleading but
-which is the DIN-5 footprint that board fits, and the socket in the kit.
-That is better than a community footprint drawn for somebody else's part.
+Seven holes, all 1.5 mm, in three rows:
 
-**It is not an arc.** A 180-degree DIN-5 is three pins on one row with two
-above between them: 7.5 mm either side of centre on the lower row, 5 mm
-either side and 2.5 mm up on the upper. Four shield pads sit 10 mm below.
+| | |
+|---|---|
+| two pins, 10 mm apart | pins 4 and 5 |
+| three pins, 15 mm apart, 2.2 mm below | pins 3, 2, 1 |
+| two support posts, 10 mm apart, 10 mm below that | non-plated |
 
-**The numbering is not sequential either.** Left to right from the PCB side
-the pads read **3 5 2 4 1** -- the mirror of the 1 4 2 5 3 you read off the
-component side. Getting that wrong is silent: the board assembles and MIDI
-is simply dead.
+The drawing's own dimensions check against each other at about 33 px/mm,
+which is worth confirming before trusting a scanned diagram.
 
-Eagle's Y axis points up where KiCad's points down, so the imported Y values
-are flipped and the origin moved to the centre pin.
+It corrected two estimates and confirmed two measurements. The post diameter
+had been guessed at 2.0 mm and is 1.5; the post offset had been read off a
+photograph as 9.5 mm and is 10.0. Confirmed: the posts are 10.0 mm apart,
+which the photograph put at 10.03, and the pin rows are 15 and 10 mm.
 
-**Still missing: two non-plated support holes.** They are not in Adafruit's
-package, so they have to come off the real socket.
+**It is not an arc**, and **the numbering is not sequential**. Three pins on
+one row with two above between them, reading **3 5 2 4 1** left to right
+from the PCB side -- the mirror of the 1 4 2 5 3 on the component side.
+Either mistake is silent: the board assembles and MIDI is dead.
