@@ -8,7 +8,7 @@ KiCad's own collection.
 
 | | |
 |---|---|
-| `netlist.py` | the authoritative netlist — 124 nets, generated rather than typed |
+| `netlist.py` | the authoritative netlist — 120 nets, generated rather than typed |
 | `core2350b_pins.py` | the module's signal list, from Waveshare's interface diagram |
 | `lib/cpc.kicad_sym` | converted from LambdaSpeak 1.5's rescue library |
 | `lib/ls4.pretty/` | project footprints: the CPC connector, the module, the MIDI socket |
@@ -114,7 +114,7 @@ connection, so there is no routing to get subtly wrong.
 
 The check that matters is `diff_netlist.py`: export KiCad's netlist and
 compare it against `netlist.py` node for node. **It currently matches
-exactly** -- 124 nets, no mismatches, and **ERC is clean**: no errors and
+exactly** -- 120 nets, no mismatches, and **ERC is clean**: no errors and
 no warnings.
 
 ### Readability
