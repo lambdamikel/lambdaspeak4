@@ -66,8 +66,18 @@ for p in (4,5,9,10,12,13):                        # unused gate inputs
 # P4 GPIO30-44, P2 GPIO45/46/47 + power and USB.
 for gp in range(48):
     nets.append((f"A1.GP{gp}", f"GP{gp}"))
-nets += [("A1.3V3","+3V3"), ("A1.GND","GND"), ("A1.VBUS","+5V_USB"),
-         ("A1.RUN","RUN")]
+nets += [("A1.3V3","+3V3"), ("A1.GND","GND"), ("A1.VBUS","VBUS"),
+         ("A1.RUN","RUN"), ("A1.BOOTSEL","BOOTSEL"),
+         ("A1.USB_DM","USB_DM"), ("A1.USB_DP","USB_DP")]
+
+# --- USB micro-B, and the BOOTSEL button ----------------------------------
+# The module carries no USB connector and no buttons, so both live here.
+# Without them there is no way to flash it: USB is the only practical
+# programming path, and BOOTSEL is the only way into the bootloader.
+# SW1 is the card's own reset; SW3 is the optional CPC reset on /BRST.
+nets += [("J10.1","VBUS"), ("J10.2","USB_DM"), ("J10.3","USB_DP"),
+         ("J10.5","GND"), ("J10.SHIELD","GND"),
+         ("SW4.1","BOOTSEL"), ("SW4.2","GND")]
 
 # --- audio -----------------------------------------------------------------
 nets += [("R1.1","GP32"), ("R1.2","AUD_A"),
