@@ -13,10 +13,10 @@ from collections import defaultdict
 
 # --- the CPC expansion connector, odd 1..49 / even 2..50 -------------------
 ODD  = ["SOUND","A15","A13","A11","A9","A7","A5","A3","A1","D7","D5","D3","D1",
-        "VCC","/M1","/IORQ","/WR","/INT","/BUSRQ","READY","/RSET","ROMDIS",
+        "VCC","/M1","nIORQ","nWR","/INT","/BUSRQ","READY","nRSET","ROMDIS",
         "RAMDIS","LPEN","GND"]
 EVEN = ["GND","A14","A12","A10","A8","A6","A4","A2","A0","D6","D4","D2","D0",
-        "/MREQ","/RFSH","/RD","/HALT","/NMI","/BUSAK","/BRST","/ROMEN","/RAMRD",
+        "/MREQ","/RFSH","nRD","/HALT","/NMI","/BUSAK","nBRST","nROMEN","/RAMRD",
         "CURSOR","/EXP","CLK4"]
 J1 = {}
 for i in range(25):
@@ -50,8 +50,8 @@ nets += lvc245("U1", [(f"D{i}", f"GP{i}") for i in range(8)], "GP27")
 nets += lvc245("U2", [(f"A{i}",  f"GP{8+i}")  for i in range(8)], "+3V3")
 nets += lvc245("U3", [(f"A{8+i}", f"GP{16+i}") for i in range(8)], "+3V3")
 # U4  control in: five of eight; unused inputs tied, not left floating
-nets += lvc245("U4", [("/IORQ","GP24"), ("/RD","GP25"), ("/WR","GP26"),
-                      ("/ROMEN","GP28"), ("/RSET","GP44_RSET"),
+nets += lvc245("U4", [("nIORQ","GP24"), ("nRD","GP25"), ("nWR","GP26"),
+                      ("nROMEN","GP28"), ("nRSET","GP46"),
                       ("GND",None), ("GND",None), ("GND",None)], "+3V3")
 
 # --- 74LVC32 quad OR, SOIC-14: ROMDIS buffer on gate 1 ---------------------
@@ -66,7 +66,7 @@ for p in (4,5,9,10,12,13):                        # unused gate inputs
 # P4 GPIO30-44, P2 GPIO45/46/47 + power and USB.
 for gp in range(48):
     nets.append((f"A1.GP{gp}", f"GP{gp}"))
-nets += [("A1.3V3","+3V3"), ("A1.GND","GND"), ("A1.VBUS","VBUS"),
+nets += [("A1.+3V3","+3V3"), ("A1.GND","GND"), ("A1.VBUS","VBUS"),
          ("A1.RUN","RUN"), ("A1.BOOTSEL","BOOTSEL"),
          ("A1.USB_DM","USB_DM"), ("A1.USB_DP","USB_DP")]
 
@@ -76,27 +76,35 @@ nets += [("A1.3V3","+3V3"), ("A1.GND","GND"), ("A1.VBUS","VBUS"),
 # programming path, and BOOTSEL is the only way into the bootloader.
 # SW1 is the card's own reset; SW3 is the CPC reset on /BRST.
 nets += [("J10.1","VBUS"), ("J10.2","USB_DM"), ("J10.3","USB_DP"),
-         ("J10.5","GND"), ("J10.SHIELD","GND"),
+         ("J10.5","GND"), ("J10.Shield","GND"),
          ("SW4.1","BOOTSEL"), ("SW4.2","GND")]
 
 # --- the two reset buttons -------------------------------------------------
 # SW1 restarts this card only, by pulling the module's RUN low. SW3 restarts
 # the CPC, by pulling the bus reset line on connector pin 40. Expansion
 # cards conventionally carry one, and LambdaSpeak 3 does.
-nets += [("SW3.1","/BRST"), ("SW3.2","GND"), ("J1.40","/BRST")]
+nets += [("SW3.1","nBRST"), ("SW3.2","GND"), ("J1.40","nBRST")]
+
+# --- the two headers, following LambdaSpeak 3's pin order ------------------
+# J2 shares the one UART with the MIDI sockets: fit a module, a cable or
+# MIDI, not two at once. J3 carries the DS3231.
+nets += [("J2.Pin_1","GP30"), ("J2.Pin_2","GP31"),
+         ("J2.Pin_3","+3V3"), ("J2.Pin_4","GND"),
+         ("J3.Pin_1","GP34"), ("J3.Pin_2","GP33"),
+         ("J3.Pin_3","+3V3"), ("J3.Pin_4","GND")]
 
 # --- audio -----------------------------------------------------------------
 nets += [("R1.1","GP32"), ("R1.2","AUD_A"),
          ("C1.1","AUD_A"), ("C1.2","GND"),
          ("R2.1","AUD_A"), ("R2.2","AUD_B"),
          ("C2.1","AUD_B"), ("C2.2","SW2_2"),
-         ("SW2.2","SW2_2"), ("SW2.2b","GND"),
+         ("SW2.3","SW2_2"), ("SW2.4","GND"),
          ("C3.1","AUD_B"), ("C3.2","AUD_OUT"),
          ("RV1.1","AUD_OUT"), ("RV1.3","GND"), ("RV1.2","AUD_LVL"),
          ("R16.1","AUD_LVL"), ("R16.2","J9_TIP"),
          ("R17.1","AUD_LVL"), ("R17.2","J9_RING"),
-         ("J9.TIP","J9_TIP"), ("J9.RING","J9_RING"), ("J9.SLEEVE","GND"),
-         ("SW2.1","AUD_LVL"), ("SW2.1b","SND_A"),
+         ("J9.T","J9_TIP"), ("J9.R","J9_RING"), ("J9.S","GND"),
+         ("SW2.1","AUD_LVL"), ("SW2.2","SND_A"),
          ("R18.1","SND_A"), ("R18.2","SND_B"),
          ("RV2.1","SND_B"), ("RV2.2","SND_B"), ("RV2.3","SOUND")]
 
@@ -121,6 +129,7 @@ nets += [("D1.A","VCC"), ("D1.K","+5V"),
          ("C9.1","+5V"), ("C9.2","GND"),
          ("C11.1","+3V3"), ("C11.2","GND"),
          ("SW1.1","RUN"), ("SW1.2","GND"),
+         ("C12.1","RUN"), ("C12.2","GND"),          # debounce across SW1
          ("R3.1","ROMDIS_OUT"), ("R3.2","GND")]
 for i,ref in enumerate(("C4","C5","C6","C7","C8","C10")):
     nets += [(f"{ref}.1","+3V3"), (f"{ref}.2","GND")]
@@ -132,7 +141,7 @@ for pin, sig in J1.items():
     elif sig.lstrip('/') in [s.lstrip('/') for s in
          ("A0","A1","A2","A3","A4","A5","A6","A7","A8","A9","A10","A11","A12",
           "A13","A14","A15","D0","D1","D2","D3","D4","D5","D6","D7",
-          "/IORQ","/RD","/WR","/ROMEN","/RSET")]:
+          "nIORQ","nRD","nWR","nROMEN","nRSET")]:
         nets.append((f"J1.{pin}", sig))
     elif sig == "ROMDIS":               nets.append((f"J1.{pin}", "ROMDIS_OUT"))
 

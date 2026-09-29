@@ -1,0 +1,4 @@
+(fp_lib_table
+	(version 7)
+	(lib (name "ls4")(type "KiCad")(uri "${KIPRJMOD}/lib/ls4.pretty")(options "")(descr "LambdaSpeak 4 footprints"))
+)

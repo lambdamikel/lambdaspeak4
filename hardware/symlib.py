@@ -73,6 +73,45 @@ def pins(lib_id):
         out.append((num, nm, float(x), float(y), float(rot)))
     return out
 
+def unit_pins(lib_id):
+    """[(unit, number, name, x, y, rot)] -- which unit each pin belongs to.
+
+    A multi-unit part such as the 74LS32 places one symbol per gate plus one
+    for power, and a label may only be attached to a pin that unit actually
+    draws. Labelling every pin on every unit puts power pins at a gate's
+    coordinates, where nothing connects."""
+    lib, name = lib_id.split(":")
+    blocks = _lib(lib)
+    seen, blk = set(), blocks[name]
+    while True:
+        m = re.search(r'\(extends "([^"]+)"', blk)
+        if not m or m.group(1) in seen: break
+        seen.add(m.group(1)); blk = blocks[m.group(1)]
+    base = re.match(r'\s*\(symbol "([^"]+)"', blk).group(1)
+    out = []
+    for um in re.finditer(r'\(symbol "%s_(\d+)_\d+"' % re.escape(base), blk):
+        unit = int(um.group(1))
+        start = um.start()
+        d, k = 0, start
+        while k < len(blk):
+            if blk[k] == '(': d += 1
+            elif blk[k] == ')':
+                d -= 1
+                if d == 0: break
+            k += 1
+        for pm in re.finditer(
+                r'\(pin\s+\S+\s+\S+\s*\(at\s+([-\d.]+)\s+([-\d.]+)\s+([-\d.]+)\).*?'
+                r'\(name\s+"([^"]*)".*?\(number\s+"([^"]*)"', blk[start:k], re.S):
+            x, y, rot, nm, num = pm.groups()
+            # unit 0 is the shared graphical unit, not a real one: its
+            # pins belong to unit 1. Treating it as unit 0 offset every
+            # label on those symbols by one column to the left.
+            out.append((max(unit,1), num, nm, float(x), float(y), float(rot)))
+    if not out:                       # single-unit symbol
+        out = [(1,) + p for p in pins(lib_id)]
+    return out
+
+
 if __name__ == "__main__":
     for lid in ("74xx:74LS245", "74xx:74LS32", "Device:R", "Isolator:6N138",
                 "cpc:CPC_EXPANSION_PORT", "core2350b:Core2350B",

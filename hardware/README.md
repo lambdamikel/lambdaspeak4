@@ -102,3 +102,57 @@ which the photograph put at 10.03, and the pin rows are 15 and 10 mm.
 one row with two above between them, reading **3 5 2 4 1** left to right
 from the PCB side -- the mirror of the 1 4 2 5 3 on the component side.
 Either mistake is silent: the board assembles and MIDI is dead.
+
+## The schematic
+
+`gen_sch.py` writes `lambdaspeak4.kicad_sch` -- one flat A2 sheet, symbols
+connected by global labels rather than wires, which is how Perfect Paul II
+is drawn. A label sitting exactly on a pin's connection point *is* a
+connection, so there is no routing to get subtly wrong.
+
+The check that matters is `diff_netlist.py`: export KiCad's netlist and
+compare it against `netlist.py` node for node. **It currently matches
+exactly** -- 111 nets, no mismatches. The two nets it reports as missing are
+`GP45` and `GP47`, the deliberately spare GPIOs, which have one pin each and
+which KiCad therefore drops.
+
+Library tables are project-local and use `${KIPRJMOD}`, so the paths travel
+between machines -- unlike the template this started from, which carried
+`C:/Users/...` and a duplicate library name.
+
+### What the check caught
+
+Every one of these looked fine until the netlist was diffed:
+
+* **Everything shorted into one net.** The first diff said so, and it was
+  wrong -- the parser used a regex lookahead that never matched, so the
+  first net swallowed the file. The schematic was fine. A checker that fails
+  this way is worse than no checker, so it counts brackets now.
+* **Five microns.** Symbols were written at full precision and labels
+  rounded to two decimals, so a label at 202.57 missed a pin at 202.565 and
+  nothing connected. Everything snaps to the 1.27 mm grid now.
+* **Unit 0 is not a unit.** A symbol's `_0_1` block is shared graphics, not
+  the zeroth gate. Treating it as one offset every affected label a column
+  to the left, which silently disconnected both trimmers and all three
+  buttons.
+* **Multi-unit parts were labelled wholesale.** Every unit of the 74LVC32
+  got every pin, so the power pins landed at a gate's coordinates.
+* **`/` becomes `{slash}`.** KiCad escapes it in label names, so `/IORQ` and
+  its five siblings quietly became different nets. They are `nIORQ` now.
+* **`/RSET` reached nothing.** The CPC's reset line was wired to a net name
+  that appeared nowhere else, so it never got to GP46 at all. This one was a
+  real schematic error rather than a generator bug.
+* **`J2` and `J3` were never wired.** The UART and I2C headers were in the
+  bill of materials and absent from the netlist.
+* **Pin naming, three ways.** `AudioJack3` numbers its pins `R`, `S`, `T`
+  with empty names; a 2-way DIP is pins 1-4, not 1/1b/2/2b; the module's
+  `+3V3` is not `3V3`; `Shield` is not `SHIELD`.
+
+### ERC
+
+18 violations remain, none of them connectivity: footprint library links,
+four off-grid label endpoints, three pin-type conflicts, three symbol-vs-
+library differences, two isolated labels and one undriven power pin. The 31
+unconnected-pin errors are gone -- the generator now emits explicit
+no-connect flags, because an ERC report full of expected errors is one
+nobody reads.

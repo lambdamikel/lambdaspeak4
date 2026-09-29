@@ -32,7 +32,7 @@ PARTS = {
  "DS1":("bargraph:LED_Bargraph_10","LED_Bargraph_10","Package_DIP:DIP-20_W7.62mm",1),
  "J6": ("Connector:DIN-5_180degree","MIDI IN","Connector_DIN:DIN-5_Lumberg_1601_09_Horizontal",1),
  "J7": ("Connector:DIN-5_180degree","MIDI OUT","Connector_DIN:DIN-5_Lumberg_1601_09_Horizontal",1),
- "J9": ("Connector:AudioJack3","Line out","Connector_Audio:Jack_3.5mm_PJ320E_Horizontal",1),
+ "J9": ("Connector_Audio:AudioJack3","Line out","Connector_Audio:Jack_3.5mm_PJ320E_Horizontal",1),
  "J10":("Connector:USB_B_Micro","USB","Connector_USB:USB_Micro-B_Amphenol_10103594-0001LF_Horizontal",1),
  "J2": ("Connector_Generic:Conn_01x04","UART","Connector_PinHeader_2.54mm:PinHeader_1x04_P2.54mm_Vertical",1),
  "J3": ("Connector_Generic:Conn_01x04","I2C","Connector_PinHeader_2.54mm:PinHeader_1x04_P2.54mm_Vertical",1),
@@ -69,9 +69,50 @@ def rot(px, py, r):
     if r == 180: return -px, -py
     return                py, -px
 
+def extent(lid):
+    """Bounding box of a symbol's pins, which is what has to not overlap."""
+    p = symlib.pins(lid)
+    if not p: return 10.0, 10.0
+    xs = [x for _,_,x,_,_ in p]; ys = [y for _,_,_,y,_ in p]
+    return max(xs)-min(xs), max(ys)-min(ys)
+
+# Grouped by what a reader would look for together. The placer stacks each
+# group into columns, sized from the symbols rather than guessed -- the first
+# attempt used a flat 30 mm pitch and A1, at 68.6 mm tall, overlapped its
+# neighbours so thoroughly that every pin shorted into one net.
+GROUPS = [
+ ("CPC bus",   ["J1"]),
+ ("Buffers",   ["U1","U2","U3","U4","U5"]),
+ ("Module",    ["A1"]),
+ ("Audio",     ["R1","C1","R2","C2","SW2","C3","RV1","R16","R17","J9",
+                "R18","RV2"]),
+ ("MIDI",      ["OK1","D2","R19","R20","R14","R15","J6","J7"]),
+ ("Headers",   ["J2","J3","J10","SW1","SW3","SW4","C12"]),
+ ("LED bar",   ["DS1"] + [f"R{i}" for i in range(4,14)]),
+ ("Power",     ["D1","C9","C11","R3","C4","C5","C6","C7","C8","C10"]),
+]
+
 def place():
-    """Columns, grouped by what things are. Generous spacing -- with labels
-       instead of wires there is nothing to route between them."""
+    """Stack each group into a column, wrapping when the page runs out."""
+    PAGE_H, TOP, GAP, COL_GAP = 560.0, 30.0, 12.0, 0.0
+    out, x = {}, 25.0
+    for _name, refs in GROUPS:
+        y, colw = TOP, 0.0
+        for r in refs:
+            w, h = extent(PARTS[r][0])
+            if y + h > PAGE_H:                 # next column within the group
+                x += colw + 24.0; y, colw = TOP, 0.0
+            # Snap to the 1.27 mm grid. Without this the symbol was written
+            # at full precision and the label rounded to two decimals, so
+            # they missed each other by five microns and nothing connected.
+            cx, cy = x + w/2, y + h/2
+            out[r] = (round(cx/1.27)*1.27, round(cy/1.27)*1.27)
+            y += h + GAP
+            colw = max(colw, w)
+        x += colw + 34.0                       # gap between groups
+    return out
+
+def _unused_place():
     col = {
       # x,    y0,   refs (placed down the column)
       30:  (40,  ["J1"]),
@@ -110,15 +151,15 @@ def main():
         pins = symlib.pins(lid)
         for unit in range(1, units+1):
             ux = sx + (unit-1)*18
-            L += [f'\t(symbol', f'\t\t(lib_id "{lid}")', f'\t\t(at {ux} {sy} 0)',
+            L += [f'\t(symbol', f'\t\t(lib_id "{lid}")', f'\t\t(at {ux:.2f} {sy:.2f} 0)',
                   f'\t\t(unit {unit})', '\t\t(body_style 1)',
                   '\t\t(exclude_from_sim no) (in_bom yes) (on_board yes)',
                   '\t\t(in_pos_files yes) (dnp no)', f'\t\t(uuid "{U()}")',
-                  f'\t\t(property "Reference" "{ref}" (at {ux} {sy-7.62} 0)'
+                  f'\t\t(property "Reference" "{ref}" (at {ux:.2f} {sy-7.62:.2f} 0)'
                   ' (effects (font (size 1.27 1.27))))',
-                  f'\t\t(property "Value" "{val}" (at {ux} {sy+7.62} 0)'
+                  f'\t\t(property "Value" "{val}" (at {ux:.2f} {sy+7.62:.2f} 0)'
                   ' (effects (font (size 1.27 1.27))))',
-                  f'\t\t(property "Footprint" "{fp}" (at {ux} {sy} 0)'
+                  f'\t\t(property "Footprint" "{fp}" (at {ux:.2f} {sy:.2f} 0)'
                   ' (hide yes) (effects (font (size 1.27 1.27))))']
             for num,_,_,_,_ in pins:
                 L.append(f'\t\t(pin "{num}" (uuid "{U()}"))')
@@ -126,21 +167,35 @@ def main():
                   f'\t\t\t\t(path "/{{ROOT}}" (reference "{ref}") (unit {unit}))',
                   '\t\t\t)', '\t\t)', '\t)']
 
-    nolabel = []
+    nolabel, nc = [], []
     for ref,(lid, val, fp, units) in sorted(PARTS.items()):
         if ref not in pos: continue
-        sx, sy = pos[ref]
-        for num, pname, px, py, prot in symlib.pins(lid):
-            node = f"{ref}.{num}"
-            net = PINNET.get(node)
+        for unit, num, pname, px, py, prot in symlib.unit_pins(lid):
+            sx, sy = pos[ref]
+            sx += (unit-1)*18
+            # netlist.py names some pins by number (U1.1, J1.40) and others by
+            # signal (A1.GP0, J9.TIP), because that is how each part is
+            # naturally described. Accept either.
+            net = (PINNET.get(f"{ref}.{num}")
+                   or PINNET.get(f"{ref}.{pname}")
+                   or PINNET.get(f"{ref}.{pname.lstrip('~{').rstrip('}')}"))
             if net is None:
-                nolabel.append(f"{node} ({pname})"); continue
+                # Deliberately unconnected -- the CPC signals this card
+                # ignores, spare buffer channels, the module's debug pins.
+                # KiCad wants that said explicitly or ERC calls each one an
+                # error, and an ERC report full of expected errors is one
+                # nobody reads.
+                dx, dy = rot(px, py, 0)
+                nc.append((sx + dx, sy - dy))
+                nolabel.append(f"{ref}.{num} ({pname})"); continue
             dx, dy = rot(px, py, 0)
             lx, ly = sx + dx, sy - dy
             L += [f'\t(global_label "{net}"', '\t\t(shape bidirectional)',
                   f'\t\t(at {lx:.2f} {ly:.2f} 0)',
                   '\t\t(effects (font (size 1.27 1.27)) (justify left))',
                   f'\t\t(uuid "{U()}")', '\t)']
+    for x, y in nc:
+        L += [f'\t(no_connect (at {x:.2f} {y:.2f}) (uuid "{U()}"))']
     L.append(')')
     out = "\n".join(L).replace("{ROOT}", "00000000-0000-0000-0000-000000000000")
     open(sys.argv[1] if len(sys.argv)>1 else "lambdaspeak4.kicad_sch","w").write(out)
@@ -149,4 +204,5 @@ def main():
     print(f"{len(nolabel)} pins with no net", file=sys.stderr)
     if nolabel[:12]: print("  e.g.", nolabel[:12], file=sys.stderr)
 
-main()
+if __name__ == "__main__":
+    main()

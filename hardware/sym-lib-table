@@ -1,0 +1,6 @@
+(sym_lib_table
+	(version 7)
+	(lib (name "cpc")(type "KiCad")(uri "${KIPRJMOD}/lib/cpc.kicad_sym")(options "")(descr "CPC expansion port, from LambdaSpeak 1.5"))
+	(lib (name "core2350b")(type "KiCad")(uri "${KIPRJMOD}/lib/core2350b.kicad_sym")(options "")(descr "Waveshare Core2350B module"))
+	(lib (name "bargraph")(type "KiCad")(uri "${KIPRJMOD}/lib/bargraph.kicad_sym")(options "")(descr "Ten-segment LED bar graph"))
+)
