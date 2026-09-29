@@ -2,8 +2,9 @@
 ;
 ; NOT YET VERIFIED ON HARDWARE.
 ;
-; A ROM read has to be answered inside a Z80 memory cycle -- about 250 ns at
-; 4 MHz -- which is far too tight for a CPU that is also running DECtalk. So
+; A ROM read has to be answered inside a Z80 memory cycle. The CPC's gate
+; array stretches those to four T-states, so the budget is about 500 ns at
+; 4 MHz -- still far too tight for a CPU that is also running DECtalk. So
 ; nothing here touches the CPU: PIO captures the address, a pair of chained
 ; DMA channels turns it into a byte, and PIO drives it out. See rom_emu.c.
 ;

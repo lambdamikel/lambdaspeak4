@@ -7,7 +7,8 @@
  * only works if the base's low 14 bits are zero.
  *
  * The response path is PIO -> DMA -> PIO and never touches a core, because a
- * Z80 memory cycle is about 250 ns and both cores here are committed.
+ * Z80 memory cycle is about 500 ns on a CPC, whose gate array stretches
+ * every memory cycle to four T-states, and both cores here are committed.
  *
  * NOT VERIFIED ON HARDWARE. The DMA chain below is the one piece of this
  * project that really needs a logic analyser rather than reasoning, so

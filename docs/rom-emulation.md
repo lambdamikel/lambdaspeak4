@@ -15,8 +15,11 @@ chip already has **A0–A15 and D0–D7 wired** for `cpc_bus`. ROM emulation
 therefore costs two more pins — a strobe in and ROMDIS out — rather than a
 whole second chip, its own bus buffers and the board area for both.
 
-What the job does need is an answer inside a Z80 memory cycle, roughly 250 ns
-at 4 MHz. No core here has that slack: core 0 runs the bus poll and the audio
+What the job does need is an answer inside a Z80 memory cycle. The CPC's
+gate array releases WAIT one cycle in four, so every memory machine cycle is
+stretched to four T-states -- 1 us at 4 MHz -- which leaves roughly **500 ns**
+from /ROMEN to data required. More generous than a bare Z80, and still far
+outside what a CPU running DECtalk could promise. No core here has that slack: core 0 runs the bus poll and the audio
 mixer, core 1 runs DECtalk. So the response path never touches a core:
 
 ```

@@ -16,13 +16,13 @@ That last part is the whole point. It is why a CPLD can be replaced.
 ## Why an ATmega could not do this
 
 LambdaSpeak 3 needs a CPLD because a Z80 write to `&FBEE` is over in about
-250 ns and an ATmega cannot notice it, decide, and respond in that time —
+500 ns and an ATmega cannot notice it, decide, and respond in that time —
 not with an interrupt, and not with a polling loop that also has other work.
 So the CPLD watches the bus, latches the byte, and raises a flag the AVR can
 read whenever it gets round to it.
 
 PIO removes the need for the CPLD because a PIO state machine *can* meet
-that deadline. At 150 MHz an instruction is 6.7 ns, so 250 ns is about 37
+that deadline. At 150 MHz an instruction is 6.7 ns, so 500 ns is about 75
 instructions of budget — and the programs here use a handful.
 
 ## What you get
@@ -185,7 +185,7 @@ simplicity, like gates in a CPLD.
 
 ## Program three: the ROM responder, and a trick worth stealing
 
-`rom_emu.pio` must answer a memory read in the same 250 ns, but it cannot
+`rom_emu.pio` must answer a memory read in the same window, but it cannot
 involve a CPU at all, because both cores are busy. So the loop is
 PIO → DMA → DMA → PIO.
 
