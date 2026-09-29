@@ -24,7 +24,12 @@ for i in range(25):
     J1[2*i+2] = EVEN[i]
 
 # --- 74LVC245, SOIC-20 -----------------------------------------------------
-#   1 DIR | 2..9 A1..A8 | 10 GND | 11..18 B8..B1 | 19 /OE | 20 VCC
+#   1 DIR | 2..9 A0..A7 | 10 GND | 11..18 B7..B0 | 19 /OE | 20 VCC
+#
+# Verified against KiCad's own 74LS245 symbol, which 74HC245 extends: pin 1
+# is "A->B", pin 19 is "CE", and the A and B sides are numbered from 0. The
+# LVC part shares the pinout, so the symbol is 74LS245 with the value field
+# set to 74LVC245.
 def lvc245(ref, pairs, dir_net, oe="GND"):
     """pairs: list of (A-side net, B-side net) for bits 1..8, low bit first."""
     n = []
