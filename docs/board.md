@@ -394,9 +394,11 @@ Level, and the two destinations
                                 │ wiper
               ┌─────────────────┘
               │
-              ├──[R16 100R]──────────── J9 tip
-              ├──[R17 100R]──────────── J9 ring
-              │                         J9 sleeve ──── GND
+              ├──[R16 10k]───────┬───── J9 tip
+              ├──[R17 10k]──────┬┼───── J9 ring
+              │                 ││      J9 sleeve ──── GND
+              │    J8 ring (R) ─┘│  via [R26 10k]
+              │    J8 tip  (L) ──┘  via [R25 10k]
               │
               └──[SW2.1]──[R18 4k7]──[RV2 10k]──[C15 10u]──┐
                                                            │
@@ -492,6 +494,34 @@ the summed signal: pull it and the MP3 path is open, leaving SOUND with
 only what `SW2.1` sends it. It is a link rather than a third DIP pole
 because it is a build-time decision, not one to toggle -- and because `SW2`
 is a part already chosen.
+
+### The same audio on the line out, so one amplifier can stay plugged in
+
+The module's audio reaches `J9` as well, by a second pair of resistors, and
+**in stereo** -- `R25` takes L to the tip and `R26` takes R to the ring,
+rather than summing first as the CPC path has to. The card's own audio is
+mono and sits on both.
+
+**`R16` and `R17` go from 100 Ω to 10 kΩ to make this work**, and that is
+the one real cost. At 100 Ω the jack is driven straight from `RV1`'s wiper,
+which at either end of travel is very nearly zero ohms -- 10 kΩ of MP3
+summed against that would be inaudible. At 10 kΩ each, `J9` becomes a
+genuine passive summing node with the two sources equally weighted.
+
+| | before | after |
+|---|---|---|
+| line-out source impedance | `RV1` wiper + 100 Ω | ≈ 5 kΩ |
+| into a 10 kΩ amplifier input | ≈ 0 dB | ≈ −6 dB |
+| into a 47 kΩ input | ≈ 0 dB | ≈ −1 dB |
+
+5 kΩ is a fine line-out impedance for an amplifier or powered speakers, and
+the card has level to spare -- 3.3 Vpp before `RV1`. It is **not** enough to
+drive headphones directly, which `J9` was never for. 100 pF of cable against
+5 kΩ puts the corner at 318 kHz, so nothing audible is lost to the change.
+
+`LK3` gates only the path into the CPC, deliberately: the line out is the
+case where you want both sources, and the link is there for when you do not
+want the CPC repeating what the amplifier is already playing.
 
 **`C15` and `C17` block DC, positive toward the CPC.** The AY's output is
 unipolar, so SOUND sits at a positive bias; without the blocking caps both
@@ -830,7 +860,7 @@ does not need.
 | `R3` | 1 | 2.2 kΩ | axial | ROMDIS pull-down |
 | `R4`–`R13` | 10 | 330 Ω | axial | LED bar series — see Current budget |
 | `R14`,`R15` | 2 | 220 Ω | axial | MIDI out |
-| `R16`,`R17` | 2 | 100 Ω | axial | line out, tip and ring |
+| `R16`,`R17` | 2 | 10 kΩ | axial | line out, tip and ring — summing, see Hearing the MP3 module |
 | `R18` | 1 | 4.7 kΩ | axial | fixed minimum in series with `RV2` |
 | `R19` | 1 | 220 Ω | axial | MIDI in, series with `OK1`'s LED |
 | `R20` | 1 | 1 kΩ | axial | MIDI in, pull-up on `OK1`'s output |
@@ -858,6 +888,7 @@ does not need.
 | `R21` | 1 | 6.8 kΩ | axial | `J4` TX divider, series — see The MP3 module |
 | `R22` | 1 | 10 kΩ | axial | `J4` TX divider, shunt |
 | `R23`,`R24` | 2 | 22 kΩ | axial | `J8` L and R, summed to mono for SOUND |
+| `R25`,`R26` | 2 | 10 kΩ | axial | `J8` L and R into the line out, kept stereo |
 | `C17` | 1 | 10 µF | radial, 5 mm | DC block on the MP3 injection path |
 | `J8` | 1 | — | 3.5 mm stereo jack, PCB mount | **MP3 audio in**, from the module's headphone jack |
 | `LK3` | 1 | — | 2 pins, 2.54 mm + shunt | MP3 into SOUND, on or off |
@@ -1052,6 +1083,37 @@ The PGA2350 has its own 3.3 V regulator, rated 300 mA, so the card needs no
 separate one -- the same arrangement Perfect Paul II uses with the Pico's
 `3V3_OUT`. Feed the module the CPC's +5 V through `D1`, and run U1-U5 from
 the module's 3.3 V rail.
+
+### Two sources, one rail, one direction
+
+```
+   CPC pin 27 (+5 V) ──▷|── VBUS ──┬── A1 VBUS   (the module's regulator)
+                         D1        ├── J10 pin 1 (the card's USB socket)
+                       1N5817      ├── J4 pin 2  (the MP3 module)
+                                   └── C9 10u
+```
+
+**`D1` points one way: anode on the CPC, cathode on the card.** Current can
+flow from the CPC into the card and never the other way, so **USB cannot
+feed the CPC's +5 V rail under any circumstance**. That is the entire reason
+the diode is there, and being a Schottky costs 0.3 V of it.
+
+The card therefore runs from whichever source is present, and **USB alone is
+enough for programming and self-test** on the bench, with no CPC in sight.
+With both connected the USB host is the higher of the two, `D1` sits
+reverse-biased and the host carries the card -- still with no path into the
+CPC.
+
+One consequence worth knowing rather than fixing: `VBUS` is the module's USB
+rail as well as its supply, and the Core2350B brings out no `VSYS`. So when
+the CPC is powering the card, `J10`'s own VBUS pin sits at about 4.7 V --
+4.7 V on *the card's* USB socket, not on the CPC. Every Pico on a carrier
+board does the same thing, and hosts tolerate it.
+
+**This was wrong until it was traced.** `D1`'s cathode went to a `+5V` net
+that reached `C9` and nothing else, so the CPC's supply stopped at a
+reservoir capacitor and the card would only ever have run with USB plugged
+in.
 
 Everything on 3.3 V is small: the RP2350B at 150 MHz with DECtalk running,
 four '245s and a '32 mostly switching short traces, and the DS3231 at a

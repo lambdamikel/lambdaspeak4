@@ -107,7 +107,7 @@ nets += [("J2.Pin_1","GP30"), ("J2.Pin_2","GP31"),
 # 10 k also sits across GP31 permanently, which the MIDI optocoupler's 1 k
 # pull-up still wins -- 3.3 x 10/11 = 3.0 V idle, well above the 2.31 V the
 # input needs.
-nets += [("J4.Pin_1","GND"),    ("J4.Pin_2","+5V"),
+nets += [("J4.Pin_1","GND"),    ("J4.Pin_2","VBUS"),
          ("J4.Pin_3","MP3_TX"), ("J4.Pin_4","GP30"),
          ("R21.1","MP3_TX"),    ("R21.2","GP31"),
          ("R22.1","GP31"),      ("R22.2","GND")]
@@ -154,7 +154,15 @@ nets += [("J8.T","MP3_L"), ("J8.R","MP3_R"), ("J8.S","GND"),
          ("R23.1","MP3_L"), ("R23.2","MP3_MIX"),
          ("R24.1","MP3_R"), ("R24.2","MP3_MIX"),
          ("LK3.Pin_1","MP3_MIX"), ("LK3.Pin_2","MP3_SND"),
-         ("C17.1","SOUND"), ("C17.2","MP3_SND")]
+         ("C17.1","SOUND"), ("C17.2","MP3_SND"),
+         # ... and to the line out, so one amplifier can stay plugged in.
+         # R16 and R17 rise from 100R to 10k to make J9 a summing node:
+         # at 100R the jack is driven from the wiper at nearly zero ohms
+         # and 10k of MP3 alongside it would be inaudible. Each channel
+         # keeps its own resistor rather than being summed first, so the
+         # line out stays stereo while the CPC gets mono.
+         ("R25.1","MP3_L"), ("R25.2","J9_TIP"),
+         ("R26.1","MP3_R"), ("R26.2","J9_RING")]
 
 # --- the parts the bill of materials listed and the netlist had lost -------
 # C13, C14 and J11 were in board.md's table and in no net, which is the
@@ -182,8 +190,27 @@ for i in range(10):
              (f"DS1.{i+1}", f"DS1_{i}"), (f"DS1.{i+11}", "GND")]
 
 # --- power -----------------------------------------------------------------
-nets += [("D1.A","VCC"), ("D1.K","+5V"),
-         ("C9.1","+5V"), ("C9.2","GND"),
+# D1's cathode goes to VBUS, which is the module's 5 V input and the only
+# 5 V pad it brings out -- there is no VSYS on a Core2350B. It used to go to
+# a "+5V" net of its own that reached C9 and nothing else, so the CPC's
+# supply stopped at a reservoir capacitor and the card would only ever have
+# run with USB plugged in.
+#
+# D1 points one way only: anode on the CPC, cathode on the card. Current
+# can flow from the CPC into the card and never the other way, so USB can
+# not feed the CPC's +5 V rail under any circumstance. That is the whole
+# reason the diode is there, and being a Schottky costs only 0.3 V of it.
+#
+# So the card takes whichever source is present. With both, the USB host is
+# the higher of the two, D1 sits reverse-biased and the host carries the
+# card -- still with no path into the CPC.
+#
+# One consequence to know rather than to fix: VBUS is the module's USB rail
+# as well as its supply, so when the CPC is powering the card, J10's own
+# VBUS pin sits at about 4.7 V. That is 4.7 V on the card's USB socket, not
+# on the CPC. Every Pico on a carrier board does the same thing.
+nets += [("D1.A","VCC"), ("D1.K","VBUS"),
+         ("C9.1","VBUS"), ("C9.2","GND"),
          ("C11.1","+3V3"), ("C11.2","GND"),
          ("SW1.1","RUN"), ("SW1.2","GND"),
          ("C12.1","RUN"), ("C12.2","GND"),          # debounce across SW1
