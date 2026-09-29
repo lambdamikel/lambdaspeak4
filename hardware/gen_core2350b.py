@@ -100,9 +100,20 @@ def symbol(pads):
                                   "USB_DP", "USB_DM")] + [("GND", g) for g in gnds]
     assert len(left)+len(right)+len(top)+len(bot) == 64
 
-    W, PITCH = 30.48, 2.54
-    H = (max(len(left), len(right)) + 1) * PITCH
+    # The body has to be wide enough for the twelve pins along the bottom --
+    # the first attempt was 30.48 and the last two ran off the right edge,
+    # straight through GP46 and GP47 -- and tall enough that the vertical
+    # top and bottom pin names have clear body to run into. PAD rows of
+    # empty body at each end give ADC_VREF and BOOTSEL somewhere to go.
+    PITCH, PAD = 2.54, 4
+    W = (max(len(top), len(bot)) + 4) * PITCH
+    H = (max(len(left), len(right)) + 1 + 2*PAD) * PITCH
     x0, y0 = -W/2, H/2
+
+    def spread(seq):
+        """Centre a row of pins on the body, on the 1.27 mm grid."""
+        span = (len(seq)-1) * PITCH
+        return [-span/2 + k*PITCH for k in range(len(seq))]
     L = ['(kicad_symbol_lib', '\t(version 20241209)', '\t(generator "lambdaspeak4")',
          '\t(symbol "Core2350B"',
          '\t\t(exclude_from_sim no) (in_bom yes) (on_board yes)',
@@ -121,14 +132,18 @@ def symbol(pads):
         L.append('\t\t\t)')
 
     for k,(n,num) in enumerate(left):
-        pin(n, num, x0-2.54, y0-PITCH*(k+1), 0)
+        pin(n, num, x0-2.54, y0-PITCH*(k+1+PAD), 0)
     for k,(n,num) in enumerate(right):
-        pin(n, num, -x0+2.54, y0-PITCH*(k+1), 180)
-    for k,(n,num) in enumerate(top):
-        pin(n, num, x0+PITCH*(k+2), y0+2.54, 270, "power_in")
-    for k,(n,num) in enumerate(bot):
+        pin(n, num, -x0+2.54, y0-PITCH*(k+1+PAD), 180)
+    for x,(n,num) in zip(spread(top), top):
+        # +3V3 is the module regulator's output, and it is what feeds the
+        # buffers, the opto and the LED bar -- declaring it an input left
+        # the whole 3.3 V rail with nothing driving it as far as ERC knew.
+        et = "power_out" if n == "+3V3" else "power_in"
+        pin(n, num, x, y0+2.54, 270, et)
+    for x,(n,num) in zip(spread(bot), bot):
         et = "power_in" if n == "GND" else "bidirectional"
-        pin(n, num, x0+PITCH*(k+2), -y0-2.54, 90, et)
+        pin(n, num, x, -y0-2.54, 90, et)
     L += ['\t\t)', '\t)', ')']
     return "\n".join(L)
 

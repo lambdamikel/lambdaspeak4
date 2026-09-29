@@ -11,7 +11,9 @@ KiCad's own collection.
 | `netlist.py` | the authoritative netlist — 110 nets, 286 connections, generated rather than typed |
 | `core2350b_pins.py` | the module's signal list, from Waveshare's interface diagram |
 | `lib/cpc.kicad_sym` | converted from LambdaSpeak 1.5's rescue library |
-| `lib/ls4.pretty/` | project footprints, starting with the CPC connector |
+| `lib/ls4.pretty/` | project footprints: the CPC connector, the module, the MIDI socket |
+| `lib/ls4.kicad_sym` | project symbols: `74LVC245_A2B`, the unidirectional buffer |
+| `gen_sch.py` | places every part and writes the sheet; nothing is positioned by hand |
 
 ## Symbols: what exists and what has to be drawn
 
@@ -112,9 +114,34 @@ connection, so there is no routing to get subtly wrong.
 
 The check that matters is `diff_netlist.py`: export KiCad's netlist and
 compare it against `netlist.py` node for node. **It currently matches
-exactly** -- 111 nets, no mismatches. The two nets it reports as missing are
-`GP45` and `GP47`, the deliberately spare GPIOs, which have one pin each and
-which KiCad therefore drops.
+exactly** -- 111 nets, no mismatches. `GP45` and `GP47` are excluded from
+both sides: they are the deliberately spare GPIOs, one pin each, and a
+one-node net is not a connection.
+
+### Readability
+
+Nothing here is placed by hand, so the placer has to earn the layout:
+
+* **A label runs outward from its pin.** A pin's rotation points from its
+  connection end toward the body, so a label takes the opposite -- `(rot +
+  180) % 360`, right-justified for the two directions that run left or
+  down. Before that every label was at 0 and ran rightwards through
+  whatever happened to be there.
+* **Room is measured, not guessed.** Each part reserves the length of its
+  own longest net name rather than a flat allowance. The flat 24 mm was
+  right for `OK1_CATHODE` and absurd for a decoupling cap wired to GND, and
+  it spread the drawing over an A1 that was two thirds empty.
+* **Reference and value go wherever the labels are not.** Inside the body
+  when there is one big enough; above and below when the labels take the
+  sides; alongside when they take the top and bottom.
+* **Multi-unit parts are a grid, two columns wide.** The '32's four gates
+  land as a 2x2 block with the power unit beneath. A single row 18 mm apart
+  was the first attempt, and a gate is 15 mm across before you add the
+  `ROMDIS_OUT` label hanging off its output.
+* **The CPC connector was redrawn.** `pin_names (offset 0)` put fifty CPC
+  signal names along the pins, on top of both the pin numbers and the net
+  labels. The body is wide enough to hold them now, with the card-edge
+  fingers moved out to the new edge.
 
 Library tables are project-local and use `${KIPRJMOD}`, so the paths travel
 between machines -- unlike the template this started from, which carried
@@ -150,9 +177,27 @@ Every one of these looked fine until the netlist was diffed:
 
 ### ERC
 
-18 violations remain, none of them connectivity: footprint library links,
-four off-grid label endpoints, three pin-type conflicts, three symbol-vs-
-library differences, two isolated labels and one undriven power pin. The 31
-unconnected-pin errors are gone -- the generator now emits explicit
+**Two warnings, both deliberate**: `GP45` and `GP47` are labelled but go
+nowhere, because they are the spare GPIOs and the label is how the board
+documents that they are free. Everything else is clear. Getting there from
+51:
+
+* **Off-grid pins.** Multi-unit parts were offset by 18 mm, which is not a
+  whole number of 1.27 mm steps, so every pin of U5's gates sat off grid.
+* **An undriven 3.3 V rail.** The module's `+3V3` pad is the output of its
+  own regulator and feeds the buffers, the opto and the LED bar. The symbol
+  called it a power input, so ERC saw a rail with nothing driving it.
+* **Three tri-state pins shorted to a rail.** U4's spare A inputs are tied
+  to ground, which is what you do with a CMOS input you are not using.
+  KiCad's stock '245 calls every A and B pin tri-state -- right for U1,
+  whose DIR is driven by GP27, and wrong for U2, U3 and U4, which have DIR
+  strapped to +3V3. `gen_lvc245.py` derives `ls4:74LVC245_A2B` with A as
+  inputs and B as outputs, which is what those three actually are.
+* **Three footprints that do not exist.** The MIDI sockets pointed at
+  KiCad's Lumberg part rather than `ls4:MIDI_DIN5`, drawn from the
+  manufacturer's drawing for the socket actually bought; the DIP switch body
+  is 9.78 x 7.26 mm, not 9.78 x 6.7.
+
+The 31 unconnected-pin errors went earlier: the generator emits explicit
 no-connect flags, because an ERC report full of expected errors is one
 nobody reads.

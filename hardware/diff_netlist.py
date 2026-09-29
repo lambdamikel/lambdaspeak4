@@ -77,7 +77,12 @@ def main(path):
         return out
     mine = {n: expand(v) for n, v in mine.items()}
 
-    kk = {n: v for n, v in k.items() if len(v) > 1}
+    # A net with one node -- GP45 and GP47, spare GPIO brought out to a label
+    # so the board can be jumpered later -- is not a connection, and KiCad
+    # does not export it as one. Drop them from both sides rather than
+    # reporting them as missing every run.
+    kk   = {n: v for n, v in k.items() if len(v) > 1}
+    mine = {n: v for n, v in mine.items() if len(v) > 1}
     names_only_mine = set(mine) - set(kk)
     names_only_k    = set(kk) - set(mine)
 
