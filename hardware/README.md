@@ -82,15 +82,22 @@ DIN41612 backplane connectors, and Adafruit's MIDI FeatherWing board turns
 out to use 3.5 mm TRS jacks rather than DIN, so that reference does not help
 either.
 
-`lib/ls4.pretty/MIDI_DIN5.kicad_mod` is adopted from a community library
-(`dchwebb/Custom_Footprints.pretty`), upgraded to KiCad 10 format and
-plotting cleanly. It has the important thing right:
+`gen_midi_din.py` builds it from Adafruit's own board file -- the `CP-2350`
+package in `Adafruit-MIDI-FeatherWing-PCB`, whose name is misleading but
+which is the DIN-5 footprint that board fits, and the socket in the kit.
+That is better than a community footprint drawn for somebody else's part.
 
-**DIN-5 pin numbering is not sequential around the arc.** Left to right the
-pads run **1, 4, 2, 5, 3**, on a 12 mm pin circle, with a sixth pad for the
-shield tab. Getting that order wrong is silent -- the board assembles, and
-MIDI simply does not work.
+**It is not an arc.** A 180-degree DIN-5 is three pins on one row with two
+above between them: 7.5 mm either side of centre on the lower row, 5 mm
+either side and 2.5 mm up on the upper. Four shield pads sit 10 mm below.
 
-It is *a* DIN-5 socket, not necessarily *the* one being fitted: pin-circle
-diameter and tab positions vary by manufacturer. Worth a caliper against the
-actual part before the board is routed.
+**The numbering is not sequential either.** Left to right from the PCB side
+the pads read **3 5 2 4 1** -- the mirror of the 1 4 2 5 3 you read off the
+component side. Getting that wrong is silent: the board assembles and MIDI
+is simply dead.
+
+Eagle's Y axis points up where KiCad's points down, so the imported Y values
+are flipped and the origin moved to the centre pin.
+
+**Still missing: two non-plated support holes.** They are not in Adafruit's
+package, so they have to come off the real socket.
