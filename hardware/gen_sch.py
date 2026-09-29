@@ -32,7 +32,10 @@ PARTS = {
  "DS1":("bargraph:LED_Bargraph_10","LED_Bargraph_10","Package_DIP:DIP-20_W7.62mm",1),
  "J6": ("Connector:DIN-5_180degree","MIDI IN","ls4:MIDI_DIN5",1),
  "J7": ("Connector:DIN-5_180degree","MIDI OUT","ls4:MIDI_DIN5",1),
+ "J8": ("Connector_Audio:AudioJack3","MP3 in","Connector_Audio:Jack_3.5mm_PJ320E_Horizontal",1),
  "J9": ("Connector_Audio:AudioJack3","Line out","Connector_Audio:Jack_3.5mm_PJ320E_Horizontal",1),
+ "J11":("Connector_Generic:Conn_01x03","SWD","Connector_PinHeader_2.54mm:PinHeader_1x03_P2.54mm_Vertical",1),
+ "LK3":("Connector_Generic:Conn_01x02","MP3 to CPC","Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical",1),
  "J10":("Connector:USB_B_Micro","USB","Connector_USB:USB_Micro-B_Amphenol_10103594-0001LF_Horizontal",1),
  "J2": ("Connector_Generic:Conn_01x04","UART","Connector_PinHeader_2.54mm:PinHeader_1x04_P2.54mm_Vertical",1),
  "J3": ("Connector_Generic:Conn_01x04","I2C","Connector_PinHeader_2.54mm:PinHeader_1x04_P2.54mm_Vertical",1),
@@ -49,9 +52,10 @@ PARTS = {
 }
 RVALS = {"R1":"1k","R2":"1k","R3":"2k2","R14":"220R","R15":"220R",
          "R16":"100R","R17":"100R","R18":"4k7","R19":"220R","R20":"1k",
-         "R21":"6k8","R22":"10k"}
+         "R21":"6k8","R22":"10k","R23":"22k","R24":"22k"}
 for i in range(4,14): RVALS[f"R{i}"] = "330R"
-CVALS = {"C1":"10n","C2":"10n","C3":"10u","C9":"10u","C11":"47u","C12":"100n"}
+CVALS = {"C1":"10n","C2":"10n","C3":"10u","C9":"10u","C11":"47u","C12":"100n",
+         "C13":"100n","C14":"10u","C15":"10u","C17":"10u"}
 for r in ("C4","C5","C6","C7","C8","C10"): CVALS[r] = "100n"
 
 for r,v in RVALS.items(): PARTS[r] = ("Device:R", v, FP_R, 1)
@@ -198,12 +202,14 @@ GROUPS = [
  ("Buffers",   ["U1","U2","U3","U4","U5"]),
  ("Module",    ["A1"]),
  ("Audio",     ["R1","C1","R2","C2","SW2","C3","RV1","R16","R17","J9",
-                "R18","RV2"]),
+                "R18","RV2","C15",
+                "J8","R23","R24","LK3","C17"]),
  ("MIDI",      ["OK1","D2","R19","R20","R14","R15","J6","J7"]),
- ("Headers",   ["J2","J3","J5","J4","R21","R22",
+ ("Headers",   ["J2","J3","J5","J4","R21","R22","J11",
                 "J10","SW1","SW3","SW4","C12"]),
  ("LED bar",   ["DS1"] + [f"R{i}" for i in range(4,14)]),
- ("Power",     ["D1","C9","C11","R3","C4","C5","C6","C7","C8","C10"]),
+ ("Power",     ["D1","C9","C11","R3","C4","C5","C6","C7","C8","C10",
+                "C13","C14"]),
 ]
 
 def place():

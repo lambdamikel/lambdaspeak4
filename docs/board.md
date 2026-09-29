@@ -398,7 +398,16 @@ Level, and the two destinations
               ├──[R17 100R]──────────── J9 ring
               │                         J9 sleeve ──── GND
               │
-              └──[SW2.1]──[R18 4k7]──[RV2 10k]──● CPC pin 1 (SOUND)
+              └──[SW2.1]──[R18 4k7]──[RV2 10k]──[C15 10u]──┐
+                                                           │
+The MP3 module's audio, summed to mono                     │
+--------------------------------------                     │
+                                                           │
+   J8 tip  (L) ──[R23 22k]──┐                              │
+   J8 ring (R) ──[R24 22k]──┴── [LK3] ──[C17 10u]──────────┤
+   J8 sleeve   ──── GND                                    │
+                                                           │
+                                       CPC pin 1 (SOUND) ──●
 ```
 
 **`RV1` is a three-terminal divider**, not a variable resistor: pin 1 to the
@@ -427,7 +436,13 @@ rather than to an open circuit. With `R18` it spans 4.7–14.7 kΩ.
 | — | `J9` sleeve | GND |
 | — | `SW2.1` | `R18` |
 | — | `R18` | `RV2` pins 1+2 |
-| SOUND | `RV2` pin 3 | `J1` pin 1 |
+| — | `RV2` pin 3 | `C15` |
+| SOUND | `C15` (+ toward the CPC) | `J1` pin 1 |
+| — | `J8` tip, ring | `R23`, `R24` |
+| — | `J8` sleeve | GND |
+| — | `R23`, `R24` | `LK3` pin 1 |
+| — | `LK3` pin 2 | `C17` |
+| SOUND | `C17` (+ toward the CPC) | `J1` pin 1 |
 
 **`SW2`, a 2-way DIP.**
 
@@ -435,6 +450,7 @@ rather than to an open circuit. With `R18` it spans 4.7–14.7 kΩ.
 |---|---|
 | `SW2.1` | inject the mix into the CPC's own audio, connector pin 1 |
 | `SW2.2` | filter: closed is two poles, open is one |
+| `LK3` | the MP3 module's audio into the CPC — a link, not a pole of `SW2` |
 
 ### Injecting into SOUND
 
@@ -451,6 +467,37 @@ to load the AY. So the adjustment sits **behind a fixed minimum**: `R18` at
 4.7 kΩ in series with `RV2`, a 10 kΩ trimmer. The range is 4.7 kΩ to
 14.7 kΩ, it brackets the 10 kΩ both earlier boards use, and it cannot be
 turned into a short however enthusiastically it is adjusted.
+
+### Hearing the MP3 module without an amplifier
+
+The YX5300 board brings its audio out on a **headphone jack and nothing
+else** -- there is no audio on its four-pin header. So `J8` is a 3.5 mm
+socket on the card, a short jack-to-jack lead joins the two, and the card
+sums the two channels into the CPC's SOUND pin. The CPC does the
+amplifying, as it does for everything else.
+
+**Summing is two resistors, because SOUND is mono and a passive summing
+node is what it already is.** 22 kΩ each: for correlated material the pair
+is 11 kΩ, the same order as the 10 kΩ both earlier boards inject through.
+Cross-loading between the module's two channels through 44 kΩ is nothing to
+a headphone driver.
+
+**There is no trimmer, deliberately.** The YX5300 takes a 30-step volume
+command over the same UART the card is already driving, so the level is
+already adjustable from the CPC at runtime. A trimmer would duplicate a
+control that is better where it is.
+
+**`LK3` takes the route out.** A two-pin header and a shunt, in series with
+the summed signal: pull it and the MP3 path is open, leaving SOUND with
+only what `SW2.1` sends it. It is a link rather than a third DIP pole
+because it is a build-time decision, not one to toggle -- and because `SW2`
+is a part already chosen.
+
+**`C15` and `C17` block DC, positive toward the CPC.** The AY's output is
+unipolar, so SOUND sits at a positive bias; without the blocking caps both
+injection paths would drag that bias toward ground through 15–35 kΩ. `C15`
+belonged to the existing path all along -- it was in this table and in no
+net until the MP3 route went in beside it.
 
 ### The filter, and how light it can safely be
 
@@ -540,6 +587,21 @@ than at the wiper's 5 kΩ:
 
 So laying out for the buffer costs nothing and improves the board even
 unpopulated.
+
+**None of this block is in the schematic yet, and that is a decision, not
+an oversight.** `netlist.py` wires the unbuffered board exactly as the
+diagram at the top of this section shows it -- both paths off `RV1`'s
+wiper, one `C3`, and `C15` as the DC block at the SOUND end. Fitting `U6`,
+or even just `LK1` and `LK2`, is not an addition but a **restructure**: the
+paths split at `F` instead of at the wiper, `C15` moves from the end of the
+chain to buffer B's output, and `C16` joins it. `U1A` (the 74LVC4245A
+escape hatch) and `D3` (the USB ESD array) are the same kind of unbuilt
+option.
+
+They are worth doing -- 2.9 dB down to 1.8 dB for the price of two links is
+a good trade -- but they change a topology that has been analysed as it
+stands, so they should go in deliberately rather than by being swept along
+with something else.
 
 **Biasing, which is why the buffers sit before the DC blocks.** At `F` the
 signal is still centred on 1.65 V, the PWM's idle level, so a single 3.3 V
@@ -795,6 +857,10 @@ does not need.
 | `J1` | 1 | — | 2×25 right-angle shrouded IDC box header | CPC expansion, MX4 |
 | `R21` | 1 | 6.8 kΩ | axial | `J4` TX divider, series — see The MP3 module |
 | `R22` | 1 | 10 kΩ | axial | `J4` TX divider, shunt |
+| `R23`,`R24` | 2 | 22 kΩ | axial | `J8` L and R, summed to mono for SOUND |
+| `C17` | 1 | 10 µF | radial, 5 mm | DC block on the MP3 injection path |
+| `J8` | 1 | — | 3.5 mm stereo jack, PCB mount | **MP3 audio in**, from the module's headphone jack |
+| `LK3` | 1 | — | 2 pins, 2.54 mm + shunt | MP3 into SOUND, on or off |
 | `J2` | 1 | — | 1 × 4 header | UART breakout: FTDI, or anything serial |
 | `J3` | 1 | — | 1 × 4 header | I2C breakout |
 | `J4` | 1 | — | 1 × 4 header | **MP3**, YX5300 order: `GND VCC TX RX`, **+5 V** |

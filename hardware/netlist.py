@@ -134,7 +134,36 @@ nets += [("R1.1","GP32"), ("R1.2","AUD_A"),
          ("J9.T","J9_TIP"), ("J9.R","J9_RING"), ("J9.S","GND"),
          ("SW2.1","AUD_LVL"), ("SW2.2","SND_A"),
          ("R18.1","SND_A"), ("R18.2","SND_B"),
-         ("RV2.1","SND_B"), ("RV2.2","SND_B"), ("RV2.3","SOUND")]
+         ("RV2.1","SND_B"), ("RV2.2","SND_B"), ("RV2.3","SND_C"),
+         ("C15.1","SOUND"), ("C15.2","SND_C")]
+
+# --- the MP3 module's own audio, into the CPC ------------------------------
+# The YX5300 board brings its audio out on a headphone jack and nothing
+# else, so J8 is a 3.5 mm socket and a short patch lead joins the two. The
+# CPC's SOUND pin is mono, so the two channels are summed passively.
+#
+# 22 k each. Both earlier boards inject into SOUND through 10 k, and for
+# correlated material two 22 k in parallel is 11 k -- the same order, from
+# resistors that are also doing the summing. There is no trimmer because
+# there is already a level control: the YX5300 takes a 30-step volume
+# command from the CPC, and a trimmer would only duplicate it.
+#
+# LK3 takes the route out altogether. C17 blocks the DC on SOUND, positive
+# toward the CPC, which is the end that has it.
+nets += [("J8.T","MP3_L"), ("J8.R","MP3_R"), ("J8.S","GND"),
+         ("R23.1","MP3_L"), ("R23.2","MP3_MIX"),
+         ("R24.1","MP3_R"), ("R24.2","MP3_MIX"),
+         ("LK3.Pin_1","MP3_MIX"), ("LK3.Pin_2","MP3_SND"),
+         ("C17.1","SOUND"), ("C17.2","MP3_SND")]
+
+# --- the parts the bill of materials listed and the netlist had lost -------
+# C13, C14 and J11 were in board.md's table and in no net, which is the
+# same class of miss as J2 and J3: a part that exists on paper, is bought,
+# and has nowhere to go on the board.
+nets += [("C13.1","+3V3"), ("C13.2","GND"),      # decoupling at A1
+         ("C14.1","+3V3"), ("C14.2","GND"),      # bulk beside U1-U4
+         ("J11.Pin_1","SWDIO"), ("J11.Pin_2","SWCLK"), ("J11.Pin_3","GND"),
+         ("A1.SWDIO","SWDIO"), ("A1.SWCLK","SWCLK")]
 
 # --- MIDI ------------------------------------------------------------------
 nets += [("J6.4","MIDI_IN_A"), ("R19.1","MIDI_IN_A"), ("R19.2","OK1_ANODE"),
