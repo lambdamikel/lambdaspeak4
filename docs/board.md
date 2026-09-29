@@ -125,10 +125,12 @@ else lives from GP32 up.
 | GP27 | DIR | 1 = the '245 drives the CPC |
 | GP28 | /ROMEN | CPC pin 42 |
 | GP29 | ROMDIS | CPC pin 43, with the 2k2 pull-down |
-| GP30 | UART TX | MP3 module, FTDI, or MIDI OUT |
-| GP31 | UART RX | MP3 module, FTDI, or MIDI IN |
+| GP30 | UART TX | MP3 module (`J4`), FTDI (`J2`), or MIDI OUT |
+| GP31 | UART RX | MP3 module via `R21`/`R22`, FTDI, or MIDI IN |
 | GP32 | AUDIO | 8-bit PWM, 586 kHz carrier |
-| GP33/GP34 | SDA/SCL | DS3231 clock |
+| GP33/GP34 | SDA/SCL | DS3231 clock, on `J3` and `J5` |
+| GP45 | DS3231 `SQW` | alarm, or a hardware 1 Hz tick, on `J5` |
+| GP47 | DS3231 `32K` | 32.768 kHz reference, on `J5` |
 | GP35-GP44 | LED0-9 | the ten-segment bar; GP35-42 double as an 8-bit port |
 | GP45 | — | spare |
 | GP46 | /RSET | CPC pin 41, so a machine reset reaches the card as a signal |
@@ -656,14 +658,72 @@ the circuit everyone copies.
 
 ## Serial, MP3 and MIDI
 
-One UART, on one header, as on LambdaSpeak 3 — where the MP3 module and an
-FTDI cable already share it. Whichever is fitted is a board decision, since
-the protocol exposes a single serial mode. There is GPIO spare for a second
-UART if it ever grows a way to choose.
+One UART, shared four ways, as on LambdaSpeak 3 — where the MP3 module and
+an FTDI cable already share it. Whichever is fitted is a board decision,
+since the protocol exposes a single serial mode. There is GPIO spare for a
+second UART if it ever grows a way to choose.
 
 MIDI in wants an optocoupler -- a 6N137, on the card's +5 V rail -- with the
 usual 220 Ω and diode; MIDI out wants two 220 Ω resistors. No breakout
 board.
+
+### The MP3 module, and why it has a header of its own
+
+**The firmware does not know what an MP3 module is.** `&F1` serial mode is a
+transparent byte pipe; the frames go out from the CPC. So the module only
+has to be the chip the CPC-side software already talks to, and the wiring
+only has to be electrically right.
+
+That chip is the **YX5300**, on the board Catalex sold as *Serial MP3
+Player v1.0*. Catalex parts have become hard to find, but the module is
+widely cloned under other names — DORHEA and others sell the identical
+board. **Same chip, same 9600 baud, same command set, so the CPC software
+runs unchanged.** The Catalex manual's own frame is
+`7E FF 06 CMD FB P1 P2 EF`.
+
+**A DFPlayer Mini is not the same part.** It is the YX5200, a 16-pin module
+rather than a 4-pin one, and its frame carries two checksum bytes that the
+YX5300's does not: `7E FF 06 CMD FB P1 P2 CKH CKL EF`. The command codes are
+the same and the checksum is widely reported to be optional, so it will
+probably work — but "probably" is the CPC software's problem, not the
+firmware's, and it has not been tried. The YX5300 is the part to buy.
+
+**`J4` runs from +5 V, not +3.3 V**, and that decides the rest of the
+circuit. The module's minimum is 3.2 V, which leaves nothing against a
+3.3 V rail that sags, and it can draw up to 200 mA against a regulator
+rated 300 mA that is already feeding the module, the buffers and the LED
+bar. LambdaSpeak 3 fed it from +5 V for the same reasons.
+
+Running it at +5 V makes its TX a 5 V output, and **GP31 is not 5 V
+tolerant**, so it arrives through a divider instead of directly:
+
+```
+   J4 pin 3 (module TX) ──[R21 6k8]──┬── GP31
+                                     │
+                                  [R22 10k]
+                                     │
+                                    GND
+```
+
+5 × 10/16.8 = **3.0 V**. `R22` sits across GP31 permanently, which matters
+only when MIDI is fitted instead: the optocoupler's 1 kΩ pull-up then gives
+3.3 × 10/11 = **3.0 V** idle, against the 2.31 V the input needs.
+
+Nothing is needed in the other direction. GP30 drives the module's RX at
+3.3 V, and the manual is explicit that the **control logic interface can be
+3.3 V or 5 V TTL** — the two specifications are independent of the supply.
+
+### The clock's header
+
+`J5` is the ZS-042 DS3231 board in its own pin order — `32K SQW SCL SDA VCC
+GND` — so it plugs in the way it is labelled. `J3` already carries the bus;
+what `J5` adds is the six-pin shape and the clock's two outputs. **`SQW` is
+the useful one**: an alarm line, or a hardware 1 Hz tick that costs the
+firmware nothing. It and `32K` are what the two spare GPIO are for.
+
+Both modules connect with ordinary female-to-female leads rather than
+board-to-board, so a header whose silkscreen order does not match a
+particular clone is an inconvenience, not a fault.
 
 ## Parts
 
@@ -711,8 +771,12 @@ does not need.
 | `SW3` | 1 | — | 6 mm tactile | **CPC reset**, to `J1` pin 40 `/BRST` |
 | `SW4` | 1 | — | 6 mm tactile | **BOOTSEL**, to `P2` `BOOTSEL` — see Programming |
 | `J1` | 1 | — | 2×25 right-angle shrouded IDC box header | CPC expansion, MX4 |
-| `J2` | 1 | — | 1 × 4 header | UART: MP3 module, FTDI, or MIDI |
-| `J3` | 1 | — | 1 × 4 header | I2C: DS3231 |
+| `R21` | 1 | 6.8 kΩ | axial | `J4` TX divider, series — see The MP3 module |
+| `R22` | 1 | 10 kΩ | axial | `J4` TX divider, shunt |
+| `J2` | 1 | — | 1 × 4 header | UART breakout: FTDI, or anything serial |
+| `J3` | 1 | — | 1 × 4 header | I2C breakout |
+| `J4` | 1 | — | 1 × 4 header | **MP3**, YX5300 order: `GND VCC TX RX`, **+5 V** |
+| `J5` | 1 | — | 1 × 6 header | **RTC**, ZS-042 order: `32K SQW SCL SDA VCC GND` |
 | `J6`,`J7` | 2 | — | 5-pin DIN 180°, PCB mount | MIDI in (`J6`) and out (`J7`) |
 | `J9` | 1 | — | 3.5 mm stereo jack, PCB mount | line out |
 | `J10` | 1 | — | **USB Micro-B receptacle**, 5-pin + 4 through-hole tabs | programming, console, bench power — see Programming |
@@ -726,8 +790,8 @@ Off-board modules:
 
 | Qty | Part | Notes |
 |---:|---|---|
-| 1 | DS3231 module + CR2032 | into `J3` |
-| 1 | Catalex MP3 module | optional, into `J2` — see the note below |
+| 1 | DS3231 module (ZS-042) + CR2032 | into `J5` |
+| 1 | **YX5300** MP3 module + micro SD | optional, into `J4` — Catalex or any clone |
 
 **`DS1` must be red, yellow or green — not blue.** Blue and pure-green bars
 are InGaN, forward voltage around 3.2 V, which is above what a 3.3 V GPIO

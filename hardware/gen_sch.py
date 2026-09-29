@@ -36,6 +36,8 @@ PARTS = {
  "J10":("Connector:USB_B_Micro","USB","Connector_USB:USB_Micro-B_Amphenol_10103594-0001LF_Horizontal",1),
  "J2": ("Connector_Generic:Conn_01x04","UART","Connector_PinHeader_2.54mm:PinHeader_1x04_P2.54mm_Vertical",1),
  "J3": ("Connector_Generic:Conn_01x04","I2C","Connector_PinHeader_2.54mm:PinHeader_1x04_P2.54mm_Vertical",1),
+ "J4": ("Connector_Generic:Conn_01x04","MP3 YX5300","Connector_PinHeader_2.54mm:PinHeader_1x04_P2.54mm_Vertical",1),
+ "J5": ("Connector_Generic:Conn_01x06","RTC DS3231","Connector_PinHeader_2.54mm:PinHeader_1x06_P2.54mm_Vertical",1),
  "RV1":("Device:R_Potentiometer","20k", FP_POT,1),
  "RV2":("Device:R_Potentiometer","10k", FP_POT,1),
  "SW1":("Switch:SW_Push","Reset", FP_SW,1),
@@ -46,7 +48,8 @@ PARTS = {
  "D2": ("Device:D","1N4148","Diode_THT:D_DO-35_SOD27_P7.62mm_Horizontal",1),
 }
 RVALS = {"R1":"1k","R2":"1k","R3":"2k2","R14":"220R","R15":"220R",
-         "R16":"100R","R17":"100R","R18":"4k7","R19":"220R","R20":"1k"}
+         "R16":"100R","R17":"100R","R18":"4k7","R19":"220R","R20":"1k",
+         "R21":"6k8","R22":"10k"}
 for i in range(4,14): RVALS[f"R{i}"] = "330R"
 CVALS = {"C1":"10n","C2":"10n","C3":"10u","C9":"10u","C11":"47u","C12":"100n"}
 for r in ("C4","C5","C6","C7","C8","C10"): CVALS[r] = "100n"
@@ -197,7 +200,8 @@ GROUPS = [
  ("Audio",     ["R1","C1","R2","C2","SW2","C3","RV1","R16","R17","J9",
                 "R18","RV2"]),
  ("MIDI",      ["OK1","D2","R19","R20","R14","R15","J6","J7"]),
- ("Headers",   ["J2","J3","J10","SW1","SW3","SW4","C12"]),
+ ("Headers",   ["J2","J3","J5","J4","R21","R22",
+                "J10","SW1","SW3","SW4","C12"]),
  ("LED bar",   ["DS1"] + [f"R{i}" for i in range(4,14)]),
  ("Power",     ["D1","C9","C11","R3","C4","C5","C6","C7","C8","C10"]),
 ]

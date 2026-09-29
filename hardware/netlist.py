@@ -85,13 +85,41 @@ nets += [("J10.1","VBUS"), ("J10.2","USB_DM"), ("J10.3","USB_DP"),
 # cards conventionally carry one, and LambdaSpeak 3 does.
 nets += [("SW3.1","nBRST"), ("SW3.2","GND"), ("J1.40","nBRST")]
 
-# --- the two headers, following LambdaSpeak 3's pin order ------------------
-# J2 shares the one UART with the MIDI sockets: fit a module, a cable or
-# MIDI, not two at once. J3 carries the DS3231.
+# --- headers, following LambdaSpeak 3's pin order --------------------------
+# J2 and J3 are the plain breakouts: the UART and the I2C bus, four pins
+# each, signal-power-ground. J2 shares the one UART with the MIDI sockets
+# and with J4, so fit a module, a cable or MIDI -- not two at once.
 nets += [("J2.Pin_1","GP30"), ("J2.Pin_2","GP31"),
          ("J2.Pin_3","+3V3"), ("J2.Pin_4","GND"),
          ("J3.Pin_1","GP34"), ("J3.Pin_2","GP33"),
          ("J3.Pin_3","+3V3"), ("J3.Pin_4","GND")]
+
+# J4, the MP3 module, in the order the YX5300 manual lists: GND, VCC, TX,
+# RX. "TX" is the module's transmit, so it arrives on our receive.
+#
+# It runs from +5 V, not +3V3, for two reasons. The module wants 3.2 V
+# minimum and our 3.3 V rail has no margin over that; and it can draw up to
+# 200 mA against a 300 mA regulator that is already feeding everything else.
+# LambdaSpeak 3 fed it from +5 V for the same reason.
+#
+# That makes its TX a 5 V output, and GP31 is not 5 V tolerant, so it comes
+# back through a divider rather than straight in: 5 x 10/16.8 = 3.0 V. The
+# 10 k also sits across GP31 permanently, which the MIDI optocoupler's 1 k
+# pull-up still wins -- 3.3 x 10/11 = 3.0 V idle, well above the 2.31 V the
+# input needs.
+nets += [("J4.Pin_1","GND"),    ("J4.Pin_2","+5V"),
+         ("J4.Pin_3","MP3_TX"), ("J4.Pin_4","GP30"),
+         ("R21.1","MP3_TX"),    ("R21.2","GP31"),
+         ("R22.1","GP31"),      ("R22.2","GND")]
+
+# J5, the DS3231 module, in the ZS-042 board's own order so it plugs in the
+# way it is labelled: 32K, SQW, SCL, SDA, VCC, GND. J3 already carries the
+# bus; what this adds is the six-pin shape and the clock's two outputs.
+# SQW is the useful one -- an alarm, or a hardware 1 Hz tick -- and it and
+# 32K are what the two spare GPIO are for.
+nets += [("J5.Pin_1","GP47"), ("J5.Pin_2","GP45"),
+         ("J5.Pin_3","GP34"), ("J5.Pin_4","GP33"),
+         ("J5.Pin_5","+3V3"), ("J5.Pin_6","GND")]
 
 # --- audio -----------------------------------------------------------------
 nets += [("R1.1","GP32"), ("R1.2","AUD_A"),

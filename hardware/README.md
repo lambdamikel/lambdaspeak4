@@ -8,7 +8,7 @@ KiCad's own collection.
 
 | | |
 |---|---|
-| `netlist.py` | the authoritative netlist — 110 nets, 286 connections, generated rather than typed |
+| `netlist.py` | the authoritative netlist — 114 nets, generated rather than typed |
 | `core2350b_pins.py` | the module's signal list, from Waveshare's interface diagram |
 | `lib/cpc.kicad_sym` | converted from LambdaSpeak 1.5's rescue library |
 | `lib/ls4.pretty/` | project footprints: the CPC connector, the module, the MIDI socket |
@@ -114,9 +114,8 @@ connection, so there is no routing to get subtly wrong.
 
 The check that matters is `diff_netlist.py`: export KiCad's netlist and
 compare it against `netlist.py` node for node. **It currently matches
-exactly** -- 111 nets, no mismatches. `GP45` and `GP47` are excluded from
-both sides: they are the deliberately spare GPIOs, one pin each, and a
-one-node net is not a connection.
+exactly** -- 114 nets, no mismatches, and **ERC is clean**: no errors and
+no warnings.
 
 ### Readability
 
@@ -177,10 +176,7 @@ Every one of these looked fine until the netlist was diffed:
 
 ### ERC
 
-**Two warnings, both deliberate**: `GP45` and `GP47` are labelled but go
-nowhere, because they are the spare GPIOs and the label is how the board
-documents that they are free. Everything else is clear. Getting there from
-51:
+**Clean** -- no errors, no warnings. Getting there from 51:
 
 * **Off-grid pins.** Multi-unit parts were offset by 18 mm, which is not a
   whole number of 1.27 mm steps, so every pin of U5's gates sat off grid.
@@ -197,6 +193,9 @@ documents that they are free. Everything else is clear. Getting there from
   KiCad's Lumberg part rather than `ls4:MIDI_DIN5`, drawn from the
   manufacturer's drawing for the socket actually bought; the DIP switch body
   is 9.78 x 7.26 mm, not 9.78 x 6.7.
+* **Two labels reaching one pin each.** `GP45` and `GP47` were spare GPIO
+  brought out to a label and nothing else. They carry the DS3231's `SQW`
+  and `32K` now, on `J5`, which is a better use than a note to self.
 
 The 31 unconnected-pin errors went earlier: the generator emits explicit
 no-connect flags, because an ERC report full of expected errors is one
