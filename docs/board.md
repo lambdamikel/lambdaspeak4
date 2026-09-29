@@ -129,8 +129,8 @@ else lives from GP32 up.
 | GP31 | UART RX | MP3 module via `R21`/`R22`, FTDI, or MIDI IN |
 | GP32 | AUDIO | 8-bit PWM, 586 kHz carrier |
 | GP33/GP34 | SDA/SCL | DS3231 clock, on `J3` and `J5` |
-| GP45 | DS3231 `SQW` | alarm, or a hardware 1 Hz tick, on `J5` |
-| GP47 | DS3231 `32K` | 32.768 kHz reference, on `J5` |
+| GP45 | DS3231 `SQW` | on `J5`; wired, not yet used |
+| GP47 | DS3231 `32K` | on `J5`; wired, not yet used |
 | GP35-GP44 | LED0-9 | the ten-segment bar; GP35-42 double as an 8-bit port |
 | GP45 | — | spare |
 | GP46 | /RSET | CPC pin 41, so a machine reset reaches the card as a signal |
@@ -715,15 +715,37 @@ Nothing is needed in the other direction. GP30 drives the module's RX at
 
 ### The clock's header
 
-`J5` is the ZS-042 DS3231 board in its own pin order — `32K SQW SCL SDA VCC
-GND` — so it plugs in the way it is labelled. `J3` already carries the bus;
-what `J5` adds is the six-pin shape and the clock's two outputs. **`SQW` is
-the useful one**: an alarm line, or a hardware 1 Hz tick that costs the
-firmware nothing. It and `32K` are what the two spare GPIO are for.
+The clock is the same module LambdaSpeak 3 used and that is the reason to
+keep it: the **ZS-042**, a DS3231 with an AT24C32 alongside it, sold by
+HiLetgo among many others. `J5` follows its six-pin header in its own
+order — `32K SQW SCL SDA VCC GND` — so it plugs in the way it is labelled.
+
+`J3` already carries the bus, so what `J5` adds is that shape and the
+clock's two output pins. **Neither output is used today**, and LambdaSpeak 3
+never connected them either; they are wired because the header has to be six
+pins wide regardless and the two GPIO behind them were otherwise spare.
+`SQW` is the one worth having if that ever changes — an alarm line, or a
+hardware 1 Hz tick that costs the firmware nothing.
+
+Two things about this board that are not about the header:
+
+* **Its I²C pull-ups go to VCC**, which is why `J5` pin 5 is +3.3 V and not
+  +5 V. At +5 V the board would pull SDA and SCL to 5 V, into GP33 and GP34,
+  which are not 5 V tolerant. The DS3231 itself runs from 2.3 V.
+* **The battery.** The ZS-042 has a trickle-charging circuit for a
+  rechargeable LIR2032, and fitting a plain CR2032 without disabling it is
+  the well-known way to ruin the cell. Either fit an LIR2032, or remove the
+  charging resistor and fit a CR2032. This is a property of the module, not
+  of the card.
+
+The AT24C32 comes along for the ride at address 0x57 — 4 KB of non-volatile
+storage on a bus the card is already driving, should anything ever want it.
 
 Both modules connect with ordinary female-to-female leads rather than
 board-to-board, so a header whose silkscreen order does not match a
-particular clone is an inconvenience, not a fault.
+particular clone is an inconvenience, not a fault. **Worth a glance at your
+own board's silkscreen before routing**, all the same: these clones do vary,
+and it is the same trap the MIDI socket's pin order was.
 
 ## Parts
 
@@ -790,7 +812,7 @@ Off-board modules:
 
 | Qty | Part | Notes |
 |---:|---|---|
-| 1 | DS3231 module (ZS-042) + CR2032 | into `J5` |
+| 1 | **ZS-042** DS3231 + AT24C32 module, + LIR2032 | into `J5` — see The clock's header |
 | 1 | **YX5300** MP3 module + micro SD | optional, into `J4` — Catalex or any clone |
 
 **`DS1` must be red, yellow or green — not blue.** Blue and pure-green bars
