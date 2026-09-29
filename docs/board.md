@@ -111,7 +111,7 @@ the failure mode exists.
 
 ## Pin assignment
 
-The RP2350B in the PGA2350 has 48 GPIO. The CPC bus takes 30 and everything
+The RP2350B has 48 GPIO. The CPC bus takes 30 and everything
 else lives from GP32 up.
 
 | GPIO | Signal | Notes |
@@ -129,18 +129,18 @@ else lives from GP32 up.
 | GP31 | UART RX | MP3 module via `R21`/`R22`, FTDI, or MIDI IN |
 | GP32 | AUDIO | 8-bit PWM, 586 kHz carrier |
 | GP33/GP34 | SDA/SCL | DS3231 clock, on `J3` and `J5` |
-| GP45 | DS3231 `SQW` | on `J5`; wired, not yet used |
-| GP47 | DS3231 `32K` | on `J5`; wired, not yet used |
 | GP35-GP44 | LED0-9 | the ten-segment bar; GP35-42 double as an 8-bit port |
-| GP45 | — | spare |
+| GP45 | DS3231 `SQW` | on `J5`. Wired, not yet used by the firmware |
 | GP46 | /RSET | CPC pin 41, so a machine reset reaches the card as a signal |
-| GP47 | — | **PSRAM chip select**, and tied to `BOOTSEL` on the Core2350B — see below |
+| GP47 | — | **not used.** PSRAM chip select, and tied to `BOOTSEL` through `R11` on the Core2350B — see below |
 | — | RUN | `SW1`, the card's own reset — a module pin, not a GPIO |
 
 ### Choosing the module
 
-Two modules fit, and they are **not** footprint-compatible -- pick one before
-laying anything out.
+**Settled: the Core2350B.** One is on the bench, `gen_core2350b.py` holds
+its pad map and generates the symbol and the footprint from it. The
+comparison below is why, and is worth keeping in case it ever has to be
+made again -- the two are **not** footprint-compatible.
 
 | | Pimoroni PGA2350 (PIM722) | Waveshare Core2350B |
 |---|---|---|
@@ -202,52 +202,55 @@ So one footprint can very likely serve both modules, and only the pin
 numbering differs. Worth checking the PGA2350's own drawing before relying
 on it, but the pad pattern above is measured from Waveshare's.
 
-For the Core2350B, read from its schematic:
+For the Core2350B, **read off a physical board** -- pad 1 at the top-left
+corner, then clockwise round the outer ring and clockwise round the inner
+one. `hardware/gen_core2350b.py` holds that map and checks it three ways:
+64 pads, GPIO 0-47 present exactly once each, six grounds. It generates both
+the symbol and the footprint, so the schematic cannot drift from it.
 
-| signal | GPIO | Core2350B header |
+| signal | GPIO | Core2350B pad |
 |---|---|---|
-| D0–D7 | GP0–GP7 | `P1` pins 2–10 |
-| A0–A15 | GP8–GP23 | `P1` pins 9–16, `P3` pins 2–10 |
-| /IORQ | GP24 | `P3` pin 12 |
-| /RD | GP25 | `P3` pin 11 |
-| /WR | GP26 | `P3` pin 14 |
-| DIR | GP27 | `P3` pin 13 |
-| /ROMEN | GP28 | `P3` pin 16 |
-| ROMDIS | GP29 | `P3` pin 15 |
-| UART TX | GP30 | `P4` pin 2 |
-| UART RX | GP31 | `P4` pin 4 |
-| AUDIO PWM | GP32 | `P4` pin 3 |
-| I2C SDA | GP33 | `P4` pin 6 |
-| I2C SCL | GP34 | `P4` pin 5 |
-| LED0–LED9 | GP35–GP44 | `P4` pins 7–16 |
-| /RSET | GP46 | `P2` pin 4 |
+| D0-D7 | GP0-GP7 | 2, 37, 36, 64, 35, 63, 34, 62 |
+| A0-A15 | GP8-GP23 | 33, 61, 32, 60, 31, 59, 30, 29, 58, 27, 57, 26, 56, 25, 55, 24 |
+| /IORQ | GP24 | 54 |
+| /RD | GP25 | 23 |
+| /WR | GP26 | 53 |
+| DIR | GP27 | 22 |
+| /ROMEN | GP28 | 52 |
+| ROMDIS | GP29 | 21 |
+| UART TX | GP30 | 20 |
+| UART RX | GP31 | 51 |
+| AUDIO PWM | GP32 | 18 |
+| I2C SDA | GP33 | 50 |
+| I2C SCL | GP34 | 17 |
+| LED0-LED9 | GP35-GP44 | 49, 16, 48, 15, 47, 14, 46, 13, 45, 12 |
+| DS3231 `SQW` | GP45 | 11 |
+| /RSET | GP46 | 44 |
 
-`P1` is the left side of the ring, `P3` the bottom, `P4` the right and `P2`
-the top -- which the silkscreen confirms, since the board prints the GPIO
-number beside each pad.
+and the pads that are not GPIO:
 
-The pattern on `P1`, `P3` and `P4` is the same throughout: **pin 1 is GND,
-pin 2 starts the run, then odd pins carry the higher of each pair and even
-pins the lower** -- `P1` pin 3 is GP2 while pin 4 is GP1. Easy to transcribe
-backwards, so it is worth checking twice.
+| | pad |
+|---|---|
+| `VBUS` | 3 |
+| `+3V3` | 38 |
+| `3V3_EN` | 4 |
+| `RUN` | 5 |
+| `BOOTSEL` | 8 |
+| `USB_DP` / `USB_DM` | 6 / 7 |
+| `SWDIO` / `SWCLK` | 43 / 41 |
+| `ADC_VREF` | 40 |
+| GND | 1, 10, 19, 28, 39, 42 |
 
-`P1` pins 9–16 carry GP8–GP14 and the A-bus therefore starts on `P1` and
-continues on `P3`. That is a consequence of the module, not of our pin
-choice, and does not break the consecutiveness PIO needs -- GP8 to GP23 are
-still consecutive *as GPIO numbers*, which is all the state machine sees.
+**GP47 is pad 9 and is not used** -- see below.
 
-**`P2` is the one to double-check against Waveshare's own pinout.** GP45 and
-GP46 are on pins 2 and 4, which is legible in the schematic. Its other side
-carries `RUN`, `BOOTSEL`, `USBD_N`, `USBD_P`, `3V3_EN`, `VBUS`, `3V3` and
-grounds, and the rendering was not clear enough to number them with
-confidence. Three of those matter here: **`RUN` for `SW1`**, and
-`USBD_N`/`USBD_P` if a USB socket goes on the carrier for bring-up.
+**This replaces an earlier table written in terms of `P1`-`P4`**, the four
+`Header 8X2` symbols on Waveshare's schematic. Those are the four sides of
+the ring rather than four connectors, and the numbering in that table came
+from a schematic rendering the document itself said was not clear enough to
+trust. A map read off the board supersedes it.
 
-Also on `P2`: GP47 reaches the header through `R11`, a 0 Ω link to
-`BOOTSEL`. That is the Core2350B's reason for GP47 not being a free pin,
-where the PGA2350's is PSRAM.
-
-**46 of the 48 are used**, which is why the part is not negotiable either.
+**47 of the 48 are used** -- every GPIO except GP47 -- which is why the
+part is not negotiable either.
 The CPC bus alone takes 30 -- sixteen address, eight data, /IORQ, /RD, /WR,
 DIR, /ROMEN and ROMDIS -- and audio, UART, I2C, the ten-segment bar and
 /RSET take the other sixteen. An RP2350**A** has 30 GPIO in total, so the
@@ -269,7 +272,9 @@ at start-up and leaves it there -- deselected for good. That is harmless on
 a module without PSRAM, and harmless where GP47 is linked to `BOOTSEL`,
 which is only sampled during boot and wants to be high anyway.
 
-**GP45 is the one genuinely free GPIO.**
+**GP45 was the one genuinely free GPIO**, and it now carries the DS3231's
+`SQW` output on `J5`. Nothing is left spare, which is the answer to any
+future "could we just add one more pin".
 
 Two constraints are not negotiable, because PIO depends on them. A0-A15 must
 be consecutive from GP8, since one `IN` snapshots the whole address; and
@@ -296,7 +301,7 @@ not do, because their input clamps would conduct the CPC's +5 V into the
 | U4 | /IORQ, /RD, /WR, /ROMEN, /RSET — five of eight |
 | U5 | 74LVC32 — one gate buffers ROMDIS out |
 
-### The 3.3 V data bus, and the escape hatch
+### The 3.3 V data bus
 
 This is the one electrical assumption on the card, so it is worth setting
 out rather than alluding to.
@@ -320,47 +325,26 @@ it without complaint, and `mattcallow/CPC_PICOROM` does the same from a Pico
 with no translator at all. Perfect Paul II does not settle it either way,
 because that card only ever *listens* to the Apple bus.
 
-So the card is built at 3.3 V. But the failure mode -- a specific machine
-that reads unreliably -- is unpleasant to diagnose, so the board should be
-able to take the fix without a respin.
+So the card is built at 3.3 V, and **that decision is settled** -- there is
+no dual-supply translator on the board and no footprint for one.
 
-**The fix is a `74LVC4245A` on the data bus alone**, a dual-supply
-translating transceiver: 3.3 V on the chip side, 5 V on the connector side,
-reading 5 V inputs and driving full 5 V outputs. It is SOIC-24 against the
-'245's SOIC-20, so it needs its own footprint.
+An earlier draft laid a second, unpopulated SOIC-24 footprint beside `U1`
+for a `74LVC4245A`, wired to the same nets, as an escape hatch for a machine
+with a CMOS Z80 that read unreliably. That part is gone from the design. It
+is recorded here because the reasoning still matters if the failure ever
+turns up, and because the '4245A has two traps that would cost a day:
 
-**Lay both footprints, wire them to the same nets, populate one.** `U1` for
-the 74LVC245 and `U1A` for the 74LVC4245A; the unpopulated one is just pads.
-`U1A` additionally needs +5 V routed to its VCC(A).
+* **The A side is the 5 V side.** `VCC(A)` is documented as "supply voltage
+  (5 V bus)" and `VCC(B)` as "(3 V bus)" -- the opposite of what the
+  lettering suggests. Its B pins also run backwards relative to A.
+* **`DIR` is inverted relative to the '245.** On a 74LVC245, `DIR` high
+  sends A to B, which is why GP27 high means "drive the CPC". On the
+  '4245A, `DIR` **low** makes the A side the output, so fitting one means
+  the firmware's `DIR` sense flips -- one instruction in `cpc_bus.pio`, but
+  a firmware change and nothing warns you.
 
-```
-74LVC4245A, SOIC-24 -- U1A
-
-    VCC(A)  1  +5 V, the CPC side          24  VCC(B)  +3.3 V
-    DIR     2  from GP27, SEE BELOW        23  VCC(B)  +3.3 V
-    A0-A7   3..10   to J1, the CPC         22  OE      tie LOW
-    GND     11,12,13                       21..14  B0-B7  to GP0-GP7
-```
-
-**Two traps in that part, both easy to lose a day to.**
-
-*The A side is the 5 V side.* `VCC(A)` is documented as "supply voltage
-(5 V bus)" and `VCC(B)` as "(3 V bus)" -- the opposite of what the lettering
-suggests to most people. A goes to the connector, B to the RP2350. The B
-pins also run **backwards** relative to A: B0 is pin 21 and B7 is pin 14.
-
-*`DIR` is inverted relative to the '245.* On a 74LVC245, `DIR` high sends A
-to B, which is why GP27 high means "drive the CPC". On the '4245A, `DIR`
-**low** makes the A side the output -- so fitting `U1A` means the firmware's
-`DIR` sense must flip. That is one instruction in `cpc_bus.pio` (`set pins,
-1` and `set pins, 0` swapped), but it is a firmware change, not only a
-soldering one, and nothing will warn you.
-
-| U1 | D0-D7, DIR = GP27 — the only bidirectional one |
-| U2, U3 | A0-A15, DIR tied, CPC to chip |
-| U4 | /IORQ, /RD, /WR, /ROMEN, /RSET — five of eight |
-| U5 | 74LVC32 — one gate buffers ROMDIS out |
-
+The realistic remedy for such a machine is its own small adapter, or fitting
+an NMOS Z80, rather than carrying dead pads on every board built.
 
 ## Audio
 
@@ -624,9 +608,8 @@ diagram at the top of this section shows it -- both paths off `RV1`'s
 wiper, one `C3`, and `C15` as the DC block at the SOUND end. Fitting `U6`,
 or even just `LK1` and `LK2`, is not an addition but a **restructure**: the
 paths split at `F` instead of at the wiper, `C15` moves from the end of the
-chain to buffer B's output, and `C16` joins it. `U1A` (the 74LVC4245A
-escape hatch) and `D3` (the USB ESD array) are the same kind of unbuilt
-option.
+chain to buffer B's output, and `C16` joins it. `D3` (the USB ESD array)
+is the same kind of unbuilt option.
 
 They are worth doing -- 2.9 dB down to 1.8 dB for the price of two links is
 a good trade -- but they change a topology that has been analysed as it
@@ -661,11 +644,14 @@ trimmer, sets the line-out level -- about a third of travel gives roughly
 1 Vpp, consumer line level.
 
 `R16`/`R17` feed tip and ring from the same mono signal, so a stereo plug
-hears it on both sides and a mono plug cannot short ring to sleeve.
+hears the card on both sides and a mono plug cannot short ring to sleeve.
+They are also half of the summing network that puts the MP3 module's audio
+on the same socket, in stereo -- see *The same audio on the line out*.
 
 **No thump to suppress.** Without a class-D amplifier there is nothing to
 mute: the PWM is initialised to mid-scale before the DMA starts, and `C3`
-blocks the DC step. GP45 is free again.
+blocks the DC step. That is what freed GP45, which now carries the
+DS3231's `SQW`.
 
 ## MIDI, and what shares the UART
 
@@ -813,11 +799,18 @@ HiLetgo among many others. `J5` follows its six-pin header in its own
 order — `32K SQW SCL SDA VCC GND` — so it plugs in the way it is labelled.
 
 `J3` already carries the bus, so what `J5` adds is that shape and the
-clock's two output pins. **Neither output is used today**, and LambdaSpeak 3
-never connected them either; they are wired because the header has to be six
-pins wide regardless and the two GPIO behind them were otherwise spare.
-`SQW` is the one worth having if that ever changes — an alarm line, or a
-hardware 1 Hz tick that costs the firmware nothing.
+clock's two output pins — of which **only `SQW` is wired**, to GP45, the
+last free GPIO. It is the one worth having: an alarm line, or a hardware
+1 Hz tick that costs the firmware nothing. Nothing uses it today, and
+LambdaSpeak 3 never connected it either.
+
+**`32K` is left unconnected, and must be.** On the Core2350B GP47 reaches
+the header through `R11`, a 0 Ω link to `BOOTSEL`, and on the PSRAM
+variants it is the PSRAM chip select as well — which is why `main()` drives
+it high. The DS3231's `32K` is an open-drain output with a pull-up, so
+wiring it there would drag `BOOTSEL` low half of every cycle and put the
+chip into the bootloader at reset. LambdaSpeak 3 never used `32K` either,
+so nothing is lost.
 
 Two things about this board that are not about the header:
 
@@ -849,7 +842,6 @@ does not need.
 |---|---:|---|---|---|
 | `A1` | 1 | **RP2350B module** — see Choosing the module | 64 pins, 2.54 mm | RP2350**B**, 16 MB flash, all 48 GPIO |
 | `U1` | 1 | `74LVC245` | SOIC-20 | data bus, DIR = GP27 |
-| `U1A` | 0 | `74LVC4245A` | SOIC-24, **footprint only** | the 3.3 V escape hatch — see Level shifting. Not fitted |
 | `U2`,`U3` | 2 | `74LVC245` | SOIC-20 | A0-A15 |
 | `U4` | 1 | `74LVC245` | SOIC-20 | /IORQ, /RD, /WR, /ROMEN, /RSET |
 | `U5` | 1 | `74LVC32` | SOIC-14 | ROMDIS buffer |
@@ -1079,9 +1071,11 @@ almost nothing and the alternative is finding out on a scope.
 
 ## Power
 
-The PGA2350 has its own 3.3 V regulator, rated 300 mA, so the card needs no
-separate one -- the same arrangement Perfect Paul II uses with the Pico's
-`3V3_OUT`. Feed the module the CPC's +5 V through `D1`, and run U1-U5 from
+The module has its own 3.3 V regulator, so the card needs no separate one
+-- the same arrangement Perfect Paul II uses with the Pico's `3V3_OUT`. The
+PGA2350's is rated **300 mA** and the numbers below are worked against that;
+**the Core2350B's rating has not been confirmed**, so treat 300 mA as the
+working figure until it is measured or found in Waveshare's data. Feed the module the CPC's +5 V through `D1`, and run U1-U5 from
 the module's 3.3 V rail.
 
 ### Two sources, one rail, one direction
@@ -1168,7 +1162,7 @@ All ten really can be lit together: five meter segments at full scale plus
 `01111` for LambdaDrum is nine, and `&C4` with `0xFF` up is eight plus two
 mode lights.
 
-Against the PGA2350's own 300 mA regulator, 27 mA of LEDs alongside the
+Against a 300 mA module regulator, 27 mA of LEDs alongside the
 RP2350 running DECtalk leaves plenty. The +5 V side is still the unmeasured
 one, because the amplifier dominates it.
 
@@ -1208,7 +1202,7 @@ Still open:
    `CPCConnector` do the same on a smaller scale. One card with one
    connector, and the backplane handles the rest.
 2. **Power budget.** Largely answered by dropping the amplifier: the 3.3 V
-   side has the PGA2350's own 300 mA regulator and sits well inside it, and
+   side has the module's own regulator, assumed 300 mA, and sits well inside it, and
    the +5 V side is now little more than the module. Still worth measuring
    once, but no longer a question with a speaker in it.
 3. **Series resistors on D0–D7**, between the buffer and the connector, to
