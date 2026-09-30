@@ -1144,6 +1144,12 @@ everywhere, and adding it during layout is free.
 | 2 | GND | 5 | `VBUS` |
 | 3 | `I/O2` — `D-` | 6 | `I/O1` — `D+` |
 
+This pinout is **confirmed against ST's datasheet** (Michael read it, 2026-09-30).
+It is worth saying because it was not easy to come by: ST's and LCSC's PDFs
+both put it in a drawing rather than in text, so it was first taken from
+KiCad's reviewed `Power_Protection` symbol and only cross-checked afterwards.
+Swapping `VBUS` and an I/O on an ESD array is a silent and expensive mistake.
+
 **Pins 1 and 6 are the same node internally, and 3 and 4 the other**, so the
 signal is meant to pass *through*: route `J10` to pin 1 and pin 6 onward to
 the module rather than hanging it off as a stub. Electrically it is one net
