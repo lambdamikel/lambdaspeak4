@@ -799,6 +799,30 @@ that header on the back of the board, which is the proof it works.
 
 Backwards, the module sits upside down; worse, `VCC` lands on `TX`.
 
+### Four identical headers, one of them 5 V
+
+`J2`, `J3`, `J4` and `J5` are all 1 × 4 at 2.54 mm, and `J2` and `J4` carry
+the same signals in the same order — `TX`, `RX`, supply, `GND`, pin 1 first.
+**Only the supply differs, and only on `J4`:**
+
+| | | supply | RX pin |
+|---|---|---|---|
+| `J2` | UART breakout | **+3.3 V** | `GP31` directly |
+| `J3` | I²C breakout | +3.3 V | — |
+| `J4` | **MP3 module** | **+5 V** | `MP3_TX`, through `R21`/`R22` |
+| `J5` | RTC module | +3.3 V | — |
+
+This did not arise on LambdaSpeak 3, where the ATmega ran at 5 V and every
+header was the same rail: swapping two was recoverable. Here it is not
+symmetrical, so the value fields carry the voltage — `UART 3V3`, `I2C 3V3`,
+`MP3 YX5300 5V`, `RTC DS3231 3V3` — and those print on the silkscreen.
+
+The swap that actually bites is an **FTDI cable into `J4`**. Its 3.3 V TX
+would then drive the top of the `R21`/`R22` divider, so `GP31` sees about
+2.0 V against the 2.31 V it needs — a link that looks dead or flaky rather
+than obviously miswired, which is the worst kind to debug. Its VCC pin also
+meets +5 V, and most FTDI cables source power there rather than take it.
+
 **`J4` runs from +5 V, not +3.3 V**, and that decides the rest of the
 circuit. The module's minimum is 3.2 V, which leaves nothing against a
 3.3 V rail that sags, and it can draw up to 200 mA against a regulator
