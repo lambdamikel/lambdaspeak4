@@ -123,8 +123,19 @@ nets += [("J2.Pin_1","GP30"), ("J2.Pin_2","GP31"),
          ("J3.Pin_1","GP34"), ("J3.Pin_2","GP33"),
          ("J3.Pin_3","+3V3"), ("J3.Pin_4","GND")]
 
-# J4, the MP3 module, in the order the YX5300 manual lists: GND, VCC, TX,
-# RX. "TX" is the module's transmit, so it arrives on our receive.
+# J4, the MP3 module, in LambdaSpeak 3's order so the module mates with it
+# pin for pin: TX, RX, VCC, GND, labelled from OUR side.
+#
+# The module's own silkscreen reads RX, TX, VCC, GND, and those are from the
+# module's perspective -- the Catalex manual is explicit that "TX is the TX
+# pin of the MP3 chip". So a header labelled from the host's side, in this
+# order, lines up straight: our TX against its RX, our RX against its TX.
+# LambdaSpeak 3 solders the module directly onto that header on the back of
+# the board, which is the proof it is right.
+#
+# An earlier version of this file used GND, VCC, TX, RX -- the order the
+# manual lists the pins in, which is not the order they are in. That is the
+# reverse of this, so the module would only have mated upside down.
 #
 # It runs from +5 V, not +3V3, for two reasons. The module wants 3.2 V
 # minimum and our 3.3 V rail has no margin over that; and it can draw up to
@@ -136,8 +147,8 @@ nets += [("J2.Pin_1","GP30"), ("J2.Pin_2","GP31"),
 # 10 k also sits across GP31 permanently, which the MIDI optocoupler's 1 k
 # pull-up still wins -- 3.3 x 10/11 = 3.0 V idle, well above the 2.31 V the
 # input needs.
-nets += [("J4.Pin_1","GND"),    ("J4.Pin_2","VBUS"),
-         ("J4.Pin_3","MP3_TX"), ("J4.Pin_4","GP30"),
+nets += [("J4.Pin_1","GP30"),   ("J4.Pin_2","MP3_TX"),
+         ("J4.Pin_3","VBUS"),  ("J4.Pin_4","GND"),
          ("R21.1","MP3_TX"),    ("R21.2","GP31"),
          ("R22.1","GP31"),      ("R22.2","GND")]
 
