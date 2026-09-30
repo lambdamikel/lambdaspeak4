@@ -788,6 +788,17 @@ the same and the checksum is widely reported to be optional, so it will
 probably work — but "probably" is the CPC software's problem, not the
 firmware's, and it has not been tried. The YX5300 is the part to buy.
 
+**`J4`'s pin order is `TX RX VCC GND`, labelled from the card's side** —
+LambdaSpeak 3's order, and not the one the Catalex manual implies. The
+manual says "a total of four pins (GND, VCC, TX, RX)"; that is a list of
+what the pins are, **not the order they are in**. The module's own
+silkscreen reads **`RX TX VCC GND`**, from the module's perspective, so a
+host-side header in the order above mates pin for pin — our TX against its
+RX, our RX against its TX. LambdaSpeak 3 solders the module straight onto
+that header on the back of the board, which is the proof it works.
+
+Backwards, the module sits upside down; worse, `VCC` lands on `TX`.
+
 **`J4` runs from +5 V, not +3.3 V**, and that decides the rest of the
 circuit. The module's minimum is 3.2 V, which leaves nothing against a
 3.3 V rail that sags, and it can draw up to 200 mA against a regulator
@@ -910,7 +921,7 @@ does not need.
 | `LK3` | 1 | — | 2 pins, 2.54 mm + shunt | MP3 into SOUND, on or off |
 | `J2` | 1 | — | 1 × 4 header | UART breakout: FTDI, or anything serial |
 | `J3` | 1 | — | 1 × 4 header | I2C breakout |
-| `J4` | 1 | — | 1 × 4 header | **MP3**, YX5300 order: `GND VCC TX RX`, **+5 V** |
+| `J4` | 1 | — | 1 × 4 header | **MP3**, `TX RX VCC GND` from our side, **+5 V** |
 | `J5` | 1 | — | 1 × 6 header | **RTC**, ZS-042 order: `32K SQW SCL SDA VCC GND` |
 | `J6`,`J7` | 2 | — | 5-pin DIN 180°, PCB mount | MIDI in (`J6`) and out (`J7`) |
 | `J9` | 1 | — | **Ledino KB3SPRS**, 3.5 mm stereo, horizontal | line out |
