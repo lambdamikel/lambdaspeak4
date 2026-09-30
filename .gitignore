@@ -25,3 +25,6 @@ render_wav
 __pycache__/
 *.kicad_prl
 *-backups/
+
+# Editor local-history sidecar
+.history/
