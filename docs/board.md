@@ -869,7 +869,7 @@ does not need.
 | `D2` | 1 | `1N4148` | DO-35 | across `OK1`'s LED, reverse protection |
 | `R1`,`R2` | 2 | 1 kΩ | axial | PWM low-pass, series |
 | `R3` | 1 | 2.2 kΩ | axial | ROMDIS pull-down |
-| `R4`–`R13` | 10 | 330 Ω | axial | LED bar series — see Current budget |
+| `R4`–`R13` | 10 | 330 Ω | axial, **DIN0207** | LED bar series — see Current budget |
 | `R14`,`R15` | 2 | 220 Ω | axial | MIDI out |
 | `R16`,`R17` | 2 | 10 kΩ | axial | line out, tip and ring — summing, see Hearing the MP3 module |
 | `R18` | 1 | 4.7 kΩ | axial | fixed minimum in series with `RV2` |
@@ -916,6 +916,51 @@ does not need.
 | — | 1 | DIP-20 socket | for `DS1` | **required**, not optional — see The socket |
 | — | 1 | DIP-8 socket | for `OK1` | optional |
 | — | 1 | DIP-8 socket | for `U6` | **fit even if `U6` is not** |
+
+**Every resistor is `DIN0207`** — a ¼ W part, 6.3 mm body on 7.62 mm pitch.
+An earlier draft specified `DIN0411`, a ½ W body on 12.70 mm pitch, which is
+**64 mm² a resistor against 29** — 1183 mm² across the 34 of them, for no
+reason. Nothing here comes close to ¼ W: the LED segments dissipate **2.4 mW**
+at 330 Ω and 2.7 mA, and `R27`–`R34` carry nothing at all except during the
+7 ns bus overlap.
+
+**Resistor networks were considered and mostly rejected.** Two runs are
+identical — `R4`–`R13` and `R27`–`R34` — and both could be one package:
+
+| | part | cost | area |
+|---|---|---:|---:|
+| `R4`–`R13` as ten `DIN0207` | — | ~$0.30 | 292 mm² |
+| …as one bussed SIP-11 | `4611X-101-331LF` | $0.53 | **89 mm²** |
+| `R27`–`R34` as eight `DIN0207` | — | ~$0.25 | 234 mm² |
+| …as two isolated SIP-10 | `4610X-102-101` ×2 | $0.98 | 163 mm² |
+| …as one isolated 16-DIP | `4116R-1-101LF` | **$3.58** | ~140 mm², and DIP |
+
+The isolated SIPs save 71 mm² for $0.98 and two odd parts to source, which is
+not worth it on a card this size. The bussed SIP-11 is the one that would pay
+— ten parts to one — **but only if `R4`–`R13` move to the LED cathode side**,
+so they share ground. That is electrically identical, and it costs the
+feature below: pull `DS1` and the socket would present raw GPIO rather than
+GPIO through 330 Ω. Not taken, for now.
+
+## Where the parts come from
+
+Only links that have been followed and checked. A wrong link in a bill of
+materials is worse than none, because it gets ordered from — the jellybeans
+carry no link because the part number is the identifier.
+
+| | |
+|---|---|
+| `A1` Core2350B | [waveshare.com/core2350b.htm](https://www.waveshare.com/core2350b.htm) — take the **0 MB PSRAM** variant |
+| `J8`,`J9` jacks | Ledino **KB3SPRS**, [datasheet](https://cdn-reichelt.de/documents/datenblatt/C160/KB3SPRS.pdf) — Reichelt C160 |
+| into `J4` | **YX5300** MP3 module — [one of many](https://www.amazon.com/DORHEA-YX5300-Control-Serial-Player/dp/B09QMBNKLT/), all the same board. [Catalex manual](https://geekmatic.in.ua/pdf/Catalex_MP3_board.pdf) |
+| into `J5` | **ZS-042** DS3231 + AT24C32 — [HiLetgo](https://www.amazon.com/HiLetgo-AT24C32-Arduino-Without-Battery/dp/B00LX3V7F0/), and fit an **LIR2032** |
+| `J6`,`J7` | 5-pin DIN 180°, the footprint drawn from the manufacturer's drawing — see `hardware/lib/ls4.pretty` |
+| if the LED network is ever taken | Bourns [`4611X-101-331LF`](https://www.newark.com/bourns/4611x-101-331lf/resistor-network-thick-film-330ohms/dp/17M3735) |
+
+**Not a part, but needed for the SP0256 story:** the 1985 SSA-1 driver, from
+[CPCWiki](https://www.cpcwiki.eu/imgs/6/65/SSA-1.zip). It is what
+`animated-speaking-cpc-vector-head` extracts the NRL letter-to-sound rules
+from, and what `|SAYSPO` is meant to replace — see this repository's README.
 
 Off-board modules:
 

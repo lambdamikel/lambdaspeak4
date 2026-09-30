@@ -14,7 +14,12 @@ U = lambda: str(uuid.uuid4())
 PROJECT = "lambdaspeak4"
 
 # ref -> (lib_id, value, footprint, unit-count)
-FP_R   = "Resistor_THT:R_Axial_DIN0411_L9.9mm_D3.6mm_P12.70mm_Horizontal"
+# DIN0207, a 1/4 W part on 7.62 mm pitch. Everything here is far below that:
+# the LED segments dissipate 2.4 mW at 330 ohm and 2.7 mA, and R27-R34 carry
+# nothing except during the 7 ns bus overlap. The first draft used DIN0411,
+# a 1/2 W body on 12.70 mm pitch, which is 64 mm2 a resistor against 29 --
+# 1183 mm2 across the 34 of them, for no reason.
+FP_R   = "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P7.62mm_Horizontal"
 FP_C   = "Capacitor_THT:C_Disc_D7.0mm_W2.5mm_P5.00mm"
 FP_CP  = "Capacitor_THT:CP_Radial_D5.0mm_P2.50mm"
 FP_POT = "Potentiometer_THT:Potentiometer_Piher_PT-6-V_Vertical"
@@ -71,6 +76,23 @@ for r,v in CVALS.items():
     pol = v.endswith("u")
     PARTS[r] = ("Device:C_Polarized" if pol else "Device:C", v,
                 FP_CP if pol else FP_C, 1)
+
+# Where each part comes from. Only links that have been followed and checked
+# go here -- a wrong link in a bill of materials is worse than none, because
+# it gets ordered from. Jellybeans (the 74LVC parts, the diodes, passives)
+# carry no link: the part number is the identifier and any distributor has
+# them.
+LINKS = {
+ "A1":  "https://www.waveshare.com/core2350b.htm",
+ "J8":  "https://cdn-reichelt.de/documents/datenblatt/C160/KB3SPRS.pdf",
+ "J9":  "https://cdn-reichelt.de/documents/datenblatt/C160/KB3SPRS.pdf",
+ # The module that plugs into J4 -- a YX5300, which is what the CPC-side
+ # software talks to. Catalex sold the original; this is the same board.
+ "J4":  "https://www.amazon.com/DORHEA-YX5300-Control-Serial-Player/dp/B09QMBNKLT/",
+ # And into J5: the ZS-042, DS3231 plus AT24C32. Checked against the pin
+ # order this header is cut for.
+ "J5":  "https://www.amazon.com/HiLetgo-AT24C32-Arduino-Without-Battery/dp/B00LX3V7F0/",
+}
 
 # pin -> net, from the netlist
 PINNET = {}
@@ -342,6 +364,9 @@ def main():
                   f'\t\t(property "Value" "{val}" (at {vx:.2f} {vy:.2f} 0)'
                   f' (effects (font (size 1.27 1.27)){vj}))',
                   f'\t\t(property "Footprint" "{fp}" (at {ux:.2f} {uy:.2f} 0)'
+                  ' (hide yes) (effects (font (size 1.27 1.27))))',
+                  f'\t\t(property "Datasheet" "{LINKS.get(ref, "")}"'
+                  f' (at {ux:.2f} {uy:.2f} 0)'
                   ' (hide yes) (effects (font (size 1.27 1.27))))']
             for num,_,_,_,_ in pins:
                 L.append(f'\t\t(pin "{num}" (uuid "{U()}"))')

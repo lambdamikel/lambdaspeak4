@@ -2,7 +2,7 @@
 	(version "E")
 	(design
 		(source "/home/mike/git/lambdaspeak4/hardware/lambdaspeak4.kicad_sch")
-		(date "2026-09-29T20:13:46")
+		(date "2026-09-30T06:23:54")
 		(tool "Eeschema 10.0.6")
 		(sheet
 			(number "1")
@@ -58,12 +58,12 @@
 			(ref "A1")
 			(value "Core2350B")
 			(footprint "ls4:Core2350B")
+			(datasheet "https://www.waveshare.com/core2350b.htm")
 			(fields
 				(field
 					(name "Footprint") "ls4:Core2350B")
 				(field
-					(name "Datasheet")
-				)
+					(name "Datasheet") "https://www.waveshare.com/core2350b.htm")
 				(field
 					(name "Description")
 				)
@@ -85,7 +85,7 @@
 				(names "/")
 				(tstamps "/")
 			)
-			(tstamps "566946b5-f7b0-4938-8087-f1568417fcf4")
+			(tstamps "0425cc36-84c8-4faa-ab0d-dadbef345468")
 			(units
 				(unit
 					(name "A")
@@ -325,7 +325,7 @@
 				(names "/")
 				(tstamps "/")
 			)
-			(tstamps "80ecd7c2-d31f-4c49-aa5e-016a8a49931d")
+			(tstamps "2597ea4f-5e1a-45fe-a9a2-d80cf057d8f5")
 			(units
 				(unit
 					(name "A")
@@ -379,7 +379,7 @@
 				(names "/")
 				(tstamps "/")
 			)
-			(tstamps "3057bfd1-d7e4-4814-b7e1-9daab4b092a3")
+			(tstamps "da99b6e1-d43a-4b3e-b4ac-435fe7f21208")
 			(units
 				(unit
 					(name "A")
@@ -433,7 +433,7 @@
 				(names "/")
 				(tstamps "/")
 			)
-			(tstamps "7217e678-e54d-441a-9f28-300807decd5c")
+			(tstamps "2504f0f0-bd89-4b4c-8493-b8e278031a5d")
 			(units
 				(unit
 					(name "A")
@@ -487,7 +487,7 @@
 				(names "/")
 				(tstamps "/")
 			)
-			(tstamps "88f7f299-bc4c-44ee-9ce9-31f27390e4c3")
+			(tstamps "2a74d4d7-f20d-479b-99a6-4364ce748083")
 			(units
 				(unit
 					(name "A")
@@ -541,7 +541,7 @@
 				(names "/")
 				(tstamps "/")
 			)
-			(tstamps "e984dec8-ab6e-4428-a7c6-d2f2cdb1cdf3")
+			(tstamps "c0a06a1c-35b1-4616-9185-00385ab21c2a")
 			(units
 				(unit
 					(name "A")
@@ -595,7 +595,7 @@
 				(names "/")
 				(tstamps "/")
 			)
-			(tstamps "360ce945-5988-4315-9af7-ba5c8035a05a")
+			(tstamps "5eee10b2-e119-4899-8e3c-2a3e05524717")
 			(units
 				(unit
 					(name "A")
@@ -649,7 +649,7 @@
 				(names "/")
 				(tstamps "/")
 			)
-			(tstamps "ae7dac26-9120-4899-bcea-8ae0c05e0934")
+			(tstamps "8d035aa6-bf10-4248-83e4-bdfeea25e43d")
 			(units
 				(unit
 					(name "A")
@@ -703,7 +703,7 @@
 				(names "/")
 				(tstamps "/")
 			)
-			(tstamps "092f4468-473f-4e28-ad24-5ba44cba62a6")
+			(tstamps "fc32f72b-8690-4f70-83ed-553cbd509584")
 			(units
 				(unit
 					(name "A")
@@ -757,7 +757,7 @@
 				(names "/")
 				(tstamps "/")
 			)
-			(tstamps "8badb66f-5e9b-4a4a-b744-2273bb22e321")
+			(tstamps "54f3ce57-e4e4-4edc-97b5-918b256813f3")
 			(units
 				(unit
 					(name "A")
@@ -811,7 +811,7 @@
 				(names "/")
 				(tstamps "/")
 			)
-			(tstamps "5dd528ee-f991-410e-8247-784c06614da4")
+			(tstamps "401b9a0a-c16e-491b-b684-0a85d743159b")
 			(units
 				(unit
 					(name "A")
@@ -865,7 +865,7 @@
 				(names "/")
 				(tstamps "/")
 			)
-			(tstamps "49cb3d43-380d-4434-b59a-33d9b1cd00ac")
+			(tstamps "d7a8d8c4-25a7-431c-b86c-57d9cc2e54f8")
 			(units
 				(unit
 					(name "A")
@@ -919,7 +919,7 @@
 				(names "/")
 				(tstamps "/")
 			)
-			(tstamps "b83ac79b-798f-49a2-bb02-63cc261a9ee0")
+			(tstamps "d3bdd9e8-0578-4483-8cc4-4ae6d52c475b")
 			(units
 				(unit
 					(name "A")
@@ -973,7 +973,7 @@
 				(names "/")
 				(tstamps "/")
 			)
-			(tstamps "523883b6-e006-49a2-b8df-339eb56c7e1b")
+			(tstamps "eb861f88-c435-4ae8-9168-2cf45b9d3db0")
 			(units
 				(unit
 					(name "A")
@@ -1027,7 +1027,7 @@
 				(names "/")
 				(tstamps "/")
 			)
-			(tstamps "44e7154d-50d2-4594-91c6-b9c2adc8d824")
+			(tstamps "01c19029-ac66-4126-ba18-bd11116880d8")
 			(units
 				(unit
 					(name "A")
@@ -1081,7 +1081,7 @@
 				(names "/")
 				(tstamps "/")
 			)
-			(tstamps "357c68c7-c151-4394-8c0a-8ba06ce50c48")
+			(tstamps "236340bc-1052-4bdd-b1c3-f26b5ed1bd0e")
 			(units
 				(unit
 					(name "A")
@@ -1135,7 +1135,7 @@
 				(names "/")
 				(tstamps "/")
 			)
-			(tstamps "aa4ae40b-e158-4396-bc1c-23f08e4acc0f")
+			(tstamps "a7f8658a-d258-439d-be05-a8adbf5e5b63")
 			(units
 				(unit
 					(name "A")
@@ -1189,7 +1189,7 @@
 				(names "/")
 				(tstamps "/")
 			)
-			(tstamps "5f060dbb-b882-48d3-bdce-05b1cc36b698")
+			(tstamps "994e101e-a135-4feb-991e-3cff84241696")
 			(units
 				(unit
 					(name "A")
@@ -1243,7 +1243,7 @@
 				(names "/")
 				(tstamps "/")
 			)
-			(tstamps "15146ad7-d43c-4726-b520-428d293ba6d1")
+			(tstamps "55d615cb-c89a-4ac0-a171-9ea1a00525a4")
 			(units
 				(unit
 					(name "A")
@@ -1297,7 +1297,7 @@
 				(names "/")
 				(tstamps "/")
 			)
-			(tstamps "8e16dd51-fc6f-45ec-a353-91e3b4bc994b")
+			(tstamps "e4a5147f-42c4-4ce3-8d57-42df610a02e3")
 			(units
 				(unit
 					(name "A")
@@ -1343,7 +1343,7 @@
 				(names "/")
 				(tstamps "/")
 			)
-			(tstamps "ede3f57d-e884-470e-9cef-7afa635ca562")
+			(tstamps "d8d2a0dc-7998-4e0f-bbac-af200b299e3e")
 			(units
 				(unit
 					(name "A")
@@ -1447,7 +1447,7 @@
 				(names "/")
 				(tstamps "/")
 			)
-			(tstamps "1daf23dc-8873-4a70-8d84-8cf876776ae1")
+			(tstamps "92af3c9b-2193-4ae9-81e8-b390da7b8202")
 			(units
 				(unit
 					(name "A")
@@ -1645,7 +1645,7 @@
 				(names "/")
 				(tstamps "/")
 			)
-			(tstamps "fd07b4e0-2283-4f24-ad4f-4a2100c2f546")
+			(tstamps "e304d38c-7439-47ba-9275-c6c0e7da41b3")
 			(units
 				(unit
 					(name "A")
@@ -1705,7 +1705,7 @@
 				(names "/")
 				(tstamps "/")
 			)
-			(tstamps "1b2ffe6c-965c-4e36-baec-082677e7f22f")
+			(tstamps "e5a31bfc-1bf1-4fac-b36d-1a0895cdb018")
 			(units
 				(unit
 					(name "A")
@@ -1730,12 +1730,12 @@
 			(ref "J4")
 			(value "MP3 YX5300")
 			(footprint "Connector_PinHeader_2.54mm:PinHeader_1x04_P2.54mm_Vertical")
+			(datasheet "https://www.amazon.com/DORHEA-YX5300-Control-Serial-Player/dp/B09QMBNKLT/")
 			(fields
 				(field
 					(name "Footprint") "Connector_PinHeader_2.54mm:PinHeader_1x04_P2.54mm_Vertical")
 				(field
-					(name "Datasheet")
-				)
+					(name "Datasheet") "https://www.amazon.com/DORHEA-YX5300-Control-Serial-Player/dp/B09QMBNKLT/")
 				(field
 					(name "Description")
 				)
@@ -1765,7 +1765,7 @@
 				(names "/")
 				(tstamps "/")
 			)
-			(tstamps "1a4e2540-27b3-47ea-9c23-9d6bea5c47c9")
+			(tstamps "cd3ce359-3f19-45c3-ad50-936564947994")
 			(units
 				(unit
 					(name "A")
@@ -1790,12 +1790,12 @@
 			(ref "J5")
 			(value "RTC DS3231")
 			(footprint "Connector_PinHeader_2.54mm:PinHeader_1x06_P2.54mm_Vertical")
+			(datasheet "https://www.amazon.com/HiLetgo-AT24C32-Arduino-Without-Battery/dp/B00LX3V7F0/")
 			(fields
 				(field
 					(name "Footprint") "Connector_PinHeader_2.54mm:PinHeader_1x06_P2.54mm_Vertical")
 				(field
-					(name "Datasheet")
-				)
+					(name "Datasheet") "https://www.amazon.com/HiLetgo-AT24C32-Arduino-Without-Battery/dp/B00LX3V7F0/")
 				(field
 					(name "Description")
 				)
@@ -1825,7 +1825,7 @@
 				(names "/")
 				(tstamps "/")
 			)
-			(tstamps "55df0c39-776a-414a-a8cf-3af93355171a")
+			(tstamps "42523d1b-35d2-47d0-a93e-f2eb50386256")
 			(units
 				(unit
 					(name "A")
@@ -1891,7 +1891,7 @@
 				(names "/")
 				(tstamps "/")
 			)
-			(tstamps "1e022240-5090-4691-bab7-9be304c7471e")
+			(tstamps "d61423c4-1dce-4d82-84da-b0cc815ed55e")
 			(units
 				(unit
 					(name "A")
@@ -1954,7 +1954,7 @@
 				(names "/")
 				(tstamps "/")
 			)
-			(tstamps "74ce7599-a4e5-4c89-9ef1-2ae03088fd32")
+			(tstamps "7f70e156-d96e-408d-a6db-0ca8c18ae5f6")
 			(units
 				(unit
 					(name "A")
@@ -1982,12 +1982,12 @@
 			(ref "J8")
 			(value "MP3 in")
 			(footprint "Connector_Audio:Jack_3.5mm_Ledino_KB3SPRS_Horizontal")
+			(datasheet "https://cdn-reichelt.de/documents/datenblatt/C160/KB3SPRS.pdf")
 			(fields
 				(field
 					(name "Footprint") "Connector_Audio:Jack_3.5mm_Ledino_KB3SPRS_Horizontal")
 				(field
-					(name "Datasheet")
-				)
+					(name "Datasheet") "https://cdn-reichelt.de/documents/datenblatt/C160/KB3SPRS.pdf")
 				(field
 					(name "Description")
 				)
@@ -2017,7 +2017,7 @@
 				(names "/")
 				(tstamps "/")
 			)
-			(tstamps "b751ba5b-6d24-40e3-a05d-338b0b66f4e6")
+			(tstamps "57e8fbc5-6d51-40bc-abf9-ce8f7597fc05")
 			(units
 				(unit
 					(name "A")
@@ -2039,12 +2039,12 @@
 			(ref "J9")
 			(value "Line out")
 			(footprint "Connector_Audio:Jack_3.5mm_Ledino_KB3SPRS_Horizontal")
+			(datasheet "https://cdn-reichelt.de/documents/datenblatt/C160/KB3SPRS.pdf")
 			(fields
 				(field
 					(name "Footprint") "Connector_Audio:Jack_3.5mm_Ledino_KB3SPRS_Horizontal")
 				(field
-					(name "Datasheet")
-				)
+					(name "Datasheet") "https://cdn-reichelt.de/documents/datenblatt/C160/KB3SPRS.pdf")
 				(field
 					(name "Description")
 				)
@@ -2074,7 +2074,7 @@
 				(names "/")
 				(tstamps "/")
 			)
-			(tstamps "2dfa4334-69b5-4f22-8935-eda57faf2999")
+			(tstamps "523e7fa9-e39e-4f7d-800c-a180d654239b")
 			(units
 				(unit
 					(name "A")
@@ -2131,7 +2131,7 @@
 				(names "/")
 				(tstamps "/")
 			)
-			(tstamps "dac13e95-55dc-4937-a033-fc7beea37398")
+			(tstamps "5ec410cd-b6bc-418f-b2d6-d14bc8bb4d7b")
 			(units
 				(unit
 					(name "A")
@@ -2197,7 +2197,7 @@
 				(names "/")
 				(tstamps "/")
 			)
-			(tstamps "d9ed2553-ba9a-4e13-883a-0fe2dd109bdc")
+			(tstamps "6b3aa9c7-850f-4bcf-bd50-d36b2cbe7bbe")
 			(units
 				(unit
 					(name "A")
@@ -2254,7 +2254,7 @@
 				(names "/")
 				(tstamps "/")
 			)
-			(tstamps "dd98ce87-f5ad-491e-a7f1-ec2434b4fa6b")
+			(tstamps "539acd3e-4f61-4d5d-b639-7f869de5d3bb")
 			(units
 				(unit
 					(name "A")
@@ -2308,7 +2308,7 @@
 				(names "/")
 				(tstamps "/")
 			)
-			(tstamps "77d6282c-593d-40aa-b2f5-5cf73d5501aa")
+			(tstamps "0e6e2c53-4854-4102-b480-5eeaaa85e66d")
 			(units
 				(unit
 					(name "A")
@@ -2362,7 +2362,7 @@
 				(names "/")
 				(tstamps "/")
 			)
-			(tstamps "98210385-8016-419f-b8be-be5ef141e13b")
+			(tstamps "3539a796-8830-406c-8c69-81518a1f52d4")
 			(units
 				(unit
 					(name "A")
@@ -2416,7 +2416,7 @@
 				(names "/")
 				(tstamps "/")
 			)
-			(tstamps "42f8694f-3cb4-4c7d-89fe-36e143885a73")
+			(tstamps "a1de9ab3-a0b9-427f-842d-dc4c568160c1")
 			(units
 				(unit
 					(name "A")
@@ -2452,10 +2452,10 @@
 		(comp
 			(ref "R1")
 			(value "1k")
-			(footprint "Resistor_THT:R_Axial_DIN0411_L9.9mm_D3.6mm_P12.70mm_Horizontal")
+			(footprint "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P7.62mm_Horizontal")
 			(fields
 				(field
-					(name "Footprint") "Resistor_THT:R_Axial_DIN0411_L9.9mm_D3.6mm_P12.70mm_Horizontal")
+					(name "Footprint") "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P7.62mm_Horizontal")
 				(field
 					(name "Datasheet")
 				)
@@ -2488,7 +2488,7 @@
 				(names "/")
 				(tstamps "/")
 			)
-			(tstamps "d9c8ff20-7f2d-4bca-aca5-f344f392a287")
+			(tstamps "f9cd11cc-d977-4468-9923-40beac35d8d6")
 			(units
 				(unit
 					(name "A")
@@ -2506,10 +2506,10 @@
 		(comp
 			(ref "R2")
 			(value "1k")
-			(footprint "Resistor_THT:R_Axial_DIN0411_L9.9mm_D3.6mm_P12.70mm_Horizontal")
+			(footprint "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P7.62mm_Horizontal")
 			(fields
 				(field
-					(name "Footprint") "Resistor_THT:R_Axial_DIN0411_L9.9mm_D3.6mm_P12.70mm_Horizontal")
+					(name "Footprint") "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P7.62mm_Horizontal")
 				(field
 					(name "Datasheet")
 				)
@@ -2542,7 +2542,7 @@
 				(names "/")
 				(tstamps "/")
 			)
-			(tstamps "ad940a1b-41a6-4a29-9d80-4d52614f2316")
+			(tstamps "2ab94a25-044f-48c7-9954-95c2d466c7b1")
 			(units
 				(unit
 					(name "A")
@@ -2560,10 +2560,10 @@
 		(comp
 			(ref "R3")
 			(value "2k2")
-			(footprint "Resistor_THT:R_Axial_DIN0411_L9.9mm_D3.6mm_P12.70mm_Horizontal")
+			(footprint "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P7.62mm_Horizontal")
 			(fields
 				(field
-					(name "Footprint") "Resistor_THT:R_Axial_DIN0411_L9.9mm_D3.6mm_P12.70mm_Horizontal")
+					(name "Footprint") "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P7.62mm_Horizontal")
 				(field
 					(name "Datasheet")
 				)
@@ -2596,7 +2596,7 @@
 				(names "/")
 				(tstamps "/")
 			)
-			(tstamps "1c535b3b-8ed9-4987-8087-9f878a3b8798")
+			(tstamps "358a9dc4-55ab-4443-8ad6-2c8bd3fb3fa2")
 			(units
 				(unit
 					(name "A")
@@ -2614,10 +2614,10 @@
 		(comp
 			(ref "R4")
 			(value "330R")
-			(footprint "Resistor_THT:R_Axial_DIN0411_L9.9mm_D3.6mm_P12.70mm_Horizontal")
+			(footprint "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P7.62mm_Horizontal")
 			(fields
 				(field
-					(name "Footprint") "Resistor_THT:R_Axial_DIN0411_L9.9mm_D3.6mm_P12.70mm_Horizontal")
+					(name "Footprint") "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P7.62mm_Horizontal")
 				(field
 					(name "Datasheet")
 				)
@@ -2650,7 +2650,7 @@
 				(names "/")
 				(tstamps "/")
 			)
-			(tstamps "3662428d-5685-421c-8812-7fff2eaf2131")
+			(tstamps "8585ad71-01cd-43fa-87b2-a88acb478e1a")
 			(units
 				(unit
 					(name "A")
@@ -2668,10 +2668,10 @@
 		(comp
 			(ref "R5")
 			(value "330R")
-			(footprint "Resistor_THT:R_Axial_DIN0411_L9.9mm_D3.6mm_P12.70mm_Horizontal")
+			(footprint "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P7.62mm_Horizontal")
 			(fields
 				(field
-					(name "Footprint") "Resistor_THT:R_Axial_DIN0411_L9.9mm_D3.6mm_P12.70mm_Horizontal")
+					(name "Footprint") "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P7.62mm_Horizontal")
 				(field
 					(name "Datasheet")
 				)
@@ -2704,7 +2704,7 @@
 				(names "/")
 				(tstamps "/")
 			)
-			(tstamps "d885f619-6006-4391-8d3f-46c2770f215b")
+			(tstamps "6160a289-d991-4245-aa6e-e34cd88d01e0")
 			(units
 				(unit
 					(name "A")
@@ -2722,10 +2722,10 @@
 		(comp
 			(ref "R6")
 			(value "330R")
-			(footprint "Resistor_THT:R_Axial_DIN0411_L9.9mm_D3.6mm_P12.70mm_Horizontal")
+			(footprint "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P7.62mm_Horizontal")
 			(fields
 				(field
-					(name "Footprint") "Resistor_THT:R_Axial_DIN0411_L9.9mm_D3.6mm_P12.70mm_Horizontal")
+					(name "Footprint") "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P7.62mm_Horizontal")
 				(field
 					(name "Datasheet")
 				)
@@ -2758,7 +2758,7 @@
 				(names "/")
 				(tstamps "/")
 			)
-			(tstamps "f557537f-908e-474d-8564-626a215c1aac")
+			(tstamps "77cdb0a2-8408-4717-90df-6044260ab51f")
 			(units
 				(unit
 					(name "A")
@@ -2776,10 +2776,10 @@
 		(comp
 			(ref "R7")
 			(value "330R")
-			(footprint "Resistor_THT:R_Axial_DIN0411_L9.9mm_D3.6mm_P12.70mm_Horizontal")
+			(footprint "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P7.62mm_Horizontal")
 			(fields
 				(field
-					(name "Footprint") "Resistor_THT:R_Axial_DIN0411_L9.9mm_D3.6mm_P12.70mm_Horizontal")
+					(name "Footprint") "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P7.62mm_Horizontal")
 				(field
 					(name "Datasheet")
 				)
@@ -2812,7 +2812,7 @@
 				(names "/")
 				(tstamps "/")
 			)
-			(tstamps "2a538d5f-5549-41aa-801d-fde449886591")
+			(tstamps "c38f9bb5-ce83-42ed-99bd-b1609310e823")
 			(units
 				(unit
 					(name "A")
@@ -2830,10 +2830,10 @@
 		(comp
 			(ref "R8")
 			(value "330R")
-			(footprint "Resistor_THT:R_Axial_DIN0411_L9.9mm_D3.6mm_P12.70mm_Horizontal")
+			(footprint "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P7.62mm_Horizontal")
 			(fields
 				(field
-					(name "Footprint") "Resistor_THT:R_Axial_DIN0411_L9.9mm_D3.6mm_P12.70mm_Horizontal")
+					(name "Footprint") "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P7.62mm_Horizontal")
 				(field
 					(name "Datasheet")
 				)
@@ -2866,7 +2866,7 @@
 				(names "/")
 				(tstamps "/")
 			)
-			(tstamps "77a9e6ac-b92f-448b-b21b-2374a7f52753")
+			(tstamps "9889dd6f-fc10-4a90-85f9-f97477c223c8")
 			(units
 				(unit
 					(name "A")
@@ -2884,10 +2884,10 @@
 		(comp
 			(ref "R9")
 			(value "330R")
-			(footprint "Resistor_THT:R_Axial_DIN0411_L9.9mm_D3.6mm_P12.70mm_Horizontal")
+			(footprint "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P7.62mm_Horizontal")
 			(fields
 				(field
-					(name "Footprint") "Resistor_THT:R_Axial_DIN0411_L9.9mm_D3.6mm_P12.70mm_Horizontal")
+					(name "Footprint") "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P7.62mm_Horizontal")
 				(field
 					(name "Datasheet")
 				)
@@ -2920,7 +2920,7 @@
 				(names "/")
 				(tstamps "/")
 			)
-			(tstamps "f1d0b0ba-fcd2-4d49-b14c-973f2133a957")
+			(tstamps "e9d40392-6b87-4f41-b13f-cc2dbf15376d")
 			(units
 				(unit
 					(name "A")
@@ -2938,10 +2938,10 @@
 		(comp
 			(ref "R10")
 			(value "330R")
-			(footprint "Resistor_THT:R_Axial_DIN0411_L9.9mm_D3.6mm_P12.70mm_Horizontal")
+			(footprint "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P7.62mm_Horizontal")
 			(fields
 				(field
-					(name "Footprint") "Resistor_THT:R_Axial_DIN0411_L9.9mm_D3.6mm_P12.70mm_Horizontal")
+					(name "Footprint") "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P7.62mm_Horizontal")
 				(field
 					(name "Datasheet")
 				)
@@ -2974,7 +2974,7 @@
 				(names "/")
 				(tstamps "/")
 			)
-			(tstamps "e1c10744-0202-4e04-bd44-7487e34270ab")
+			(tstamps "2ca95080-c5af-43b3-a439-af8937191f5a")
 			(units
 				(unit
 					(name "A")
@@ -2992,10 +2992,10 @@
 		(comp
 			(ref "R11")
 			(value "330R")
-			(footprint "Resistor_THT:R_Axial_DIN0411_L9.9mm_D3.6mm_P12.70mm_Horizontal")
+			(footprint "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P7.62mm_Horizontal")
 			(fields
 				(field
-					(name "Footprint") "Resistor_THT:R_Axial_DIN0411_L9.9mm_D3.6mm_P12.70mm_Horizontal")
+					(name "Footprint") "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P7.62mm_Horizontal")
 				(field
 					(name "Datasheet")
 				)
@@ -3028,7 +3028,7 @@
 				(names "/")
 				(tstamps "/")
 			)
-			(tstamps "dbd8f635-b44f-447b-bc43-6a9981360389")
+			(tstamps "794597b8-63b8-41a6-9738-564f3e088e57")
 			(units
 				(unit
 					(name "A")
@@ -3046,10 +3046,10 @@
 		(comp
 			(ref "R12")
 			(value "330R")
-			(footprint "Resistor_THT:R_Axial_DIN0411_L9.9mm_D3.6mm_P12.70mm_Horizontal")
+			(footprint "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P7.62mm_Horizontal")
 			(fields
 				(field
-					(name "Footprint") "Resistor_THT:R_Axial_DIN0411_L9.9mm_D3.6mm_P12.70mm_Horizontal")
+					(name "Footprint") "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P7.62mm_Horizontal")
 				(field
 					(name "Datasheet")
 				)
@@ -3082,7 +3082,7 @@
 				(names "/")
 				(tstamps "/")
 			)
-			(tstamps "f869ebe1-97bd-430a-814c-10d2e113f291")
+			(tstamps "ef96705f-4a58-449a-a375-24a3d0123e4b")
 			(units
 				(unit
 					(name "A")
@@ -3100,10 +3100,10 @@
 		(comp
 			(ref "R13")
 			(value "330R")
-			(footprint "Resistor_THT:R_Axial_DIN0411_L9.9mm_D3.6mm_P12.70mm_Horizontal")
+			(footprint "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P7.62mm_Horizontal")
 			(fields
 				(field
-					(name "Footprint") "Resistor_THT:R_Axial_DIN0411_L9.9mm_D3.6mm_P12.70mm_Horizontal")
+					(name "Footprint") "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P7.62mm_Horizontal")
 				(field
 					(name "Datasheet")
 				)
@@ -3136,7 +3136,7 @@
 				(names "/")
 				(tstamps "/")
 			)
-			(tstamps "84e9cc59-7398-4ea0-8e62-ab6216224076")
+			(tstamps "e82d5f74-09e0-49c9-9e03-78e5b2b6416c")
 			(units
 				(unit
 					(name "A")
@@ -3154,10 +3154,10 @@
 		(comp
 			(ref "R14")
 			(value "220R")
-			(footprint "Resistor_THT:R_Axial_DIN0411_L9.9mm_D3.6mm_P12.70mm_Horizontal")
+			(footprint "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P7.62mm_Horizontal")
 			(fields
 				(field
-					(name "Footprint") "Resistor_THT:R_Axial_DIN0411_L9.9mm_D3.6mm_P12.70mm_Horizontal")
+					(name "Footprint") "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P7.62mm_Horizontal")
 				(field
 					(name "Datasheet")
 				)
@@ -3190,7 +3190,7 @@
 				(names "/")
 				(tstamps "/")
 			)
-			(tstamps "083440a6-a63b-4718-aa2b-35e25d89006b")
+			(tstamps "bc4ec9de-bfdd-4b24-aebd-a0c95128f572")
 			(units
 				(unit
 					(name "A")
@@ -3208,10 +3208,10 @@
 		(comp
 			(ref "R15")
 			(value "220R")
-			(footprint "Resistor_THT:R_Axial_DIN0411_L9.9mm_D3.6mm_P12.70mm_Horizontal")
+			(footprint "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P7.62mm_Horizontal")
 			(fields
 				(field
-					(name "Footprint") "Resistor_THT:R_Axial_DIN0411_L9.9mm_D3.6mm_P12.70mm_Horizontal")
+					(name "Footprint") "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P7.62mm_Horizontal")
 				(field
 					(name "Datasheet")
 				)
@@ -3244,7 +3244,7 @@
 				(names "/")
 				(tstamps "/")
 			)
-			(tstamps "94290f0e-e4b1-42b7-a232-d2ff45134c3a")
+			(tstamps "a5c2a2c7-8b0b-4c2f-8004-5e832955a6c7")
 			(units
 				(unit
 					(name "A")
@@ -3262,10 +3262,10 @@
 		(comp
 			(ref "R16")
 			(value "10k")
-			(footprint "Resistor_THT:R_Axial_DIN0411_L9.9mm_D3.6mm_P12.70mm_Horizontal")
+			(footprint "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P7.62mm_Horizontal")
 			(fields
 				(field
-					(name "Footprint") "Resistor_THT:R_Axial_DIN0411_L9.9mm_D3.6mm_P12.70mm_Horizontal")
+					(name "Footprint") "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P7.62mm_Horizontal")
 				(field
 					(name "Datasheet")
 				)
@@ -3298,7 +3298,7 @@
 				(names "/")
 				(tstamps "/")
 			)
-			(tstamps "3def2626-8561-4b67-af76-aec8999cf35e")
+			(tstamps "067215fe-65d3-4255-a30a-3976169191d9")
 			(units
 				(unit
 					(name "A")
@@ -3316,10 +3316,10 @@
 		(comp
 			(ref "R17")
 			(value "10k")
-			(footprint "Resistor_THT:R_Axial_DIN0411_L9.9mm_D3.6mm_P12.70mm_Horizontal")
+			(footprint "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P7.62mm_Horizontal")
 			(fields
 				(field
-					(name "Footprint") "Resistor_THT:R_Axial_DIN0411_L9.9mm_D3.6mm_P12.70mm_Horizontal")
+					(name "Footprint") "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P7.62mm_Horizontal")
 				(field
 					(name "Datasheet")
 				)
@@ -3352,7 +3352,7 @@
 				(names "/")
 				(tstamps "/")
 			)
-			(tstamps "d18d4239-58eb-4fa8-a97a-ba948e26e5f0")
+			(tstamps "c11cb3d3-2bad-480d-b0ae-9c944d5508ca")
 			(units
 				(unit
 					(name "A")
@@ -3370,10 +3370,10 @@
 		(comp
 			(ref "R18")
 			(value "4k7")
-			(footprint "Resistor_THT:R_Axial_DIN0411_L9.9mm_D3.6mm_P12.70mm_Horizontal")
+			(footprint "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P7.62mm_Horizontal")
 			(fields
 				(field
-					(name "Footprint") "Resistor_THT:R_Axial_DIN0411_L9.9mm_D3.6mm_P12.70mm_Horizontal")
+					(name "Footprint") "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P7.62mm_Horizontal")
 				(field
 					(name "Datasheet")
 				)
@@ -3406,7 +3406,7 @@
 				(names "/")
 				(tstamps "/")
 			)
-			(tstamps "9e710960-f0d0-49b4-9d6c-9195c8dc6993")
+			(tstamps "1f085147-d4ae-4dc0-8598-979e4d9b1ff2")
 			(units
 				(unit
 					(name "A")
@@ -3424,10 +3424,10 @@
 		(comp
 			(ref "R19")
 			(value "220R")
-			(footprint "Resistor_THT:R_Axial_DIN0411_L9.9mm_D3.6mm_P12.70mm_Horizontal")
+			(footprint "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P7.62mm_Horizontal")
 			(fields
 				(field
-					(name "Footprint") "Resistor_THT:R_Axial_DIN0411_L9.9mm_D3.6mm_P12.70mm_Horizontal")
+					(name "Footprint") "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P7.62mm_Horizontal")
 				(field
 					(name "Datasheet")
 				)
@@ -3460,7 +3460,7 @@
 				(names "/")
 				(tstamps "/")
 			)
-			(tstamps "b7d56f83-5090-4cb4-8ec6-7f14e2e6213a")
+			(tstamps "3bb17851-f324-4c99-bfa1-6e19e21769b7")
 			(units
 				(unit
 					(name "A")
@@ -3478,10 +3478,10 @@
 		(comp
 			(ref "R20")
 			(value "1k")
-			(footprint "Resistor_THT:R_Axial_DIN0411_L9.9mm_D3.6mm_P12.70mm_Horizontal")
+			(footprint "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P7.62mm_Horizontal")
 			(fields
 				(field
-					(name "Footprint") "Resistor_THT:R_Axial_DIN0411_L9.9mm_D3.6mm_P12.70mm_Horizontal")
+					(name "Footprint") "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P7.62mm_Horizontal")
 				(field
 					(name "Datasheet")
 				)
@@ -3514,7 +3514,7 @@
 				(names "/")
 				(tstamps "/")
 			)
-			(tstamps "a827d63b-07dd-4bf5-b86f-fb254e8d0b3e")
+			(tstamps "9bdcdafe-a1ac-4af6-9a72-e1108d0ecf94")
 			(units
 				(unit
 					(name "A")
@@ -3532,10 +3532,10 @@
 		(comp
 			(ref "R21")
 			(value "6k8")
-			(footprint "Resistor_THT:R_Axial_DIN0411_L9.9mm_D3.6mm_P12.70mm_Horizontal")
+			(footprint "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P7.62mm_Horizontal")
 			(fields
 				(field
-					(name "Footprint") "Resistor_THT:R_Axial_DIN0411_L9.9mm_D3.6mm_P12.70mm_Horizontal")
+					(name "Footprint") "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P7.62mm_Horizontal")
 				(field
 					(name "Datasheet")
 				)
@@ -3568,7 +3568,7 @@
 				(names "/")
 				(tstamps "/")
 			)
-			(tstamps "113a4e50-727d-4403-a320-8c325fb3cedd")
+			(tstamps "da199279-fcbc-4844-bc43-78170b870a90")
 			(units
 				(unit
 					(name "A")
@@ -3586,10 +3586,10 @@
 		(comp
 			(ref "R22")
 			(value "10k")
-			(footprint "Resistor_THT:R_Axial_DIN0411_L9.9mm_D3.6mm_P12.70mm_Horizontal")
+			(footprint "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P7.62mm_Horizontal")
 			(fields
 				(field
-					(name "Footprint") "Resistor_THT:R_Axial_DIN0411_L9.9mm_D3.6mm_P12.70mm_Horizontal")
+					(name "Footprint") "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P7.62mm_Horizontal")
 				(field
 					(name "Datasheet")
 				)
@@ -3622,7 +3622,7 @@
 				(names "/")
 				(tstamps "/")
 			)
-			(tstamps "bb4d3e3d-bb71-4fae-b34c-3fc71b149b16")
+			(tstamps "eeaafeb0-3a62-4009-acd7-7067fa81e22e")
 			(units
 				(unit
 					(name "A")
@@ -3640,10 +3640,10 @@
 		(comp
 			(ref "R23")
 			(value "22k")
-			(footprint "Resistor_THT:R_Axial_DIN0411_L9.9mm_D3.6mm_P12.70mm_Horizontal")
+			(footprint "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P7.62mm_Horizontal")
 			(fields
 				(field
-					(name "Footprint") "Resistor_THT:R_Axial_DIN0411_L9.9mm_D3.6mm_P12.70mm_Horizontal")
+					(name "Footprint") "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P7.62mm_Horizontal")
 				(field
 					(name "Datasheet")
 				)
@@ -3676,7 +3676,7 @@
 				(names "/")
 				(tstamps "/")
 			)
-			(tstamps "b4a45160-2cbc-4b14-8fdb-eff297e7c33d")
+			(tstamps "ab0ef4ff-6cd9-46b7-81ea-2468ea06e37d")
 			(units
 				(unit
 					(name "A")
@@ -3694,10 +3694,10 @@
 		(comp
 			(ref "R24")
 			(value "22k")
-			(footprint "Resistor_THT:R_Axial_DIN0411_L9.9mm_D3.6mm_P12.70mm_Horizontal")
+			(footprint "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P7.62mm_Horizontal")
 			(fields
 				(field
-					(name "Footprint") "Resistor_THT:R_Axial_DIN0411_L9.9mm_D3.6mm_P12.70mm_Horizontal")
+					(name "Footprint") "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P7.62mm_Horizontal")
 				(field
 					(name "Datasheet")
 				)
@@ -3730,7 +3730,7 @@
 				(names "/")
 				(tstamps "/")
 			)
-			(tstamps "013008b4-8744-4de8-b681-ae4272cbbbd9")
+			(tstamps "9126fe42-c62e-4678-b766-184c9b4b7762")
 			(units
 				(unit
 					(name "A")
@@ -3748,10 +3748,10 @@
 		(comp
 			(ref "R25")
 			(value "10k")
-			(footprint "Resistor_THT:R_Axial_DIN0411_L9.9mm_D3.6mm_P12.70mm_Horizontal")
+			(footprint "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P7.62mm_Horizontal")
 			(fields
 				(field
-					(name "Footprint") "Resistor_THT:R_Axial_DIN0411_L9.9mm_D3.6mm_P12.70mm_Horizontal")
+					(name "Footprint") "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P7.62mm_Horizontal")
 				(field
 					(name "Datasheet")
 				)
@@ -3784,7 +3784,7 @@
 				(names "/")
 				(tstamps "/")
 			)
-			(tstamps "04080cb0-3f79-48e9-9d0d-bd1dd845c792")
+			(tstamps "bd1e4597-7ddf-4d51-bc0c-cae948ce59a4")
 			(units
 				(unit
 					(name "A")
@@ -3802,10 +3802,10 @@
 		(comp
 			(ref "R26")
 			(value "10k")
-			(footprint "Resistor_THT:R_Axial_DIN0411_L9.9mm_D3.6mm_P12.70mm_Horizontal")
+			(footprint "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P7.62mm_Horizontal")
 			(fields
 				(field
-					(name "Footprint") "Resistor_THT:R_Axial_DIN0411_L9.9mm_D3.6mm_P12.70mm_Horizontal")
+					(name "Footprint") "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P7.62mm_Horizontal")
 				(field
 					(name "Datasheet")
 				)
@@ -3838,7 +3838,7 @@
 				(names "/")
 				(tstamps "/")
 			)
-			(tstamps "7557bac8-9462-42d3-bbb4-8b229c05952a")
+			(tstamps "ead4f6fe-d86b-4321-be45-79d58e10a88e")
 			(units
 				(unit
 					(name "A")
@@ -3856,10 +3856,10 @@
 		(comp
 			(ref "R27")
 			(value "100R")
-			(footprint "Resistor_THT:R_Axial_DIN0411_L9.9mm_D3.6mm_P12.70mm_Horizontal")
+			(footprint "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P7.62mm_Horizontal")
 			(fields
 				(field
-					(name "Footprint") "Resistor_THT:R_Axial_DIN0411_L9.9mm_D3.6mm_P12.70mm_Horizontal")
+					(name "Footprint") "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P7.62mm_Horizontal")
 				(field
 					(name "Datasheet")
 				)
@@ -3892,7 +3892,7 @@
 				(names "/")
 				(tstamps "/")
 			)
-			(tstamps "1769f68c-e597-49eb-8b14-3869e4fb78c9")
+			(tstamps "ed2ea4fa-bee9-431e-8d1e-85d021da7064")
 			(units
 				(unit
 					(name "A")
@@ -3910,10 +3910,10 @@
 		(comp
 			(ref "R28")
 			(value "100R")
-			(footprint "Resistor_THT:R_Axial_DIN0411_L9.9mm_D3.6mm_P12.70mm_Horizontal")
+			(footprint "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P7.62mm_Horizontal")
 			(fields
 				(field
-					(name "Footprint") "Resistor_THT:R_Axial_DIN0411_L9.9mm_D3.6mm_P12.70mm_Horizontal")
+					(name "Footprint") "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P7.62mm_Horizontal")
 				(field
 					(name "Datasheet")
 				)
@@ -3946,7 +3946,7 @@
 				(names "/")
 				(tstamps "/")
 			)
-			(tstamps "70f8fae0-26bd-4edd-8405-d9db2a7bd4d3")
+			(tstamps "9f19956f-adf0-4aeb-a03f-036cd48544be")
 			(units
 				(unit
 					(name "A")
@@ -3964,10 +3964,10 @@
 		(comp
 			(ref "R29")
 			(value "100R")
-			(footprint "Resistor_THT:R_Axial_DIN0411_L9.9mm_D3.6mm_P12.70mm_Horizontal")
+			(footprint "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P7.62mm_Horizontal")
 			(fields
 				(field
-					(name "Footprint") "Resistor_THT:R_Axial_DIN0411_L9.9mm_D3.6mm_P12.70mm_Horizontal")
+					(name "Footprint") "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P7.62mm_Horizontal")
 				(field
 					(name "Datasheet")
 				)
@@ -4000,7 +4000,7 @@
 				(names "/")
 				(tstamps "/")
 			)
-			(tstamps "68244909-e750-4f2f-868c-a2f816cf32e9")
+			(tstamps "28e721bc-88be-4435-932b-787ec380f7ee")
 			(units
 				(unit
 					(name "A")
@@ -4018,10 +4018,10 @@
 		(comp
 			(ref "R30")
 			(value "100R")
-			(footprint "Resistor_THT:R_Axial_DIN0411_L9.9mm_D3.6mm_P12.70mm_Horizontal")
+			(footprint "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P7.62mm_Horizontal")
 			(fields
 				(field
-					(name "Footprint") "Resistor_THT:R_Axial_DIN0411_L9.9mm_D3.6mm_P12.70mm_Horizontal")
+					(name "Footprint") "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P7.62mm_Horizontal")
 				(field
 					(name "Datasheet")
 				)
@@ -4054,7 +4054,7 @@
 				(names "/")
 				(tstamps "/")
 			)
-			(tstamps "8dff97f7-0bce-4937-a510-c5e8b8cf104e")
+			(tstamps "088c7bfd-ef71-488a-90ff-707c95c98cac")
 			(units
 				(unit
 					(name "A")
@@ -4072,10 +4072,10 @@
 		(comp
 			(ref "R31")
 			(value "100R")
-			(footprint "Resistor_THT:R_Axial_DIN0411_L9.9mm_D3.6mm_P12.70mm_Horizontal")
+			(footprint "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P7.62mm_Horizontal")
 			(fields
 				(field
-					(name "Footprint") "Resistor_THT:R_Axial_DIN0411_L9.9mm_D3.6mm_P12.70mm_Horizontal")
+					(name "Footprint") "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P7.62mm_Horizontal")
 				(field
 					(name "Datasheet")
 				)
@@ -4108,7 +4108,7 @@
 				(names "/")
 				(tstamps "/")
 			)
-			(tstamps "5315141b-ae19-4751-bf62-017879f0e659")
+			(tstamps "a1190457-348a-4183-b354-7e63e31ec2c6")
 			(units
 				(unit
 					(name "A")
@@ -4126,10 +4126,10 @@
 		(comp
 			(ref "R32")
 			(value "100R")
-			(footprint "Resistor_THT:R_Axial_DIN0411_L9.9mm_D3.6mm_P12.70mm_Horizontal")
+			(footprint "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P7.62mm_Horizontal")
 			(fields
 				(field
-					(name "Footprint") "Resistor_THT:R_Axial_DIN0411_L9.9mm_D3.6mm_P12.70mm_Horizontal")
+					(name "Footprint") "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P7.62mm_Horizontal")
 				(field
 					(name "Datasheet")
 				)
@@ -4162,7 +4162,7 @@
 				(names "/")
 				(tstamps "/")
 			)
-			(tstamps "27ffbab1-9e2a-458a-9582-a713084f298e")
+			(tstamps "09dedd72-4f2e-41df-b472-306aae50fc84")
 			(units
 				(unit
 					(name "A")
@@ -4180,10 +4180,10 @@
 		(comp
 			(ref "R33")
 			(value "100R")
-			(footprint "Resistor_THT:R_Axial_DIN0411_L9.9mm_D3.6mm_P12.70mm_Horizontal")
+			(footprint "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P7.62mm_Horizontal")
 			(fields
 				(field
-					(name "Footprint") "Resistor_THT:R_Axial_DIN0411_L9.9mm_D3.6mm_P12.70mm_Horizontal")
+					(name "Footprint") "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P7.62mm_Horizontal")
 				(field
 					(name "Datasheet")
 				)
@@ -4216,7 +4216,7 @@
 				(names "/")
 				(tstamps "/")
 			)
-			(tstamps "665c58a7-9864-4779-bdf7-80616c54ee72")
+			(tstamps "e2f1e399-72e8-46a7-96a7-9732030c7468")
 			(units
 				(unit
 					(name "A")
@@ -4234,10 +4234,10 @@
 		(comp
 			(ref "R34")
 			(value "100R")
-			(footprint "Resistor_THT:R_Axial_DIN0411_L9.9mm_D3.6mm_P12.70mm_Horizontal")
+			(footprint "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P7.62mm_Horizontal")
 			(fields
 				(field
-					(name "Footprint") "Resistor_THT:R_Axial_DIN0411_L9.9mm_D3.6mm_P12.70mm_Horizontal")
+					(name "Footprint") "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P7.62mm_Horizontal")
 				(field
 					(name "Datasheet")
 				)
@@ -4270,7 +4270,7 @@
 				(names "/")
 				(tstamps "/")
 			)
-			(tstamps "419ecc57-e854-4d99-b12b-9f8cf3593e43")
+			(tstamps "b4a19f5f-ee21-4b2a-81dd-47c8f7151824")
 			(units
 				(unit
 					(name "A")
@@ -4324,7 +4324,7 @@
 				(names "/")
 				(tstamps "/")
 			)
-			(tstamps "7cc837a4-a4fa-42d1-90f8-eced5c5c2996")
+			(tstamps "06976f70-d4f6-4256-bc90-8160e3857f87")
 			(units
 				(unit
 					(name "A")
@@ -4381,7 +4381,7 @@
 				(names "/")
 				(tstamps "/")
 			)
-			(tstamps "ac17ff65-cfa2-46b1-9853-a323a54576bc")
+			(tstamps "df7ad3ac-e038-4211-ae71-698e17a404f2")
 			(units
 				(unit
 					(name "A")
@@ -4434,7 +4434,7 @@
 				(names "/")
 				(tstamps "/")
 			)
-			(tstamps "043001bf-3d78-4b0e-b319-d7506f950bfd")
+			(tstamps "d189a936-0cb7-4bf8-a9d3-4953df96fc0d")
 			(units
 				(unit
 					(name "A")
@@ -4488,7 +4488,7 @@
 				(names "/")
 				(tstamps "/")
 			)
-			(tstamps "f723bef1-3f65-43d4-b75c-16a9c9e65e48")
+			(tstamps "40b4f907-700d-40a2-bd41-3a773d4e6645")
 			(units
 				(unit
 					(name "A")
@@ -4544,7 +4544,7 @@
 				(names "/")
 				(tstamps "/")
 			)
-			(tstamps "1b03696c-525a-45fc-bcd6-3235fa66c19f")
+			(tstamps "85a21615-bc14-47d1-ada8-1a6e4c0ad2b4")
 			(units
 				(unit
 					(name "A")
@@ -4594,7 +4594,7 @@
 				(names "/")
 				(tstamps "/")
 			)
-			(tstamps "77da1326-1bc4-4421-8c93-98664acd05aa")
+			(tstamps "42634ba5-5195-4bfc-8892-a2e9ebf27d88")
 			(units
 				(unit
 					(name "A")
@@ -4648,7 +4648,7 @@
 				(names "/")
 				(tstamps "/")
 			)
-			(tstamps "63afd288-3a7a-4b30-b1cf-23d066bd4cf6")
+			(tstamps "3f348ac4-3636-4bb3-aa8e-66c0dd020f92")
 			(units
 				(unit
 					(name "A")
@@ -4756,7 +4756,7 @@
 				(names "/")
 				(tstamps "/")
 			)
-			(tstamps "0c53f48a-cfe8-41ae-8c19-5d0c901a23c0")
+			(tstamps "f44c99e6-0a8d-47d2-bf6e-6f65e1fb0399")
 			(units
 				(unit
 					(name "A")
@@ -4864,7 +4864,7 @@
 				(names "/")
 				(tstamps "/")
 			)
-			(tstamps "19f91ede-1fe7-4847-ba11-37bf300ceb88")
+			(tstamps "644744ee-1855-4c64-ad72-8f947d304e95")
 			(units
 				(unit
 					(name "A")
@@ -4972,7 +4972,7 @@
 				(names "/")
 				(tstamps "/")
 			)
-			(tstamps "a65f5606-bfc7-429f-87bc-6d3c5f8d39eb")
+			(tstamps "a1154bca-91b0-464e-a521-a567342d7aec")
 			(units
 				(unit
 					(name "A")
@@ -5080,9 +5080,9 @@
 				(names "/")
 				(tstamps "/")
 			)
-			(tstamps "dd77b5d8-b069-4dde-8930-11fcc8d18d91" "a71f5239-0886-4e8b-8421-fc60252a95e2"
-				"b0f4225a-9a82-4b69-a30f-c23a563c8353" "6e7ab0c7-a186-4bd1-a130-0a5e2cf6a5f5"
-				"6ca420f9-961a-466f-81c6-3967fd7de20f"
+			(tstamps "93c8ec3f-4d88-497f-883f-00922f758da7" "7e5624e4-5893-4652-84e9-85b8c9c6bb34"
+				"ccabb494-02f1-4b61-ad81-981a3216b5ca" "b6fb469d-e602-4953-bd54-53e54066cb55"
+				"38cfb547-4bac-4913-ba6d-8f22b9364f98"
 			)
 			(units
 				(unit
@@ -5193,8 +5193,8 @@
 				(names "/")
 				(tstamps "/")
 			)
-			(tstamps "d9156b99-0abc-4fca-a22e-6a8860ea1d71" "515c5494-f9cf-4643-b596-a73eb658b4ee"
-				"2057be6e-2d8b-4148-a9c8-4d60a110f146"
+			(tstamps "d3185c93-fa18-4257-9bc4-4701afea665e" "d6374ec8-7ca3-458c-8ecb-c2059d40191c"
+				"7161cef7-06d4-4300-8e9a-a96d66acbc13"
 			)
 			(units
 				(unit

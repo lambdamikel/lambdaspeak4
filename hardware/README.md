@@ -149,6 +149,15 @@ Nothing here is placed by hand, so the placer has to earn the layout:
   labels. The body is wide enough to hold them now, with the card-edge
   fingers moved out to the new edge.
 
+### Sourcing
+
+`gen_sch.py` carries a `LINKS` table which becomes each part's `Datasheet`
+field, so `lambdaspeak4-bom.csv` ships with the links in it. **Only links
+that have been followed and checked go in** — a wrong link in a bill of
+materials is worse than none, because it gets ordered from. Jellybeans carry
+none: the part number is the identifier. The full table, with the reasons,
+is in [`../docs/board.md`](../docs/board.md#where-the-parts-come-from).
+
 Library tables are project-local and use `${KIPRJMOD}`, so the paths travel
 between machines -- unlike the template this started from, which carried
 `C:/Users/...` and a duplicate library name.
