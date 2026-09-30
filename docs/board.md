@@ -869,7 +869,8 @@ does not need.
 | `D2` | 1 | `1N4148` | DO-35 | across `OK1`'s LED, reverse protection |
 | `R1`,`R2` | 2 | 1 kΩ | axial | PWM low-pass, series |
 | `R3` | 1 | 2.2 kΩ | axial | ROMDIS pull-down |
-| `R4`–`R13` | 10 | 330 Ω | axial, **DIN0207** | LED bar series — see Current budget |
+| `RN1` | 1 | 470 Ω | SIP-9 bussed, 8 resistors | LED bar series — see The LED resistors are a network |
+| `RN2` | 1 | 470 Ω | SIP-5 bussed, 2 of 4 used | the last two segments |
 | `R14`,`R15` | 2 | 220 Ω | axial | MIDI out |
 | `R16`,`R17` | 2 | 10 kΩ | axial | line out, tip and ring — summing, see Hearing the MP3 module |
 | `R18` | 1 | 4.7 kΩ | axial | fixed minimum in series with `RV2` |
@@ -924,23 +925,42 @@ reason. Nothing here comes close to ¼ W: the LED segments dissipate **2.4 mW**
 at 330 Ω and 2.7 mA, and `R27`–`R34` carry nothing at all except during the
 7 ns bus overlap.
 
-**Resistor networks were considered and mostly rejected.** Two runs are
-identical — `R4`–`R13` and `R27`–`R34` — and both could be one package:
+### The LED resistors are a network
+
+`RN1` is a **SIP-9 bussed network, 8 resistors**, and `RN2` a **SIP-5, 4
+resistors** of which two are used — ten segments between them, both 470 Ω,
+both out of an assortment already on the shelf. They replace what were ten
+discrete resistors.
+
+A bussed network needs all its resistors to share one node, and on the anode
+side they shared nothing: each sat between a different GPIO and a different
+anode. **They are on the cathode side now**, where all ten already meet at
+ground. Series is series and the LED cannot tell the difference; what it
+costs is the current limiting on the 8-bit output port, noted above.
+
+LambdaSpeak 3 used the same parts — `R_Network08` and `R_Network04` — at
+1 kΩ, but from a 5 V ATmega. At 3.3 V, 1 kΩ gives about 1.2 mA a segment,
+which is dim; 470 Ω restores it to roughly what LambdaSpeak 3 looked like.
+
+**`R27`–`R34` stay discrete**, and that is the other half of the decision:
+
+they cannot be a bussed network, because each one sits between a different
+connector pin and a different buffer pin and they share nothing. An
+**isolated** network is the only kind that would do, and those come out
+badly:
 
 | | part | cost | area |
 |---|---|---:|---:|
-| `R4`–`R13` as ten `DIN0207` | — | ~$0.30 | 292 mm² |
-| …as one bussed SIP-11 | `4611X-101-331LF` | $0.53 | **89 mm²** |
-| `R27`–`R34` as eight `DIN0207` | — | ~$0.25 | 234 mm² |
-| …as two isolated SIP-10 | `4610X-102-101` ×2 | $0.98 | 163 mm² |
-| …as one isolated 16-DIP | `4116R-1-101LF` | **$3.58** | ~140 mm², and DIP |
+| eight `DIN0207` *(what is built)* | — | ~$0.25 | 234 mm² |
+| two isolated SIP-10 | `4610X-102-101` ×2 | $0.98 | 163 mm² |
+| one isolated 16-DIP | `4116R-1-101LF` | **$3.58** | ~140 mm², and DIP |
 
-The isolated SIPs save 71 mm² for $0.98 and two odd parts to source, which is
-not worth it on a card this size. The bussed SIP-11 is the one that would pay
-— ten parts to one — **but only if `R4`–`R13` move to the LED cathode side**,
-so they share ground. That is electrically identical, and it costs the
-feature below: pull `DS1` and the socket would present raw GPIO rather than
-GPIO through 330 Ω. Not taken, for now.
+71 mm² for $0.98 and two parts to order is not worth it on a card this size,
+and the DIP is the expensive, space-hungry thing that made the question worth
+asking in the first place. There is also no clean KiCad pairing: the isolated
+symbol `R_Pack05` filters on `DIP*` and `SOIC*`, and the SIP footprints are
+for the bussed `R_Network` symbols, so an isolated SIP would need a symbol
+drawn by hand against a pin-pairing the datasheet does not spell out.
 
 ## Where the parts come from
 
@@ -981,8 +1001,15 @@ not used here, so those two pads stay unconnected — which is exactly what
 `TRSMIDI` does, with the same plain `AudioJack3` symbol.
 
 **`DS1` goes in a socket, not soldered down.** Pull the bar out and the
-bottom eight segment pins are a general-purpose 8-bit output port for the
-CPC, which is what `&C4` echo-byte mode drives.
+segment pins are a general-purpose 8-bit output port for the CPC, which is
+what `&C4` echo-byte mode drives.
+
+**Those pins are raw GPIO, and that is new.** The series resistors used to
+sit between the GPIO and the anodes, so the port came out current-limited
+through 330 Ω. They are on the cathode side now -- see below -- which is
+what lets one network replace ten resistors, and it means the socket
+presents the GPIO directly. More drive, no protection: a short to ground on
+one of those pins is now the pin's problem.
 
 The 74LVC family is the right part for one specific reason, the same one
 Perfect Paul II gives: its inputs have no clamp diode to VCC, so a 3.3 V
@@ -1209,12 +1236,12 @@ charge.
 3.3 V behind about 170 Ω. That matters more than the resistor here, and it
 is what rules one colour out.
 
-| colour | Vf | 220 Ω | **330 Ω** | 470 Ω | 680 Ω |
+| colour | Vf | 220 Ω | 330 Ω | **470 Ω** | 680 Ω |
 |---|---:|---:|---:|---:|---:|
-| red, DC-10EWA | 1.95 V | 3.5 mA | **2.7 mA** | 2.1 mA | 1.6 mA |
-| yellow, DC-10YWA | 2.10 V | 3.1 mA | **2.4 mA** | 1.9 mA | 1.4 mA |
-| green, DC-10GWA | 2.20 V | 2.8 mA | **2.2 mA** | 1.7 mA | 1.3 mA |
-| blue, InGaN | ~3.2 V | 0.3 mA | **0.2 mA** | 0.2 mA | dark |
+| red, DC-10EWA | 1.95 V | 3.5 mA | 2.7 mA | **2.1 mA** | 1.6 mA |
+| yellow, DC-10YWA | 2.10 V | 3.1 mA | 2.4 mA | **1.9 mA** | 1.4 mA |
+| green, DC-10GWA | 2.20 V | 2.8 mA | 2.2 mA | **1.7 mA** | 1.3 mA |
+| blue, InGaN | ~3.2 V | 0.3 mA | 0.2 mA | **0.2 mA** | dark |
 
 **Red, yellow, green and orange all work. Blue does not.** Blue and
 "pure green" are InGaN parts with a forward voltage around 3.2 V, which is
@@ -1225,16 +1252,18 @@ to drive the segments from +5 V through a 74HCT buffer -- HCT input
 thresholds are TTL, so 3.3 V drives them -- at the cost of two more SOIC-20
 packages for ten channels.
 
-**330 Ω**, then: 2.2-2.7 mA a segment on any of the workable colours, which
-is bright on a modern bar, and 27 mA with all ten lit -- about a quarter of
-the budget. The pins stay on the 4 mA drive setting, which `led_hw.c` now
-sets explicitly so nobody raises it to 12 mA without meaning to.
+**470 Ω**, then: 1.7-2.1 mA a segment on any of the workable colours and
+about **20 mA** with all ten lit. 330 Ω would be a shade brighter, but 470 Ω
+is what `RN1`/`RN2` are, and they are what is already in the drawer -- see
+*The LED resistors are a network*. The pins stay on the 4 mA drive setting,
+which `led_hw.c` sets explicitly so nobody raises it to 12 mA without
+meaning to.
 
 All ten really can be lit together: five meter segments at full scale plus
 `01111` for LambdaDrum is nine, and `&C4` with `0xFF` up is eight plus two
 mode lights.
 
-Against a 300 mA module regulator, 27 mA of LEDs alongside the
+Against a 300 mA module regulator, 20 mA of LEDs alongside the
 RP2350 running DECtalk leaves plenty. The +5 V side is still the unmeasured
 one, because the amplifier dominates it.
 

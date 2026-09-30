@@ -224,10 +224,23 @@ nets += [("J6.4","MIDI_IN_A"), ("R19.1","MIDI_IN_A"), ("R19.2","OK1_ANODE"),
          ("R15.1","GP30"), ("R15.2","J7_5"), ("J7.5","J7_5"),
          ("J7.2","GND")]
 
-# --- LED bar, ten segments, common cathode to GND --------------------------
+# --- LED bar, ten segments, series resistors on the cathode side -----------
+# The resistors sit between the cathodes and ground, not between the GPIO and
+# the anodes. Series is series and the LED cannot tell the difference, but on
+# this side all ten share one node -- ground -- which is what lets a single
+# bussed network replace ten discrete resistors: RN1 pin 1 is the common bus.
+#
+# The cost is the trick in board.md: pull DS1 out of its socket and the
+# segment pins are an 8-bit output port. They used to present GPIO through
+# 330 ohm, current-limited; now they present the GPIO directly.
+# Two networks rather than one eleven-pin part, because a SIP-9 and a SIP-5
+# are what is already in the parts drawer: eight segments on RN1, two on RN2.
 for i in range(10):
-    nets += [(f"R{4+i}.1", f"GP{35+i}"), (f"R{4+i}.2", f"DS1_{i}"),
-             (f"DS1.{i+1}", f"DS1_{i}"), (f"DS1.{i+11}", "GND")]
+    rn, pin = ("RN1", i + 2) if i < 8 else ("RN2", i - 8 + 2)
+    nets += [(f"DS1.{i+1}",  f"GP{35+i}"),           # GPIO straight to the anode
+             (f"DS1.{i+11}", f"DS1_K{i}"),           # and out via the network
+             (f"{rn}.{pin}", f"DS1_K{i}")]
+nets += [("RN1.1", "GND"), ("RN2.1", "GND")]         # the common buses
 
 # --- power -----------------------------------------------------------------
 # D1's cathode goes to VBUS, which is the module's 5 V input and the only

@@ -34,6 +34,10 @@ PARTS = {
  "U4": ("ls4:74LVC245_A2B", "74LVC245", "Package_SO:SOIC-20W_7.5x12.8mm_P1.27mm", 1),
  "U5": ("74xx:74LS32",  "74LVC32",  "Package_SO:SOIC-14_3.9x8.7mm_P1.27mm", 5),
  "OK1":("Isolator:6N138","6N138","Package_DIP:DIP-8_W7.62mm", 1),
+ # 470R from the SIP assortment already on the shelf -- SIP-9 and SIP-5,
+ # bussed, 1/8 W an element against the 1.9 mW each actually dissipates.
+ "RN1":("Device:R_Network08","470R","Resistor_THT:R_Array_SIP9",1),
+ "RN2":("Device:R_Network04","470R","Resistor_THT:R_Array_SIP5",1),
  "DS1":("bargraph:LED_Bargraph_10","LED_Bargraph_10","Package_DIP:DIP-20_W7.62mm_Socket",1),
  "J6": ("Connector:DIN-5_180degree","MIDI IN","ls4:MIDI_DIN5",1),
  "J7": ("Connector:DIN-5_180degree","MIDI OUT","ls4:MIDI_DIN5",1),
@@ -62,7 +66,6 @@ RVALS = {"R1":"1k","R2":"1k","R3":"2k2","R14":"220R","R15":"220R",
          "R16":"10k","R17":"10k","R18":"4k7","R19":"220R","R20":"1k",
          "R21":"6k8","R22":"10k","R23":"22k","R24":"22k","R25":"10k","R26":"10k"}
 for i in range(8): RVALS[f"R{27+i}"] = "100R"   # series, D0-D7
-for i in range(4,14): RVALS[f"R{i}"] = "330R"
 CVALS = {"C1":"10n","C2":"10n","C3":"10u","C9":"10u","C11":"47u","C12":"100n",
          "C13":"100n","C14":"10u","C16":"100n",
          # C15 and C17 sit in series with SOUND, whose DC bias comes from
@@ -243,7 +246,7 @@ GROUPS = [
  ("MIDI",      ["OK1","D2","R19","R20","R14","R15","J6","J7"]),
  ("Headers",   ["J2","J3","J5","J4","R21","R22","J11",
                 "J10","SW1","SW3","SW4","C12"]),
- ("LED bar",   ["DS1"] + [f"R{i}" for i in range(4,14)]),
+ ("LED bar",   ["DS1", "RN1", "RN2"]),
  ("Power",     ["D1","C9","C11","R3","C4","C5","C6","C7","C8","C10",
                 "C13","C14"]),
 ]
