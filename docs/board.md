@@ -1031,6 +1031,45 @@ carry no link because the part number is the identifier.
 `animated-speaking-cpc-vector-head` extracts the NRL letter-to-sound rules
 from, and what `|SAYSPO` is meant to replace — see this repository's README.
 
+## What it costs
+
+Rough, at hobby quantities, for one card. Two figures are researched — the
+module and `D3` — and the rest are typical prices; the MIDI sockets and the
+MX4 connector vary most by source.
+
+| | |
+|---|---:|
+| `A1` Core2350B, 0 MB PSRAM | $5.00 |
+| `U1`–`U4`, four 74LVC245 | $2.00 |
+| `J6`,`J7` MIDI DIN | $2.00 |
+| `J1` CPC MX4 connector | $1.50 |
+| `DS1` LED bar | $1.00 |
+| jacks, USB, trimmers, optocoupler | $2.60 |
+| switches, links, headers | $1.45 |
+| all 17 capacitors | $0.85 |
+| **all 24 resistors and both networks** | **$0.88** |
+| `D3` ESD array | $0.46 |
+| the rest | ~$1.50 |
+| DIP sockets for `DS1`, `U6`, `OK1` | ~$0.60 |
+| **board parts** | **≈ $20** |
+
+Then the things that are not on the schematic:
+
+| | |
+|---|---:|
+| the PCB | ~$10 |
+| YX5300 MP3 module | ~$5 |
+| ZS-042 DS3231 + LIR2032 | ~$2 |
+| micro SD card | whatever is in the drawer |
+| **a complete card** | **≈ $37** |
+
+Two things are worth reading off that table. The **passives are under $2 of
+it**, which is why the resistor-network exercise was never about money — it
+was about area, and there it paid: 292 mm² down to 89. And **the module and
+the connectors are most of the cost**, so the way to make this cheaper is
+not to shave the BOM but to build several boards at once, since the
+passives come in bags regardless.
+
 Off-board modules:
 
 | Qty | Part | Notes |
