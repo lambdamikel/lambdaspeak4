@@ -7,6 +7,7 @@
 "C15,C17","2u2","Capacitor_THT:C_Disc_D7.0mm_W2.5mm_P5.00mm","","2"
 "D1","1N5817","Diode_THT:D_DO-41_SOD81_P10.16mm_Horizontal","","1"
 "D2","1N4148","Diode_THT:D_DO-35_SOD27_P7.62mm_Horizontal","","1"
+"D3","USBLC6-2SC6","Package_TO_SOT_SMD:SOT-23-6","","1"
 "DS1","LED_Bargraph_10","Package_DIP:DIP-20_W7.62mm_Socket","","1"
 "J1","CPC_MX4","ls4:CPC464_CONNECTOR_3","","1"
 "J2","UART","Connector_PinHeader_2.54mm:PinHeader_1x04_P2.54mm_Vertical","","1"

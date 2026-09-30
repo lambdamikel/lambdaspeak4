@@ -95,6 +95,19 @@ nets += [("J10.1","VBUS"), ("J10.2","USB_DM"), ("J10.3","USB_DP"),
          ("J10.5","GND"), ("J10.Shield","GND"),
          ("SW4.1","BOOTSEL"), ("SW4.2","GND")]
 
+# D3, the ESD array across the data lines. A socket that gets plugged by
+# hand is the one place on this card a human can put two kilovolts, and the
+# USB is also the programming path -- lose it and recovery is SWD on J11.
+#
+# Pins 1 and 6 are the same line internally, 3 and 4 the other, so the
+# signal is meant to pass THROUGH it: route J10 to pin 1 and pin 6 onward to
+# the module, not as a stub. Same net either way; it is a layout instruction,
+# and it only works if the part sits right at the connector, so the
+# discharge never travels down the board.
+nets += [("D3.1","USB_DP"), ("D3.6","USB_DP"),
+         ("D3.3","USB_DM"), ("D3.4","USB_DM"),
+         ("D3.2","GND"),    ("D3.5","VBUS")]
+
 # --- the two reset buttons -------------------------------------------------
 # SW1 restarts this card only, by pulling the module's RUN low. SW3 restarts
 # the CPC, by pulling the bus reset line on connector pin 40. Expansion

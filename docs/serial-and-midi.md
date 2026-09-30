@@ -80,8 +80,9 @@ cd sp0256/host && make
 One UART, as on LambdaSpeak 3, shared four ways: `J4` for the MP3 module,
 `J2` for an FTDI cable, and the two MIDI sockets. Which one is fitted is a
 board decision, not a firmware one, since the protocol only ever exposes a
-single serial mode. There is GPIO spare for a second UART if it ever grows a
-way to choose.
+single serial mode. **There is no GPIO left for a second UART** — 47 of the
+48 are used, and the one that is not is GP47, which cannot be driven. See
+`docs/board.md`.
 
 `J4` runs from +5 V, so the module's TX comes back through `R21`/`R22`
 rather than straight into GP31, which is not 5 V tolerant. Its audio reaches

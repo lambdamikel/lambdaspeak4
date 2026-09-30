@@ -755,10 +755,13 @@ the circuit everyone copies.
 
 ## Serial, MP3 and MIDI
 
-One UART, shared four ways, as on LambdaSpeak 3 — where the MP3 module and
-an FTDI cable already share it. Whichever is fitted is a board decision,
-since the protocol exposes a single serial mode. There is GPIO spare for a
-second UART if it ever grows a way to choose.
+**One UART, shared four ways** — `J2` as a plain breakout, `J4` for the MP3
+module, and the two MIDI sockets. They are not four ports: GP30 and GP31
+land on all of them in parallel, so whichever is fitted is a board decision,
+and the protocol exposes a single serial mode. **There is no GPIO left for a second UART.** 47 of the 48 are used and
+GP47 is the one that is not, which cannot be driven — it reaches the
+Core2350B's header through `R11`, a 0 Ω link to `BOOTSEL`. An earlier draft
+said otherwise; it was written before `GP45` took the DS3231's `SQW`.
 
 MIDI in wants an optocoupler -- a 6N137, on the card's +5 V rail -- with the
 usual 220 Ω and diode; MIDI out wants two 220 Ω resistors. No breakout
@@ -912,7 +915,7 @@ does not need.
 | `J6`,`J7` | 2 | — | 5-pin DIN 180°, PCB mount | MIDI in (`J6`) and out (`J7`) |
 | `J9` | 1 | — | **Ledino KB3SPRS**, 3.5 mm stereo, horizontal | line out |
 | `J10` | 1 | — | **USB Micro-B receptacle**, 5-pin + 4 through-hole tabs | programming, console, bench power — see Programming |
-| `D3` | 0 | `USBLC6-2SC6` | SOT-23-6, **optional** | ESD array across `D+`/`D-` |
+| `D3` | 1 | `USBLC6-2SC6` | SOT-23-6 | ESD array across `D+`/`D-` — see Programming |
 | `J11` | 1 | — | 1 × 3 header | SWD: `SWD`, `SWCLK`, GND |
 | — | 1 | DIP-20 socket | for `DS1` | **required**, not optional — see The socket |
 | — | 1 | DIP-8 socket | for `OK1` | optional |
@@ -1004,12 +1007,16 @@ not used here, so those two pads stay unconnected — which is exactly what
 segment pins are a general-purpose 8-bit output port for the CPC, which is
 what `&C4` echo-byte mode drives.
 
-**Those pins are raw GPIO, and that is new.** The series resistors used to
-sit between the GPIO and the anodes, so the port came out current-limited
-through 330 Ω. They are on the cathode side now -- see below -- which is
-what lets one network replace ten resistors, and it means the socket
-presents the GPIO directly. More drive, no protection: a short to ground on
-one of those pins is now the pin's problem.
+**Those pins are raw GPIO, and that is deliberate.** The series resistors
+used to sit between the GPIO and the anodes, so the port came out
+current-limited through 330 Ω. They are on the cathode side now -- see
+below -- which is what lets one network replace ten resistors, and it means
+the socket presents the GPIO directly. More drive, no protection: a short to
+ground on one of those pins is the pin's problem.
+
+That was a deliberate trade, taken on the grounds that the port is a
+curiosity rather than a feature anyone is likely to use. If it ever matters,
+the fix is to go back to ten discrete resistors on the anode side.
 
 The 74LVC family is the right part for one specific reason, the same one
 Perfect Paul II gives: its inputs have no clamp diode to VCC, so a 3.3 V
@@ -1120,11 +1127,29 @@ its five signal pins will eventually tear off the board.
 **No series resistors needed.**  The module already has `R5` and `R7`, 27 Ω, between the RP2350B's USB pins
 and the header, so `D+` and `D-` go straight from the socket to `P2`.
 
-**ESD protection is optional and cheap.** A USB-rated diode array across
-`D+`/`D-` -- a `USBLC6-2SC6` or similar, SOT-23-6 -- is worth the footprint
-on a card that gets plugged and unplugged by hand. The RP2350 has some
-internal protection and boards like this routinely ship without any, so it
-is a judgement call rather than a requirement.
+**`D3` is the ESD array, and it is fitted.** A `USBLC6-2SC6` across
+`D+`/`D-`: ultra-low capacitance, about 1.5 pF, which is why it is that part
+and not any TVS diode -- full-speed USB will not tolerate the loading of a
+general-purpose one.
+
+A socket plugged by hand is the one place on this card a person can put two
+kilovolts, and USB is also the programming path: lose it and recovery is SWD
+on `J11` with a picoprobe. The Pico itself ships without one, so it is
+insurance rather than a requirement -- but it is $0.46, deep in stock
+everywhere, and adding it during layout is free.
+
+| pin | | pin | |
+|---|---|---|---|
+| 1 | `I/O1` — `D+` | 4 | `I/O2` — `D-` |
+| 2 | GND | 5 | `VBUS` |
+| 3 | `I/O2` — `D-` | 6 | `I/O1` — `D+` |
+
+**Pins 1 and 6 are the same node internally, and 3 and 4 the other**, so the
+signal is meant to pass *through*: route `J10` to pin 1 and pin 6 onward to
+the module rather than hanging it off as a stub. Electrically it is one net
+either way -- this is a layout instruction, and it only earns its keep if the
+part sits right at the connector so the discharge never travels down the
+board.
 
 **Power sorts itself out.** `D1`, the Schottky carrying the CPC's +5 V into
 the card, blocks the reverse path -- so with USB plugged in, USB supplies
