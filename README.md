@@ -121,22 +121,31 @@ built yet, and nothing here has met a CPC.
 
 Nothing here is started; it is the list rather than a plan.
 
-**Text-to-speech for the SP0256-AL2 modes.** `&ED` and `&EC` take allophone
-*bytes* today, so the CPC has to spell everything out in SSA-1 codes. Typing
-English and hearing the emulated SP0256 say it is the obvious missing piece,
-and it is something the real SSA-1 never had.
+### `|SAYSPO, "This is the navy text to speech"`
 
-The starting point is already in the tree. The vendored LPC core comes from
-**[GmEsoft/SP0256_CTS256A-AL2](https://github.com/GmEsoft/SP0256_CTS256A-AL2)**,
-and the CTS256A-AL2 is exactly this: the companion chip that turned ASCII
-into SP0256 allophones with a table of letter-to-sound rules. That repository
-has both halves and only the SP0256 one was taken. GPL-3, so the licence fits
-— see [`sp0256/vendor/README-VENDOR.md`](sp0256/vendor/README-VENDOR.md).
+`&ED` and `&EC` take allophone **bytes**, so the CPC has to spell everything
+out in SSA-1 codes. The want is an RSX that takes English and has the
+emulated SP0256 say it — and the point is that **neither the DK'tronics nor
+the SSA-1 ROM should be needed**. Their `|SAY` is the only way to do this
+today, and needing one of those ROMs fitted rather defeats emulating the
+chip.
 
-**Where it should live is open.** In the firmware it costs the CPC nothing
-and works from BASIC with no ROM fitted; in TFM's RSX ROM the rule table
-lives in the CPC's own memory and the firmware stays a speech engine. Worth
-deciding before writing any of it.
+The algorithm is the **NRL letter-to-sound rules** (US Naval Research
+Laboratory, Elovitz et al., 1976) — the same rules the 1985 Amstrad driver
+implements, and the standard way English becomes SP0256 allophones.
+
+**The rules have to be written fresh, and that is deliberate.** A CPC
+program of Michael's already does this, but by *extracting* Amstrad's 1985
+SSA-1 driver — relocating it, patching a `JP` over the routine that fed the
+chip, and calling its rule engine as a subroutine. That works, and it is
+third-party code. This repository carries no third-party binaries at all:
+the same rule that keeps the DECtalk core and TFM's RSX ROM out of it, see
+[`LICENSE-NOTE.md`](LICENSE-NOTE.md). The NRL report is a US Government
+work, so the *rules* are free to reimplement; the 1985 *binary* is not.
+
+**Where it lives is open.** In the firmware it costs the CPC nothing and
+works from BASIC with no ROM fitted; in the RSX ROM the rule table sits in
+the CPC's own memory and the firmware stays a speech engine.
 
 None of this touches DECtalk, which has letter-to-sound rules of its own and
 has always taken plain text.
