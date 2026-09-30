@@ -130,7 +130,7 @@ else lives from GP32 up.
 | GP32 | AUDIO | 8-bit PWM, 586 kHz carrier |
 | GP33/GP34 | SDA/SCL | DS3231 clock, on `J3` and `J5` |
 | GP35-GP44 | LED0-9 | the ten-segment bar; GP35-42 double as an 8-bit port |
-| GP45 | DS3231 `SQW` | on `J5`. Wired, not yet used by the firmware |
+| GP45 | — | **spare, and the only one.** Brought nowhere; it is on the module if wanted |
 | GP46 | /RSET | CPC pin 41, so a machine reset reaches the card as a signal |
 | GP47 | — | **not used.** PSRAM chip select, and tied to `BOOTSEL` through `R11` on the Core2350B — see below |
 | — | RUN | `SW1`, the card's own reset — a module pin, not a GPIO |
@@ -249,8 +249,8 @@ the ring rather than four connectors, and the numbering in that table came
 from a schematic rendering the document itself said was not clear enough to
 trust. A map read off the board supersedes it.
 
-**47 of the 48 are used** -- every GPIO except GP47 -- which is why the
-part is not negotiable either.
+**46 of the 48 are used**, which is why the part is not negotiable either.
+GP45 is spare and GP47 cannot be used at all -- see below.
 The CPC bus alone takes 30 -- sixteen address, eight data, /IORQ, /RD, /WR,
 DIR, /ROMEN and ROMDIS -- and audio, UART, I2C, the ten-segment bar and
 /RSET take the other sixteen. An RP2350**A** has 30 GPIO in total, so the
@@ -758,10 +758,10 @@ the circuit everyone copies.
 **One UART, shared four ways** — `J2` as a plain breakout, `J4` for the MP3
 module, and the two MIDI sockets. They are not four ports: GP30 and GP31
 land on all of them in parallel, so whichever is fitted is a board decision,
-and the protocol exposes a single serial mode. **There is no GPIO left for a second UART.** 47 of the 48 are used and
-GP47 is the one that is not, which cannot be driven — it reaches the
-Core2350B's header through `R11`, a 0 Ω link to `BOOTSEL`. An earlier draft
-said otherwise; it was written before `GP45` took the DS3231's `SQW`.
+and the protocol exposes a single serial mode. **There is still no GPIO for a second UART.** 46 of the 48 are used; of the
+two that are not, GP47 cannot be driven at all — it reaches the Core2350B's
+header through `R11`, a 0 Ω link to `BOOTSEL` — which leaves GP45, and a
+UART wants two pins.
 
 MIDI in wants an optocoupler -- a 6N137, on the card's +5 V rail -- with the
 usual 220 Ω and diode; MIDI out wants two 220 Ω resistors. No breakout
@@ -831,19 +831,24 @@ keep it: the **ZS-042**, a DS3231 with an AT24C32 alongside it, sold by
 HiLetgo among many others. `J5` follows its six-pin header in its own
 order — `32K SQW SCL SDA VCC GND` — so it plugs in the way it is labelled.
 
-`J3` already carries the bus, so what `J5` adds is that shape and the
-clock's two output pins — of which **only `SQW` is wired**, to GP45, the
-last free GPIO. It is the one worth having: an alarm line, or a hardware
-1 Hz tick that costs the firmware nothing. Nothing uses it today, and
-LambdaSpeak 3 never connected it either.
+**`J5` is four pins — `SCL SDA VCC GND` — and the module gets clipped.**
+The ZS-042's header is six, `32K SQW SCL SDA VCC GND`; LambdaSpeak 3 cut
+the first two off and used a four-pin header for the rest, mounted on the
+back of the board. Doing the same keeps that assembly, and it hands GP45
+back: it is now **the one genuinely free GPIO on the card**, since GP47
+cannot be used at all.
 
-**`32K` is left unconnected, and must be.** On the Core2350B GP47 reaches
-the header through `R11`, a 0 Ω link to `BOOTSEL`, and on the PSRAM
-variants it is the PSRAM chip select as well — which is why `main()` drives
-it high. The DS3231's `32K` is an open-drain output with a pull-up, so
-wiring it there would drag `BOOTSEL` low half of every cycle and put the
-chip into the bootloader at reset. LambdaSpeak 3 never used `32K` either,
-so nothing is lost.
+What is given up is `SQW` — an alarm line, or a hardware 1 Hz tick.
+LambdaSpeak 3 never used it and neither does this firmware. If it is ever
+wanted, the pin is still on the module: a six-pin header and a wire to
+GP45 brings it back.
+
+**`32K` could not have been used anyway.** The only pin left for it was
+GP47, and on the Core2350B that reaches the header through `R11`, a 0 Ω
+link to `BOOTSEL` — on the PSRAM variants it is the PSRAM chip select too,
+which is why `main()` drives it high. The DS3231's `32K` is an open-drain
+output with a pull-up, so wiring it there would have dragged `BOOTSEL` low
+half of every cycle and put the chip into the bootloader at reset.
 
 Two things about this board that are not about the header:
 
@@ -859,8 +864,14 @@ Two things about this board that are not about the header:
 The AT24C32 comes along for the ride at address 0x57 — 4 KB of non-volatile
 storage on a bus the card is already driving, should anything ever want it.
 
-Both modules connect with ordinary female-to-female leads rather than
-board-to-board, so a header whose silkscreen order does not match a
+**Both modules mount on the back of the card, on their pin headers alone**,
+which is how LambdaSpeak 3 did it. It is not elegant — a 49 mm MP3 board
+cantilevered off four pins is held by solder, not by design — but it is
+stable enough in practice and it costs nothing. If a build ever wants it
+firmer, the Catalex board has four M2 holes and the ZS-042 two, so standoffs
+are a later decision rather than a respin.
+
+Connected with female-to-female leads instead, so a header whose silkscreen order does not match a
 particular clone is an inconvenience, not a fault. **Worth a glance at your
 own board's silkscreen before routing**, all the same: these clones do vary,
 and it is the same trap the MIDI socket's pin order was.
@@ -922,7 +933,7 @@ does not need.
 | `J2` | 1 | — | 1 × 4 header | UART breakout: FTDI, or anything serial |
 | `J3` | 1 | — | 1 × 4 header | I2C breakout |
 | `J4` | 1 | — | 1 × 4 header | **MP3**, `TX RX VCC GND` from our side, **+5 V** |
-| `J5` | 1 | — | 1 × 6 header | **RTC**, ZS-042 order: `32K SQW SCL SDA VCC GND` |
+| `J5` | 1 | — | 1 × 4 header | **RTC**, `SCL SDA VCC GND` — clip `32K`/`SQW` off the module |
 | `J6`,`J7` | 2 | — | 5-pin DIN 180°, PCB mount | MIDI in (`J6`) and out (`J7`) |
 | `J9` | 1 | — | **Ledino KB3SPRS**, 3.5 mm stereo, horizontal | line out |
 | `J10` | 1 | — | **USB Micro-B receptacle**, 5-pin + 4 through-hole tabs | programming, console, bench power — see Programming |

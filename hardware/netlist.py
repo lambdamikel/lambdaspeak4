@@ -73,14 +73,18 @@ for p in (4,5,9,10,12,13):                        # unused gate inputs
 # --- the module ------------------------------------------------------------
 # Waveshare Core2350B: four 2x8 headers. P1 GPIO0-14, P3 GPIO15-29,
 # P4 GPIO30-44, P2 GPIO45/46/47 + power and USB.
-# GP47 is deliberately absent. On the Core2350B it reaches the header
+# GP45 and GP47 are deliberately absent. GP45 is simply spare -- the one
+# free GPIO on the card, brought nowhere so that ERC does not report a label
+# reaching a single pin. It is there on the module if anything ever needs it.
+#
+# GP47 is different: it cannot be used at all. On the Core2350B it reaches the header
 # through R11, a 0 ohm link to BOOTSEL, and on the PSRAM variants it is the
 # PSRAM chip select as well -- which is why main() drives it high and why
 # board.md calls GP45 the one genuinely free GPIO. Anything driving it from
 # outside, such as the DS3231's open-drain 32K output, would pull BOOTSEL
 # low half of every cycle and put the chip in the bootloader at reset.
 for gp in range(48):
-    if gp == 47: continue
+    if gp in (45, 47): continue
     nets.append((f"A1.GP{gp}", f"GP{gp}"))
 nets += [("A1.+3V3","+3V3"), ("A1.GND","GND"), ("A1.VBUS","VBUS"),
          ("A1.RUN","RUN"), ("A1.BOOTSEL","BOOTSEL"),
@@ -152,16 +156,19 @@ nets += [("J4.Pin_1","GP30"),   ("J4.Pin_2","MP3_TX"),
          ("R21.1","MP3_TX"),    ("R21.2","GP31"),
          ("R22.1","GP31"),      ("R22.2","GND")]
 
-# J5, the DS3231 module, in the ZS-042 board's own order so it plugs in the
-# way it is labelled: 32K, SQW, SCL, SDA, VCC, GND. J3 already carries the
-# bus; what this adds is the six-pin shape and the clock's two outputs.
-# SQW is the useful one -- an alarm, or a hardware 1 Hz tick -- and it and
-# 32K are what the two spare GPIO are for.
-# J5 pin 1 is the DS3231's 32K output and is left unconnected -- see the
-# note on GP47 above. LambdaSpeak 3 never used it either.
-nets += [("J5.Pin_2","GP45"),
-         ("J5.Pin_3","GP34"), ("J5.Pin_4","GP33"),
-         ("J5.Pin_5","+3V3"), ("J5.Pin_6","GND")]
+# J5, the DS3231 module: four pins, SCL SDA VCC GND.
+#
+# The ZS-042's header is six -- 32K, SQW, SCL, SDA, VCC, GND -- and
+# LambdaSpeak 3 clipped the first two off and used a four-pin header for
+# the rest. Doing the same here keeps the module mounting Michael already
+# uses, and it gives GP45 back: with 32K unusable (GP47 is linked to
+# BOOTSEL) and SQW now unwired, GP45 is the one genuinely free GPIO on the
+# card again.
+#
+# What is given up is SQW -- an alarm line, or a hardware 1 Hz tick.
+# LambdaSpeak 3 never used it, and nothing in this firmware does either.
+nets += [("J5.Pin_1","GP34"), ("J5.Pin_2","GP33"),     # SCL, SDA
+         ("J5.Pin_3","+3V3"), ("J5.Pin_4","GND")]
 
 # --- audio -----------------------------------------------------------------
 nets += [("R1.1","GP32"), ("R1.2","AUD_A"),

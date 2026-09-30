@@ -52,7 +52,7 @@ PARTS = {
  "J2": ("Connector_Generic:Conn_01x04","UART","Connector_PinHeader_2.54mm:PinHeader_1x04_P2.54mm_Vertical",1),
  "J3": ("Connector_Generic:Conn_01x04","I2C","Connector_PinHeader_2.54mm:PinHeader_1x04_P2.54mm_Vertical",1),
  "J4": ("Connector_Generic:Conn_01x04","MP3 YX5300","Connector_PinHeader_2.54mm:PinHeader_1x04_P2.54mm_Vertical",1),
- "J5": ("Connector_Generic:Conn_01x06","RTC DS3231","Connector_PinHeader_2.54mm:PinHeader_1x06_P2.54mm_Vertical",1),
+ "J5": ("Connector_Generic:Conn_01x04","RTC DS3231","Connector_PinHeader_2.54mm:PinHeader_1x04_P2.54mm_Vertical",1),
  "RV1":("Device:R_Potentiometer","20k", FP_POT,1),
  "RV2":("Device:R_Potentiometer","10k", FP_POT,1),
  "SW1":("Switch:SW_Push","Reset", FP_SW,1),

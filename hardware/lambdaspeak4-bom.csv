@@ -13,7 +13,7 @@
 "J2","UART","Connector_PinHeader_2.54mm:PinHeader_1x04_P2.54mm_Vertical","","1"
 "J3","I2C","Connector_PinHeader_2.54mm:PinHeader_1x04_P2.54mm_Vertical","","1"
 "J4","MP3 YX5300","Connector_PinHeader_2.54mm:PinHeader_1x04_P2.54mm_Vertical","https://www.amazon.com/DORHEA-YX5300-Control-Serial-Player/dp/B09QMBNKLT/","1"
-"J5","RTC DS3231","Connector_PinHeader_2.54mm:PinHeader_1x06_P2.54mm_Vertical","https://www.amazon.com/HiLetgo-AT24C32-Arduino-Without-Battery/dp/B00LX3V7F0/","1"
+"J5","RTC DS3231","Connector_PinHeader_2.54mm:PinHeader_1x04_P2.54mm_Vertical","https://www.amazon.com/HiLetgo-AT24C32-Arduino-Without-Battery/dp/B00LX3V7F0/","1"
 "J6","MIDI IN","ls4:MIDI_DIN5","","1"
 "J7","MIDI OUT","ls4:MIDI_DIN5","","1"
 "J8","MP3 in","Connector_Audio:Jack_3.5mm_Ledino_KB3SPRS_Horizontal","https://cdn-reichelt.de/documents/datenblatt/C160/KB3SPRS.pdf","1"
