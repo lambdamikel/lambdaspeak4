@@ -1070,6 +1070,46 @@ the connectors are most of the cost**, so the way to make this cheaper is
 not to shave the BOM but to build several boards at once, since the
 passives come in bags regardless.
 
+### Against LambdaSpeak 3
+
+Costed from LambdaSpeak 3's own bill of materials, at what it would take to
+build one **today** — not what it cost when it was built, since the SP0256
+has appreciated a great deal since.
+
+| | LambdaSpeak 3 | LambdaSpeak 4 |
+|---|---:|---:|
+| board parts | $80.78 | ≈ $20 |
+| off-board modules | $42.00 | $7.00 |
+| PCB | $10.00 | $10.00 |
+| **total** | **≈ $133** | **≈ $37** |
+
+The difference is almost entirely five parts:
+
+| | |
+|---:|---|
+| **$50** | `U4` **SP0256-AL2** — vintage, out of production. Emulated. |
+| **$35** | **Epson S1V30120** TTS click board. DECtalk in firmware. |
+| $7 | `U1` ATmega644P, DIP-40 |
+| $6 + $2.50 | `U2` XC9572 CPLD **and its PLCC-84 socket** |
+| $2.50 | `U3` 25LC1024 EEPROM |
+| **≈ $103** | **replaced by one $5 module** |
+
+**A single SP0256-AL2 now costs more than a whole LambdaSpeak 4.** At $50 it
+is not a component any more, it is a collectible, which is the strongest
+argument there is for emulating it rather than socketing it.
+
+The CPLD is the quieter saving. $6 for the chip is unremarkable; it was the
+PLCC-84 socket, the JTAG header and the toolchain around it that cost. PIO
+absorbs all of that — see [`pio-primer.md`](pio-primer.md).
+
+It is not a like-for-like comparison in the other direction either: this
+card also does expansion-ROM emulation, LambdaDrum, and MIDI in *and* out.
+
+**Treat the two figures as a ratio rather than as prices.** The $50 is
+Michael's; the $35 for the Epson board is an estimate and the softest number
+in either table. Both cards are costed on the same basis, so the comparison
+is sounder than either total.
+
 Off-board modules:
 
 | Qty | Part | Notes |

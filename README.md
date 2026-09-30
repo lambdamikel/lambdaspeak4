@@ -117,6 +117,26 @@ involved. [`docs/serial-and-midi.md`](docs/serial-and-midi.md).
 and parts list the firmware implies, with a bring-up order. Nothing has been
 built yet, and nothing here has met a CPC.
 
+## What it replaces
+
+Costed from both bills of materials, at what each takes to build today:
+
+| | LambdaSpeak 3 | LambdaSpeak 4 |
+|---|---:|---:|
+| board parts | $80.78 | ≈ $20 |
+| off-board modules | $42.00 | $7.00 |
+| PCB | $10.00 | $10.00 |
+| **total** | **≈ $133** | **≈ $37** |
+
+Five parts account for nearly all of it — the **SP0256-AL2** at ~$50, the
+**Epson S1V30120** TTS board at ~$35, an ATmega644P, an XC9572 CPLD with its
+PLCC-84 socket, and a 25LC1024 EEPROM. **About $103 of silicon, replaced by
+one $5 module.** A single vintage SP0256 now costs more than an entire
+LambdaSpeak 4, which is the best argument there is for emulating it.
+
+The detail, and what to trust in it, is in
+[`docs/board.md`](docs/board.md#against-lambdaspeak-3).
+
 ## Wanted next
 
 Nothing here is started; it is the list rather than a plan.
