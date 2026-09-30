@@ -117,6 +117,30 @@ involved. [`docs/serial-and-midi.md`](docs/serial-and-midi.md).
 and parts list the firmware implies, with a bring-up order. Nothing has been
 built yet, and nothing here has met a CPC.
 
+## Wanted next
+
+Nothing here is started; it is the list rather than a plan.
+
+**Text-to-speech for the SP0256-AL2 modes.** `&ED` and `&EC` take allophone
+*bytes* today, so the CPC has to spell everything out in SSA-1 codes. Typing
+English and hearing the emulated SP0256 say it is the obvious missing piece,
+and it is something the real SSA-1 never had.
+
+The starting point is already in the tree. The vendored LPC core comes from
+**[GmEsoft/SP0256_CTS256A-AL2](https://github.com/GmEsoft/SP0256_CTS256A-AL2)**,
+and the CTS256A-AL2 is exactly this: the companion chip that turned ASCII
+into SP0256 allophones with a table of letter-to-sound rules. That repository
+has both halves and only the SP0256 one was taken. GPL-3, so the licence fits
+— see [`sp0256/vendor/README-VENDOR.md`](sp0256/vendor/README-VENDOR.md).
+
+**Where it should live is open.** In the firmware it costs the CPC nothing
+and works from BASIC with no ROM fitted; in TFM's RSX ROM the rule table
+lives in the CPC's own memory and the firmware stays a speech engine. Worth
+deciding before writing any of it.
+
+None of this touches DECtalk, which has letter-to-sound rules of its own and
+has always taken plain text.
+
 ## Reading the PIO
 
 [`docs/pio-primer.md`](docs/pio-primer.md) explains what PIO is and how the
