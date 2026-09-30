@@ -45,7 +45,16 @@ def lvc245(ref, pairs, dir_net, oe="GND"):
 nets = []
 
 # U1  data bus, bidirectional, DIR from GP27
-nets += lvc245("U1", [(f"D{i}", f"GP{i}") for i in range(8)], "GP27")
+# U1's A side stops at D0_BUF..D7_BUF; R27-R34 carry it the rest of the way
+# to the connector. The reason is in board.md's routing checklist: the data
+# buffer's direction pin and the RP2350's own pin directions change on
+# adjacent PIO instructions, so for about 7 ns the buffer is enabled towards
+# the CPC while the chip's pins are still inputs. 100 ohms bounds a 5 V
+# contention to 50 mA, and against the bus's ~100 pF it costs 10 ns of edge
+# -- one percent of a 1 us CPC cycle.
+nets += lvc245("U1", [(f"D{i}_BUF", f"GP{i}") for i in range(8)], "GP27")
+for i in range(8):
+    nets += [(f"R{27+i}.1", f"D{i}_BUF"), (f"R{27+i}.2", f"D{i}")]
 # U2  A0-A7, U3  A8-A15, both CPC -> chip, so DIR tied for A->B
 nets += lvc245("U2", [(f"A{i}",  f"GP{8+i}")  for i in range(8)], "+3V3")
 nets += lvc245("U3", [(f"A{8+i}", f"GP{16+i}") for i in range(8)], "+3V3")
@@ -133,18 +142,40 @@ nets += [("J5.Pin_2","GP45"),
 # --- audio -----------------------------------------------------------------
 nets += [("R1.1","GP32"), ("R1.2","AUD_A"),
          ("C1.1","AUD_A"), ("C1.2","GND"),
-         ("R2.1","AUD_A"), ("R2.2","AUD_B"),
-         ("C2.1","AUD_B"), ("C2.2","SW2_2"),
+         ("R2.1","AUD_A"), ("R2.2","AUD_F"),
+         ("C2.1","AUD_F"), ("C2.2","SW2_2"),
          ("SW2.3","SW2_2"), ("SW2.4","GND"),
-         ("C3.1","AUD_B"), ("C3.2","AUD_OUT"),
+         ("C3.1","AUD_BUFA"), ("C3.2","AUD_OUT"),
          ("RV1.1","AUD_OUT"), ("RV1.3","GND"), ("RV1.2","AUD_LVL"),
          ("R16.1","AUD_LVL"), ("R16.2","J9_TIP"),
          ("R17.1","AUD_LVL"), ("R17.2","J9_RING"),
          ("J9.T","J9_TIP"), ("J9.R","J9_RING"), ("J9.S","GND"),
-         ("SW2.1","AUD_LVL"), ("SW2.2","SND_A"),
+         ("SW2.1","AUD_BUFB"), ("SW2.2","SND_A"),
          ("R18.1","SND_A"), ("R18.2","SND_B"),
          ("RV2.1","SND_B"), ("RV2.2","SND_B"), ("RV2.3","SND_C"),
          ("C15.1","SOUND"), ("C15.2","SND_C")]
+
+# --- the output buffer, and the two links that replace it ------------------
+# Two unity-gain followers, one per destination, both fed from the filter
+# node F. Without them the line out and the CPC injection both hang off
+# RV1's wiper and RV2 moves the line-out level by 2.9 dB; fed separately
+# from F they do not interact at all.
+#
+# LK1 and LK2 short F straight to the two output nodes, for a board built
+# without U6. That still splits the paths at F's 2 kohm rather than the
+# wiper's 5 kohm, which is 1.8 dB -- better than the arrangement they
+# replace. Fit the links or fit U6, never both: with the chip in, a link
+# would short its output back to the filter.
+#
+# The CPC path now carries the full filter output rather than RV1's
+# attenuated one, which is what LambdaSpeak 3 and FS do -- R18 + RV2 spans
+# 4.7-14.7 kohm around the 10 kohm both of them inject through.
+nets += [("U6.3","AUD_F"),  ("U6.1","AUD_BUFA"), ("U6.2","AUD_BUFA"),
+         ("U6.5","AUD_F"),  ("U6.7","AUD_BUFB"), ("U6.6","AUD_BUFB"),
+         ("U6.8","+3V3"),   ("U6.4","GND"),
+         ("C16.1","+3V3"),  ("C16.2","GND"),
+         ("LK1.Pin_1","AUD_F"), ("LK1.Pin_2","AUD_BUFA"),
+         ("LK2.Pin_1","AUD_F"), ("LK2.Pin_2","AUD_BUFB")]
 
 # --- the MP3 module's own audio, into the CPC ------------------------------
 # The YX5300 board brings its audio out on a headphone jack and nothing

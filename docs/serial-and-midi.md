@@ -1,9 +1,17 @@
 # Serial mode, the MP3 module, and MIDI
 
 These are one feature, not three. LambdaSpeak 3 has no MP3 command group and
-no MIDI command group, because it does not need them: the Catalex MP3 module
-is a UART device, MIDI is a UART at 31250 baud, and serial mode already
-speaks to whatever is on the port.
+no MIDI command group, because it does not need them: the MP3 module is a
+UART device, MIDI is a UART at 31250 baud, and serial mode already speaks to
+whatever is on the port.
+
+**The firmware therefore has no idea what an MP3 module is**, which is what
+makes the part replaceable. The frames come from the CPC; `&F1` is a
+transparent byte pipe. The module only has to be the chip the CPC-side
+software already talks to — the **YX5300**, which Catalex sold as *Serial
+MP3 Player v1.0* and which many others now clone unchanged. A DFPlayer Mini
+is the YX5200 and its frame carries two checksum bytes the YX5300's does
+not; see `docs/board.md`.
 
 That is worth stating plainly, because it is easy to plan a MIDI subsystem
 before noticing that `&FF 30 6` is all it takes.
@@ -69,11 +77,17 @@ cd sp0256/host && make
 
 ## The hardware
 
-One UART, as on LambdaSpeak 3, where the MP3 module and an FTDI cable share
-the same header. The MIDI header shares it too: which one is fitted is a
+One UART, as on LambdaSpeak 3, shared four ways: `J4` for the MP3 module,
+`J2` for an FTDI cable, and the two MIDI sockets. Which one is fitted is a
 board decision, not a firmware one, since the protocol only ever exposes a
 single serial mode. There is GPIO spare for a second UART if it ever grows a
 way to choose.
+
+`J4` runs from +5 V, so the module's TX comes back through `R21`/`R22`
+rather than straight into GP31, which is not 5 V tolerant. Its audio reaches
+the card on `J8`, a 3.5 mm socket, and from there both the CPC's SOUND pin
+and the line out. All of that is `docs/board.md`'s business, not the
+firmware's.
 
 MIDI in needs an optocoupler — a **6N137**, supplied from the card's +5 V
 rail with its output pulled up to +3.3 V — and MIDI out two resistors. That

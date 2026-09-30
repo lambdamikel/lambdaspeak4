@@ -29,13 +29,16 @@ PARTS = {
  "U4": ("ls4:74LVC245_A2B", "74LVC245", "Package_SO:SOIC-20W_7.5x12.8mm_P1.27mm", 1),
  "U5": ("74xx:74LS32",  "74LVC32",  "Package_SO:SOIC-14_3.9x8.7mm_P1.27mm", 5),
  "OK1":("Isolator:6N138","6N138","Package_DIP:DIP-8_W7.62mm", 1),
- "DS1":("bargraph:LED_Bargraph_10","LED_Bargraph_10","Package_DIP:DIP-20_W7.62mm",1),
+ "DS1":("bargraph:LED_Bargraph_10","LED_Bargraph_10","Package_DIP:DIP-20_W7.62mm_Socket",1),
  "J6": ("Connector:DIN-5_180degree","MIDI IN","ls4:MIDI_DIN5",1),
  "J7": ("Connector:DIN-5_180degree","MIDI OUT","ls4:MIDI_DIN5",1),
- "J8": ("Connector_Audio:AudioJack3","MP3 in","Connector_Audio:Jack_3.5mm_PJ320E_Horizontal",1),
- "J9": ("Connector_Audio:AudioJack3","Line out","Connector_Audio:Jack_3.5mm_PJ320E_Horizontal",1),
+ "J8": ("Connector_Audio:AudioJack3","MP3 in","Connector_Audio:Jack_3.5mm_Ledino_KB3SPRS_Horizontal",1),
+ "J9": ("Connector_Audio:AudioJack3","Line out","Connector_Audio:Jack_3.5mm_Ledino_KB3SPRS_Horizontal",1),
  "J11":("Connector_Generic:Conn_01x03","SWD","Connector_PinHeader_2.54mm:PinHeader_1x03_P2.54mm_Vertical",1),
+ "LK1":("Connector_Generic:Conn_01x02","bypass A","Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical",1),
+ "LK2":("Connector_Generic:Conn_01x02","bypass B","Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical",1),
  "LK3":("Connector_Generic:Conn_01x02","MP3 to CPC","Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical",1),
+ "U6": ("ls4:MCP6002","MCP6002","Package_DIP:DIP-8_W7.62mm_Socket",3),
  "J10":("Connector:USB_B_Micro","USB","Connector_USB:USB_Micro-B_Amphenol_10103594-0001LF_Horizontal",1),
  "J2": ("Connector_Generic:Conn_01x04","UART","Connector_PinHeader_2.54mm:PinHeader_1x04_P2.54mm_Vertical",1),
  "J3": ("Connector_Generic:Conn_01x04","I2C","Connector_PinHeader_2.54mm:PinHeader_1x04_P2.54mm_Vertical",1),
@@ -53,9 +56,14 @@ PARTS = {
 RVALS = {"R1":"1k","R2":"1k","R3":"2k2","R14":"220R","R15":"220R",
          "R16":"10k","R17":"10k","R18":"4k7","R19":"220R","R20":"1k",
          "R21":"6k8","R22":"10k","R23":"22k","R24":"22k","R25":"10k","R26":"10k"}
+for i in range(8): RVALS[f"R{27+i}"] = "100R"   # series, D0-D7
 for i in range(4,14): RVALS[f"R{i}"] = "330R"
 CVALS = {"C1":"10n","C2":"10n","C3":"10u","C9":"10u","C11":"47u","C12":"100n",
-         "C13":"100n","C14":"10u","C15":"10u","C17":"10u"}
+         "C13":"100n","C14":"10u","C16":"100n",
+         # C15 and C17 sit in series with SOUND, whose DC bias comes from
+         # the AY and is not a number we have. Non-polarised, so the
+         # answer does not matter: 2.2 uF into 4.7 k is a 15 Hz corner.
+         "C15":"2u2","C17":"2u2"}
 for r in ("C4","C5","C6","C7","C8","C10"): CVALS[r] = "100n"
 
 for r,v in RVALS.items(): PARTS[r] = ("Device:R", v, FP_R, 1)
@@ -91,7 +99,11 @@ def sides(lid):
            (min(xs), max(xs), min(ys), max(ys))
 
 # A global label is its text at 1.27 mm plus the hexagon's two points.
-CH, TAIL = 0.85, 3.2
+# 0.85 and 3.2 were the first estimate and they were mean: the hexagons of
+# adjacent columns ended up touching, which is only a drawing collision --
+# a label connects at its anchor alone, and the netlist diff proves nothing
+# merged -- but it made the sheet hard to read.
+CH, TAIL = 1.00, 5.0
 
 def label_room(ref):
     """How far this part's longest net name reaches past its pins.
@@ -199,11 +211,13 @@ def extent(ref):
 # neighbours so thoroughly that every pin shorted into one net.
 GROUPS = [
  ("CPC bus",   ["J1"]),
- ("Buffers",   ["U1","U2","U3","U4","U5"]),
+ ("Buffers",   ["U1","U2","U3","U4","U5"]
+               + [f"R{27+i}" for i in range(8)]),
  ("Module",    ["A1"]),
  ("Audio",     ["R1","C1","R2","C2","SW2","C3","RV1","R16","R17","J9",
                 "R18","RV2","C15",
-                "J8","R23","R24","LK3","C17","R25","R26"]),
+                "J8","R23","R24","LK3","C17","R25","R26",
+                "U6","C16","LK1","LK2"]),
  ("MIDI",      ["OK1","D2","R19","R20","R14","R15","J6","J7"]),
  ("Headers",   ["J2","J3","J5","J4","R21","R22","J11",
                 "J10","SW1","SW3","SW4","C12"]),
@@ -216,7 +230,7 @@ def place():
     """Stack each group into a column, wrapping when the page runs out."""
     # Labels now run outward from the pins, so a column needs clear space
     # either side of it -- a long net name like OK1_CATHODE is about 25 mm.
-    PAGE_H, TOP, GAP = 300.0, 22.0, 5.0
+    PAGE_H, TOP, GAP = 420.0, 22.0, 6.0
     LABEL_ROOM, GROUP_GAP = 2.0, 8.0    # extent() already includes label room
     out, x = {}, 22.0
     for _name, refs in GROUPS:
@@ -237,7 +251,7 @@ def place():
     # Centre the whole drawing on the sheet. The column packer works from a
     # corner, so without this the parts sit against the top-left edge with a
     # third of an A2 blank beside them.
-    SHEET_W, SHEET_H = 594.0, 420.0
+    SHEET_W, SHEET_H = 841.0, 594.0
     bx0 = min(v[0]-extent(r)[0]/2 for r,v in out.items())
     bx1 = max(v[0]+extent(r)[0]/2 for r,v in out.items())
     by0 = min(v[1]-extent(r)[1]/2 for r,v in out.items())
@@ -271,7 +285,7 @@ def main():
     pos = place()
     used = sorted({PARTS[r][0] for r in PARTS})
     L = ['(kicad_sch', '\t(version 20260306)', '\t(generator "lambdaspeak4")',
-         '\t(generator_version "10.0")', f'\t(uuid "{U()}")', '\t(paper "A2")',
+         '\t(generator_version "10.0")', f'\t(uuid "{U()}")', '\t(paper "A1")',
          '\t(lib_symbols']
     for lid in used:
         L.append(symlib.definition(lid))

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Derive a unidirectional '245 symbol from KiCad's bidirectional one.
+"""Build lib/ls4.kicad_sym: the symbols this project derives for itself.
 
 Three of the four buffers have DIR strapped to +3V3, so their A pins are
 inputs and their B pins are outputs, full stop. KiCad's stock 74LS245 calls
@@ -15,7 +15,7 @@ import re, sys, symlib
 
 NAME = "74LVC245_A2B"
 
-def build():
+def build_245():
     d = symlib.definition("74xx:74LS245")
     d = re.sub(r'^\t+', '', d, flags=re.M)
 
@@ -32,9 +32,28 @@ def build():
     d = d.replace('(symbol "74LS245_1_0"', f'(symbol "{NAME}_1_0"', 1)
     d = d.replace('(symbol "74LS245_1_1"', f'(symbol "{NAME}_1_1"', 1)
     d = d.replace('"74LS245"', '"74LVC245"')          # the value field
-    body = "\n".join("\t" + l if l.strip() else l for l in d.split("\n"))
+    return "\n".join("\t" + l if l.strip() else l for l in d.split("\n"))
+
+def flatten(lib_id, new_name):
+    """Copy a derived symbol into this project's library, standing alone.
+
+    `MCP6002-xP` is `(extends "LM2904")`, so KiCad's own copy carries
+    properties and no drawing. symlib.definition() flattens that, but a
+    flattened copy no longer matches the library it came from and ERC says
+    so. Keeping our own copy, under our own name, is both honest and quiet.
+    """
+    d = symlib.definition(lib_id)
+    d = re.sub(r'^\t+', '', d, flags=re.M)
+    old = lib_id.split(":")[1]
+    d = d.replace(f'(symbol "{lib_id}"', f'(symbol "{new_name}"', 1)
+    d = d.replace(f'(symbol "{old}_', f'(symbol "{new_name}_')
+    d = d.replace(f'"{old}"', f'"{new_name}"')
+    return "\n".join("\t" + l if l.strip() else l for l in d.split("\n"))
+
+def library():
+    parts = [build_245(), flatten("Amplifier_Operational:MCP6002-xP", "MCP6002")]
     return ('(kicad_symbol_lib\n\t(version 20241209)\n'
-            '\t(generator "lambdaspeak4")\n' + body + "\n)\n")
+            '\t(generator "lambdaspeak4")\n' + "\n".join(parts) + "\n)\n")
 
 if __name__ == "__main__":
-    sys.stdout.write(build())
+    sys.stdout.write(library())

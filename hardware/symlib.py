@@ -49,11 +49,45 @@ def _lib(lib):
     _cache[lib] = blocks
     return blocks
 
+def _resolve(blocks, name):
+    """Follow `extends` to the symbol that actually carries the drawing."""
+    seen, blk = set(), blocks[name]
+    while True:
+        m = re.search(r'\(extends "([^"]+)"', blk)
+        if not m or m.group(1) in seen: break
+        seen.add(m.group(1)); blk = blocks[m.group(1)]
+    return blk
+
 def definition(lib_id):
     """The symbol block, with the library prefix in its name as a .kicad_sch
-       lib_symbols entry needs."""
+       lib_symbols entry needs.
+
+    A derived symbol -- `MCP6002-xP` is `(extends "LM2904")` -- carries
+    properties and nothing else: no graphics, no pins. A schematic's
+    lib_symbols has to be self-contained, so copying the derived block
+    verbatim produced a symbol with no pins at all. KiCad reported it as an
+    annotation error and every one of U6's connections silently vanished.
+    Flatten it: take the parent's body, keep the child's properties and
+    name.
+    """
     lib, name = lib_id.split(":")
-    blk = _lib(lib)[name]
+    blocks = _lib(lib)
+    blk = blocks[name]
+    if re.search(r'\(extends "', blk):
+        parent = _resolve(blocks, name)
+        # the child's own properties override the parent's of the same name
+        child_props = dict(re.findall(r'(\(property "([^"]+)")', blk))
+        body = re.sub(r'\n\t\t\(property "([^"]+)".*?(?=\n\t\t\(\w)', '', parent,
+                      flags=re.S)
+        props = "".join(m.group(0) for m in
+                        re.finditer(r'\n\t\t\(property "[^"]+".*?(?=\n\t\t\(\w)',
+                                    blk, re.S))
+        head, rest = body.split("\n", 1)
+        blk = head + props + "\n" + rest
+        # the parent's unit sub-symbols are named after the parent; KiCad
+        # requires them to be named after the symbol they sit in.
+        pname = re.match(r'\s*\(symbol "([^"]+)"', parent).group(1)
+        blk = blk.replace(f'(symbol "{pname}_', f'(symbol "{name}_')
     return re.sub(r'^\t\(symbol "[^"]+"', f'\t\t(symbol "{lib}:{name}"', blk, count=1)
 
 def pins(lib_id):

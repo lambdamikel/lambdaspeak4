@@ -294,9 +294,20 @@ Perfect Paul II uses: **74LVC245 in SOIC-20**.
 not do, because their input clamps would conduct the CPC's +5 V into the
 3.3 V rail.
 
+**`R27`–`R34`, 100 Ω, sit between `U1`'s A side and the connector**, and
+only there. `U1` is the one buffer that ever drives the CPC, so it is the
+one that can meet another driver. Two things make that possible: a brief
+overlap inside the PIO, about 7 ns while the buffer is already enabled
+towards the CPC and the chip's pins are still inputs; and any future
+mis-decode. 100 Ω bounds a 5 V contention to 50 mA, which the '245 survives
+indefinitely, and against the bus's ~100 pF it costs 10 ns of edge -- one
+percent of a 1 µs CPC cycle, and the Z80 samples nowhere near that
+boundary. 33 Ω would be the choice if edge speed mattered here. It does
+not.
+
 | | |
 |---|---|
-| U1 | D0-D7, DIR = GP27 — the only bidirectional one |
+| U1 | D0-D7, DIR = GP27 — the only bidirectional one, and the only one with series resistors |
 | U2, U3 | A0-A15, DIR tied, CPC to chip |
 | U4 | /IORQ, /RD, /WR, /ROMEN, /RSET — five of eight |
 | U5 | 74LVC32 — one gate buffers ROMDIS out |
@@ -356,10 +367,10 @@ the PAM8403, its draw from the CPC's +5 V, the speaker header and the mute
 GPIO.
 
 ```
-Filter and DC block
--------------------
+Filter, and the buffer that feeds both destinations
+---------------------------------------------------
 
-    GP32 ──[R1 1k]──┬──[R2 1k]──┬──[C3 10u]──● OUT
+    GP32 ──[R1 1k]──┬──[R2 1k]──┬────● F
     (PWM)           │           │
                [C1 10n]    [C2 10n]
                     │           │
@@ -367,8 +378,16 @@ Filter and DC block
                                 │
                                GND
 
-Level, and the two destinations
--------------------------------
+    F ●──── U6 pin 3 (+A)                   [LK1] across F and pin 1
+            U6 pin 1 (outA) ──┬──[C3 10u]──● OUT
+            U6 pin 2 (-A)  ───┘
+
+    F ●──── U6 pin 5 (+B)                   [LK2] across F and pin 7
+            U6 pin 7 (outB) ──┬─────────────● INJ
+            U6 pin 6 (-B)  ───┘
+
+Line out -- the card in mono on both channels, the MP3 in stereo
+----------------------------------------------------------------
 
                          RV1 20k, as a divider
                        ┌─────────────────┐
@@ -376,24 +395,22 @@ Level, and the two destinations
                        │        2        │
                        └────────┬────────┘
                                 │ wiper
-              ┌─────────────────┘
-              │
-              ├──[R16 10k]───────┬───── J9 tip
-              ├──[R17 10k]──────┬┼───── J9 ring
-              │                 ││      J9 sleeve ──── GND
-              │    J8 ring (R) ─┘│  via [R26 10k]
-              │    J8 tip  (L) ──┘  via [R25 10k]
-              │
-              └──[SW2.1]──[R18 4k7]──[RV2 10k]──[C15 10u]──┐
-                                                           │
-The MP3 module's audio, summed to mono                     │
---------------------------------------                     │
-                                                           │
-   J8 tip  (L) ──[R23 22k]──┐                              │
-   J8 ring (R) ──[R24 22k]──┴── [LK3] ──[C17 10u]──────────┤
-   J8 sleeve   ──── GND                                    │
-                                                           │
-                                       CPC pin 1 (SOUND) ──●
+                 ┌──────────────┘
+                 ├──[R16 10k]────────────┬── J9 tip
+                 └──[R17 10k]───────────┬┼── J9 ring
+                                        ││   J9 sleeve ──── GND
+                     J8 ring (R) ──[R26 10k]─┘
+                     J8 tip  (L) ──[R25 10k]──┘
+
+Into the CPC -- mono, both sources, each on its own path
+--------------------------------------------------------
+
+   INJ ●──[SW2.1]──[R18 4k7]──[RV2 10k]──[C15 2u2]──┐
+                                                    │
+   J8 tip  (L) ──[R23 22k]──┐                       │
+   J8 ring (R) ──[R24 22k]──┴──[LK3]──[C17 2u2]─────┤
+   J8 sleeve   ──── GND                             │
+                                CPC pin 1 (SOUND) ──●
 ```
 
 **`RV1` is a three-terminal divider**, not a variable resistor: pin 1 to the
@@ -411,24 +428,28 @@ rather than to an open circuit. With `R18` it spans 4.7–14.7 kΩ.
 | PWM | `A1` GP32 | `R1` |
 | — | `R1` | `R2`, `C1` |
 | — | `C1` | GND |
-| — | `R2` | `C3`, `C2` |
+| F | `R2` | `C2`, `U6` pins 3 and 5, `LK1` pin 1, `LK2` pin 1 |
 | — | `C2` | `SW2.2` |
 | — | `SW2.2` | GND |
+| OUT-A | `U6` pins 1 and 2, `LK1` pin 2 | `C3` |
+| INJ | `U6` pins 6 and 7, `LK2` pin 2 | `SW2.1` |
+| — | `U6` pin 8 | +3.3 V, with `C16` 100 nF to GND |
+| — | `U6` pin 4 | GND |
 | OUT | `C3` (+ toward the filter) | `RV1` pin 1 |
 | — | `RV1` pin 3 | GND |
-| LEVEL | `RV1` pin 2, wiper | `R16`, `R17`, `SW2.1` |
+| LEVEL | `RV1` pin 2, wiper | `R16`, `R17` |
 | — | `R16` | `J9` tip |
 | — | `R17` | `J9` ring |
 | — | `J9` sleeve | GND |
 | — | `SW2.1` | `R18` |
 | — | `R18` | `RV2` pins 1+2 |
 | — | `RV2` pin 3 | `C15` |
-| SOUND | `C15` (+ toward the CPC) | `J1` pin 1 |
+| SOUND | `C15`, non-polarised | `J1` pin 1 |
 | — | `J8` tip, ring | `R23`, `R24` |
 | — | `J8` sleeve | GND |
 | — | `R23`, `R24` | `LK3` pin 1 |
 | — | `LK3` pin 2 | `C17` |
-| SOUND | `C17` (+ toward the CPC) | `J1` pin 1 |
+| SOUND | `C17`, non-polarised | `J1` pin 1 |
 
 **`SW2`, a 2-way DIP.**
 
@@ -559,27 +580,18 @@ buffering the output of an R-2R ladder -- a passive network with an
 inconvenient source impedance, which is exactly the situation here.
 
 ```
-    GP32 ──[R1 1k]──┬──[R2 1k]──┬────● F
-    (PWM)           │           │
-               [C1 10n]    [C2 10n]
-                    │           │
-                   GND       [SW2.2]
-                                │
-                               GND
-
-    buffer A -- line out
-    F ●──── U6 pin 3  (+)
-            U6 pin 1  (out) ──┬──[C3 10u]───● LINE
-            U6 pin 2  (-)  ───┘
-
-    buffer B -- CPC injection
-    F ●──── U6 pin 5  (+)
-            U6 pin 7  (out) ──┬──[C15 10u]──● INJECT
-            U6 pin 6  (-)  ───┘
+    buffer A -- line out            buffer B -- CPC injection
+    F ●──── U6 pin 3  (+)           F ●──── U6 pin 5  (+)
+            U6 pin 1  (out) ● OUT           U6 pin 7  (out) ● INJ
+            U6 pin 2  (-)  ─┘               U6 pin 6  (-)  ─┘
 
     U6 pin 8 ──── +3.3 V   with C16 100n across pins 8 and 4
     U6 pin 4 ──── GND
 ```
+
+`OUT` goes on through `C3` to `RV1` and the line out; `INJ` through `SW2.1`,
+`R18` and `RV2` to `C15` and the CPC. The full chain either side is in the
+diagram at the top of this section — this one is just the block.
 
 **The two links.** `LK1` shorts `F` to `U6` pin 1; `LK2` shorts `F` to `U6`
 pin 7. **Fit the links or fit `U6`, never both** -- with the chip in, a link
@@ -602,19 +614,26 @@ than at the wiper's 5 kΩ:
 So laying out for the buffer costs nothing and improves the board even
 unpopulated.
 
-**None of this block is in the schematic yet, and that is a decision, not
-an oversight.** `netlist.py` wires the unbuffered board exactly as the
-diagram at the top of this section shows it -- both paths off `RV1`'s
-wiper, one `C3`, and `C15` as the DC block at the SOUND end. Fitting `U6`,
-or even just `LK1` and `LK2`, is not an addition but a **restructure**: the
-paths split at `F` instead of at the wiper, `C15` moves from the end of the
-chain to buffer B's output, and `C16` joins it. `D3` (the USB ESD array)
-is the same kind of unbuilt option.
+**This block is now in the schematic.** The paths split at `F`, not at
+`RV1`'s wiper, which is what removes the interaction; `SW2.1` takes buffer
+B's output rather than the wiper's; and `C15` stays where it was, at the
+SOUND end, because a series capacitor blocks DC wherever in the chain it
+sits and that end is the one whose voltage is known.
 
-They are worth doing -- 2.9 dB down to 1.8 dB for the price of two links is
-a good trade -- but they change a topology that has been analysed as it
-stands, so they should go in deliberately rather than by being swept along
-with something else.
+**`C15` and `C17` are non-polarised**, and the reason is worth writing
+down. Both sit in series with the CPC's SOUND pin, whose DC bias comes from
+the AY — a number this design does not have. An electrolytic would need
+that number to be oriented correctly. 2.2 µF into the 4.7 kΩ worst case is
+a 15 Hz corner, which is more than enough, and a 2.2 µF film or X7R part is
+small. The question simply stops mattering.
+
+One consequence of the restructure: **the CPC path now carries the full
+filter output** rather than `RV1`'s attenuated one, so `RV2` alone sets the
+injection level. That is what LambdaSpeak 3 and FS do — `R18` + `RV2` spans
+4.7–14.7 kΩ around the 10 kΩ both of them inject through — and it is the
+point of the exercise, since `RV1` no longer touches the CPC level at all.
+
+`D3` (the USB ESD array) remains an unbuilt option.
 
 **Biasing, which is why the buffers sit before the DC blocks.** At `F` the
 signal is still centred on 1.65 V, the PWM's idle level, so a single 3.3 V
@@ -845,7 +864,7 @@ does not need.
 | `U2`,`U3` | 2 | `74LVC245` | SOIC-20 | A0-A15 |
 | `U4` | 1 | `74LVC245` | SOIC-20 | /IORQ, /RD, /WR, /ROMEN, /RSET |
 | `U5` | 1 | `74LVC32` | SOIC-14 | ROMDIS buffer |
-| `U6` | 0 | `MCP6002-I/P` | **DIP-8, socket fitted** | optional output buffers — see Audio. Ship with `LK1`/`LK2` instead |
+| `U6` | 1 | `MCP6002-I/P` | `DIP-8_W7.62mm_Socket` | the two output buffers — see Audio. `LK1`/`LK2` bypass it |
 | `D1` | 1 | `1N5817` | DO-41 | CPC +5 V into the card's rail |
 | `D2` | 1 | `1N4148` | DO-35 | across `OK1`'s LED, reverse protection |
 | `R1`,`R2` | 2 | 1 kΩ | axial | PWM low-pass, series |
@@ -865,12 +884,12 @@ does not need.
 | `C12` | 1 | 100 nF | ceramic | debounce, across `SW1` |
 | `C13` | 1 | 100 nF | ceramic | decoupling at `A1` |
 | `C14` | 1 | 10 µF | radial | bulk beside `U1`–`U4`, the bus buffers |
-| `C15` | 1 | 10 µF | radial, 5 mm | DC block on the CPC injection path |
+| `C15` | 1 | 2.2 µF, **non-polarised** | film or X7R | DC block on the CPC injection path |
 | `C16` | 1 | 100 nF | ceramic | decoupling at `U6` |
-| `LK1`,`LK2` | 2 | — | 2 pads, 2.54 mm | bypass `U6` — fit these **or** `U6` |
+| `LK1`,`LK2` | 2 | — | 2 pins, 2.54 mm + shunt | bypass `U6` — fit these **or** `U6` |
 | `RV1` | 1 | 20 kΩ | Piher PT-6 trimmer | line-out level |
 | `RV2` | 1 | 10 kΩ | Piher PT-6 trimmer | CPC SOUND injection level |
-| `DS1` | 1 | 10-segment LED bar | DIP-20, **in a socket** | mode, meter, and an 8-bit output port |
+| `DS1` | 1 | 10-segment LED bar | `DIP-20_W7.62mm_Socket` | mode, meter, and an 8-bit output port |
 | `OK1` | 1 | **`6N137`** (or `6N138`) | DIP-8 | MIDI in optocoupler — runs from **+5 V**, see MIDI |
 | `SW1` | 1 | — | 6 mm tactile | **card reset**, to `A1`'s RUN pin — see Reset |
 | `SW2` | 1 | — | 2-way DIP | 1: CPC audio, 2: one pole or two |
@@ -881,15 +900,16 @@ does not need.
 | `R22` | 1 | 10 kΩ | axial | `J4` TX divider, shunt |
 | `R23`,`R24` | 2 | 22 kΩ | axial | `J8` L and R, summed to mono for SOUND |
 | `R25`,`R26` | 2 | 10 kΩ | axial | `J8` L and R into the line out, kept stereo |
-| `C17` | 1 | 10 µF | radial, 5 mm | DC block on the MP3 injection path |
-| `J8` | 1 | — | 3.5 mm stereo jack, PCB mount | **MP3 audio in**, from the module's headphone jack |
+| `R27`–`R34` | 8 | 100 Ω | axial | series on D0–D7, between `U1` and `J1` — see Level shifting |
+| `C17` | 1 | 2.2 µF, **non-polarised** | film or X7R | DC block on the MP3 injection path |
+| `J8` | 1 | — | **Ledino KB3SPRS**, 3.5 mm stereo, horizontal | **MP3 audio in**, from the module's headphone jack |
 | `LK3` | 1 | — | 2 pins, 2.54 mm + shunt | MP3 into SOUND, on or off |
 | `J2` | 1 | — | 1 × 4 header | UART breakout: FTDI, or anything serial |
 | `J3` | 1 | — | 1 × 4 header | I2C breakout |
 | `J4` | 1 | — | 1 × 4 header | **MP3**, YX5300 order: `GND VCC TX RX`, **+5 V** |
 | `J5` | 1 | — | 1 × 6 header | **RTC**, ZS-042 order: `32K SQW SCL SDA VCC GND` |
 | `J6`,`J7` | 2 | — | 5-pin DIN 180°, PCB mount | MIDI in (`J6`) and out (`J7`) |
-| `J9` | 1 | — | 3.5 mm stereo jack, PCB mount | line out |
+| `J9` | 1 | — | **Ledino KB3SPRS**, 3.5 mm stereo, horizontal | line out |
 | `J10` | 1 | — | **USB Micro-B receptacle**, 5-pin + 4 through-hole tabs | programming, console, bench power — see Programming |
 | `D3` | 0 | `USBLC6-2SC6` | SOT-23-6, **optional** | ESD array across `D+`/`D-` |
 | `J11` | 1 | — | 1 × 3 header | SWD: `SWD`, `SWCLK`, GND |
@@ -908,6 +928,12 @@ Off-board modules:
 are InGaN, forward voltage around 3.2 V, which is above what a 3.3 V GPIO
 guarantees. See Current budget. Ten-segment bars are also the easy size to
 buy; eight is the awkward one.
+
+**The 3.5 mm jacks are the Ledino KB3SPRS**, horizontal, which is the part
+these hands already have and the one `TRSMIDI` was built with. Its footprint
+carries five pads: `T`, `R`, `S` and the switched `TN`/`RN`. The switch is
+not used here, so those two pads stay unconnected — which is exactly what
+`TRSMIDI` does, with the same plain `AudioJack3` symbol.
 
 **`DS1` goes in a socket, not soldered down.** Pull the bar out and the
 bottom eight segment pins are a general-purpose 8-bit output port for the
@@ -1055,6 +1081,7 @@ allows, plus bulk where current is drawn in bursts.
 | `C4`–`C8` | 100 nF at `U1`–`U5` |
 | `C10` | 100 nF at `OK1` |
 | `C13` | 100 nF at `A1` |
+| `C16` | 100 nF at `U6` |
 | `C9` | 10 µF, reservoir on the incoming 5 V |
 | `C11` | 47 µF, bulk on the 3.3 V rail beside `A1` |
 | `C14` | 10 µF, bulk beside the bus buffers |
@@ -1205,13 +1232,16 @@ Still open:
    side has the module's own regulator, assumed 300 mA, and sits well inside it, and
    the +5 V side is now little more than the module. Still worth measuring
    once, but no longer a question with a speaker in it.
-3. **Series resistors on D0–D7**, between the buffer and the connector, to
-   bound the current if two drivers ever overlap.
+3. ~~**Series resistors on D0–D7.**~~ **Done: `R27`–`R34`, 100 Ω each**,
+   between `U1`'s A side and the connector. They bound a 5 V contention to
+   50 mA during the ~7 ns overlap described below, and cost 10 ns of edge
+   against the bus's ~100 pF — one percent of a 1 µs CPC cycle.
 4. **The right injection level into SOUND.** `R18` + `RV2` spans 4.7-14.7 kΩ
    around the 10 kΩ both earlier boards use, so the setting is adjustable by
    ear against the AY rather than guessed. Worth confirming the range is the
-   useful one.
-4. **Whether the RP2350 should see /RSET at all.** Wiring CPC pin 41 to a
+   useful one — and note the CPC path now carries the full filter output
+   rather than `RV1`'s attenuated one, which is what those boards do too.
+5. **Whether the RP2350 should see /RSET at all.** Wiring CPC pin 41 to a
    GPIO lets the card notice a machine reset; wiring it to RUN would reset
    the chip outright, which would lose an in-progress sample upload. The
    GPIO is the cautious choice and is what the pin map shows.
@@ -1222,7 +1252,7 @@ responder needs /RD and /IORQ both low, and a Z80 interrupt acknowledge holds
 /M1 and /IORQ low with /RD high, so it is excluded without needing /M1 wired
 at all.
 
-One thing to watch in the PIO, which a series resistor also covers: the data
+One thing to watch in the PIO, which `R27`–`R34` exist to cover: the data
 buffer's direction pin and the RP2350's own pin directions change on adjacent
 instructions, so for about 7 ns the buffer is enabled towards the CPC while
 the chip's pins are still inputs. Brief and bounded, but it is real.

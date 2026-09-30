@@ -8,11 +8,11 @@ KiCad's own collection.
 
 | | |
 |---|---|
-| `netlist.py` | the authoritative netlist — 119 nets, generated rather than typed |
+| `netlist.py` | the authoritative netlist — 129 nets, generated rather than typed |
 | `core2350b_pins.py` | the module's signal list, from Waveshare's interface diagram |
 | `lib/cpc.kicad_sym` | converted from LambdaSpeak 1.5's rescue library |
 | `lib/ls4.pretty/` | project footprints: the CPC connector, the module, the MIDI socket |
-| `lib/ls4.kicad_sym` | project symbols: `74LVC245_A2B`, the unidirectional buffer |
+| `lib/ls4.kicad_sym` | project symbols: `74LVC245_A2B` and `MCP6002`, built by `gen_symbols.py` |
 | `gen_sch.py` | places every part and writes the sheet; nothing is positioned by hand |
 
 ## Symbols: what exists and what has to be drawn
@@ -107,14 +107,14 @@ Either mistake is silent: the board assembles and MIDI is dead.
 
 ## The schematic
 
-`gen_sch.py` writes `lambdaspeak4.kicad_sch` -- one flat A2 sheet, symbols
+`gen_sch.py` writes `lambdaspeak4.kicad_sch` -- one flat A1 sheet, symbols
 connected by global labels rather than wires, which is how Perfect Paul II
 is drawn. A label sitting exactly on a pin's connection point *is* a
 connection, so there is no routing to get subtly wrong.
 
 The check that matters is `diff_netlist.py`: export KiCad's netlist and
 compare it against `netlist.py` node for node. **It currently matches
-exactly** -- 119 nets, no mismatches, and **ERC is clean**: no errors and
+exactly** -- 129 nets, no mismatches, and **ERC is clean**: no errors and
 no warnings.
 
 ### Readability
@@ -137,6 +137,13 @@ Nothing here is placed by hand, so the placer has to earn the layout:
   land as a 2x2 block with the power unit beneath. A single row 18 mm apart
   was the first attempt, and a gate is 15 mm across before you add the
   `ROMDIS_OUT` label hanging off its output.
+* **Derived symbols have to be flattened.** `MCP6002-xP` is
+  `(extends "LM2904")`, so KiCad's own copy carries properties and no
+  drawing at all. Copying it verbatim into `lib_symbols` produced a symbol
+  with no pins: every one of `U6`'s connections vanished and KiCad called
+  it an annotation error. `symlib.definition()` flattens `extends` now, and
+  `gen_symbols.py` keeps the result in this project's own library so that
+  the embedded copy matches the library it claims to come from.
 * **The CPC connector was redrawn.** `pin_names (offset 0)` put fifty CPC
   signal names along the pins, on top of both the pin numbers and the net
   labels. The body is wide enough to hold them now, with the card-edge
@@ -194,8 +201,12 @@ Every one of these looked fine until the netlist was diffed:
   manufacturer's drawing for the socket actually bought; the DIP switch body
   is 9.78 x 7.26 mm, not 9.78 x 6.7.
 * **Two labels reaching one pin each.** `GP45` and `GP47` were spare GPIO
-  brought out to a label and nothing else. They carry the DS3231's `SQW`
-  and `32K` now, on `J5`, which is a better use than a note to self.
+  brought out to a label and nothing else. `GP45` carries the DS3231's
+  `SQW` now; `GP47` is out of the netlist entirely, because on a Core2350B
+  it is linked to `BOOTSEL` and must not be driven.
+* **A symbol that matched no library.** The flattened `MCP6002` differed
+  from KiCad's `extends` form, which ERC reports. Keeping our own copy
+  under our own name is both honest and quiet.
 
 The 31 unconnected-pin errors went earlier: the generator emits explicit
 no-connect flags, because an ERC report full of expected errors is one
