@@ -455,11 +455,17 @@ rather than to an open circuit. With `R18` it spans 4.7–14.7 kΩ.
 
 **`SW2`, a 2-way DIP.**
 
-| | |
-|---|---|
-| `SW2.1` | inject the mix into the CPC's own audio, connector pin 1 |
-| `SW2.2` | filter: closed is two poles, open is one |
-| `LK3` | the MP3 module's audio into the CPC — a link, not a pole of `SW2` |
+| | pins | |
+|---|---|---|
+| `SW2.1` | 1 & 6 | the card's own audio into the CPC, connector pin 1 |
+| `SW2.2` | 2 & 5 | filter: closed is two poles, open is one |
+| `SW2.3` | 3 & 4 | the MP3 module's audio into the CPC |
+
+**A DIP switch's poles are numbered around the package, not down one
+side** — on a 3-way they are pins 1&6, 2&5 and 3&4. An earlier version of
+this design wired 1&2 as one pole and 3&4 as the other, which would have
+put the first switch straight across the buffer output to ground. Worth
+checking on any switch with more than one pole.
 
 ### Injecting into SOUND
 
@@ -496,11 +502,15 @@ command over the same UART the card is already driving, so the level is
 already adjustable from the CPC at runtime. A trimmer would duplicate a
 control that is better where it is.
 
-**`LK3` takes the route out.** A two-pin header and a shunt, in series with
-the summed signal: pull it and the MP3 path is open, leaving SOUND with
-only what `SW2.1` sends it. It is a link rather than a third DIP pole
-because it is a build-time decision, not one to toggle -- and because `SW2`
-is a part already chosen.
+**`SW2.3` takes the route out.** It was a link, `LK3`, until the switch
+grew a third pole: opening it leaves SOUND with only what `SW2.1` sends.
+Putting it on the switch rather than a jumper is right because it is a
+listening decision, not a build one — you would genuinely flip it.
+
+`LK1` and `LK2` stay links, because they are not independent of `U6`: the
+rule is fit the links **or** fit the chip, and you can only sensibly change
+them with `U6` out of its socket. A switch would buy nothing and would put
+a "never both" condition on a user-facing control.
 
 ### The same audio on the line out, so one amplifier can stay plugged in
 
@@ -943,7 +953,7 @@ does not need.
 | `DS1` | 1 | 10-segment LED bar | `DIP-20_W7.62mm_Socket` | mode, meter, and an 8-bit output port |
 | `OK1` | 1 | **`6N137`** (or `6N138`) | DIP-8 | MIDI in optocoupler — runs from **+5 V**, see MIDI |
 | `SW1` | 1 | — | 6 mm tactile | **card reset**, to `A1`'s RUN pin — see Reset |
-| `SW2` | 1 | — | 2-way DIP | 1: CPC audio, 2: one pole or two |
+| `SW2` | 1 | — | **3-way DIP** | 1: CPC audio, 2: filter poles, 3: MP3 into SOUND |
 | `SW3` | 1 | — | 6 mm tactile | **CPC reset**, to `J1` pin 40 `/BRST` |
 | `SW4` | 1 | — | 6 mm tactile | **BOOTSEL**, to `P2` `BOOTSEL` — see Programming |
 | `J1` | 1 | — | 2×25 right-angle shrouded IDC box header | CPC expansion, MX4 |
@@ -954,7 +964,7 @@ does not need.
 | `R27`–`R34` | 8 | 100 Ω | axial | series on D0–D7, between `U1` and `J1` — see Level shifting |
 | `C17` | 1 | 2.2 µF, **non-polarised** | film or X7R | DC block on the MP3 injection path |
 | `J8` | 1 | — | **Ledino KB3SPRS**, 3.5 mm stereo, horizontal | **MP3 audio in**, from the module's headphone jack |
-| `LK3` | 1 | — | 2 pins, 2.54 mm + shunt | MP3 into SOUND, on or off |
+
 | `J2` | 1 | — | 1 × 4 header | UART breakout: FTDI, or anything serial |
 | `J3` | 1 | — | 1 × 4 header | I2C breakout |
 | `J4` | 1 | — | 1 × 4 header | **MP3**, `TX RX VCC GND` from our side, **+5 V** |
@@ -1159,7 +1169,7 @@ contains no switches at all, so every one is the carrier's job.
 | | connects | debounce | what it does |
 |---|---|---|---|
 | `SW1` | `A1` `P2` `RUN` → GND | `C12` 100 nF | **resets the card** |
-| `SW2` | 2-way DIP, see Audio | — | 1: CPC audio on/off. 2: filter, one pole or two |
+| `SW2` | 3-way DIP, see Audio | — | 1: CPC audio. 2: filter poles. 3: MP3 into SOUND |
 | `SW3` | `J1` pin 40 `/BRST` → GND | — | **resets the CPC** |
 | `SW4` | `A1` `P2` `BOOTSEL` → GND | — | **BOOTSEL**, for loading firmware |
 

@@ -11,6 +11,14 @@ import symlib
 from netlist import by_net
 
 U = lambda: str(uuid.uuid4())
+
+# A symbol's UUID is what "Update PCB from Schematic" matches a footprint
+# against. Generating a fresh one every run made every part look new, so
+# KiCad deleted and re-placed all of them and any layout work was lost.
+# Derive it from the reference instead and it is stable for ever.
+NS = uuid.UUID("5ab0d0ae-4a1b-5f7e-9c2d-1a2b3c4d5e6f")
+def stable(*parts):
+    return str(uuid.uuid5(NS, ":".join(str(p) for p in parts)))
 PROJECT = "lambdaspeak4"
 
 # ref -> (lib_id, value, footprint, unit-count)
@@ -46,7 +54,6 @@ PARTS = {
  "J11":("Connector_Generic:Conn_01x03","SWD","Connector_PinHeader_2.54mm:PinHeader_1x03_P2.54mm_Vertical",1),
  "LK1":("Connector_Generic:Conn_01x02","bypass A","Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical",1),
  "LK2":("Connector_Generic:Conn_01x02","bypass B","Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical",1),
- "LK3":("Connector_Generic:Conn_01x02","MP3 to CPC","Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical",1),
  "U6": ("ls4:MCP6002","MCP6002","Package_DIP:DIP-8_W7.62mm_Socket",3),
  "J10":("Connector:USB_B_Micro","USB","Connector_USB:USB_Micro-B_Amphenol_10103594-0001LF_Horizontal",1),
  "J2": ("Connector_Generic:Conn_01x04","UART 3V3","Connector_PinHeader_2.54mm:PinHeader_1x04_P2.54mm_Vertical",1),
@@ -58,7 +65,7 @@ PARTS = {
  "SW1":("Switch:SW_Push","Reset", FP_SW,1),
  "SW3":("Switch:SW_Push","CPC reset", FP_SW,1),
  "SW4":("Switch:SW_Push","BOOTSEL", FP_SW,1),
- "SW2":("Switch:SW_DIP_x02","DIP x2","Button_Switch_THT:SW_DIP_SPSTx02_Slide_9.78x7.26mm_W7.62mm_P2.54mm",1),
+ "SW2":("Switch:SW_DIP_x03","DIP x3","Button_Switch_THT:SW_DIP_SPSTx03_Slide_9.78x9.8mm_W7.62mm_P2.54mm",1),
  "D1": ("Device:D_Schottky","1N5817","Diode_THT:D_DO-41_SOD81_P10.16mm_Horizontal",1),
  "D4": ("Device:LED","READ","LED_THT:LED_D5.0mm",1),
  "D5": ("Device:LED","WRITE","LED_THT:LED_D5.0mm",1),
@@ -245,7 +252,7 @@ GROUPS = [
  ("Module",    ["A1"]),
  ("Audio",     ["R1","C1","R2","C2","SW2","C3","RV1","R16","R17","J9",
                 "R18","RV2","C15",
-                "J8","R23","R24","LK3","C17","R25","R26",
+                "J8","R23","R24","C17","R25","R26",
                 "U6","C16","LK1","LK2"]),
  ("MIDI",      ["OK1","D2","R19","R20","R14","R15","J6","J7"]),
  ("Headers",   ["J2","J3","J5","J4","R21","R22","J11",
@@ -314,7 +321,7 @@ def main():
     pos = place()
     used = sorted({PARTS[r][0] for r in PARTS})
     L = ['(kicad_sch', '\t(version 20260306)', '\t(generator "lambdaspeak4")',
-         '\t(generator_version "10.0")', f'\t(uuid "{U()}")', '\t(paper "A1")',
+         '\t(generator_version "10.0")', f'\t(uuid "{stable("sheet")}")', '\t(paper "A1")',
          '\t(lib_symbols']
     for lid in used:
         L.append(symlib.definition(lid))
@@ -365,7 +372,8 @@ def main():
             L += [f'\t(symbol', f'\t\t(lib_id "{lid}")', f'\t\t(at {ux:.2f} {uy:.2f} 0)',
                   f'\t\t(unit {unit})', '\t\t(body_style 1)',
                   '\t\t(exclude_from_sim no) (in_bom yes) (on_board yes)',
-                  '\t\t(in_pos_files yes) (dnp no)', f'\t\t(uuid "{U()}")',
+                  '\t\t(in_pos_files yes) (dnp no)',
+                  f'\t\t(uuid "{stable(ref, unit)}")',
                   f'\t\t(property "Reference" "{ref}" (at {rx:.2f} {ry:.2f} 0)'
                   f' (effects (font (size 1.27 1.27)){rj}))',
                   f'\t\t(property "Value" "{val}" (at {vx:.2f} {vy:.2f} 0)'
@@ -376,7 +384,7 @@ def main():
                   f' (at {ux:.2f} {uy:.2f} 0)'
                   ' (hide yes) (effects (font (size 1.27 1.27))))']
             for num,_,_,_,_ in pins:
-                L.append(f'\t\t(pin "{num}" (uuid "{U()}"))')
+                L.append(f'\t\t(pin "{num}" (uuid "{stable(ref, unit, "pin", num)}"))')
             L += ['\t\t(instances', f'\t\t\t(project "{PROJECT}"',
                   f'\t\t\t\t(path "/{{ROOT}}" (reference "{ref}") (unit {unit}))',
                   '\t\t\t)', '\t\t)', '\t)']
@@ -418,9 +426,10 @@ def main():
             L += [f'\t(global_label "{net}"', '\t\t(shape bidirectional)',
                   f'\t\t(at {lx:.2f} {ly:.2f} {lrot})',
                   f'\t\t(effects (font (size 1.27 1.27)) (justify {just}))',
-                  f'\t\t(uuid "{U()}")', '\t)']
+                  f'\t\t(uuid "{stable(ref, unit, "label", num, net)}")', '\t)']
     for x, y in nc:
-        L += [f'\t(no_connect (at {x:.2f} {y:.2f}) (uuid "{U()}"))']
+        L += [f'\t(no_connect (at {x:.2f} {y:.2f}) '
+              f'(uuid "{stable("nc", f"{x:.2f}", f"{y:.2f}")}"))']
     L.append(')')
     out = "\n".join(L).replace("{ROOT}", "00000000-0000-0000-0000-000000000000")
     open(sys.argv[1] if len(sys.argv)>1 else "lambdaspeak4.kicad_sch","w").write(out)

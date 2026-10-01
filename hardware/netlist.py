@@ -171,13 +171,18 @@ nets += [("R1.1","GP32"), ("R1.2","AUD_A"),
          ("C1.1","AUD_A"), ("C1.2","GND"),
          ("R2.1","AUD_A"), ("R2.2","AUD_F"),
          ("C2.1","AUD_F"), ("C2.2","SW2_2"),
-         ("SW2.3","SW2_2"), ("SW2.4","GND"),
          ("C3.1","AUD_BUFA"), ("C3.2","AUD_OUT"),
          ("RV1.1","AUD_OUT"), ("RV1.3","GND"), ("RV1.2","AUD_LVL"),
          ("R16.1","AUD_LVL"), ("R16.2","J9_TIP"),
          ("R17.1","AUD_LVL"), ("R17.2","J9_RING"),
          ("J9.T","J9_TIP"), ("J9.R","J9_RING"), ("J9.S","GND"),
-         ("SW2.1","AUD_BUFB"), ("SW2.2","SND_A"),
+         # SW2 is a 3-way DIP, and its poles are pins 1-6, 2-5 and 3-4 --
+         # numbered around the package, not down one side. An earlier
+         # version wired 1-2 and 3-4 as if they were poles, which would
+         # have shorted the buffer output to ground on the first switch.
+         ("SW2.1","AUD_BUFB"), ("SW2.6","SND_A"),      # card audio -> CPC
+         ("SW2.2","SW2_2"),    ("SW2.5","GND"),        # filter, one pole or two
+         ("SW2.3","MP3_MIX"),  ("SW2.4","MP3_SND"),    # MP3 -> CPC, was LK3
          ("R18.1","SND_A"), ("R18.2","SND_B"),
          ("RV2.1","SND_B"), ("RV2.2","SND_B"), ("RV2.3","SND_C"),
          ("C15.1","SOUND"), ("C15.2","SND_C")]
@@ -244,12 +249,11 @@ nets += [("U6.3","AUD_F"),  ("U6.1","AUD_BUFA"), ("U6.2","AUD_BUFA"),
 # there is already a level control: the YX5300 takes a 30-step volume
 # command from the CPC, and a trimmer would only duplicate it.
 #
-# LK3 takes the route out altogether. C17 blocks the DC on SOUND, positive
-# toward the CPC, which is the end that has it.
+# SW2.3 takes the route out altogether -- it was a link, LK3, until the
+# switch grew a third pole. C17 blocks the DC on SOUND.
 nets += [("J8.T","MP3_L"), ("J8.R","MP3_R"), ("J8.S","GND"),
          ("R23.1","MP3_L"), ("R23.2","MP3_MIX"),
          ("R24.1","MP3_R"), ("R24.2","MP3_MIX"),
-         ("LK3.Pin_1","MP3_MIX"), ("LK3.Pin_2","MP3_SND"),
          ("C17.1","SOUND"), ("C17.2","MP3_SND"),
          # ... and to the line out, so one amplifier can stay plugged in.
          # R16 and R17 rise from 100R to 10k to make J9 a summing node:
