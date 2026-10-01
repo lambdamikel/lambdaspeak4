@@ -410,7 +410,7 @@ Into the CPC -- mono, both sources, each on its own path
    INJ ●──[SW2.1]──[R18 4k7]──[RV2 10k]──[C15 2u2]──┐
                                                     │
    J8 tip  (L) ──[R23 22k]──┐                       │
-   J8 ring (R) ──[R24 22k]──┴──[LK3]──[C17 2u2]─────┤
+   J8 ring (R) ──[R24 22k]──┴─[SW2.3]─[C17 2u2]─────┤
    J8 sleeve   ──── GND                             │
                                 CPC pin 1 (SOUND) ──●
 ```
@@ -449,11 +449,11 @@ rather than to an open circuit. With `R18` it spans 4.7–14.7 kΩ.
 | SOUND | `C15`, non-polarised | `J1` pin 1 |
 | — | `J8` tip, ring | `R23`, `R24` |
 | — | `J8` sleeve | GND |
-| — | `R23`, `R24` | `LK3` pin 1 |
-| — | `LK3` pin 2 | `C17` |
+| — | `R23`, `R24` | `SW2.3`, pin 3 |
+| — | `SW2.3`, pin 4 | `C17` |
 | SOUND | `C17`, non-polarised | `J1` pin 1 |
 
-**`SW2`, a 2-way DIP.**
+**`SW2`, a 3-way DIP.**
 
 | | pins | |
 |---|---|---|
@@ -536,9 +536,9 @@ the card has level to spare -- 3.3 Vpp before `RV1`. It is **not** enough to
 drive headphones directly, which `J9` was never for. 100 pF of cable against
 5 kΩ puts the corner at 318 kHz, so nothing audible is lost to the change.
 
-`LK3` gates only the path into the CPC, deliberately: the line out is the
-case where you want both sources, and the link is there for when you do not
-want the CPC repeating what the amplifier is already playing.
+`SW2.3` gates only the path into the CPC, deliberately: the line out is the
+case where you want both sources, and the switch is there for when you do
+not want the CPC repeating what the amplifier is already playing.
 
 **`C15` and `C17` block DC, positive toward the CPC.** The AY's output is
 unipolar, so SOUND sits at a positive bias; without the blocking caps both
