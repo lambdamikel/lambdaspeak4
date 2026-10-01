@@ -130,7 +130,7 @@ else lives from GP32 up.
 | GP32 | AUDIO | 8-bit PWM, 586 kHz carrier |
 | GP33/GP34 | SDA/SCL | DS3231 clock, on `J3` and `J5` |
 | GP35-GP44 | LED0-9 | the ten-segment bar; GP35-42 double as an 8-bit port |
-| GP45 | — | **spare, and the only one.** Brought nowhere; it is on the module if wanted |
+| GP45 | activity LEDs | `D4` READ and `D5` WRITE, both on this one pin — see `leds.md` |
 | GP46 | /RSET | CPC pin 41, so a machine reset reaches the card as a signal |
 | GP47 | — | **not used.** PSRAM chip select, and tied to `BOOTSEL` through `R11` on the Core2350B — see below |
 | — | RUN | `SW1`, the card's own reset — a module pin, not a GPIO |
@@ -224,7 +224,7 @@ the symbol and the footprint, so the schematic cannot drift from it.
 | I2C SDA | GP33 | 50 |
 | I2C SCL | GP34 | 17 |
 | LED0-LED9 | GP35-GP44 | 49, 16, 48, 15, 47, 14, 46, 13, 45, 12 |
-| DS3231 `SQW` | GP45 | 11 |
+| activity LEDs `D4`/`D5` | GP45 | 11 |
 | /RSET | GP46 | 44 |
 
 and the pads that are not GPIO:
@@ -249,8 +249,8 @@ the ring rather than four connectors, and the numbering in that table came
 from a schematic rendering the document itself said was not clear enough to
 trust. A map read off the board supersedes it.
 
-**46 of the 48 are used**, which is why the part is not negotiable either.
-GP45 is spare and GP47 cannot be used at all -- see below.
+**47 of the 48 are used** -- every GPIO except GP47, which cannot be driven
+at all -- which is why the part is not negotiable either.
 The CPC bus alone takes 30 -- sixteen address, eight data, /IORQ, /RD, /WR,
 DIR, /ROMEN and ROMDIS -- and audio, UART, I2C, the ten-segment bar and
 /RSET take the other sixteen. An RP2350**A** has 30 GPIO in total, so the
@@ -272,9 +272,11 @@ at start-up and leaves it there -- deselected for good. That is harmless on
 a module without PSRAM, and harmless where GP47 is linked to `BOOTSEL`,
 which is only sampled during boot and wants to be high anyway.
 
-**GP45 was the one genuinely free GPIO**, and it now carries the DS3231's
-`SQW` output on `J5`. Nothing is left spare, which is the answer to any
-future "could we just add one more pin".
+**GP45 was the one genuinely free GPIO.** It went to the DS3231's `SQW`,
+came back when `J5` dropped to four pins, and now drives both port-activity
+LEDs — `D4` and `D5` share it, which is the whole reason that circuit is a
+three-state trick rather than two pins. **Nothing is left spare**, which is
+the answer to any future "could we just add one more pin".
 
 Two constraints are not negotiable, because PIO depends on them. A0-A15 must
 be consecutive from GP8, since one `IN` snapshots the whole address; and
@@ -758,10 +760,9 @@ the circuit everyone copies.
 **One UART, shared four ways** — `J2` as a plain breakout, `J4` for the MP3
 module, and the two MIDI sockets. They are not four ports: GP30 and GP31
 land on all of them in parallel, so whichever is fitted is a board decision,
-and the protocol exposes a single serial mode. **There is still no GPIO for a second UART.** 46 of the 48 are used; of the
-two that are not, GP47 cannot be driven at all — it reaches the Core2350B's
-header through `R11`, a 0 Ω link to `BOOTSEL` — which leaves GP45, and a
-UART wants two pins.
+and the protocol exposes a single serial mode. **There is no GPIO left for a second UART.** 47 of the 48 are used, and the
+one that is not is GP47, which cannot be driven at all — it reaches the
+Core2350B's header through `R11`, a 0 Ω link to `BOOTSEL`.
 
 MIDI in wants an optocoupler -- a 6N137, on the card's +5 V rail -- with the
 usual 220 Ω and diode; MIDI out wants two 220 Ω resistors. No breakout
@@ -962,6 +963,8 @@ does not need.
 | `J9` | 1 | — | **Ledino KB3SPRS**, 3.5 mm stereo, horizontal | line out |
 | `J10` | 1 | — | **USB Micro-B receptacle**, 5-pin + 4 through-hole tabs | programming, console, bench power — see Programming |
 | `D3` | 1 | `USBLC6-2SC6` | SOT-23-6 | ESD array across `D+`/`D-` — see Programming |
+| `D4`,`D5` | 2 | 5 mm LED | `LED_D5.0mm` | port activity, READ and WRITE — see `leds.md` |
+| `R35`,`R36` | 2 | 220 Ω | axial | one per activity LED |
 | `J11` | 1 | — | 1 × 3 header | SWD: `SWD`, `SWCLK`, GND |
 | — | 1 | DIP-20 socket | for `DS1` | **required**, not optional — see The socket |
 | — | 1 | DIP-8 socket | for `OK1` | optional |

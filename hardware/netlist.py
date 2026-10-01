@@ -73,18 +73,14 @@ for p in (4,5,9,10,12,13):                        # unused gate inputs
 # --- the module ------------------------------------------------------------
 # Waveshare Core2350B: four 2x8 headers. P1 GPIO0-14, P3 GPIO15-29,
 # P4 GPIO30-44, P2 GPIO45/46/47 + power and USB.
-# GP45 and GP47 are deliberately absent. GP45 is simply spare -- the one
-# free GPIO on the card, brought nowhere so that ERC does not report a label
-# reaching a single pin. It is there on the module if anything ever needs it.
-#
-# GP47 is different: it cannot be used at all. On the Core2350B it reaches the header
+# GP47 is deliberately absent: it cannot be used at all. On the Core2350B it reaches the header
 # through R11, a 0 ohm link to BOOTSEL, and on the PSRAM variants it is the
 # PSRAM chip select as well -- which is why main() drives it high and why
 # board.md calls GP45 the one genuinely free GPIO. Anything driving it from
 # outside, such as the DS3231's open-drain 32K output, would pull BOOTSEL
 # low half of every cycle and put the chip in the bootloader at reset.
 for gp in range(48):
-    if gp in (45, 47): continue
+    if gp == 47: continue
     nets.append((f"A1.GP{gp}", f"GP{gp}"))
 nets += [("A1.+3V3","+3V3"), ("A1.GND","GND"), ("A1.VBUS","VBUS"),
          ("A1.RUN","RUN"), ("A1.BOOTSEL","BOOTSEL"),
@@ -185,6 +181,35 @@ nets += [("R1.1","GP32"), ("R1.2","AUD_A"),
          ("R18.1","SND_A"), ("R18.2","SND_B"),
          ("RV2.1","SND_B"), ("RV2.2","SND_B"), ("RV2.3","SND_C"),
          ("C15.1","SOUND"), ("C15.2","SND_C")]
+
+# --- the port activity lights ----------------------------------------------
+# Two 5 mm LEDs on ONE pin, which works because two LEDs in series need
+# about 3.9 V and the rail is 3.3: with GP45 as an input, neither conducts
+# and both are genuinely dark.
+#
+#      +3V3 --[R35]--|<-- GP45 -->|--[R36]-- GND
+#                     D4 READ      D5 WRITE
+#
+#   GP45 high  -> D5 lights, a write to one of our ports
+#   GP45 low   -> D4 lights, a read
+#   GP45 hi-Z  -> both dark, which is the idle state
+#
+# The stretch to something an eye can see is firmware: the RP2350 is the
+# thing answering those cycles, so it sets a deadline and releases the pin
+# about 100 ms later. No monostable, no RC.
+#
+# And it is deliberately NOT wired to /IORQ. A raw /IORQ light would be on
+# permanently -- the CPC scans the keyboard through the PPI and drives the
+# CRTC and the gate array constantly. Only a decoded indication carries any
+# information, and only the firmware can decode it for free.
+#
+# 220 ohm both sides rather than borrowing RN2's spare 470 ohm elements, so
+# the two legs match: about 2.8 mA sourcing and 4.1 mA sinking, against a
+# 4 mA drive setting.
+nets += [("R35.1","+3V3"),  ("R35.2","LED_RD"),
+         ("D4.A","LED_RD"), ("D4.K","GP45"),
+         ("D5.A","GP45"),   ("D5.K","LED_WR"),
+         ("R36.1","LED_WR"),("R36.2","GND")]
 
 # --- the output buffer, and the two links that replace it ------------------
 # Two unity-gain followers, one per destination, both fed from the filter

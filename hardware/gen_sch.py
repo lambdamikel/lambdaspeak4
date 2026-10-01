@@ -60,12 +60,15 @@ PARTS = {
  "SW4":("Switch:SW_Push","BOOTSEL", FP_SW,1),
  "SW2":("Switch:SW_DIP_x02","DIP x2","Button_Switch_THT:SW_DIP_SPSTx02_Slide_9.78x7.26mm_W7.62mm_P2.54mm",1),
  "D1": ("Device:D_Schottky","1N5817","Diode_THT:D_DO-41_SOD81_P10.16mm_Horizontal",1),
+ "D4": ("Device:LED","READ","LED_THT:LED_D5.0mm",1),
+ "D5": ("Device:LED","WRITE","LED_THT:LED_D5.0mm",1),
  "D3": ("Power_Protection:USBLC6-2SC6","USBLC6-2SC6","Package_TO_SOT_SMD:SOT-23-6",1),
  "D2": ("Device:D","1N4148","Diode_THT:D_DO-35_SOD27_P7.62mm_Horizontal",1),
 }
 RVALS = {"R1":"1k","R2":"1k","R3":"2k2","R14":"220R","R15":"220R",
          "R16":"10k","R17":"10k","R18":"4k7","R19":"220R","R20":"1k",
-         "R21":"6k8","R22":"10k","R23":"22k","R24":"22k","R25":"10k","R26":"10k"}
+         "R21":"6k8","R22":"10k","R23":"22k","R24":"22k","R25":"10k","R26":"10k",
+         "R35":"220R","R36":"220R"}
 for i in range(8): RVALS[f"R{27+i}"] = "100R"   # series, D0-D7
 CVALS = {"C1":"10n","C2":"10n","C3":"10u","C9":"10u","C11":"47u","C12":"100n",
          "C13":"100n","C14":"10u","C16":"100n",
@@ -247,7 +250,7 @@ GROUPS = [
  ("MIDI",      ["OK1","D2","R19","R20","R14","R15","J6","J7"]),
  ("Headers",   ["J2","J3","J5","J4","R21","R22","J11",
                 "J10","D3","SW1","SW3","SW4","C12"]),
- ("LED bar",   ["DS1", "RN1", "RN2"]),
+ ("LED bar",   ["DS1", "RN1", "RN2", "D4", "R35", "D5", "R36"]),
  ("Power",     ["D1","C9","C11","R3","C4","C5","C6","C7","C8","C10",
                 "C13","C14"]),
 ]

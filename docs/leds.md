@@ -19,6 +19,51 @@ never stops: with eight shared segments the meter claimed the bar on the
 first sample and the mode flashed past unread. No timers, no priority
 juggling -- there is simply room for both.
 
+## The two port-activity lights
+
+Separate from the bar: **two 5 mm LEDs, `D4` READ and `D5` WRITE**, which
+light when the CPC touches one of this card's I/O ports.
+
+They are **not** wired to `/IORQ`. A raw `/IORQ` light would be on
+permanently — the CPC scans the keyboard through the PPI and drives the CRTC
+and the gate array constantly, so it would carry no information at all. What
+these show is *decoded* activity, which the firmware knows for nothing: it is
+the thing answering those cycles.
+
+The stretch to something an eye can see is firmware too. A port access is
+microseconds; the firmware sets a deadline and releases the pin about 100 ms
+later. **No monostable, no RC, no extra part.**
+
+### Two LEDs on one pin
+
+There was exactly one GPIO left — `GP45` — and two things to show. Three pin
+states carry both, because **two LEDs in series need about 3.9 V and the rail
+is 3.3**, so with the pin as an input neither conducts:
+
+```
+   +3V3 ──[R35 220R]──|◀── GP45 ──▶|──[R36 220R]── GND
+                       D4 READ       D5 WRITE
+```
+
+| `GP45` | |
+|---|---|
+| **high** | `D5` lights — a write to one of our ports |
+| **low** | `D4` lights — a read |
+| **input (hi-Z)** | both dark — the idle state |
+
+220 Ω on both legs rather than borrowing `RN2`'s spare 470 Ω elements, so the
+two match: about 2.8 mA sourcing and 4.1 mA sinking, against the 4 mA drive
+setting.
+
+The one compromise is that read and write cannot light *at the same time*.
+They never happen at the same time anyway, and with the 100 ms stretch
+back-to-back accesses alternate — if both fall inside one window you see the
+later one. For an activity light that is invisible.
+
+**This is the light to watch first at bring-up.** `cpc_bus.pio` is the piece
+that has never met real silicon, and "is the card seeing anything at all?" is
+the first question these answer.
+
 ## The output port
 
 The bottom **eight** segments are also a general-purpose 8-bit output port.
