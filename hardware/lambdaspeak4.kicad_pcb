@@ -2198,7 +2198,7 @@
 		(property "Reference" "J2"
 			(at -0.127 -2.921 180)
 			(layer "F.SilkS")
-			(uuid "532c75f6-a05e-41e9-8b06-c3eaf5f44cd0")
+			(uuid "7f161c71-bc81-40b6-9436-1ce0ee8ee1a0")
 			(effects
 				(font
 					(size 1 1)
@@ -2209,7 +2209,7 @@
 		(property "Value" "UART 3V3"
 			(at 0 10 90)
 			(layer "F.Fab")
-			(uuid "dca10e50-481a-4ae8-a515-ce163407ab22")
+			(uuid "60c4dc29-2fa1-4a62-9676-523d2ccab00b")
 			(effects
 				(font
 					(size 1 1)
@@ -2221,7 +2221,7 @@
 			(at 0 0 90)
 			(layer "F.Fab")
 			(hide yes)
-			(uuid "5c566956-5a62-444c-bd26-294ad8c6879d")
+			(uuid "da5b6303-6637-4712-99de-401090a00f7c")
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -2232,7 +2232,7 @@
 			(at 0 0 90)
 			(layer "F.Fab")
 			(hide yes)
-			(uuid "829c9af9-d3d8-449c-b9cc-a4552ffaf52a")
+			(uuid "44297d10-f718-45aa-8652-997566cbd558")
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -17092,16 +17092,6 @@
 			(uuid "dfc51106-b20c-4ad1-b55c-2cfd2b0ec896")
 		)
 		(fp_line
-			(start -12.85 62.5)
-			(end -12.85 -1.55)
-			(stroke
-				(width 0.05)
-				(type solid)
-			)
-			(layer "F.CrtYd")
-			(uuid "cd8ce81e-0733-41a8-af5c-fb3b84a3f636")
-		)
-		(fp_line
 			(start -12.85 -1.55)
 			(end 1.55 -1.55)
 			(stroke
@@ -17120,6 +17110,16 @@
 			)
 			(layer "F.CrtYd")
 			(uuid "b888ae56-ae60-569d-a70e-dbcc76bf004e")
+		)
+		(fp_line
+			(start -12.85 62.5)
+			(end -12.85 -1.55)
+			(stroke
+				(width 0.05)
+				(type solid)
+			)
+			(layer "F.CrtYd")
+			(uuid "cd8ce81e-0733-41a8-af5c-fb3b84a3f636")
 		)
 		(fp_line
 			(start -4.06 -1.27)
@@ -30345,7 +30345,7 @@
 		(layer "Edge.Cuts")
 		(uuid "8c28c496-496c-4f81-9ac8-8954ccf3ec34")
 	)
-	(gr_text "I2C - SCL SDA 3V3 GND"
+	(gr_text "SCL SDA 3V3 GND"
 		(at 163.83 181.356 0)
 		(layer "F.SilkS")
 		(uuid "6bb9c4cd-0055-4ea2-b169-4a627f279748")
@@ -30357,8 +30357,8 @@
 			(justify bottom)
 		)
 	)
-	(gr_text "UART - TX RX 3V3 GND"
-		(at 177.292 181.356 0)
+	(gr_text "TX RX 3V3 GND"
+		(at 177.165 181.356 0)
 		(layer "F.SilkS")
 		(uuid "f9501c52-d1c0-47fe-bcaf-d4d464725e63")
 		(effects
@@ -30397,7 +30397,7 @@
 		)
 	)
 	(gr_text "CARD   2-   MP3 \n→CPC  POLE  →CPC"
-		(at 151.765 186.055 0)
+		(at 151.765 186.69 0)
 		(layer "F.SilkS")
 		(uuid "a4076bbd-001f-466b-b8c9-0178fa18cb50")
 		(effects
@@ -30408,8 +30408,8 @@
 			(justify bottom)
 		)
 	)
-	(gr_text "DBG - GND CLK IO"
-		(at 201.168 199.644 0)
+	(gr_text "GND CLK IO"
+		(at 198.755 199.644 0)
 		(layer "F.SilkS")
 		(uuid "0bb52cae-b694-4b26-85af-9f98222d6c50")
 		(effects
