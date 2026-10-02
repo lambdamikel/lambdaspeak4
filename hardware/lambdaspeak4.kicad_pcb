@@ -133,18 +133,6 @@
 				)
 			)
 		)
-		(property "KiLib_Generator" "diode/THT"
-			(at 0 0 90)
-			(layer "F.SilkS")
-			(hide yes)
-			(uuid "14f63647-bd7d-4331-b6f5-b995892a9c54")
-			(effects
-				(font
-					(size 1 1)
-					(thickness 0.15)
-				)
-			)
-		)
 		(property ki_fp_filters "TO-???* *_Diode_* *SingleDiode* D_*")
 		(path "/6eedcb5a-6803-5e81-8bb9-1c8d9f68a317")
 		(sheetname "/")
@@ -409,18 +397,6 @@
 				)
 			)
 		)
-		(property "KiLib_Generator" "resistor/THT"
-			(at 0 0 0)
-			(layer "F.SilkS")
-			(hide yes)
-			(uuid "7a664c37-42e1-4431-811f-9915842691a2")
-			(effects
-				(font
-					(size 1 1)
-					(thickness 0.15)
-				)
-			)
-		)
 		(property ki_fp_filters "R_*")
 		(path "/df1394f8-5e1d-531d-85b1-79182704e6b1")
 		(sheetname "/")
@@ -629,18 +605,6 @@
 				)
 			)
 		)
-		(property "KiLib_Generator" "capacitor/THT/other"
-			(at 0 0 90)
-			(layer "F.SilkS")
-			(hide yes)
-			(uuid "147814b7-1cfe-48e5-98ae-8d6ea120a1cd")
-			(effects
-				(font
-					(size 1 1)
-					(thickness 0.15)
-				)
-			)
-		)
 		(property ki_fp_filters "C_*")
 		(path "/0292f011-057d-59d9-8c6a-4f92cc3fdbde")
 		(sheetname "/")
@@ -806,18 +770,6 @@
 			(effects
 				(font
 					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "KiLib_Generator" "resistor/THT"
-			(at 0 0 0)
-			(layer "F.SilkS")
-			(hide yes)
-			(uuid "d4b4b3f9-1296-4b44-9b06-69fe44099399")
-			(effects
-				(font
-					(size 1 1)
-					(thickness 0.15)
 				)
 			)
 		)
@@ -1029,20 +981,8 @@
 				)
 			)
 		)
-		(property "KiLib_Generator" "package/gullwing"
-			(at 0 0 0)
-			(layer "F.SilkS")
-			(hide yes)
-			(uuid "9503b422-2788-46c4-a352-97b656eb42e3")
-			(effects
-				(font
-					(size 1 1)
-					(thickness 0.15)
-				)
-			)
-		)
 		(property ki_fp_filters "DIP?14*")
-		(path "/6cf5edf6-f96e-548a-ac78-fedd4aa0fc93")
+		(path "/c3e660ea-a8da-5317-bbbd-e3844ba5b7fd")
 		(sheetname "/")
 		(sheetfile "lambdaspeak4.kicad_sch")
 		(units
@@ -1641,18 +1581,6 @@
 				)
 			)
 		)
-		(property "KiLib_Generator" "LED/THT"
-			(at 0 0 0)
-			(layer "F.SilkS")
-			(hide yes)
-			(uuid "4f0f4335-15c6-4d57-94b3-d59310c22609")
-			(effects
-				(font
-					(size 1 1)
-					(thickness 0.15)
-				)
-			)
-		)
 		(property ki_fp_filters "LED* LED_SMD:* LED_THT:*")
 		(path "/8b6816d1-06c9-551c-ad49-10ed59ac395e")
 		(sheetname "/")
@@ -1850,18 +1778,6 @@
 			(effects
 				(font
 					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "KiLib_Generator" "package/DIP/legacy"
-			(at 0 0 90)
-			(layer "F.SilkS")
-			(hide yes)
-			(uuid "d7c5a3aa-272f-4463-9a91-9bc350e55244")
-			(effects
-				(font
-					(size 1 1)
-					(thickness 0.15)
 				)
 			)
 		)
@@ -2323,18 +2239,6 @@
 				)
 			)
 		)
-		(property "KiLib_Generator" "connector/pin_header_socket"
-			(at 0 0 90)
-			(layer "F.SilkS")
-			(hide yes)
-			(uuid "0ed4c023-cc54-457a-84cd-27ec3bc9f2d4")
-			(effects
-				(font
-					(size 1 1)
-					(thickness 0.15)
-				)
-			)
-		)
 		(property ki_fp_filters "Connector*:*_1x??_*")
 		(path "/0fd52ff7-24af-5d42-92b9-59cf34cecf47")
 		(sheetname "/")
@@ -2586,18 +2490,6 @@
 				)
 			)
 		)
-		(property "KiLib_Generator" "resistor/THT"
-			(at 0 0 0)
-			(layer "F.SilkS")
-			(hide yes)
-			(uuid "9b8610bf-a3f9-4e9f-b38d-0da04c284345")
-			(effects
-				(font
-					(size 1 1)
-					(thickness 0.15)
-				)
-			)
-		)
 		(property ki_fp_filters "R_*")
 		(path "/2604e97a-7ac9-5cef-97fe-1205a244b17a")
 		(sheetname "/")
@@ -2803,18 +2695,6 @@
 			(effects
 				(font
 					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "KiLib_Generator" "capacitor/THT/other"
-			(at 0 0 0)
-			(layer "F.SilkS")
-			(hide yes)
-			(uuid "874286b7-3814-4093-9cdd-56cafc55216c")
-			(effects
-				(font
-					(size 1 1)
-					(thickness 0.15)
 				)
 			)
 		)
@@ -4178,18 +4058,6 @@
 				)
 			)
 		)
-		(property "KiLib_Generator" "resistor/THT"
-			(at 0 0 90)
-			(layer "F.SilkS")
-			(hide yes)
-			(uuid "0631b77f-cdef-490b-9378-dd44a96483d0")
-			(effects
-				(font
-					(size 1 1)
-					(thickness 0.15)
-				)
-			)
-		)
 		(property ki_fp_filters "R_*")
 		(path "/79607bcc-99b4-5ece-a437-343b58504083")
 		(sheetname "/")
@@ -4395,18 +4263,6 @@
 			(effects
 				(font
 					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "KiLib_Generator" "connector/pin_header_socket"
-			(at 0 0 0)
-			(layer "F.SilkS")
-			(hide yes)
-			(uuid "09337684-8371-442f-9d05-6a3dfda8b5a3")
-			(effects
-				(font
-					(size 1 1)
-					(thickness 0.15)
 				)
 			)
 		)
@@ -4647,18 +4503,6 @@
 			(effects
 				(font
 					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "KiLib_Generator" "capacitor/THT/other"
-			(at 0 0 0)
-			(layer "F.SilkS")
-			(hide yes)
-			(uuid "a4dc25af-7b16-4c46-a14a-8b748e7aa711")
-			(effects
-				(font
-					(size 1 1)
-					(thickness 0.15)
 				)
 			)
 		)
@@ -5184,18 +5028,6 @@
 				)
 			)
 		)
-		(property "KiLib_Generator" "connector/pin_header_socket"
-			(at 0 0 0)
-			(layer "F.SilkS")
-			(hide yes)
-			(uuid "5725c2cb-01c7-4250-a703-c0e4948f4db6")
-			(effects
-				(font
-					(size 1 1)
-					(thickness 0.15)
-				)
-			)
-		)
 		(property ki_fp_filters "Connector*:*_1x??_*")
 		(path "/ee216539-42d1-5693-b1e2-653ca329f3c2")
 		(sheetname "/")
@@ -5447,18 +5279,6 @@
 				)
 			)
 		)
-		(property "KiLib_Generator" "capacitor/THT/other"
-			(at 0 0 0)
-			(layer "F.SilkS")
-			(hide yes)
-			(uuid "da4bb1ad-23ac-437a-ab87-e21359aad811")
-			(effects
-				(font
-					(size 1 1)
-					(thickness 0.15)
-				)
-			)
-		)
 		(property ki_fp_filters "C_*")
 		(path "/244c4d4b-0900-5cb7-969f-dde2917d8b89")
 		(sheetname "/")
@@ -5624,18 +5444,6 @@
 			(effects
 				(font
 					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "KiLib_Generator" "diode/THT"
-			(at 0 0 90)
-			(layer "F.SilkS")
-			(hide yes)
-			(uuid "9369a1ae-30b5-417a-a1e9-001cf75dcd21")
-			(effects
-				(font
-					(size 1 1)
-					(thickness 0.15)
 				)
 			)
 		)
@@ -5903,18 +5711,6 @@
 				)
 			)
 		)
-		(property "KiLib_Generator" "connector/pin_header_socket"
-			(at 0 0 0)
-			(layer "F.SilkS")
-			(hide yes)
-			(uuid "fd33d07e-c838-4f51-81a8-e919798d2c2d")
-			(effects
-				(font
-					(size 1 1)
-					(thickness 0.15)
-				)
-			)
-		)
 		(property ki_fp_filters "Connector*:*_1x??_*")
 		(path "/17445798-c081-5eb3-bf18-22d773fd1436")
 		(sheetname "/")
@@ -6166,18 +5962,6 @@
 				)
 			)
 		)
-		(property "KiLib_Generator" "resistor/THT"
-			(at 0 0 90)
-			(layer "F.SilkS")
-			(hide yes)
-			(uuid "34b6c941-18cf-4edd-8534-dc24a8bd95b8")
-			(effects
-				(font
-					(size 1 1)
-					(thickness 0.15)
-				)
-			)
-		)
 		(property ki_fp_filters "R_*")
 		(path "/15ad4dda-12d3-5a84-b91c-cb9f4ae8bf3a")
 		(sheetname "/")
@@ -6386,18 +6170,6 @@
 				)
 			)
 		)
-		(property "KiLib_Generator" "capacitor/THT/other"
-			(at 0 0 0)
-			(layer "F.SilkS")
-			(hide yes)
-			(uuid "296f0327-892c-42bb-9c86-16b61998b077")
-			(effects
-				(font
-					(size 1 1)
-					(thickness 0.15)
-				)
-			)
-		)
 		(property ki_fp_filters "C_*")
 		(path "/a50fa2e8-e0ba-5f8b-b437-8d74863ba197")
 		(sheetname "/")
@@ -6563,18 +6335,6 @@
 			(effects
 				(font
 					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "KiLib_Generator" "resistor/THT"
-			(at 0 0 90)
-			(layer "F.SilkS")
-			(hide yes)
-			(uuid "fa0e26aa-cc03-419b-9391-bd8b47e4efa7")
-			(effects
-				(font
-					(size 1 1)
-					(thickness 0.15)
 				)
 			)
 		)
@@ -6786,18 +6546,6 @@
 				)
 			)
 		)
-		(property "KiLib_Generator" "resistor/THT"
-			(at 0 0 90)
-			(layer "F.SilkS")
-			(hide yes)
-			(uuid "0c000662-840e-49dd-8840-d301a82ad59d")
-			(effects
-				(font
-					(size 1 1)
-					(thickness 0.15)
-				)
-			)
-		)
 		(property ki_fp_filters "R_*")
 		(path "/6863e979-4fac-5ba8-a179-36ad9c5ff47a")
 		(sheetname "/")
@@ -7006,18 +6754,6 @@
 				)
 			)
 		)
-		(property "KiLib_Generator" "potentiometer/THT"
-			(at 0 0 0)
-			(layer "F.SilkS")
-			(hide yes)
-			(uuid "1416c1b0-e10b-408e-a0b2-699a2ab4852b")
-			(effects
-				(font
-					(size 1 1)
-					(thickness 0.15)
-				)
-			)
-		)
 		(property ki_fp_filters "Potentiometer*")
 		(path "/b0413aa0-4832-528c-a3a9-f6e937fad37a")
 		(sheetname "/")
@@ -7200,18 +6936,6 @@
 			(effects
 				(font
 					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "KiLib_Generator" "resistor/THT"
-			(at 0 0 0)
-			(layer "F.SilkS")
-			(hide yes)
-			(uuid "ca75f786-a1bb-4c30-92f9-fbaee31343e8")
-			(effects
-				(font
-					(size 1 1)
-					(thickness 0.15)
 				)
 			)
 		)
@@ -7420,18 +7144,6 @@
 			(effects
 				(font
 					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "KiLib_Generator" "connector/pin_header_socket"
-			(at 0 0 90)
-			(layer "F.SilkS")
-			(hide yes)
-			(uuid "641feb66-d23e-418d-a4f4-43459227c235")
-			(effects
-				(font
-					(size 1 1)
-					(thickness 0.15)
 				)
 			)
 		)
@@ -7686,18 +7398,6 @@
 				)
 			)
 		)
-		(property "KiLib_Generator" "resistor/THT"
-			(at 0 0 0)
-			(layer "F.SilkS")
-			(hide yes)
-			(uuid "e01ea3d1-d060-4841-ba89-942096a25a61")
-			(effects
-				(font
-					(size 1 1)
-					(thickness 0.15)
-				)
-			)
-		)
 		(property ki_fp_filters "R_*")
 		(path "/65c04f1a-5373-55f8-beb1-7946ad2694d6")
 		(sheetname "/")
@@ -7903,18 +7603,6 @@
 			(effects
 				(font
 					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "KiLib_Generator" "capacitor/THT/other"
-			(at 0 0 0)
-			(layer "F.SilkS")
-			(hide yes)
-			(uuid "d17d7393-5a88-4712-bd1e-d75885b922b6")
-			(effects
-				(font
-					(size 1 1)
-					(thickness 0.15)
 				)
 			)
 		)
@@ -9278,18 +8966,6 @@
 				)
 			)
 		)
-		(property "KiLib_Generator" "capacitor/THT/other"
-			(at 0 0 90)
-			(layer "F.SilkS")
-			(hide yes)
-			(uuid "5d31f18b-8f14-4287-8f5c-84a184aaee3c")
-			(effects
-				(font
-					(size 1 1)
-					(thickness 0.15)
-				)
-			)
-		)
 		(property ki_fp_filters "C_*")
 		(path "/d689252f-d4b4-5750-8185-e41ef152c67d")
 		(sheetname "/")
@@ -9408,16 +9084,16 @@
 			)
 		)
 	)
-	(footprint "Connector_USB:USB_Micro-B_Amphenol_10103594-0001LF_Horizontal"
+	(footprint "Connector_PinHeader_2.54mm:PinHeader_1x05_P2.54mm_Vertical"
 		(layer "F.Cu")
 		(uuid "4b4c9557-d389-4e73-9f7c-dbefb80e497f")
-		(at 238.391 237.663 90)
-		(descr "Micro USB Type B 10103594-0001LF, http://cdn.amphenol-icc.com/media/wysiwyg/files/drawing/10103594.pdf")
-		(tags "USB USB_B USB_micro USB_OTG")
+		(at 152.4 196.596 180)
+		(descr "Through hole straight pin header, 1x05, 2.54mm pitch, single row")
+		(tags "Through hole pin header THT 1x05 2.54mm single row")
 		(property "Reference" "J10"
-			(at 1.925 -3.365 90)
+			(at 0 -2.38 0)
 			(layer "F.SilkS")
-			(uuid "35753a7b-a739-4479-82ea-8420bcae58fe")
+			(uuid "f78d7f45-2d38-4bf5-aeb5-33bb112a9d81")
 			(effects
 				(font
 					(size 1 1)
@@ -9425,10 +9101,10 @@
 				)
 			)
 		)
-		(property "Value" "USB"
-			(at -0.025 4.435 90)
+		(property "Value" "USB 5V"
+			(at 0 12.54 0)
 			(layer "F.Fab")
-			(uuid "2bbc926a-d1e7-4702-a5ab-fb7e16256c61")
+			(uuid "cf892259-c69d-41b8-b663-7ca8faf1826b")
 			(effects
 				(font
 					(size 1 1)
@@ -9436,77 +9112,55 @@
 				)
 			)
 		)
-		(property "Datasheet" ""
-			(at 0 0 90)
-			(unlocked yes)
+		(property "Datasheet" "https://www.amazon.com/Pinboard-MELIFE-Interface-Adapter-Breakout/dp/B07W6T97HZ"
+			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
-			(uuid "39201d76-dc84-42b4-953c-7b99383de7e0")
+			(uuid "f49162b3-94d4-4aaf-a2ea-0e1ef144868b")
 			(effects
 				(font
 					(size 1.27 1.27)
-					(thickness 0.15)
 				)
 			)
 		)
 		(property "Description" ""
-			(at 0 0 90)
-			(unlocked yes)
+			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
-			(uuid "0b2b813f-d9b1-4aa6-8429-e98e71d0843c")
+			(uuid "1a37af1a-e372-48b8-a056-0dfc3b8d7571")
 			(effects
 				(font
 					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "KiLib_Generator" "connector/pin_header_socket"
+			(at 0 0 0)
+			(layer "F.SilkS")
+			(hide yes)
+			(uuid "0ed2045b-7fb9-4d4e-a8c3-9d3d31b65ed4")
+			(effects
+				(font
+					(size 1 1)
 					(thickness 0.15)
 				)
 			)
 		)
-		(property ki_fp_filters "USB*Micro*B*")
+		(property ki_fp_filters "Connector*:*_1x??_*")
 		(path "/47128743-c203-5c6c-94d3-d289ca982370")
 		(sheetname "/")
 		(sheetfile "lambdaspeak4.kicad_sch")
 		(units
 			(unit
 				(name "A")
-				(pins "SH" "5" "1" "3" "2" "4")
+				(pins "1" "2" "3" "4" "5")
 			)
 		)
-		(attr smd)
+		(attr through_hole)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
-			(start -0.925 -3.315)
-			(end -1.325 -2.865)
-			(stroke
-				(width 0.12)
-				(type solid)
-			)
-			(layer "F.SilkS")
-			(uuid "13fdbff7-2522-4cfa-83ca-d67962ad1f77")
-		)
-		(fp_line
-			(start -1.725 -3.315)
-			(end -0.925 -3.315)
-			(stroke
-				(width 0.12)
-				(type solid)
-			)
-			(layer "F.SilkS")
-			(uuid "732ddb54-1c70-4208-9920-83765e8d16e4")
-		)
-		(fp_line
-			(start -1.325 -2.865)
-			(end -1.725 -3.315)
-			(stroke
-				(width 0.12)
-				(type solid)
-			)
-			(layer "F.SilkS")
-			(uuid "a274bd48-568f-4561-8858-ca8a5795e4e4")
-		)
-		(fp_line
-			(start 4.125 -0.065)
-			(end 4.125 -1.615)
+			(start 1.38 1.27)
+			(end 1.38 11.54)
 			(stroke
 				(width 0.12)
 				(type solid)
@@ -9515,38 +9169,8 @@
 			(uuid "5b94322f-0770-47bc-b8b7-5f2c863dc51c")
 		)
 		(fp_line
-			(start 3.825 -0.065)
-			(end 4.125 -0.065)
-			(stroke
-				(width 0.12)
-				(type solid)
-			)
-			(layer "F.SilkS")
-			(uuid "8657dd87-9580-421d-a3e1-26069ad93b2b")
-		)
-		(fp_line
-			(start -4.175 -0.065)
-			(end -4.175 -1.615)
-			(stroke
-				(width 0.12)
-				(type solid)
-			)
-			(layer "F.SilkS")
-			(uuid "9b6ee833-a2e4-4846-993d-8480fea4f4eb")
-		)
-		(fp_line
-			(start -4.175 -0.065)
-			(end -3.875 -0.065)
-			(stroke
-				(width 0.12)
-				(type solid)
-			)
-			(layer "F.SilkS")
-			(uuid "70a172d8-9fa5-4067-afbc-889483242389")
-		)
-		(fp_line
-			(start 3.825 2.735)
-			(end 3.825 -0.065)
+			(start -1.38 11.54)
+			(end 1.38 11.54)
 			(stroke
 				(width 0.12)
 				(type solid)
@@ -9555,128 +9179,108 @@
 			(uuid "ff93782d-a9f1-41fe-aae1-dc0bad5260e3")
 		)
 		(fp_line
-			(start -3.875 2.735)
-			(end -3.875 -0.065)
+			(start -1.38 1.27)
+			(end 1.38 1.27)
 			(stroke
 				(width 0.12)
 				(type solid)
 			)
 			(layer "F.SilkS")
-			(uuid "1e0afcc5-c711-438c-ad41-9c9c300ddc91")
+			(uuid "8657dd87-9580-421d-a3e1-26069ad93b2b")
 		)
 		(fp_line
-			(start -4.025 2.835)
-			(end 3.975 2.835)
-			(stroke
-				(width 0.1)
-				(type solid)
-			)
-			(layer "Dwgs.User")
-			(uuid "9ee762d8-1146-4235-bd80-f76d7526cfa0")
-		)
-		(fp_line
-			(start -4.13 -2.88)
-			(end 4.14 -2.88)
-			(stroke
-				(width 0.05)
-				(type solid)
-			)
-			(layer "F.CrtYd")
-			(uuid "f7662b75-b831-46e6-a5fd-686e1e3a0138")
-		)
-		(fp_line
-			(start -4.13 -2.88)
-			(end -4.13 3.58)
-			(stroke
-				(width 0.05)
-				(type solid)
-			)
-			(layer "F.CrtYd")
-			(uuid "0531f163-8be3-4863-b4d4-d265ab731170")
-		)
-		(fp_line
-			(start 4.14 3.58)
-			(end 4.14 -2.88)
-			(stroke
-				(width 0.05)
-				(type solid)
-			)
-			(layer "F.CrtYd")
-			(uuid "cc4682af-7fd8-4e9c-a936-dd3642c69cfc")
-		)
-		(fp_line
-			(start 4.14 3.58)
-			(end -4.13 3.58)
-			(stroke
-				(width 0.05)
-				(type solid)
-			)
-			(layer "F.CrtYd")
-			(uuid "e871a8ad-4192-496e-a54a-388e0c000c0d")
-		)
-		(fp_line
-			(start 3.725 -1.615)
-			(end 3.725 3.335)
+			(start -1.38 1.27)
+			(end -1.38 11.54)
 			(stroke
 				(width 0.12)
+				(type solid)
+			)
+			(layer "F.SilkS")
+			(uuid "13fdbff7-2522-4cfa-83ca-d67962ad1f77")
+		)
+		(fp_line
+			(start -1.38 0)
+			(end -1.38 -1.38)
+			(stroke
+				(width 0.12)
+				(type solid)
+			)
+			(layer "F.SilkS")
+			(uuid "a274bd48-568f-4561-8858-ca8a5795e4e4")
+		)
+		(fp_line
+			(start -1.38 -1.38)
+			(end 0 -1.38)
+			(stroke
+				(width 0.12)
+				(type solid)
+			)
+			(layer "F.SilkS")
+			(uuid "732ddb54-1c70-4208-9920-83765e8d16e4")
+		)
+		(fp_rect
+			(start -1.77 -1.77)
+			(end 1.77 11.93)
+			(stroke
+				(width 0.05)
+				(type solid)
+			)
+			(fill no)
+			(layer "F.CrtYd")
+			(uuid "8806a96a-50b0-4b0e-86f0-3e408bef02ee")
+		)
+		(fp_line
+			(start 1.27 11.43)
+			(end -1.27 11.43)
+			(stroke
+				(width 0.1)
 				(type solid)
 			)
 			(layer "F.Fab")
 			(uuid "85a2a3e4-5f26-4375-96ed-3db06863f17d")
 		)
 		(fp_line
-			(start -2.975 -1.615)
-			(end 3.725 -1.615)
+			(start 1.27 -1.27)
+			(end 1.27 11.43)
 			(stroke
-				(width 0.12)
+				(width 0.1)
 				(type solid)
 			)
 			(layer "F.Fab")
 			(uuid "2b63eec8-9ece-4461-bf28-ae3b4a26ae19")
 		)
 		(fp_line
-			(start -3.775 -0.865)
-			(end -2.975 -1.615)
+			(start -0.635 -1.27)
+			(end 1.27 -1.27)
 			(stroke
-				(width 0.12)
+				(width 0.1)
+				(type solid)
+			)
+			(layer "F.Fab")
+			(uuid "b034b72e-82e9-4aa2-b2e4-6138369db8a6")
+		)
+		(fp_line
+			(start -1.27 11.43)
+			(end -1.27 -0.635)
+			(stroke
+				(width 0.1)
 				(type solid)
 			)
 			(layer "F.Fab")
 			(uuid "2c249ee9-8dd6-4476-b220-2110c75a538f")
 		)
 		(fp_line
-			(start 3.725 3.335)
-			(end -3.775 3.335)
+			(start -1.27 -0.635)
+			(end -0.635 -1.27)
 			(stroke
-				(width 0.12)
+				(width 0.1)
 				(type solid)
 			)
 			(layer "F.Fab")
-			(uuid "f66f8876-18be-4196-9e83-f84c5c70f64f")
-		)
-		(fp_line
-			(start -3.775 3.335)
-			(end -3.775 -0.865)
-			(stroke
-				(width 0.12)
-				(type solid)
-			)
-			(layer "F.Fab")
-			(uuid "b034b72e-82e9-4aa2-b2e4-6138369db8a6")
-		)
-		(fp_text user "PCB edge"
-			(at -0.025 2.235 90)
-			(layer "Dwgs.User")
-			(uuid "f5c8f4ee-4788-4761-9686-0c823e58a694")
-			(effects
-				(font
-					(size 0.5 0.5)
-					(thickness 0.075)
-				)
-			)
+			(uuid "9ee762d8-1146-4235-bd80-f76d7526cfa0")
 		)
 		(fp_text user "${REFERENCE}"
-			(at -0.025 -0.015 90)
+			(at 0 5.08 90)
 			(layer "F.Fab")
 			(uuid "544ae0e8-7a04-46cd-a042-f77cda70cc00")
 			(effects
@@ -9686,167 +9290,63 @@
 				)
 			)
 		)
-		(pad "1" smd rect
-			(at -1.325 -1.765 180)
-			(size 1.65 0.4)
-			(layers "F.Cu" "F.Mask" "F.Paste")
+		(pad "1" thru_hole rect
+			(at 0 0 180)
+			(size 1.7 1.7)
+			(drill 1)
+			(layers "*.Cu" "*.Mask")
+			(remove_unused_layers no)
 			(net "VBUS")
-			(pinfunction "VBUS_1")
-			(pintype "power_out")
+			(pinfunction "Pin_1_1")
+			(pintype "passive")
 			(uuid "24b5524a-f82b-45a8-b901-cb91e9c9fe42")
 		)
-		(pad "2" smd rect
-			(at -0.675 -1.765 180)
-			(size 1.65 0.4)
-			(layers "F.Cu" "F.Mask" "F.Paste")
+		(pad "2" thru_hole circle
+			(at 0 2.54 180)
+			(size 1.7 1.7)
+			(drill 1)
+			(layers "*.Cu" "*.Mask")
+			(remove_unused_layers no)
 			(net "USB_DM")
-			(pinfunction "D-_2")
-			(pintype "bidirectional")
+			(pinfunction "Pin_2_2")
+			(pintype "passive")
 			(uuid "bb896b47-714b-4f84-a379-20b2a60910c2")
 		)
-		(pad "3" smd rect
-			(at -0.025 -1.765 180)
-			(size 1.65 0.4)
-			(layers "F.Cu" "F.Mask" "F.Paste")
+		(pad "3" thru_hole circle
+			(at 0 5.08 180)
+			(size 1.7 1.7)
+			(drill 1)
+			(layers "*.Cu" "*.Mask")
+			(remove_unused_layers no)
 			(net "USB_DP")
-			(pinfunction "D+_3")
-			(pintype "bidirectional")
+			(pinfunction "Pin_3_3")
+			(pintype "passive")
 			(uuid "7a91ef17-0a27-41d1-aafb-7b31a300d0d5")
 		)
-		(pad "4" smd rect
-			(at 0.625 -1.765 180)
-			(size 1.65 0.4)
-			(layers "F.Cu" "F.Mask" "F.Paste")
-			(net "unconnected-(J10-ID-Pad4)")
-			(pinfunction "ID_4")
+		(pad "4" thru_hole circle
+			(at 0 7.62 180)
+			(size 1.7 1.7)
+			(drill 1)
+			(layers "*.Cu" "*.Mask")
+			(remove_unused_layers no)
+			(net "unconnected-(J10-Pin_4-Pad4)")
+			(pinfunction "Pin_4_4")
 			(pintype "passive+no_connect")
 			(uuid "c84feb7d-9004-4340-b725-3f4fc4ddd423")
 		)
-		(pad "5" smd rect
-			(at 1.275 -1.765 180)
-			(size 1.65 0.4)
-			(layers "F.Cu" "F.Mask" "F.Paste")
+		(pad "5" thru_hole circle
+			(at 0 10.16 180)
+			(size 1.7 1.7)
+			(drill 1)
+			(layers "*.Cu" "*.Mask")
+			(remove_unused_layers no)
 			(net "GND")
-			(pinfunction "GND_5")
-			(pintype "power_out")
+			(pinfunction "Pin_5_5")
+			(pintype "passive")
 			(uuid "ad74c8e5-beb6-486c-aea7-3ed5a0070359")
 		)
-		(pad "6" smd rect
-			(at -0.985 1.385 180)
-			(size 2.5 1.43)
-			(layers "F.Cu" "F.Mask" "F.Paste")
-			(uuid "d5ea2e0d-cf6d-4060-86f0-537d5b6e5f98")
-		)
-		(pad "6" smd rect
-			(at 0.935 1.385 180)
-			(size 2.5 1.43)
-			(layers "F.Cu" "F.Mask" "F.Paste")
-			(uuid "6776ac3e-a5ed-4407-a237-e6a3b67c538b")
-		)
-		(pad "SH" smd rect
-			(at -2.975 -0.565 90)
-			(size 1.825 0.7)
-			(layers "F.Cu" "F.Mask" "F.Paste")
-			(net "GND")
-			(pinfunction "Shield_SH")
-			(pintype "passive")
-			(uuid "a5246811-823f-453d-861b-8e6266be04e0")
-		)
-		(pad "SH" smd rect
-			(at -2.875 -1.865 90)
-			(size 2 1.5)
-			(layers "F.Cu" "F.Mask" "F.Paste")
-			(net "GND")
-			(pinfunction "Shield_SH")
-			(pintype "passive")
-			(uuid "7acd89e9-700d-463b-ad2a-ef6b9303b02b")
-		)
-		(pad "SH" smd rect
-			(at -2.755 0.185 90)
-			(size 1.35 2)
-			(layers "F.Cu" "F.Mask" "F.Paste")
-			(net "GND")
-			(pinfunction "Shield_SH")
-			(pintype "passive")
-			(uuid "ccea17b2-d874-4deb-8d3e-0a45ce1b8125")
-		)
-		(pad "SH" thru_hole oval
-			(at -2.755 1.115 180)
-			(size 1.7 1.35)
-			(drill oval 1.2 0.7)
-			(property pad_prop_mechanical)
-			(layers "*.Cu" "*.Mask")
-			(remove_unused_layers no)
-			(net "GND")
-			(pinfunction "Shield_SH")
-			(pintype "passive")
-			(uuid "73df68e7-69b4-4f87-8f23-5ee7d226706f")
-		)
-		(pad "SH" thru_hole oval
-			(at -2.445 -1.885 180)
-			(size 1.5 1.1)
-			(drill oval 1.05 0.65)
-			(property pad_prop_mechanical)
-			(layers "*.Cu" "*.Mask")
-			(remove_unused_layers no)
-			(net "GND")
-			(pinfunction "Shield_SH")
-			(pintype "passive")
-			(uuid "f57a802f-3d87-497b-8713-e4ec8a525eca")
-		)
-		(pad "SH" thru_hole oval
-			(at 2.395 -1.885 180)
-			(size 1.5 1.1)
-			(drill oval 1.05 0.65)
-			(property pad_prop_mechanical)
-			(layers "*.Cu" "*.Mask")
-			(remove_unused_layers no)
-			(net "GND")
-			(pinfunction "Shield_SH")
-			(pintype "passive")
-			(uuid "f7c20ae9-c3ad-4915-9651-70657bb0af4d")
-		)
-		(pad "SH" thru_hole oval
-			(at 2.705 1.115 180)
-			(size 1.7 1.35)
-			(drill oval 1.2 0.7)
-			(property pad_prop_mechanical)
-			(layers "*.Cu" "*.Mask")
-			(remove_unused_layers no)
-			(net "GND")
-			(pinfunction "Shield_SH")
-			(pintype "passive")
-			(uuid "903a54ea-a999-495f-8374-743b0287295d")
-		)
-		(pad "SH" smd rect
-			(at 2.725 0.185 90)
-			(size 1.35 2)
-			(layers "F.Cu" "F.Mask" "F.Paste")
-			(net "GND")
-			(pinfunction "Shield_SH")
-			(pintype "passive")
-			(uuid "90bd0acb-632e-46a1-8576-f0b819f287f5")
-		)
-		(pad "SH" smd rect
-			(at 2.875 -1.885 90)
-			(size 2 1.5)
-			(layers "F.Cu" "F.Mask" "F.Paste")
-			(net "GND")
-			(pinfunction "Shield_SH")
-			(pintype "passive")
-			(uuid "407fdae9-e580-4352-ac16-1a1d99343428")
-		)
-		(pad "SH" smd rect
-			(at 2.975 -0.565 90)
-			(size 1.825 0.7)
-			(layers "F.Cu" "F.Mask" "F.Paste")
-			(net "GND")
-			(pinfunction "Shield_SH")
-			(pintype "passive")
-			(uuid "1d767786-1230-4683-be38-a71d0f154e9e")
-		)
 		(embedded_fonts no)
-		(model "${KICAD10_3DMODEL_DIR}/Connector_USB.3dshapes/USB_Micro-B_Amphenol_10103594-0001LF_Horizontal.step"
+		(model "${KICAD10_3DMODEL_DIR}/Connector_PinHeader_2.54mm.3dshapes/PinHeader_1x05_P2.54mm_Vertical.step"
 			(offset
 				(xyz 0 0 0)
 			)
@@ -9905,18 +9405,6 @@
 			(effects
 				(font
 					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "KiLib_Generator" "resistor/array_SIP_THT"
-			(at 0 0 0)
-			(layer "F.SilkS")
-			(hide yes)
-			(uuid "925651a8-4763-47a2-94bb-82e0e92470ac")
-			(effects
-				(font
-					(size 1 1)
-					(thickness 0.15)
 				)
 			)
 		)
@@ -10111,18 +9599,6 @@
 			(effects
 				(font
 					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "KiLib_Generator" "resistor/THT"
-			(at 0 0 0)
-			(layer "F.SilkS")
-			(hide yes)
-			(uuid "6c3b52eb-43d6-4395-95d7-9c97ab6e56e7")
-			(effects
-				(font
-					(size 1 1)
-					(thickness 0.15)
 				)
 			)
 		)
@@ -10334,18 +9810,6 @@
 				)
 			)
 		)
-		(property "KiLib_Generator" "capacitor/THT/other"
-			(at 0 0 0)
-			(layer "F.SilkS")
-			(hide yes)
-			(uuid "18210054-b940-4d0f-b75f-d4e89532510f")
-			(effects
-				(font
-					(size 1 1)
-					(thickness 0.15)
-				)
-			)
-		)
 		(property ki_fp_filters "C_*")
 		(path "/9a86b4fb-eb5c-56af-a10f-2958c66f8711")
 		(sheetname "/")
@@ -10514,18 +9978,6 @@
 				)
 			)
 		)
-		(property "KiLib_Generator" "capacitor/THT/other"
-			(at 0 0 0)
-			(layer "F.SilkS")
-			(hide yes)
-			(uuid "b0a7db7d-4eba-4fdc-af77-49ec58740e97")
-			(effects
-				(font
-					(size 1 1)
-					(thickness 0.15)
-				)
-			)
-		)
 		(property ki_fp_filters "C_*")
 		(path "/3caf3994-6773-5f8b-9cb8-9ed86d82360c")
 		(sheetname "/")
@@ -10691,18 +10143,6 @@
 			(effects
 				(font
 					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "KiLib_Generator" "resistor/THT"
-			(at 0 0 0)
-			(layer "F.SilkS")
-			(hide yes)
-			(uuid "7076116e-e20f-4f3a-82e2-7a63470af61e")
-			(effects
-				(font
-					(size 1 1)
-					(thickness 0.15)
 				)
 			)
 		)
@@ -10914,18 +10354,6 @@
 				)
 			)
 		)
-		(property "KiLib_Generator" "resistor/THT"
-			(at 0 0 90)
-			(layer "F.SilkS")
-			(hide yes)
-			(uuid "7ec1d0d6-91e8-489f-9112-505637e287b9")
-			(effects
-				(font
-					(size 1 1)
-					(thickness 0.15)
-				)
-			)
-		)
 		(property ki_fp_filters "R_*")
 		(path "/d2c73a8c-b2a3-5b8f-95b4-9be977fc53e6")
 		(sheetname "/")
@@ -11131,18 +10559,6 @@
 			(effects
 				(font
 					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "KiLib_Generator" "capacitor/THT/other"
-			(at 0 0 0)
-			(layer "F.SilkS")
-			(hide yes)
-			(uuid "bfb32d79-711e-41df-9f97-0d5b20cf75a5")
-			(effects
-				(font
-					(size 1 1)
-					(thickness 0.15)
 				)
 			)
 		)
@@ -12506,18 +11922,6 @@
 				)
 			)
 		)
-		(property "KiLib_Generator" "resistor/array_SIP_THT"
-			(at 0 0 0)
-			(layer "F.SilkS")
-			(hide yes)
-			(uuid "7eae46a4-6c01-46bc-a55e-1aac27e56b83")
-			(effects
-				(font
-					(size 1 1)
-					(thickness 0.15)
-				)
-			)
-		)
 		(property ki_fp_filters "R?Array?SIP*")
 		(path "/e56844db-e33b-5b91-870d-6e432a0f20bd")
 		(sheetname "/")
@@ -12753,18 +12157,6 @@
 			(effects
 				(font
 					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "KiLib_Generator" "package/gullwing"
-			(at 0 0 0)
-			(layer "F.SilkS")
-			(hide yes)
-			(uuid "134c1b48-d988-498c-9f90-c1984af50a63")
-			(effects
-				(font
-					(size 1 1)
-					(thickness 0.15)
 				)
 			)
 		)
@@ -13260,18 +12652,6 @@
 				)
 			)
 		)
-		(property "KiLib_Generator" "capacitor/THT/other"
-			(at 0 0 0)
-			(layer "F.SilkS")
-			(hide yes)
-			(uuid "3dc5125e-7dd6-43f3-921b-d848e01e4e0c")
-			(effects
-				(font
-					(size 1 1)
-					(thickness 0.15)
-				)
-			)
-		)
 		(property ki_fp_filters "C_*")
 		(path "/36dbe45f-d58f-5667-8935-e0d127547e02")
 		(sheetname "/")
@@ -13440,18 +12820,6 @@
 				)
 			)
 		)
-		(property "KiLib_Generator" "capacitor/THT/other"
-			(at 0 0 90)
-			(layer "F.SilkS")
-			(hide yes)
-			(uuid "5e2843fc-7925-4800-8b0a-5015e997efab")
-			(effects
-				(font
-					(size 1 1)
-					(thickness 0.15)
-				)
-			)
-		)
 		(property ki_fp_filters "C_*")
 		(path "/53ad321d-16b1-5220-b512-28e1ee34e912")
 		(sheetname "/")
@@ -13617,18 +12985,6 @@
 			(effects
 				(font
 					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "KiLib_Generator" "resistor/THT"
-			(at 0 0 0)
-			(layer "F.SilkS")
-			(hide yes)
-			(uuid "c8d0aa21-6e4e-4c7a-8299-94520b4c32d7")
-			(effects
-				(font
-					(size 1 1)
-					(thickness 0.15)
 				)
 			)
 		)
@@ -14690,18 +14046,6 @@
 				)
 			)
 		)
-		(property "KiLib_Generator" "connector/pin_header_socket"
-			(at 0 0 0)
-			(layer "F.SilkS")
-			(hide yes)
-			(uuid "0d4561f2-0586-49f1-a946-18ef60d78637")
-			(effects
-				(font
-					(size 1 1)
-					(thickness 0.15)
-				)
-			)
-		)
 		(property ki_fp_filters "Connector*:*_1x??_*")
 		(path "/ee8fb7d2-3c09-5803-ac76-3cc7b00e664c")
 		(sheetname "/")
@@ -15282,18 +14626,6 @@
 			(effects
 				(font
 					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "KiLib_Generator" "resistor/THT"
-			(at 0 0 90)
-			(layer "F.SilkS")
-			(hide yes)
-			(uuid "9842c39b-92db-43a9-828c-ee08bf4f4e26")
-			(effects
-				(font
-					(size 1 1)
-					(thickness 0.15)
 				)
 			)
 		)
@@ -20394,18 +19726,6 @@
 				)
 			)
 		)
-		(property "KiLib_Generator" "resistor/THT"
-			(at 0 0 90)
-			(layer "F.SilkS")
-			(hide yes)
-			(uuid "239fa836-e5aa-4829-8299-72755213b272")
-			(effects
-				(font
-					(size 1 1)
-					(thickness 0.15)
-				)
-			)
-		)
 		(property ki_fp_filters "R_*")
 		(path "/0f7b3681-3f70-5edf-a835-fc365b8af5f9")
 		(sheetname "/")
@@ -20611,18 +19931,6 @@
 			(effects
 				(font
 					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "KiLib_Generator" "resistor/THT"
-			(at 0 0 90)
-			(layer "F.SilkS")
-			(hide yes)
-			(uuid "7896d003-c305-4a53-a300-ef9713fc8bca")
-			(effects
-				(font
-					(size 1 1)
-					(thickness 0.15)
 				)
 			)
 		)
@@ -20997,18 +20305,6 @@
 			(effects
 				(font
 					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "KiLib_Generator" "package/gullwing"
-			(at 0 0 0)
-			(layer "F.SilkS")
-			(hide yes)
-			(uuid "c6e8de35-5c90-4559-8630-07db0e314e5a")
-			(effects
-				(font
-					(size 1 1)
-					(thickness 0.15)
 				)
 			)
 		)
@@ -21501,18 +20797,6 @@
 			(effects
 				(font
 					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "KiLib_Generator" "capacitor/THT/other"
-			(at 0 0 0)
-			(layer "F.SilkS")
-			(hide yes)
-			(uuid "a61dd772-a971-444a-aeaa-b9f2c36c7d41")
-			(effects
-				(font
-					(size 1 1)
-					(thickness 0.15)
 				)
 			)
 		)
@@ -22876,18 +22160,6 @@
 				)
 			)
 		)
-		(property "KiLib_Generator" "resistor/THT"
-			(at 0 0 90)
-			(layer "F.SilkS")
-			(hide yes)
-			(uuid "f3350df5-9638-4b64-899a-b1b00bd7fcc2")
-			(effects
-				(font
-					(size 1 1)
-					(thickness 0.15)
-				)
-			)
-		)
 		(property ki_fp_filters "R_*")
 		(path "/1c7cf3b9-b0be-5763-b074-47ae149e1ca1")
 		(sheetname "/")
@@ -23093,18 +22365,6 @@
 			(effects
 				(font
 					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "KiLib_Generator" "resistor/THT"
-			(at 0 0 90)
-			(layer "F.SilkS")
-			(hide yes)
-			(uuid "38c29da6-1da2-4c00-be27-fab6e855de81")
-			(effects
-				(font
-					(size 1 1)
-					(thickness 0.15)
 				)
 			)
 		)
@@ -23316,18 +22576,6 @@
 				)
 			)
 		)
-		(property "KiLib_Generator" "resistor/THT"
-			(at 0 0 0)
-			(layer "F.SilkS")
-			(hide yes)
-			(uuid "bfc0b1c0-dc5f-43e0-8b9f-3c01af9e5249")
-			(effects
-				(font
-					(size 1 1)
-					(thickness 0.15)
-				)
-			)
-		)
 		(property ki_fp_filters "R_*")
 		(path "/0f29c7c1-7381-51b5-ad09-068cb8bf12b0")
 		(sheetname "/")
@@ -23533,18 +22781,6 @@
 			(effects
 				(font
 					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "KiLib_Generator" "resistor/THT"
-			(at 0 0 0)
-			(layer "F.SilkS")
-			(hide yes)
-			(uuid "33518710-936e-471d-bdb7-96fa3c00789b")
-			(effects
-				(font
-					(size 1 1)
-					(thickness 0.15)
 				)
 			)
 		)
@@ -23756,18 +22992,6 @@
 				)
 			)
 		)
-		(property "KiLib_Generator" "resistor/THT"
-			(at 0 0 0)
-			(layer "F.SilkS")
-			(hide yes)
-			(uuid "9c843b57-e038-4d1f-b778-fc8a0130aca3")
-			(effects
-				(font
-					(size 1 1)
-					(thickness 0.15)
-				)
-			)
-		)
 		(property ki_fp_filters "R_*")
 		(path "/e14c53e1-e97c-5dc9-806e-c5dffa845d2e")
 		(sheetname "/")
@@ -23973,18 +23197,6 @@
 			(effects
 				(font
 					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "KiLib_Generator" "package/DIP/legacy"
-			(at 0 0 0)
-			(layer "F.SilkS")
-			(hide yes)
-			(uuid "43cfb061-762b-4a23-8923-6a524c0e679c")
-			(effects
-				(font
-					(size 1 1)
-					(thickness 0.15)
 				)
 			)
 		)
@@ -24288,18 +23500,6 @@
 			(effects
 				(font
 					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "KiLib_Generator" "resistor/THT"
-			(at 0 0 90)
-			(layer "F.SilkS")
-			(hide yes)
-			(uuid "e23c57af-2a2f-498b-afcf-4212659c97ea")
-			(effects
-				(font
-					(size 1 1)
-					(thickness 0.15)
 				)
 			)
 		)
@@ -24865,18 +24065,6 @@
 				)
 			)
 		)
-		(property "KiLib_Generator" "capacitor/THT/other"
-			(at 0 0 0)
-			(layer "F.SilkS")
-			(hide yes)
-			(uuid "524d900a-1e67-47ad-9b5d-ae3a1b0da683")
-			(effects
-				(font
-					(size 1 1)
-					(thickness 0.15)
-				)
-			)
-		)
 		(property ki_fp_filters "C_*")
 		(path "/ee6c363d-9356-5571-b81e-7ceb4c9bdbb0")
 		(sheetname "/")
@@ -24998,7 +24186,7 @@
 	(footprint "Button_Switch_THT:SW_DIP_SPSTx03_Slide_9.78x9.8mm_W7.62mm_P2.54mm"
 		(layer "F.Cu")
 		(uuid "af66aa0c-feb4-4154-9529-fc7c248af940")
-		(at 191.77 191.77 90)
+		(at 190.5 192.024 90)
 		(descr "3x-dip-switch SPST , Slide, row spacing 7.62 mm (300 mils), body size 9.78x9.8mm (see e.g. https://www.ctscorp.com/wp-content/uploads/206-208.pdf)")
 		(tags "DIP Switch SPST Slide 7.62mm 300mil")
 		(property "Reference" "SW2"
@@ -25049,7 +24237,7 @@
 			(at 0 0 90)
 			(layer "F.SilkS")
 			(hide yes)
-			(uuid "ae3d4619-8d82-41b5-987f-1bdad4f4fab9")
+			(uuid "d49d1670-01c7-4672-9533-196c825fc82d")
 			(effects
 				(font
 					(size 1 1)
@@ -25147,7 +24335,7 @@
 				(type solid)
 			)
 			(layer "F.SilkS")
-			(uuid "8af4cb7d-9997-403c-b12a-a6dfb5e98af0")
+			(uuid "87dfb9ce-b5f1-4570-beca-fb13159f0a82")
 		)
 		(fp_line
 			(start -1.14 7.5)
@@ -25212,7 +24400,7 @@
 			)
 			(fill no)
 			(layer "F.SilkS")
-			(uuid "083d485c-98f1-473f-b2c9-ac2f3968c356")
+			(uuid "ef93003e-8eee-480e-8fe4-95efa7e0862a")
 		)
 		(fp_rect
 			(start 1.78 4.445)
@@ -25223,7 +24411,7 @@
 			)
 			(fill yes)
 			(layer "F.SilkS")
-			(uuid "5be1109c-4e3d-446b-a245-dcd74154f950")
+			(uuid "c6ee3416-3320-4eb9-8905-29ac4a8f3863")
 		)
 		(fp_rect
 			(start -1.33 -2.67)
@@ -25304,7 +24492,7 @@
 				(type solid)
 			)
 			(layer "F.Fab")
-			(uuid "0b511dbd-884d-49dc-9352-eb3b055f6d9f")
+			(uuid "361e0713-c934-4e9e-b482-5913ceefeb90")
 		)
 		(fp_line
 			(start -1.08 7.44)
@@ -25369,7 +24557,7 @@
 			)
 			(fill no)
 			(layer "F.Fab")
-			(uuid "9ff8312e-bce5-495f-a4ef-b6a4223408e1")
+			(uuid "8b213e60-d0cf-4751-b3f2-d3835c04c6aa")
 		)
 		(fp_rect
 			(start 1.78 4.445)
@@ -25380,7 +24568,7 @@
 			)
 			(fill yes)
 			(layer "F.Fab")
-			(uuid "9dde0ad6-d3ad-40c5-a816-6ca5840c06da")
+			(uuid "c3f78855-a85d-47ae-b3ab-c31f733c75c1")
 		)
 		(fp_text user "on"
 			(at 5.365 -1.4975 90)
@@ -25405,7 +24593,7 @@
 			)
 		)
 		(point
-			(at 194.31 187.96)
+			(at 193.04 188.214)
 			(size 1.27)
 			(layer "F.Fab")
 			(uuid "78ce765b-81da-4903-8435-74b73924df1a")
@@ -25459,7 +24647,7 @@
 			(remove_unused_layers no)
 			(net "GND")
 			(pintype "passive")
-			(uuid "e8460528-95e5-4640-8acb-a1961e97043a")
+			(uuid "b2753c55-c64f-441c-a438-0d6bd5b30070")
 		)
 		(pad "6" thru_hole circle
 			(at 7.62 0 90)
@@ -25469,7 +24657,7 @@
 			(remove_unused_layers no)
 			(net "SND_A")
 			(pintype "passive")
-			(uuid "0c5ef431-f139-48b6-9a19-b68c4348895a")
+			(uuid "f3142627-b64c-49f2-a524-c313fea6d365")
 		)
 		(embedded_fonts no)
 		(model "${KICAD10_3DMODEL_DIR}/Button_Switch_THT.3dshapes/SW_DIP_SPSTx03_Slide_9.78x9.8mm_W7.62mm_P2.54mm.step"
@@ -25531,18 +24719,6 @@
 			(effects
 				(font
 					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "KiLib_Generator" "package/gullwing"
-			(at 0 0 0)
-			(layer "F.SilkS")
-			(hide yes)
-			(uuid "89ddbb9b-bc47-4992-8243-84fc5154c126")
-			(effects
-				(font
-					(size 1 1)
-					(thickness 0.15)
 				)
 			)
 		)
@@ -26038,18 +25214,6 @@
 				)
 			)
 		)
-		(property "KiLib_Generator" "resistor/THT"
-			(at 0 0 0)
-			(layer "F.SilkS")
-			(hide yes)
-			(uuid "f3e4b4e1-66f7-405e-a4d4-8e98d506920d")
-			(effects
-				(font
-					(size 1 1)
-					(thickness 0.15)
-				)
-			)
-		)
 		(property ki_fp_filters "R_*")
 		(path "/759bac01-fafc-5d6b-8e6c-6ab67b179ef2")
 		(sheetname "/")
@@ -26258,18 +25422,6 @@
 				)
 			)
 		)
-		(property "KiLib_Generator" "capacitor/THT/other"
-			(at 0 0 90)
-			(layer "F.SilkS")
-			(hide yes)
-			(uuid "d2a08831-7ec6-4d0e-b394-d9b279172b83")
-			(effects
-				(font
-					(size 1 1)
-					(thickness 0.15)
-				)
-			)
-		)
 		(property ki_fp_filters "C_*")
 		(path "/23a6e96d-7853-5c10-9a9c-08a726eed35b")
 		(sheetname "/")
@@ -26435,18 +25587,6 @@
 			(effects
 				(font
 					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "KiLib_Generator" "potentiometer/THT"
-			(at 0 0 0)
-			(layer "F.SilkS")
-			(hide yes)
-			(uuid "58c036aa-c791-4813-8d89-4eb681bcb305")
-			(effects
-				(font
-					(size 1 1)
-					(thickness 0.15)
 				)
 			)
 		)
@@ -26632,18 +25772,6 @@
 			(effects
 				(font
 					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "KiLib_Generator" "package/gullwing"
-			(at 0 0 0)
-			(layer "F.SilkS")
-			(hide yes)
-			(uuid "ccd3f4e5-5cbb-4ea9-9048-febfe48b8068")
-			(effects
-				(font
-					(size 1 1)
-					(thickness 0.15)
 				)
 			)
 		)
@@ -27136,18 +26264,6 @@
 			(effects
 				(font
 					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "KiLib_Generator" "capacitor/THT/other"
-			(at 0 0 90)
-			(layer "F.SilkS")
-			(hide yes)
-			(uuid "bac8c2fe-a065-4142-bdbb-d563113d5fda")
-			(effects
-				(font
-					(size 1 1)
-					(thickness 0.15)
 				)
 			)
 		)
@@ -28093,18 +27209,6 @@
 				)
 			)
 		)
-		(property "KiLib_Generator" "resistor/THT"
-			(at 0 0 90)
-			(layer "F.SilkS")
-			(hide yes)
-			(uuid "6fa0398b-da94-4ed6-a033-95d02a4126d8")
-			(effects
-				(font
-					(size 1 1)
-					(thickness 0.15)
-				)
-			)
-		)
 		(property ki_fp_filters "R_*")
 		(path "/f9d53646-655d-5da7-b4f3-fd29daf5af59")
 		(sheetname "/")
@@ -28310,18 +27414,6 @@
 			(effects
 				(font
 					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "KiLib_Generator" "connector/pin_header_socket"
-			(at 0 0 0)
-			(layer "F.SilkS")
-			(hide yes)
-			(uuid "3a1790cd-24cc-4d4a-927f-bfa37712d201")
-			(effects
-				(font
-					(size 1 1)
-					(thickness 0.15)
 				)
 			)
 		)
@@ -28554,18 +27646,6 @@
 				)
 			)
 		)
-		(property "KiLib_Generator" "LED/THT"
-			(at 0 0 0)
-			(layer "F.SilkS")
-			(hide yes)
-			(uuid "a882b003-3e8d-49ab-a2ba-957f7f81f25b")
-			(effects
-				(font
-					(size 1 1)
-					(thickness 0.15)
-				)
-			)
-		)
 		(property ki_fp_filters "LED* LED_SMD:* LED_THT:*")
 		(path "/45642f45-092f-5ddb-9b9b-431d056826bb")
 		(sheetname "/")
@@ -28716,368 +27796,6 @@
 			)
 		)
 	)
-	(footprint "Package_TO_SOT_SMD:SOT-23-6"
-		(layer "F.Cu")
-		(uuid "e73acdcb-4bcf-40ad-aa1c-609373ef760a")
-		(at 238.8925 228.28)
-		(descr "SOT, 6 Pin (JEDEC MO-178 Var AB https://www.jedec.org/document_search?search_api_views_fulltext=MO-178)")
-		(tags "SOT TO_SOT_SMD")
-		(property "Reference" "D3"
-			(at 0 -2.4 0)
-			(layer "F.SilkS")
-			(uuid "bb205a7c-086c-4e7a-8973-d445d8afefbb")
-			(effects
-				(font
-					(size 1 1)
-					(thickness 0.15)
-				)
-			)
-		)
-		(property "Value" "USBLC6-2SC6"
-			(at 0 2.4 0)
-			(layer "F.Fab")
-			(uuid "21e46d06-43f8-4847-994d-b3e03cf8030a")
-			(effects
-				(font
-					(size 1 1)
-					(thickness 0.15)
-				)
-			)
-		)
-		(property "Datasheet" ""
-			(at 0 0 0)
-			(layer "F.Fab")
-			(hide yes)
-			(uuid "f98b348b-8e85-4814-9f09-ab30eb225141")
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Description" ""
-			(at 0 0 0)
-			(layer "F.Fab")
-			(hide yes)
-			(uuid "8d9e22cb-e408-43ee-9f99-a80eefbb5e53")
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "KiLib_Generator" "package/gullwing"
-			(at 0 0 0)
-			(layer "F.SilkS")
-			(hide yes)
-			(uuid "0b8890c5-e3c7-48d9-babb-9970dec2379e")
-			(effects
-				(font
-					(size 1 1)
-					(thickness 0.15)
-				)
-			)
-		)
-		(property ki_fp_filters "SOT?23*")
-		(path "/9a88e080-0ec3-5a2e-bdcb-3338bbc35048")
-		(sheetname "/")
-		(sheetfile "lambdaspeak4.kicad_sch")
-		(units
-			(unit
-				(name "A")
-				(pins "1" "3" "5" "2" "6" "4")
-			)
-		)
-		(attr smd)
-		(duplicate_pad_numbers_are_jumpers no)
-		(fp_line
-			(start -0.91 -1.56)
-			(end 0.91 -1.56)
-			(stroke
-				(width 0.12)
-				(type solid)
-			)
-			(layer "F.SilkS")
-			(uuid "12a672fa-c28f-44cc-8810-eb030f3b5915")
-		)
-		(fp_line
-			(start -0.91 -1.51)
-			(end -0.91 -1.56)
-			(stroke
-				(width 0.12)
-				(type solid)
-			)
-			(layer "F.SilkS")
-			(uuid "60d5cfbf-d272-42b4-9321-26c04bb91875")
-		)
-		(fp_line
-			(start -0.91 1.56)
-			(end -0.91 1.51)
-			(stroke
-				(width 0.12)
-				(type solid)
-			)
-			(layer "F.SilkS")
-			(uuid "ebb08062-ba76-4a8f-951f-fec5dc0a1e2a")
-		)
-		(fp_line
-			(start 0.91 -1.56)
-			(end 0.91 -1.51)
-			(stroke
-				(width 0.12)
-				(type solid)
-			)
-			(layer "F.SilkS")
-			(uuid "fdfdfa7f-a486-425d-ac54-f0a440cc0aea")
-		)
-		(fp_line
-			(start 0.91 1.51)
-			(end 0.91 1.56)
-			(stroke
-				(width 0.12)
-				(type solid)
-			)
-			(layer "F.SilkS")
-			(uuid "75629e68-dafd-4c35-b99c-db1d9ea43590")
-		)
-		(fp_line
-			(start 0.91 1.56)
-			(end -0.91 1.56)
-			(stroke
-				(width 0.12)
-				(type solid)
-			)
-			(layer "F.SilkS")
-			(uuid "97cf2ac4-23b2-4e38-89de-258856a16d52")
-		)
-		(fp_poly
-			(pts
-				(xy -1.45 -1.51) (xy -1.69 -1.84) (xy -1.21 -1.84)
-			)
-			(stroke
-				(width 0.12)
-				(type solid)
-			)
-			(fill yes)
-			(layer "F.SilkS")
-			(uuid "ba0e3c92-14d5-4d62-8531-7c990d4559a6")
-		)
-		(fp_line
-			(start -2.05 -1.5)
-			(end -1.05 -1.5)
-			(stroke
-				(width 0.05)
-				(type solid)
-			)
-			(layer "F.CrtYd")
-			(uuid "5f360c7c-f49a-413a-95a0-527abb7a5205")
-		)
-		(fp_line
-			(start -2.05 1.5)
-			(end -2.05 -1.5)
-			(stroke
-				(width 0.05)
-				(type solid)
-			)
-			(layer "F.CrtYd")
-			(uuid "5b748f61-6d96-4cc0-9fe8-aaad4b83b97b")
-		)
-		(fp_line
-			(start -1.05 -1.7)
-			(end 1.05 -1.7)
-			(stroke
-				(width 0.05)
-				(type solid)
-			)
-			(layer "F.CrtYd")
-			(uuid "cfc91996-4f24-4ce1-91c8-e4eb1ec74ccf")
-		)
-		(fp_line
-			(start -1.05 -1.5)
-			(end -1.05 -1.7)
-			(stroke
-				(width 0.05)
-				(type solid)
-			)
-			(layer "F.CrtYd")
-			(uuid "59f0c067-55bc-49d8-827c-cbd980ea5997")
-		)
-		(fp_line
-			(start -1.05 1.5)
-			(end -2.05 1.5)
-			(stroke
-				(width 0.05)
-				(type solid)
-			)
-			(layer "F.CrtYd")
-			(uuid "33ad5e6e-f236-45cf-bf71-a1a8c5475297")
-		)
-		(fp_line
-			(start -1.05 1.7)
-			(end -1.05 1.5)
-			(stroke
-				(width 0.05)
-				(type solid)
-			)
-			(layer "F.CrtYd")
-			(uuid "204be8a6-db30-4932-8aac-8893f994d3e3")
-		)
-		(fp_line
-			(start 1.05 -1.7)
-			(end 1.05 -1.5)
-			(stroke
-				(width 0.05)
-				(type solid)
-			)
-			(layer "F.CrtYd")
-			(uuid "27d9a10a-0ef9-4016-a9f1-68a07471be1f")
-		)
-		(fp_line
-			(start 1.05 -1.5)
-			(end 2.05 -1.5)
-			(stroke
-				(width 0.05)
-				(type solid)
-			)
-			(layer "F.CrtYd")
-			(uuid "c3a68caa-ae08-4d27-83d3-a6d64c9fc404")
-		)
-		(fp_line
-			(start 1.05 1.5)
-			(end 1.05 1.7)
-			(stroke
-				(width 0.05)
-				(type solid)
-			)
-			(layer "F.CrtYd")
-			(uuid "7e356517-0caa-480e-99dc-d700c41e3d89")
-		)
-		(fp_line
-			(start 1.05 1.7)
-			(end -1.05 1.7)
-			(stroke
-				(width 0.05)
-				(type solid)
-			)
-			(layer "F.CrtYd")
-			(uuid "f30a83f7-48c2-4422-a837-7a5e903364ad")
-		)
-		(fp_line
-			(start 2.05 -1.5)
-			(end 2.05 1.5)
-			(stroke
-				(width 0.05)
-				(type solid)
-			)
-			(layer "F.CrtYd")
-			(uuid "5b7b0f60-e265-405d-92e4-3651813f717f")
-		)
-		(fp_line
-			(start 2.05 1.5)
-			(end 1.05 1.5)
-			(stroke
-				(width 0.05)
-				(type solid)
-			)
-			(layer "F.CrtYd")
-			(uuid "8580ad7b-d7bc-4af7-85fa-e4bc4b7de05c")
-		)
-		(fp_poly
-			(pts
-				(xy -0.4 -1.45) (xy 0.8 -1.45) (xy 0.8 1.45) (xy -0.8 1.45) (xy -0.8 -1.05)
-			)
-			(stroke
-				(width 0.1)
-				(type solid)
-			)
-			(fill no)
-			(layer "F.Fab")
-			(uuid "26b0981a-5f83-473c-beed-a655b2e1eae5")
-		)
-		(fp_text user "${REFERENCE}"
-			(at 0 0 90)
-			(layer "F.Fab")
-			(uuid "70e01626-865d-4f61-a24f-f544bcd20e41")
-			(effects
-				(font
-					(size 0.72 0.72)
-					(thickness 0.11)
-				)
-			)
-		)
-		(pad "1" smd roundrect
-			(at -1.1375 -0.95)
-			(size 1.325 0.6)
-			(layers "F.Cu" "F.Mask" "F.Paste")
-			(roundrect_rratio 0.25)
-			(net "USB_DP")
-			(pinfunction "I/O1_1")
-			(pintype "passive")
-			(uuid "b2f039f6-9e1f-4568-a5b4-5340007fec03")
-		)
-		(pad "2" smd roundrect
-			(at -1.1375 0)
-			(size 1.325 0.6)
-			(layers "F.Cu" "F.Mask" "F.Paste")
-			(roundrect_rratio 0.25)
-			(net "GND")
-			(pinfunction "GND_2")
-			(pintype "passive")
-			(uuid "b35ee59b-78cf-4352-ad26-2e38185a10fb")
-		)
-		(pad "3" smd roundrect
-			(at -1.1375 0.95)
-			(size 1.325 0.6)
-			(layers "F.Cu" "F.Mask" "F.Paste")
-			(roundrect_rratio 0.25)
-			(net "USB_DM")
-			(pinfunction "I/O2_3")
-			(pintype "passive")
-			(uuid "81837752-a31a-42a4-826b-13ff95b6fd89")
-		)
-		(pad "4" smd roundrect
-			(at 1.1375 0.95)
-			(size 1.325 0.6)
-			(layers "F.Cu" "F.Mask" "F.Paste")
-			(roundrect_rratio 0.25)
-			(net "USB_DM")
-			(pinfunction "I/O2_4")
-			(pintype "passive")
-			(uuid "ef394d15-62e5-4868-a04c-a8b1718e2429")
-		)
-		(pad "5" smd roundrect
-			(at 1.1375 0)
-			(size 1.325 0.6)
-			(layers "F.Cu" "F.Mask" "F.Paste")
-			(roundrect_rratio 0.25)
-			(net "VBUS")
-			(pinfunction "VBUS_5")
-			(pintype "passive")
-			(uuid "c209eb45-c05a-4043-af48-0d07a52e2714")
-		)
-		(pad "6" smd roundrect
-			(at 1.1375 -0.95)
-			(size 1.325 0.6)
-			(layers "F.Cu" "F.Mask" "F.Paste")
-			(roundrect_rratio 0.25)
-			(net "USB_DP")
-			(pinfunction "I/O1_6")
-			(pintype "passive")
-			(uuid "91756795-90d1-45ef-a927-eb4a91c579eb")
-		)
-		(embedded_fonts no)
-		(model "${KICAD10_3DMODEL_DIR}/Package_TO_SOT_SMD.3dshapes/SOT-23-6.step"
-			(offset
-				(xyz 0 0 0)
-			)
-			(scale
-				(xyz 1 1 1)
-			)
-			(rotate
-				(xyz 0 0 0)
-			)
-		)
-	)
 	(footprint "Capacitor_THT:C_Disc_D7.0mm_W2.5mm_P5.00mm"
 		(layer "F.Cu")
 		(uuid "e75d8502-2556-4d61-8440-897e74dcc833")
@@ -29125,18 +27843,6 @@
 			(effects
 				(font
 					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "KiLib_Generator" "capacitor/THT/other"
-			(at 0 0 90)
-			(layer "F.SilkS")
-			(hide yes)
-			(uuid "81851fbb-8f47-4ff5-be20-2a66660aae30")
-			(effects
-				(font
-					(size 1 1)
-					(thickness 0.15)
 				)
 			)
 		)
@@ -29305,18 +28011,6 @@
 			(effects
 				(font
 					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "KiLib_Generator" "resistor/THT"
-			(at 0 0 0)
-			(layer "F.SilkS")
-			(hide yes)
-			(uuid "3499af6b-e67a-4c89-817a-06df2d929bfc")
-			(effects
-				(font
-					(size 1 1)
-					(thickness 0.15)
 				)
 			)
 		)
@@ -29528,20 +28222,8 @@
 				)
 			)
 		)
-		(property "KiLib_Generator" "package/DIP/legacy"
-			(at 0 0 0)
-			(layer "F.SilkS")
-			(hide yes)
-			(uuid "25bc4af1-9fb2-4eeb-9872-02c3ef359de6")
-			(effects
-				(font
-					(size 1 1)
-					(thickness 0.15)
-				)
-			)
-		)
 		(property ki_fp_filters "SOIC*3.9x4.9mm*P1.27mm* DIP*W7.62mm* TO*99* OnSemi*Micro8* TSSOP*3x3mm*P0.65mm* TSSOP*4.4x3mm*P0.65mm* MSOP*3x3mm*P0.65mm* SSOP*3.9x4.9mm*P0.635mm* LFCSP*2x2mm*P0.5mm* *SIP* SOIC*5.3x6.2mm*P1.27mm*")
-		(path "/bdca7d31-bdd0-564e-a734-b48cb338d453")
+		(path "/4dd0a269-39f3-51cd-941a-ab8ca10b977e")
 		(sheetname "/")
 		(sheetfile "lambdaspeak4.kicad_sch")
 		(units
@@ -29871,18 +28553,6 @@
 				)
 			)
 		)
-		(property "KiLib_Generator" "resistor/THT"
-			(at 0 0 90)
-			(layer "F.SilkS")
-			(hide yes)
-			(uuid "7c5a4b2a-f1bb-4abf-b396-b4307f1d0764")
-			(effects
-				(font
-					(size 1 1)
-					(thickness 0.15)
-				)
-			)
-		)
 		(property ki_fp_filters "R_*")
 		(path "/944ebfbe-01a2-5e69-99bd-29947b7b4c1c")
 		(sheetname "/")
@@ -30062,26 +28732,6 @@
 		(uuid "be43359b-b6f1-4a27-9280-92c7abf1a517")
 	)
 	(gr_line
-		(start 133.35 223.52)
-		(end 144.78 233.68)
-		(stroke
-			(width 0.1)
-			(type default)
-		)
-		(layer "Edge.Cuts")
-		(uuid "79a833f0-03c5-42cc-ab2b-239b61d2b5f1")
-	)
-	(gr_line
-		(start 144.78 233.68)
-		(end 144.78 241.3)
-		(stroke
-			(width 0.1)
-			(type default)
-		)
-		(layer "Edge.Cuts")
-		(uuid "8df96766-8f31-4f2f-ab46-a529ee72d13e")
-	)
-	(gr_line
 		(start 161.29 158.75)
 		(end 224.79 158.75)
 		(stroke
@@ -30093,7 +28743,7 @@
 	)
 	(gr_line
 		(start 161.29 252.73)
-		(end 144.78 241.3)
+		(end 133.35 223.52)
 		(stroke
 			(width 0.1)
 			(type default)
@@ -30132,16 +28782,6 @@
 		(uuid "dc891480-34d6-45bd-b4ad-98f43a1b1aab")
 	)
 	(gr_line
-		(start 224.79 252.73)
-		(end 241.3 241.3)
-		(stroke
-			(width 0.1)
-			(type default)
-		)
-		(layer "Edge.Cuts")
-		(uuid "0d1daf86-1af9-4160-a65f-07c6048b6ae4")
-	)
-	(gr_line
 		(start 224.79 261.62)
 		(end 161.29 261.62)
 		(stroke
@@ -30150,16 +28790,6 @@
 		)
 		(layer "Edge.Cuts")
 		(uuid "234fff6b-6f01-4149-b017-5bf8ab026f70")
-	)
-	(gr_line
-		(start 241.3 233.68)
-		(end 241.3 241.3)
-		(stroke
-			(width 0.1)
-			(type default)
-		)
-		(layer "Edge.Cuts")
-		(uuid "1af40a4a-bc46-4663-b945-4377cb14ff5a")
 	)
 	(gr_line
 		(start 252.73 189.23)
@@ -30173,7 +28803,7 @@
 	)
 	(gr_line
 		(start 252.73 223.52)
-		(end 241.3 233.68)
+		(end 224.79 252.73)
 		(stroke
 			(width 0.1)
 			(type default)
