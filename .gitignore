@@ -26,5 +26,8 @@ __pycache__/
 *.kicad_prl
 *-backups/
 
+# KiCad's per-session lock files -- one per open editor, never ours to keep
+~*.lck
+
 # Editor local-history sidecar
 .history/
