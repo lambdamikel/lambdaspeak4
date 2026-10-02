@@ -55,7 +55,7 @@ PARTS = {
  "LK1":("Connector_Generic:Conn_01x02","bypass A","Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical",1),
  "LK2":("Connector_Generic:Conn_01x02","bypass B","Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical",1),
  "U6": ("ls4:MCP6002","MCP6002","Package_DIP:DIP-8_W7.62mm_Socket",3),
- "J10":("Connector:USB_B_Micro","USB","Connector_USB:USB_Micro-B_Amphenol_10103594-0001LF_Horizontal",1),
+ "J10":("Connector_Generic:Conn_01x05","USB 5V","Connector_PinHeader_2.54mm:PinHeader_1x05_P2.54mm_Vertical",1),
  "J2": ("Connector_Generic:Conn_01x04","UART 3V3","Connector_PinHeader_2.54mm:PinHeader_1x04_P2.54mm_Vertical",1),
  "J3": ("Connector_Generic:Conn_01x04","I2C 3V3","Connector_PinHeader_2.54mm:PinHeader_1x04_P2.54mm_Vertical",1),
  "J4": ("Connector_Generic:Conn_01x04","MP3 YX5300 5V","Connector_PinHeader_2.54mm:PinHeader_1x04_P2.54mm_Vertical",1),
@@ -69,9 +69,22 @@ PARTS = {
  "D1": ("Device:D_Schottky","1N5817","Diode_THT:D_DO-41_SOD81_P10.16mm_Horizontal",1),
  "D4": ("Device:LED","READ","LED_THT:LED_D5.0mm",1),
  "D5": ("Device:LED","WRITE","LED_THT:LED_D5.0mm",1),
- "D3": ("Power_Protection:USBLC6-2SC6","USBLC6-2SC6","Package_TO_SOT_SMD:SOT-23-6",1),
  "D2": ("Device:D","1N4148","Diode_THT:D_DO-35_SOD27_P7.62mm_Horizontal",1),
+ # Schematic-only, no footprint, no BOM line -- see FLAGS below.
+ "#FLG1":("power:PWR_FLAG","PWR_FLAG","",1),
+ "#FLG2":("power:PWR_FLAG","PWR_FLAG","",1),
 }
+
+# ERC wants every power INPUT pin sitting on a net that some power OUTPUT
+# pin drives, and the module's VBUS and GND pins are inputs. The USB
+# receptacle used to do the driving: KiCad's USB_B_Micro declares its VBUS
+# and GND as power outputs. A plain pin header's pins are all passive, so
+# replacing the receptacle with a header left both rails undriven as far as
+# ERC was concerned -- two errors about A1, for a board that had not changed
+# electrically. The flags say what is actually true: these two rails are fed
+# from off the card. They exist only on the sheet.
+FLAGS = {"#FLG1": "VBUS", "#FLG2": "GND"}
+SCH_ONLY = set(FLAGS)
 RVALS = {"R1":"1k","R2":"1k","R3":"2k2","R14":"220R","R15":"220R",
          "R16":"10k","R17":"10k","R18":"4k7","R19":"220R","R20":"1k",
          "R21":"6k8","R22":"10k","R23":"22k","R24":"22k","R25":"10k","R26":"10k",
@@ -106,13 +119,20 @@ LINKS = {
  # And into J5: the ZS-042, DS3231 plus AT24C32. Checked against the pin
  # order this header is cut for.
  "J5":  "https://www.amazon.com/HiLetgo-AT24C32-Arduino-Without-Battery/dp/B00LX3V7F0/",
+ # And into J10: a passive micro-B-to-DIP breakout, so the only USB part to
+ # solder is a pin header. Pins come out in the receptacle's own order,
+ # VCC D- D+ ID GND, which is what this header is wired for.
+ "J10": "https://www.amazon.com/Pinboard-MELIFE-Interface-Adapter-Breakout/dp/B07W6T97HZ",
 }
 
-# pin -> net, from the netlist
+# pin -> net, from the netlist. The flags are not in netlist.py: they are
+# not connections, and netlist.py is the record of what is wired to what.
 PINNET = {}
 for net, nodes in by_net.items():
     for n in nodes:
         PINNET[n] = net
+for ref, net in FLAGS.items():
+    PINNET[f"{ref}.1"] = net
 
 def rot(px, py, r):
     if r == 0:   return  px,  py
@@ -236,8 +256,8 @@ def extent(ref):
     if horiz and not vert: h += 2*4.0    # reference above, value below
     if vert and not horiz: w += 2*9.0    # reference and value alongside
     # A small part with pins on both axes prints its text beyond the labels,
-    # so it needs that much again -- without it J10's value landed on SW1's
-    # reference and J6's reference sat on the part above it.
+    # so it needs that much again -- without it J6's reference sat on the
+    # part above it.
     if horiz and vert and not big: h += 2*7.62
     return w, h
 
@@ -256,10 +276,10 @@ GROUPS = [
                 "U6","C16","LK1","LK2"]),
  ("MIDI",      ["OK1","D2","R19","R20","R14","R15","J6","J7"]),
  ("Headers",   ["J2","J3","J5","J4","R21","R22","J11",
-                "J10","D3","SW1","SW3","SW4","C12"]),
+                "J10","SW1","SW3","SW4","C12"]),
  ("LED bar",   ["DS1", "RN1", "RN2", "D4", "R35", "D5", "R36"]),
  ("Power",     ["D1","C9","C11","R3","C4","C5","C6","C7","C8","C10",
-                "C13","C14"]),
+                "C13","C14","#FLG1","#FLG2"]),
 ]
 
 def place():
@@ -371,8 +391,11 @@ def main():
                 vx, vy, vj = ux + off, uy + 1.27, " (justify left)"
             L += [f'\t(symbol', f'\t\t(lib_id "{lid}")', f'\t\t(at {ux:.2f} {uy:.2f} 0)',
                   f'\t\t(unit {unit})', '\t\t(body_style 1)',
-                  '\t\t(exclude_from_sim no) (in_bom yes) (on_board yes)',
-                  '\t\t(in_pos_files yes) (dnp no)',
+                  ('\t\t(exclude_from_sim no) (in_bom no) (on_board no)'
+                   if ref in SCH_ONLY else
+                   '\t\t(exclude_from_sim no) (in_bom yes) (on_board yes)'),
+                  ('\t\t(in_pos_files no) (dnp no)' if ref in SCH_ONLY else
+                   '\t\t(in_pos_files yes) (dnp no)'),
                   f'\t\t(uuid "{stable(ref, unit)}")',
                   f'\t\t(property "Reference" "{ref}" (at {rx:.2f} {ry:.2f} 0)'
                   f' (effects (font (size 1.27 1.27)){rj}))',

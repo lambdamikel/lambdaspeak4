@@ -645,8 +645,6 @@ injection level. That is what LambdaSpeak 3 and FS do — `R18` + `RV2` spans
 4.7–14.7 kΩ around the 10 kΩ both of them inject through — and it is the
 point of the exercise, since `RV1` no longer touches the CPC level at all.
 
-`D3` (the USB ESD array) remains an unbuilt option.
-
 **Biasing, which is why the buffers sit before the DC blocks.** At `F` the
 signal is still centred on 1.65 V, the PWM's idle level, so a single 3.3 V
 supply suits it. `C3` and `C15` then block the DC separately, one per
@@ -828,6 +826,10 @@ header was the same rail: swapping two was recoverable. Here it is not
 symmetrical, so the value fields carry the voltage — `UART 3V3`, `I2C 3V3`,
 `MP3 YX5300 5V`, `RTC DS3231 3V3` — and those print on the silkscreen.
 
+`J10`, the USB header, is **1 × 5** and so cannot join this set by accident.
+It carries its own reversal hazard instead, which is worse than any of
+these — see Programming.
+
 The swap that actually bites is an **FTDI cable into `J4`**. Its 3.3 V TX
 would then drive the top of the `R21`/`R22` divider, so `GP31` sees about
 2.0 V against the 2.31 V it needs — a link that looks dead or flaky rather
@@ -971,8 +973,7 @@ does not need.
 | `J5` | 1 | — | 1 × 4 header | **RTC**, `SCL SDA VCC GND` — clip `32K`/`SQW` off the module |
 | `J6`,`J7` | 2 | — | 5-pin DIN 180°, PCB mount | MIDI in (`J6`) and out (`J7`) |
 | `J9` | 1 | — | **Ledino KB3SPRS**, 3.5 mm stereo, horizontal | line out |
-| `J10` | 1 | — | **USB Micro-B receptacle**, 5-pin + 4 through-hole tabs | programming, console, bench power — see Programming |
-| `D3` | 1 | `USBLC6-2SC6` | SOT-23-6 | ESD array across `D+`/`D-` — see Programming |
+| `J10` | 1 | — | 1 × 5 header | **USB**, `VCC D- D+ ID GND` — the socket arrives on a breakout, see Programming |
 | `D4`,`D5` | 2 | 5 mm LED | `LED_D5.0mm` | port activity, READ and WRITE — see `leds.md` |
 | `R35`,`R36` | 2 | 220 Ω | axial | one per activity LED |
 | `J11` | 1 | — | 1 × 3 header | SWD: `SWD`, `SWCLK`, GND |
@@ -1046,9 +1047,9 @@ from, and what `|SAYSPO` is meant to replace — see this repository's README.
 
 ## What it costs
 
-Rough, at hobby quantities, for one card. Two figures are researched — the
-module and `D3` — and the rest are typical prices; the MIDI sockets and the
-MX4 connector vary most by source.
+Rough, at hobby quantities, for one card. One figure is researched — the
+module — and the rest are typical prices; the MIDI sockets and the MX4
+connector vary most by source.
 
 | | |
 |---|---:|
@@ -1057,14 +1058,13 @@ MX4 connector vary most by source.
 | `J6`,`J7` MIDI DIN | $2.00 |
 | `J1` CPC MX4 connector | $1.50 |
 | `DS1` LED bar | $1.00 |
-| jacks, USB, trimmers, optocoupler | $2.60 |
+| jacks, trimmers, optocoupler | $2.00 |
 | switches, links, headers | $1.45 |
 | all 17 capacitors | $0.85 |
 | **all 24 resistors and both networks** | **$0.88** |
-| `D3` ESD array | $0.46 |
 | the rest | ~$1.50 |
 | DIP sockets for `DS1`, `U6`, `OK1` | ~$0.60 |
-| **board parts** | **≈ $20** |
+| **board parts** | **≈ $19** |
 
 Then the things that are not on the schematic:
 
@@ -1073,6 +1073,7 @@ Then the things that are not on the schematic:
 | the PCB | ~$10 |
 | YX5300 MP3 module | ~$5 |
 | ZS-042 DS3231 + LIR2032 | ~$2 |
+| micro-B breakout board, one of a ten-pack | ~$0.75 |
 | micro SD card | whatever is in the drawer |
 | **a complete card** | **≈ $37** |
 
@@ -1091,7 +1092,7 @@ has appreciated a great deal since.
 
 | | LambdaSpeak 3 | LambdaSpeak 4 |
 |---|---:|---:|
-| board parts | $80.78 | ≈ $20 |
+| board parts | $80.78 | ≈ $19 |
 | off-board modules | $42.00 | $7.00 |
 | PCB | $10.00 | $10.00 |
 | **total** | **≈ $133** | **≈ $37** |
@@ -1221,14 +1222,13 @@ off the card, no fragile flex cable, and the socket goes wherever it suits
 the CPC's case rather than wherever the ribbon reaches.
 
 ```
-  J10  USB Micro-B receptacle          SW4  BOOTSEL
-  ---------------------------          ------------
-   1  VBUS  ─────── P2 VBUS             P2 BOOTSEL ──┐
+  J10  USB, 1x5 header                SW4  BOOTSEL
+  ---------------------                ------------
+   1  VCC   ─────── P2 VBUS             P2 BOOTSEL ──┐
    2  D-    ─────── P2 USBD_N                      [SW4]
    3  D+    ─────── P2 USBD_P                        │
    4  ID    ─────── no connection                   GND
    5  GND   ─────── GND
-      shell  ────── GND  (all four mounting tabs)
 
   J11  SWD header
   --------------
@@ -1243,57 +1243,69 @@ the CPC's case rather than wherever the ribbon reaches.
 | — | `J10` pin 2 | `A1` `P2` `USBD_N` |
 | — | `J10` pin 3 | `A1` `P2` `USBD_P` |
 | — | `J10` pin 4 | **unconnected** |
-| — | `J10` pin 5, shell | GND |
+| — | `J10` pin 5 | GND |
 | — | `SW4` | `A1` `P2` `BOOTSEL`, GND |
 | — | `J11` pins 1–3 | `A1` `P2` `SWD`, `SWCLK`, GND |
 
-**Micro-B rather than Type-C**, on the grounds that it is easier to solder
-by hand and the card is a device, never a host. Two consequences worth
-knowing:
+**The socket is not on the card.** `J10` is a plain 1 × 5 header, and the
+receptacle arrives on a passive
+[micro-B-to-DIP breakout](https://www.amazon.com/Pinboard-MELIFE-Interface-Adapter-Breakout/dp/B07W6T97HZ)
+— a 15.6 × 13.3 mm scrap of FR4 that brings the connector's five pads out at
+2.54 mm in their own order, `VCC D- D+ ID GND`. So the header is pin-for-pin
+the connector, and **nothing on the USB path needs a fine-pitch iron**. That
+is the whole reason for it: a Micro-B receptacle is the hardest joint on the
+board, and for a card people are meant to build themselves it is the wrong
+place to ask for that.
+
+Three things follow from doing it this way.
+
+**`J10` is 1 × 5, and every other header on the card is 1 × 4.** That is
+convenient rather than accidental — unlike `J2`/`J3`/`J4`/`J5`, which are
+four identical headers and want reading twice, the USB header cannot be
+confused with any of them.
+
+**The breakout is unkeyed, so it fits backwards — and backwards is a
+short.** Pin 1 is `VCC` and pin 5 is GND, so a reversed breakout puts the
+host's 5 V on the card's ground. That is not a misbehaving card, it is a
+short across the host's supply. Mark pin 1 on the silkscreen and check it
+before plugging in the cable the first time.
+
+**There is no shell connection.** A 5-pin breakout does not bring the
+receptacle's shield out, so the USB side of this card has no chassis ground.
+For a device at full speed, on a cable a metre long, this does not matter;
+it is simply gone, where the receptacle version grounded it through four
+mounting tabs.
+
+**Micro-B rather than Type-C**, on the grounds that the card is a device and
+never a host. Two consequences worth knowing:
 
 *Pin 4, `ID`, is left open.* That is what declares the port a device.
 Grounding it would ask for OTG host mode, which this card has no use for.
 
 *No CC resistors.* Those are a Type-C requirement. A Type-C socket here
 would need 5.1 kΩ from each CC pin to ground before a host would supply
-power at all; Micro-B needs nothing.
-
-**Tie all four shell tabs to ground.** They are the mechanical strength of
-the joint as much as the shield, and a Micro-B socket that is only held by
-its five signal pins will eventually tear off the board.
+power at all; Micro-B needs nothing. There are Type-C breakouts in the same
+form factor if you would rather have the modern cable, but they bring out
+six or more pins and will not drop into this header.
 
 **No series resistors needed.**  The module already has `R5` and `R7`, 27 Ω, between the RP2350B's USB pins
 and the header, so `D+` and `D-` go straight from the socket to `P2`.
 
-**`D3` is the ESD array, and it is fitted.** A `USBLC6-2SC6` across
-`D+`/`D-`: ultra-low capacitance, about 1.5 pF, which is why it is that part
-and not any TVS diode -- full-speed USB will not tolerate the loading of a
-general-purpose one.
+**There is no ESD protection on the data lines.** An earlier revision
+carried `D3`, a `USBLC6-2SC6` across `D+`/`D-`, and it came off along with
+the receptacle. A SOT-23-6 is the second-hardest joint on a board whose
+whole point is that it can be hand-built, and it was there to protect a
+connector that no longer sits on the card: reaching the socket through a
+breakout and 30 mm of track throws most of the benefit away, since the part
+only earns its keep right *at* the connector, where the discharge never gets
+to travel.
 
-A socket plugged by hand is the one place on this card a person can put two
-kilovolts, and USB is also the programming path: lose it and recovery is SWD
-on `J11` with a picoprobe. The Pico itself ships without one, so it is
-insurance rather than a requirement -- but it is $0.46, deep in stock
-everywhere, and adding it during layout is free.
-
-| pin | | pin | |
-|---|---|---|---|
-| 1 | `I/O1` — `D+` | 4 | `I/O2` — `D-` |
-| 2 | GND | 5 | `VBUS` |
-| 3 | `I/O2` — `D-` | 6 | `I/O1` — `D+` |
-
-This pinout is **confirmed against ST's datasheet** (Michael read it, 2026-09-30).
-It is worth saying because it was not easy to come by: ST's and LCSC's PDFs
-both put it in a drawing rather than in text, so it was first taken from
-KiCad's reviewed `Power_Protection` symbol and only cross-checked afterwards.
-Swapping `VBUS` and an I/O on an ESD array is a silent and expensive mistake.
-
-**Pins 1 and 6 are the same node internally, and 3 and 4 the other**, so the
-signal is meant to pass *through*: route `J10` to pin 1 and pin 6 onward to
-the module rather than hanging it off as a stub. Electrically it is one net
-either way -- this is a layout instruction, and it only earns its keep if the
-part sits right at the connector so the discharge never travels down the
-board.
+What that costs, stated plainly. A socket plugged by hand is the one place
+on this card a person can put two kilovolts, and USB is also the programming
+path -- so recovery from killing it is SWD on `J11` with a picoprobe. The
+RP2350B's own pins are all that stands there now. The Pico ships the same
+way, and so do the breakouts; that is the honest argument for leaving it
+out, and it is the reason to fit `J11`.
 
 **Power sorts itself out.** `D1`, the Schottky carrying the CPC's +5 V into
 the card, blocks the reverse path -- so with USB plugged in, USB supplies
@@ -1350,7 +1362,7 @@ the module's 3.3 V rail.
 
 ```
    CPC pin 27 (+5 V) ──▷|── VBUS ──┬── A1 VBUS   (the module's regulator)
-                         D1        ├── J10 pin 1 (the card's USB socket)
+                         D1        ├── J10 pin 1 (USB, via the breakout)
                        1N5817      ├── J4 pin 2  (the MP3 module)
                                    └── C9 10u
 ```
@@ -1368,9 +1380,10 @@ CPC.
 
 One consequence worth knowing rather than fixing: `VBUS` is the module's USB
 rail as well as its supply, and the Core2350B brings out no `VSYS`. So when
-the CPC is powering the card, `J10`'s own VBUS pin sits at about 4.7 V --
-4.7 V on *the card's* USB socket, not on the CPC. Every Pico on a carrier
-board does the same thing, and hosts tolerate it.
+the CPC is powering the card, `J10` pin 1 -- and therefore the breakout
+plugged onto it -- sits at about 4.7 V. That is 4.7 V on *the card's* USB
+socket, not on the CPC. Every Pico on a carrier board does the same thing,
+and hosts tolerate it.
 
 **This was wrong until it was traced.** `D1`'s cathode went to a `+5V` net
 that reached `C9` and nothing else, so the CPC's supply stopped at a

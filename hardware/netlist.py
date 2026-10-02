@@ -86,27 +86,27 @@ nets += [("A1.+3V3","+3V3"), ("A1.GND","GND"), ("A1.VBUS","VBUS"),
          ("A1.RUN","RUN"), ("A1.BOOTSEL","BOOTSEL"),
          ("A1.USB_DM","USB_DM"), ("A1.USB_DP","USB_DP")]
 
-# --- USB micro-B, and the BOOTSEL button ----------------------------------
+# --- USB, and the BOOTSEL button -------------------------------------------
 # The module carries no USB connector and no buttons, so both live here.
 # Without them there is no way to flash it: USB is the only practical
 # programming path, and BOOTSEL is the only way into the bootloader.
 # SW1 is the card's own reset; SW3 is the CPC reset on /BRST.
-nets += [("J10.1","VBUS"), ("J10.2","USB_DM"), ("J10.3","USB_DP"),
-         ("J10.5","GND"), ("J10.Shield","GND"),
-         ("SW4.1","BOOTSEL"), ("SW4.2","GND")]
-
-# D3, the ESD array across the data lines. A socket that gets plugged by
-# hand is the one place on this card a human can put two kilovolts, and the
-# USB is also the programming path -- lose it and recovery is SWD on J11.
 #
-# Pins 1 and 6 are the same line internally, 3 and 4 the other, so the
-# signal is meant to pass THROUGH it: route J10 to pin 1 and pin 6 onward to
-# the module, not as a stub. Same net either way; it is a layout instruction,
-# and it only works if the part sits right at the connector, so the
-# discharge never travels down the board.
-nets += [("D3.1","USB_DP"), ("D3.6","USB_DP"),
-         ("D3.3","USB_DM"), ("D3.4","USB_DM"),
-         ("D3.2","GND"),    ("D3.5","VBUS")]
+# J10 is a plain 1x5 header, not a receptacle. The socket itself arrives on
+# a passive micro-B-to-DIP breakout, which brings the receptacle's five pads
+# out at 2.54 mm in their own order -- VCC, D-, D+, ID, GND -- so the header
+# is pin-for-pin the connector and nothing on the USB path needs a fine-pitch
+# iron. Pin 4 is ID, which the breakout carries and the card ignores.
+#
+# The shell is the one thing lost: a 5-pin breakout does not bring it out, so
+# there is no chassis ground on the USB side.
+#
+# Being unkeyed, the breakout fits backwards, and backwards puts the host's
+# 5 V on pin 5 and ground on pin 1 -- a short across the host, not a
+# misbehaving card. Mark pin 1 on the silkscreen.
+nets += [("J10.1","VBUS"), ("J10.2","USB_DM"), ("J10.3","USB_DP"),
+         ("J10.5","GND"),
+         ("SW4.1","BOOTSEL"), ("SW4.2","GND")]
 
 # --- the two reset buttons -------------------------------------------------
 # SW1 restarts this card only, by pulling the module's RUN low. SW3 restarts
@@ -319,9 +319,10 @@ nets += [("RN1.1", "GND"), ("RN2.1", "GND")]         # the common buses
 # card -- still with no path into the CPC.
 #
 # One consequence to know rather than to fix: VBUS is the module's USB rail
-# as well as its supply, so when the CPC is powering the card, J10's own
-# VBUS pin sits at about 4.7 V. That is 4.7 V on the card's USB socket, not
-# on the CPC. Every Pico on a carrier board does the same thing.
+# as well as its supply, so when the CPC is powering the card, J10 pin 1 --
+# and the breakout plugged onto it -- sits at about 4.7 V. That is 4.7 V on
+# the card's USB socket, not on the CPC. Every Pico on a carrier board does
+# the same thing.
 nets += [("D1.A","VCC"), ("D1.K","VBUS"),
          ("C9.1","VBUS"), ("C9.2","GND"),
          ("C11.1","+3V3"), ("C11.2","GND"),

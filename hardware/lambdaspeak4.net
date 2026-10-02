@@ -2,7 +2,7 @@
 	(version "E")
 	(design
 		(source "/home/mike/git/lambdaspeak4/hardware/lambdaspeak4.kicad_sch")
-		(date "2026-10-01T08:57:47")
+		(date "2026-10-01T19:44:43")
 		(tool "Eeschema 10.0.6")
 		(sheet
 			(number "1")
@@ -1313,72 +1313,6 @@
 			)
 		)
 		(comp
-			(ref "D3")
-			(value "USBLC6-2SC6")
-			(footprint "Package_TO_SOT_SMD:SOT-23-6")
-			(fields
-				(field
-					(name "Footprint") "Package_TO_SOT_SMD:SOT-23-6")
-				(field
-					(name "Datasheet")
-				)
-				(field
-					(name "Description")
-				)
-			)
-			(libsource
-				(lib "Power_Protection")
-				(part "USBLC6-2SC6")
-				(description "Very low capacitance ESD protection diode, 2 data-line, SOT-23-6")
-			)
-			(property
-				(name "Sheetname")
-				(value "lambdaspeak4")
-			)
-			(property
-				(name "Sheetfile")
-				(value "lambdaspeak4.kicad_sch")
-			)
-			(property
-				(name "ki_keywords")
-				(value "usb ethernet video")
-			)
-			(property
-				(name "ki_fp_filters")
-				(value "SOT?23*")
-			)
-			(sheetpath
-				(names "/")
-				(tstamps "/")
-			)
-			(tstamps "9a88e080-0ec3-5a2e-bdcb-3338bbc35048")
-			(units
-				(unit
-					(name "A")
-					(pins
-						(pin
-							(num "1")
-						)
-						(pin
-							(num "3")
-						)
-						(pin
-							(num "5")
-						)
-						(pin
-							(num "2")
-						)
-						(pin
-							(num "6")
-						)
-						(pin
-							(num "4")
-						)
-					)
-				)
-			)
-		)
-		(comp
 			(ref "D4")
 			(value "READ")
 			(footprint "LED_THT:LED_D5.0mm")
@@ -2262,22 +2196,22 @@
 		)
 		(comp
 			(ref "J10")
-			(value "USB")
-			(footprint "Connector_USB:USB_Micro-B_Amphenol_10103594-0001LF_Horizontal")
+			(value "USB 5V")
+			(footprint "Connector_PinHeader_2.54mm:PinHeader_1x05_P2.54mm_Vertical")
+			(datasheet "https://www.amazon.com/Pinboard-MELIFE-Interface-Adapter-Breakout/dp/B07W6T97HZ")
 			(fields
 				(field
-					(name "Footprint") "Connector_USB:USB_Micro-B_Amphenol_10103594-0001LF_Horizontal")
+					(name "Footprint") "Connector_PinHeader_2.54mm:PinHeader_1x05_P2.54mm_Vertical")
 				(field
-					(name "Datasheet")
-				)
+					(name "Datasheet") "https://www.amazon.com/Pinboard-MELIFE-Interface-Adapter-Breakout/dp/B07W6T97HZ")
 				(field
 					(name "Description")
 				)
 			)
 			(libsource
-				(lib "Connector")
-				(part "USB_B_Micro")
-				(description "USB Micro Type B connector")
+				(lib "Connector_Generic")
+				(part "Conn_01x05")
+				(description "Generic connector, single row, 01x05, script generated (kicad-library-utils/schlib/autogen/connector/)")
 			)
 			(property
 				(name "Sheetname")
@@ -2289,11 +2223,11 @@
 			)
 			(property
 				(name "ki_keywords")
-				(value "connector USB micro")
+				(value "connector")
 			)
 			(property
 				(name "ki_fp_filters")
-				(value "USB*Micro*B*")
+				(value "Connector*:*_1x??_*")
 			)
 			(sheetpath
 				(names "/")
@@ -2305,22 +2239,19 @@
 					(name "A")
 					(pins
 						(pin
-							(num "SH")
-						)
-						(pin
-							(num "5")
-						)
-						(pin
 							(num "1")
-						)
-						(pin
-							(num "3")
 						)
 						(pin
 							(num "2")
 						)
 						(pin
+							(num "3")
+						)
+						(pin
 							(num "4")
+						)
+						(pin
+							(num "5")
 						)
 					)
 				)
@@ -4906,8 +4837,8 @@
 				(names "/")
 				(tstamps "/")
 			)
-			(tstamps "6cf5edf6-f96e-548a-ac78-fedd4aa0fc93" "bfd78502-ed37-53a4-bea3-9889f84b3c81"
-				"4435557a-1b85-51c3-bd6f-013aaef988c6" "c3e660ea-a8da-5317-bbbd-e3844ba5b7fd"
+			(tstamps "c3e660ea-a8da-5317-bbbd-e3844ba5b7fd" "4435557a-1b85-51c3-bd6f-013aaef988c6"
+				"bfd78502-ed37-53a4-bea3-9889f84b3c81" "6cf5edf6-f96e-548a-ac78-fedd4aa0fc93"
 				"151f9e5b-dcde-5d11-bae9-f14b1b87e845"
 			)
 			(units
@@ -5019,7 +4950,7 @@
 				(names "/")
 				(tstamps "/")
 			)
-			(tstamps "bdca7d31-bdd0-564e-a734-b48cb338d453" "4dd0a269-39f3-51cd-941a-ab8ca10b977e"
+			(tstamps "4dd0a269-39f3-51cd-941a-ab8ca10b977e" "bdca7d31-bdd0-564e-a734-b48cb338d453"
 				"25273c1a-2b81-54cf-b154-d8267d340add"
 			)
 			(units
@@ -5336,60 +5267,6 @@
 			)
 		)
 		(libpart
-			(lib "Connector")
-			(part "USB_B_Micro")
-			(description "USB Micro Type B connector")
-			(footprints
-				(fp "USB*Micro*B*")
-			)
-			(fields
-				(field
-					(name "Reference") "J")
-				(field
-					(name "Value") "USB_B_Micro")
-				(field
-					(name "Footprint")
-				)
-				(field
-					(name "Datasheet")
-				)
-				(field
-					(name "Description") "USB Micro Type B connector")
-			)
-			(pins
-				(pin
-					(num "1")
-					(name "VBUS")
-					(type "power_out")
-				)
-				(pin
-					(num "2")
-					(name "D-")
-					(type "bidirectional")
-				)
-				(pin
-					(num "3")
-					(name "D+")
-					(type "bidirectional")
-				)
-				(pin
-					(num "4")
-					(name "ID")
-					(type "passive")
-				)
-				(pin
-					(num "5")
-					(name "GND")
-					(type "power_out")
-				)
-				(pin
-					(num "SH")
-					(name "Shield")
-					(type "passive")
-				)
-			)
-		)
-		(libpart
 			(lib "Connector_Audio")
 			(part "AudioJack3")
 			(description "Audio Jack, 3 Poles (Stereo / TRS)")
@@ -5541,6 +5418,55 @@
 				(pin
 					(num "4")
 					(name "Pin_4")
+					(type "passive")
+				)
+			)
+		)
+		(libpart
+			(lib "Connector_Generic")
+			(part "Conn_01x05")
+			(description "Generic connector, single row, 01x05, script generated (kicad-library-utils/schlib/autogen/connector/)")
+			(footprints
+				(fp "Connector*:*_1x??_*")
+			)
+			(fields
+				(field
+					(name "Reference") "J")
+				(field
+					(name "Value") "Conn_01x05")
+				(field
+					(name "Footprint")
+				)
+				(field
+					(name "Datasheet")
+				)
+				(field
+					(name "Description") "Generic connector, single row, 01x05, script generated (kicad-library-utils/schlib/autogen/connector/)")
+			)
+			(pins
+				(pin
+					(num "1")
+					(name "Pin_1")
+					(type "passive")
+				)
+				(pin
+					(num "2")
+					(name "Pin_2")
+					(type "passive")
+				)
+				(pin
+					(num "3")
+					(name "Pin_3")
+					(type "passive")
+				)
+				(pin
+					(num "4")
+					(name "Pin_4")
+					(type "passive")
+				)
+				(pin
+					(num "5")
+					(name "Pin_5")
 					(type "passive")
 				)
 			)
@@ -5985,59 +5911,6 @@
 				(pin
 					(num "8")
 					(name "VCC")
-					(type "passive")
-				)
-			)
-		)
-		(libpart
-			(lib "Power_Protection")
-			(part "USBLC6-2SC6")
-			(description "Very low capacitance ESD protection diode, 2 data-line, SOT-23-6")
-			(docs "https://www.st.com/resource/en/datasheet/usblc6-2.pdf")
-			(footprints
-				(fp "SOT?23*")
-			)
-			(fields
-				(field
-					(name "Reference") "U")
-				(field
-					(name "Value") "USBLC6-2SC6")
-				(field
-					(name "Footprint") "Package_TO_SOT_SMD:SOT-23-6")
-				(field
-					(name "Datasheet") "https://www.st.com/resource/en/datasheet/usblc6-2.pdf")
-				(field
-					(name "Description") "Very low capacitance ESD protection diode, 2 data-line, SOT-23-6")
-			)
-			(pins
-				(pin
-					(num "1")
-					(name "I/O1")
-					(type "passive")
-				)
-				(pin
-					(num "2")
-					(name "GND")
-					(type "passive")
-				)
-				(pin
-					(num "3")
-					(name "I/O2")
-					(type "passive")
-				)
-				(pin
-					(num "4")
-					(name "I/O2")
-					(type "passive")
-				)
-				(pin
-					(num "5")
-					(name "VBUS")
-					(type "passive")
-				)
-				(pin
-					(num "6")
-					(name "I/O1")
 					(type "passive")
 				)
 			)
@@ -7091,10 +6964,6 @@
 		(library
 			(logical "Isolator")
 			(uri "${KICAD10_SYMBOL_DIR}/Isolator.kicad_symdir")
-		)
-		(library
-			(logical "Power_Protection")
-			(uri "${KICAD10_SYMBOL_DIR}/Power_Protection.kicad_symdir")
 		)
 		(library
 			(logical "Switch")
@@ -8243,12 +8112,6 @@
 				(pintype "passive")
 			)
 			(node
-				(ref "D3")
-				(pin "2")
-				(pinfunction "GND_2")
-				(pintype "passive")
-			)
-			(node
 				(ref "J1")
 				(pin "2")
 				(pinfunction "GND_2")
@@ -8263,13 +8126,7 @@
 			(node
 				(ref "J10")
 				(pin "5")
-				(pinfunction "GND_5")
-				(pintype "power_out")
-			)
-			(node
-				(ref "J10")
-				(pin "SH")
-				(pinfunction "Shield_SH")
+				(pinfunction "Pin_5_5")
 				(pintype "passive")
 			)
 			(node
@@ -9774,22 +9631,10 @@
 				(pintype "bidirectional")
 			)
 			(node
-				(ref "D3")
-				(pin "3")
-				(pinfunction "I/O2_3")
-				(pintype "passive")
-			)
-			(node
-				(ref "D3")
-				(pin "4")
-				(pinfunction "I/O2_4")
-				(pintype "passive")
-			)
-			(node
 				(ref "J10")
 				(pin "2")
-				(pinfunction "D-_2")
-				(pintype "bidirectional")
+				(pinfunction "Pin_2_2")
+				(pintype "passive")
 			)
 		)
 		(net
@@ -9803,22 +9648,10 @@
 				(pintype "bidirectional")
 			)
 			(node
-				(ref "D3")
-				(pin "1")
-				(pinfunction "I/O1_1")
-				(pintype "passive")
-			)
-			(node
-				(ref "D3")
-				(pin "6")
-				(pinfunction "I/O1_6")
-				(pintype "passive")
-			)
-			(node
 				(ref "J10")
 				(pin "3")
-				(pinfunction "D+_3")
-				(pintype "bidirectional")
+				(pinfunction "Pin_3_3")
+				(pintype "passive")
 			)
 		)
 		(net
@@ -9843,16 +9676,10 @@
 				(pintype "passive")
 			)
 			(node
-				(ref "D3")
-				(pin "5")
-				(pinfunction "VBUS_5")
-				(pintype "passive")
-			)
-			(node
 				(ref "J10")
 				(pin "1")
-				(pinfunction "VBUS_1")
-				(pintype "power_out")
+				(pinfunction "Pin_1_1")
+				(pintype "passive")
 			)
 			(node
 				(ref "J4")
@@ -10220,12 +10047,12 @@
 		)
 		(net
 			(code "154")
-			(name "unconnected-(J10-ID-Pad4)")
+			(name "unconnected-(J10-Pin_4-Pad4)")
 			(class "Default")
 			(node
 				(ref "J10")
 				(pin "4")
-				(pinfunction "ID_4")
+				(pinfunction "Pin_4_4")
 				(pintype "passive+no_connect")
 			)
 		)

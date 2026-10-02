@@ -16,7 +16,8 @@ yours:
 
 1. Open the project, then **Pcbnew**.
 2. **Tools → Update PCB from Schematic** (`F8`), *Update footprints* ticked.
-   All 82 parts arrive with the netlist attached.
+   All 77 parts arrive with the netlist attached. (The schematic holds 79
+   symbols; two are power flags, which carry no footprint — see below.)
 3. Draw the outline on `Edge.Cuts`. Until then DRC says *"Board has malformed
    outline"*, which is the only violation an empty board has.
 
@@ -39,11 +40,39 @@ Starting points, not house rules — change them to suit your fab.
 | | |
 |---|---|
 | `lambdaspeak4.kicad_sch` | the schematic, one A1 sheet |
-| `lambdaspeak4.kicad_pcb` | empty board, ready for `F8` |
+| `lambdaspeak4.kicad_pcb` | the board — **hand-laid, never generated** |
 | `lambdaspeak4.net` | the netlist as KiCad exports it |
 | `lambdaspeak4-bom.csv` | bill of materials, grouped by value |
 | `lambdaspeak4-schematic.pdf` | the sheet, for reading away from KiCad |
 | `lib/` | the symbols and footprints this project defines |
+
+## After a schematic change, without losing the layout
+
+`F8` again. It matches footprints to symbols **by UUID**, and `gen_sch.py`
+derives every UUID from the reference and pin name, so a regenerated
+schematic hands back the same UUIDs and every footprint keeps its position,
+orientation and tracks.
+
+| tick | |
+|---|---|
+| **Update footprints** | yes — a part whose footprint changed is swapped in place, keeping its position |
+| **Delete footprints with no symbols** | yes, if a part was *removed*; this is what takes it off the board |
+| Re-link footprints by reference designator | **no.** It is for boards whose UUIDs have diverged. These have not, and re-linking would discard the match that is working |
+
+Then **Edit → Cleanup Tracks & Vias** if a deleted part left stubs behind.
+
+## The two power flags
+
+`#FLG1` and `#FLG2` are `PWR_FLAG` symbols on `VBUS` and `GND`. ERC wants
+every power *input* pin to sit on a net that some power *output* pin drives,
+and the module's `VBUS` and `GND` pins are inputs — so without the flags ERC
+reports two errors on `A1` for a board that is wired correctly. They are
+schematic-only: no footprint, no BOM line, nothing on the PCB.
+
+They used not to be needed. KiCad's `USB_B_Micro` symbol declares its `VBUS`
+and `GND` as power outputs, so the receptacle drove both rails for free;
+replacing it with a plain header, whose pins are all passive, left them
+undriven as far as ERC could tell.
 
 ## Do not hand-edit the schematic
 

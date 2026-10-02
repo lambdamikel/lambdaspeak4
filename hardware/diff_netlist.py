@@ -5,7 +5,7 @@ This is the check the whole schematic-generation exercise exists for: the
 schematic is only trustworthy if what KiCad reads out of it matches what was
 intended, node for node.
 """
-import re, sys
+import os, re, sys
 from netlist import by_net
 
 def kicad_nets(path):
@@ -100,4 +100,9 @@ def main(path):
     print(f"\n{'MATCH -- every net agrees' if ok else f'{bad} mismatched nets'}")
     return 0 if ok else 1
 
-sys.exit(main(sys.argv[1] if len(sys.argv)>1 else "/tmp/ls4.net"))
+# Default to the netlist exported beside the project. It used to be a path
+# under /tmp, which outlived several schematic changes and reported fourteen
+# mismatches that were all the checker reading a stale file.
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.exit(main(sys.argv[1] if len(sys.argv) > 1
+              else os.path.join(HERE, "lambdaspeak4.net")))
