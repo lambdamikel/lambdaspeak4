@@ -9,11 +9,18 @@
  * LambdaDrum where the audio never stops. With eight shared segments the
  * meter took the bar on the first sample and the mode flashed past unread.
  *
- *     9 8 7 6 5   4 3 2 1 0
- *     └───────┘   └───────┘
- *       mode        meter
- *     EPS SPO AM
- *      DK SSA1
+ * This file and everything above the pins works in LOGICAL order:
+ *
+ *     bit  9 8 7 6 5   4 3 2 1 0
+ *          └───────┘   └───────┘
+ *            mode        meter
+ *          EPS SPO AM DK SSA1
+ *
+ * The PHYSICAL order on the board is not the same. The bar is mounted
+ * notch-left, and the display wants the mode group on the left reading EPS
+ * first, so firmware/led_hw.c remaps logical bits to pins. Nothing in this
+ * file or in ls4_leds.c knows or needs to know that -- see led_hw.c for the
+ * pin picture and for the byte port's socket pins.
  *
  * The eight bottom segments double as a general-purpose output port, which
  * is LambdaSpeak FS's echo-byte mode (&C4) and LambdaSpeak 3's &F0: pull the

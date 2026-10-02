@@ -7,11 +7,28 @@ buy -- eight is the awkward one -- and ten is exactly enough to stop the
 meter and the mode fighting over the same lights.
 
 ```
-        9 8 7 6 5     4 3 2 1 0
+   bit  9 8 7 6 5     4 3 2 1 0
         └───────┘     └───────┘
           mode          meter
       EPS SPO AM DK SSA1
 ```
+
+That is the **logical** order the firmware works in. **On the board the pins
+run the other way**, because the bar sits notch-left -- the same way round as
+every other socketed part here, which is what stops one going in backwards:
+
+```
+   GP35 GP36 GP37 GP38 GP39   GP40 GP41 GP42 GP43 GP44
+   EPS  SPO  AM   DK   SSA1    L0   L1   L2   L3   L4
+   |<-------- MODE -------->| |<------- LEVEL ------->|
+  notch                                      louder ->
+```
+
+`firmware/led_hw.c` does that remap and is the only place that knows about
+it; `ls4_leds.c`, the mode table and the host harness all stay logical. The
+mode bits are reversed as well as moved, so **the five left-hand lights read
+left to right as the pattern table below writes them** -- `*..**` on the bar
+is `10011`, Epson. The meter then grows rightwards, away from the mode group.
 
 The bottom five are a level meter, the top five are the mode, and **both are
 on at once**. That matters most in Amdrum and LambdaDrum, where the audio
@@ -151,6 +168,18 @@ is nine, and `&C4` with `0xFF` up is eight plus two mode lights.
 **The socket matters.** `DS1` is socketed rather than soldered down because
 pulling the bar out turns the bottom eight segment pins into a
 general-purpose 8-bit output port — which is the whole point of `&C4`.
+
+The remap moves which socket pin carries which bit. The CPC side is
+unaffected -- it writes a byte and reads a byte -- but anyone putting DuPont
+wires in the empty socket needs this:
+
+| byte bit | 7 | 6 | 5 | 0 | 1 | 2 | 3 | 4 |
+|---|---|---|---|---|---|---|---|---|
+| **socket pin** | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 |
+
+Eight **contiguous** pins, 3 to 10. Reading pin 3 to pin 10 gives the byte as
+`7 6 5 0 1 2 3 4`. Pins 1 and 2 stay with the top two mode lights, which is
+what `ls4_leds_get()` keeps lit while a byte is up.
 Ten-segment bars are also the easy size to source; eight is the awkward one.
 
 ## The mode patterns

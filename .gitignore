@@ -31,3 +31,6 @@ __pycache__/
 
 # Editor local-history sidecar
 .history/
+
+# Working backups of the board, made before scripted edits
+*.kicad_pcb.bak*
