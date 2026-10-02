@@ -1,0 +1,168 @@
+# Rev 2
+
+Started 2026-10-02, the day rev 1 went to the fab. Everything here is either
+a known defect in rev 1, a decision deferred, or something that can only be
+settled once a board has met a CPC.
+
+**Rev 1 is `6d308fd`.** That commit holds the gerbers that were actually
+ordered. The board files have moved on since, so when the boards arrive and
+something does not match the artwork, diff against that commit and not
+against `main`.
+
+Nothing in this project has ever been connected to a CPC. Everything below
+that says "verify" means exactly that.
+
+## Fix before anything else
+
+### The J2/J3 labels — already done
+
+`I2C - SCL SDA 3V3 GND` and `UART - TX RX 3V3 GND` overlapped by one word on
+rev 1: the `D` of the first printed over the `UA` of the second. Fixed in
+`1552b4f` by dropping the `I2C -` and `UART -` prefixes, which keeps the
+0.8 mm height and fits. **Rev 1 boards carry the collision.** Both headers
+are still identifiable — only the junction is mush — but it is there.
+
+Cause worth remembering: the labels were 0.6 mm, raised to 0.8 mm to clear a
+`text_height` warning, and nobody checked what 33 % more width would do. A
+height warning is cosmetic; overlapping labels are a visible defect. Do not
+make that trade again.
+
+### Put a revision marking on the board
+
+There is **nothing** on rev 1 that identifies it — no version, no date, no
+hash. In six months with three boards on the bench this is the one you
+cannot name. `LS4 rev 1 2026-10` in any spare corner.
+
+## Copper and pour
+
+### Three pour islands that need a track, not a via
+
+| pad | island | layer |
+|---|---|---|
+| `C4.2` | 102 mm² | `B.Cu` |
+| `RV1.3` | 12 mm² | `B.Cu` |
+| `A1.28` | 68 mm² | `F.Cu` |
+
+Each is a patch of ground pour whose only connection is through that pad's
+thermal spokes. Five other such islands were fixed with stitching vias; these
+three cannot be, because nowhere in them does the opposite layer also carry
+plane, so a via would bridge to nothing. They want a short piece of track to
+the main pour. `C4.2` is the one worth doing — 102 mm² of copper currently
+hanging off a decoupling cap.
+
+Not a defect. They are connected, and the fastest signal on this board is
+full-speed USB at 12 Mbit/s against a 4 MHz bus, so a slightly fragmented
+return path is not measurable. It is quality, not function.
+
+### Two pads with one thermal spoke
+
+`A1.10` and `A1.42` on `F.Cu` form one spoke where the zone asks for two.
+A via does not fix this; it needs either more room around the pad or a
+smaller `thermal_gap`. One 0.5 mm spoke carries far more than an `A1` ground
+pin sees, so this is cosmetic too.
+
+### Decide about J8 and J9's sleeve pads
+
+`J8.S` and `J9.S` overhang the board outline by about **0.5 mm**, so the
+router cuts through them. JLCPCB accepted it without comment on rev 1. If it
+is deliberate — jack bodies sitting flush at the edge — leave it and stop
+rediscovering it. If not, pull both jacks in by a millimetre.
+
+## Silkscreen
+
+17 DRC violations remain, all cosmetic. Worth a pass when the layout is
+otherwise frozen:
+
+* **8 silk-over-edge**, all footprint outlines rather than labels: `J1` ×4
+  (the CPC connector, at the tab corners), `J9` ×2, `J8` ×2. They get
+  trimmed by the router, which costs nothing but looks unfinished.
+* **4 silk overlaps**, all in one place: `SW2`'s reference and its own
+  outline rectangle colliding with the `AI` text and the lambda logo
+  polygon around (151, 180–193). The logo and the DIP switch are fighting
+  over the same corner.
+
+### The back is completely bare
+
+All 24 texts are on `F.SilkS`. The MP3 and RTC modules mount on the **back**,
+and there is nothing there at all — not even reference designators. The
+decision was deliberate (back labels would sit under the modules once fitted,
+and the front labels are what you read while soldering the header), but it is
+worth revisiting if anyone other than Michael ever builds one.
+
+## Verify on rev 1 before changing anything
+
+These are the things the design rests on that have never been tested:
+
+* **The PIO bus timing.** `rom_emu.pio` asserts ROMDIS from side-set on the
+  same instruction that turns the data pins around. Correct on paper.
+* **ROMDIS polarity and the 2k2 pull-down.** If this is wrong the CPC does
+  not boot with the card fitted.
+* **`J4` pin order.** `TX RX VCC GND`, host side, derived from LambdaSpeak
+  III's sources and its module photo — never measured on an LS4. This one
+  was wrong once already and corrected before fabrication.
+* **`J5` pin order.** `SCL SDA 3V3 GND`, same provenance.
+* **The audio path** end to end: PWM → filter → `U6` → `RV1` → `J9`, and the
+  CPC injection through `SW2.1` → `R18`/`RV2` → `C15` → connector pin 1.
+* **The LED bar orientation.** `led_hw.c` remaps the two halves so the mode
+  group reads `EPS SPO AM DK SSA1` left to right with the notch at the left.
+  Verified in the disassembly, never seen lit.
+* **`PICO_BOARD` is `pimoroni_pga2350`** in `firmware/build/CMakeCache.txt`,
+  but the card carries a **Waveshare Core2350B**. Both are RP2350B so the
+  core setup matches and the firmware addresses GPIOs explicitly, but the
+  board header also sets things like `PICO_FLASH_SIZE_BYTES`. Nobody has
+  checked whether the two differ. A mismatch shows up as a failed flash or a
+  corrupt filesystem, not a compile error.
+
+## Wanted, not yet designed
+
+### A Waveblaster header
+
+Researched 2026-10-02 and it is feasible. The socket is a 2 × 13 at 2.54 mm;
+MIDI/80's `J5` is the reference for the pinout, and note that it leaves
+**pin 18 (+12 V) and pin 22 (−12 V) unconnected** — the modules in use run
+from +5 V alone, which this card has.
+
+| what it needs | cost on this board |
+|---|---|
+| pin 4, MIDI TTL | **free** — tap `GP30`, already the UART TX feeding `J2`, `J4` and `R15` |
+| pins 6/10/14, +5 V | free, but ~200 mA more drawn through `D1` from the CPC |
+| pins 20/24, audio L/R | 0 parts if wired to `MP3_L`/`MP3_R` alongside `J8`; ~4 resistors for an independent mix |
+| pin 26, reset | **no GPIO left** — tie to `nBRST` or omit |
+| board space | **33 × 6 mm contiguous — the only real blocker** |
+
+Rev 1 has 45 cm² free against the 2 cm² needed, but it is all confetti: the
+largest clear rectangle is 3.5 × 62 mm and the chunkiest is 10.5 × 10.5 mm.
+It is a packing problem, not an area problem. Three ways to find the space:
+re-pack; mount the socket on the back as `J4` and `J5`'s modules already are;
+or square off one of the 45° cut corners, the top-right triangle alone being
+426 mm².
+
+### `|SAYSPO` — NRL text-to-speech
+
+See the project notes. English text to SP0256-AL2 allophones in firmware or
+the RSX ROM, so that neither the DK'tronics nor the SSA-1 ROM is needed. The
+rules must be written fresh from the NRL report; the 1985 Amstrad binary that
+`animated-speaking-cpc-vector-head` extracts is not reusable here.
+
+## Lessons from building rev 1
+
+Things that cost real time, kept so they cost less next time. The full
+workflow is in `../hardware/OPENING-THIS.md`; these are the traps.
+
+* **`F8` reads eeschema's memory, not the file.** A KiCad left open across a
+  `gen_sch.py` run pushed a two-day-old schematic onto the board, resurrecting
+  a deleted `LK3` and reverting `SW2`'s pole wiring, while reporting success.
+* **Freerouting opens the DSN from its own working directory.** Two copies in
+  two folders cost a full routing run that re-solved the old board and
+  returned an identical score to two decimal places.
+* **Always `-mt 1`.** Multi-threaded optimisation left 40 sub-minimum tracks
+  and 3 clearance violations; single-threaded left 6 and none.
+* **Refill zones before believing DRC.** A stale fill reports clearance
+  violations of exactly 0.0000 mm against copper that is not there.
+* **Never interleave the stereo channels.** `R16`/`R25` (TIP) and `R17`/`R26`
+  (RING) must be grouped, not nested. Nesting forces the two channels to
+  cross and cost three unroutable connections across two attempts.
+* **Footprint origins are not centres.** `DIN0207` has pad 1 at the origin
+  and pad 2 at +7.62 mm; assuming ±3.81 put a block of resistors inside `J9`.
+* **Pad clearance is not mechanical fit.** Courtyards are far larger than
+  pads. Check both.

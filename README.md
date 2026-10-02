@@ -114,8 +114,14 @@ baud, incoming notes play LambdaDrum samples directly, with the CPC not
 involved. [`docs/serial-and-midi.md`](docs/serial-and-midi.md).
 
 **Next: the board.** [`docs/board.md`](docs/board.md) is the pin assignment
-and parts list the firmware implies, with a bring-up order. Nothing has been
-built yet, and nothing here has met a CPC.
+and parts list the firmware implies, with a bring-up order.
+
+**Rev 1 was sent to the fab on 2026-10-02** — routed, poured, DRC clean on
+everything that matters, and still untested: nothing here has met a CPC. The
+gerbers as ordered are the ones committed at `6d308fd`, which is what to diff
+against when the boards arrive. [`docs/rev2.md`](docs/rev2.md) lists what is
+already known to want fixing, what must be verified on the first prototype,
+and the traps that cost time building it.
 
 ## What it replaces
 
