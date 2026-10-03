@@ -1536,11 +1536,49 @@ side to check against.
    a real risk, and this check costs five minutes.
 
 1. Power, and the chip enumerating over USB.
+
+1b. **The LED bar and the two activity LEDs.** No CPC needed, and it is the
+   cheapest test on the list. Check the bar reads the right way round:
+   `firmware/led_hw.c` remaps the two halves so the mode group is on the
+   **left**, reading `EPS SPO AM DK SSA1`, with the socket notch also left.
+   That mapping is verified in the disassembly and has never been seen lit.
+   `DS1` is in a socket and will go in backwards given the chance.
+
+1c. **The buttons.** `SW1` resets the card, `SW3` resets the CPC, `SW4` plus
+   `SW1` reaches the bootloader.
+
 2. Audio: `sp0256/host/render_wav` produces the same WAV the board should.
+
+2b. **The analog path, which step 2 does not touch.** `render_wav` validates
+   the firmware, not the filter, the buffers or the trimmers. Fit `LK1`/`LK2`
+   **or** `U6`, never both. Then walk `SW2`'s three switches and confirm each
+   does what the silkscreen says — **its poles were wired 1-2/3-4 in an
+   earlier draft**, which would have shorted the buffer output to ground, and
+   the corrected 1-6/2-5/3-4 pairing has never been seen working. Set `RV1`
+   for line level and `RV2` for injection level.
+
 3. The CPC bus, reading and writing `&FBEE` — the first thing no host test
    can stand in for, and where `cpc_bus.pio` gets its first real test.
+
+3b. **Injection into the CPC's SOUND pin**, which needs both the bus and the
+   analog path, hence its place here. `SW2.1` for the card's own audio and
+   `SW2.3` for the MP3 module's.
+
 4. Speech: SSA-1 mode, then DECtalk.
 5. LambdaDrum, after uploading a kit with `&FE`.
 6. Serial, with an FTDI cable before an MP3 module.
+
+6b. **MIDI in and out.** `OK1`'s current loop, `D2` across its LED, and the
+   DIN wiring — `J6` pins 4 and 5 are the easiest thing on this board to get
+   backwards. MIDI out first, since it needs only `R14`/`R15`; then in.
+
+6c. **The clock.** `J5`, the DS3231 on I²C via `GP33`/`GP34`, with its
+   battery fitted and `32K`/`SQW` clipped off. It mounts on the back, so
+   check the pin order against the module's own silkscreen before power.
+
 7. The ROM, with `-DROM_HW_CPU_LOOP=ON` first — it proves the gate, the
    wiring and the image before the DMA chain is trusted.
+
+Steps 1b, 1c, 2b, 3b, 6b and 6c were added on 2026-10-02, when the original
+seven turned out to leave the LED bar, the buttons, the whole analog path,
+MIDI and the RTC untested by anything.
