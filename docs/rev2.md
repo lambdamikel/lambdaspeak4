@@ -137,6 +137,28 @@ re-pack; mount the socket on the back as `J4` and `J5`'s modules already are;
 or square off one of the 45° cut corners, the top-right triangle alone being
 426 mm².
 
+### Six more AY channels — PlayCity
+
+Researched 2026-10-02 and written up in [`playcity.md`](playcity.md). The
+short version: **rev 1 can already do this.** No hardware, no PIO, no port
+conflict, no board space — PlayCity's sound ports are all writes, and the
+write watcher already captures every write on the bus with its full address.
+
+What rev 1 cannot do is PlayCity's *detection*, which works by programming
+CTC channel 1 and seeing whether an NMI arrives. `/NMI` is CPC pin 36 and is
+not wired. But the Arkos Tracker replayer was audited directly and **does not
+detect** — it writes the reset, the clock and the registers, nothing else. So
+Arkos-produced tunes play without it.
+
+If detection turns out to matter for real software, it needs `GP47` (freed by
+removing `R11` on the module) driving `/NMI` through an open-drain transistor.
+That is a rev 2 item and `playcity.md` has the circuit. **Decide it with
+evidence** — build the sound first and see what refuses.
+
+This also bears on the Waveblaster question above: PlayCity's successor
+`Play2CPC` puts an OPN3 on the same ports, so FM synthesis is reachable as a
+later firmware extension rather than a socket needing 33 x 6 mm.
+
 ### `|SAYSPO` — NRL text-to-speech
 
 See the project notes. English text to SP0256-AL2 allophones in firmware or

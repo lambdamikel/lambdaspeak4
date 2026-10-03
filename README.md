@@ -123,6 +123,12 @@ against when the boards arrive. [`docs/rev2.md`](docs/rev2.md) lists what is
 already known to want fixing, what must be verified on the first prototype,
 and the traps that cost time building it.
 
+**Six more AY channels are reachable in firmware.**
+[`docs/playcity.md`](docs/playcity.md) has the audit: PlayCity's sound ports
+are all writes, the bus interface already captures every write with its full
+address, and Arkos Tracker's replayer needs no interrupt. No hardware
+change, no board space, no port conflict.
+
 ## What it replaces
 
 Costed from both bills of materials, at what each takes to build today:
