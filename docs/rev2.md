@@ -150,8 +150,11 @@ not wired. But the Arkos Tracker replayer was audited directly and **does not
 detect** — it writes the reset, the clock and the registers, nothing else. So
 Arkos-produced tunes play without it.
 
-If detection turns out to matter for real software, it needs `GP47` (freed by
-removing `R11` on the module) driving `/NMI` through an open-drain transistor.
+If detection turns out to matter for real software, it needs a spare GPIO
+driving `/NMI` through an open-drain transistor. **`GP47` cannot be it** — it
+reaches the header *through* `R11`, so removing that link disconnects it
+rather than freeing it. Nor can an address line, which arrives as a '245
+output. The realistic candidates are a segment of the LED bar or `GP45`.
 That is a rev 2 item and `playcity.md` has the circuit. **Decide it with
 evidence** — build the sound first and see what refuses.
 

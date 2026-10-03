@@ -169,10 +169,29 @@ enumerates hardware.
 
 It needs `/NMI`, which needs a GPIO and a transistor.
 
-**The GPIO:** `R11` on the Core2350B is a 0 Ω link tying `GP47` to `BOOTSEL`.
-Remove it and `GP47` is free — no LED segment need be sacrificed. It also
-removes the hazard that anything driving `GP47` drops the chip into the
-bootloader at reset.
+**The GPIO is the hard part, and `GP47` is not the answer.** It is tempting,
+but `docs/board.md` is explicit: on the Core2350B GP47 *reaches the header
+**through** `R11`*, a 0 Ω link to `BOOTSEL`. So removing `R11` does not free
+GP47 — it disconnects it from the header altogether. Left in place, GP47 is
+the same header pin as `BOOTSEL`, which `SW4` pulls to ground; driving it
+would fight the button and risk the bootloader at reset. Either way it is
+unusable here, and on the PSRAM variants it is the chip select as well.
+
+Nor can an address line be borrowed. `A0`–`A15` arrive as the **outputs** of
+`U2`/`U3`, 74LVC245s with `DIR` tied for A→B, so making one of those GPIOs an
+output would drive straight into a buffer output. Freeing one means lifting a
+'245 channel too — and the decode needs them: `A0` indexes the emulated ROM,
+`A15` makes the `/ROMEN` decision, and masking `A14` would make the card
+answer at CRTC addresses, since `&BBEE` and `&FBEE` differ only in that bit.
+
+What is actually available is **a pin currently spent on light**:
+
+* one segment of the LED bar (`GP35`–`GP44`) — nine segments instead of ten,
+  and the mode/meter split would need rethinking;
+* or `GP45`, the `READ`/`WRITE` activity LEDs.
+
+Both are plain GPIO already configured as outputs with nothing in the way,
+which makes them a far cleaner swap than anything involving the module.
 
 **The driver:** `/NMI` is a wired-OR line and the CPC holds it at **5 V**.
 RP2350 GPIOs are not 5 V tolerant, so the dangerous state is *releasing* the
