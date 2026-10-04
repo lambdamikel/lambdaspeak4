@@ -1339,6 +1339,14 @@ allows, plus bulk where current is drawn in bursts.
 | `C11` | 47 µF, bulk on the 3.3 V rail beside `A1` |
 | `C14` | 10 µF, bulk beside the bus buffers |
 
+**The decoupling table above describes intent, not the board.** `C13` and
+`C16` ended up swapped during layout — on the fabricated board `C13` sits
+4.0 mm from `U6` and `C16` 6.7 mm from `A1`, which is the right outcome since
+every one of these is an identical 100 nF across +3V3/GND and the labels bind
+nothing. The only chip without a decoupler nearby is `OK1`, whose nearest is
+16.6 mm away; `C8` is effectively spare, since `C7` at 4.81 mm already covers
+`U5` as well as `U4`.
+
 `C14` is the one that is easy to leave out and shouldn't be. `U1`–`U4` can
 switch twenty-four lines within a few nanoseconds of each other on a bus
 cycle, and each of those edges draws its charge from somewhere. A single

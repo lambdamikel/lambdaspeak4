@@ -35,6 +35,39 @@ cannot name. `LS4 rev 1 2026-10` in any spare corner.
 
 ## Copper and pour
 
+### Bulk decoupling at J4, the MP3 module
+
+The highest-priority copper change, and the only one here with a plausibly
+*audible* consequence.
+
+`J4` is the biggest transient load on the board — the YX5300 draws up to
+200 mA, in bursts, as it reads the SD card and decodes. The only bulk
+capacitance on the 5 V rail is `C9`, and it is **23.5 mm away**, at the far
+end of a 0.4 mm track, behind `D1`'s Schottky drop:
+
+| | |
+|---|---|
+| `C9` (10 µF, VBUS reservoir) ↔ `J4` | **23.50 mm** |
+| `C9` ↔ `D1` | 7.71 mm |
+| `C9` ↔ `A1` | 4.42 mm |
+
+VBUS has only five nodes — `A1.3`, `C9.1`, `D1.1`, `J10.1`, `J4.3` — so the
+module and the card's own regulator share one rail with a single reservoir
+at the regulator's end.
+
+If the MP3 module's current spikes pull VBUS down, they modulate the rail
+feeding `A1`'s regulator, and `A1` is what generates the audio. The symptom
+would be ticking or whine on the line out, correlated with SD card activity.
+
+**Add a 10 µF (or 100 µF) directly at `J4` pins 3 and 4.** One part, and it
+decouples the noisiest thing on the board at source rather than 23 mm away.
+
+Two honest caveats: this infers the YX5300's transient behaviour from its
+200 mA rating rather than measuring it, and LambdaSpeak 3 ran the same module
+from a 5 V rail without this being a reported problem. Treat it as cheap
+insurance, not a known defect — and **listen for it during bring-up step 6**
+before deciding how much it matters.
+
 ### Three pour islands that need a track, not a via
 
 | pad | island | layer |
