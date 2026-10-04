@@ -30442,7 +30442,7 @@
 			(justify bottom)
 		)
 	)
-	(gr_text "LambdaSpeak AI\n© 2026 LambdaMikel, TFM, & Claude \nhttps://github.com/lambdamikel/"
+	(gr_text "LambdaSpeak AI  -  REV 2\n© 2026 LambdaMikel, TFM, & Claude \nhttps://github.com/lambdamikel/"
 		(at 193.04 171.958 0)
 		(layer "F.SilkS")
 		(uuid "65b372be-1e0c-4e89-ad5f-1d6b145173ba")

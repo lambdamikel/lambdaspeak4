@@ -4,10 +4,14 @@ Started 2026-10-02, the day rev 1 went to the fab. Everything here is either
 a known defect in rev 1, a decision deferred, or something that can only be
 settled once a board has met a CPC.
 
-**Rev 1 is `6d308fd`.** That commit holds the gerbers that were actually
-ordered. The board files have moved on since, so when the boards arrive and
-something does not match the artwork, diff against that commit and not
-against `main`.
+**Rev 1 is tagged `rev1-fabricated`** (`6d308fd`). That commit holds the
+gerbers that were actually ordered. When the boards arrive and something does
+not match the artwork, diff against that tag and not against `main`.
+
+**Rev 2 is tagged `rev2`** and is the current board: a substantially better
+route, the J2/J3 silkscreen fix, and a revision marking. It has NOT been
+fabricated. The remaining items below are for whatever comes after it, and
+the most useful ones will come out of bringing rev 1 up.
 
 Nothing in this project has ever been connected to a CPC. Everything below
 that says "verify" means exactly that.
@@ -27,11 +31,23 @@ Cause worth remembering: the labels were 0.6 mm, raised to 0.8 mm to clear a
 height warning is cosmetic; overlapping labels are a visible defect. Do not
 make that trade again.
 
-### Put a revision marking on the board
+### Put a revision marking on the board — done
 
-There is **nothing** on rev 1 that identifies it — no version, no date, no
-hash. In six months with three boards on the bench this is the one you
-cannot name. `LS4 rev 1 2026-10` in any spare corner.
+There was **nothing** on rev 1 identifying it. Rev 2 carries `REV 2` in the
+attribution block on the front silkscreen:
+
+```
+   LambdaSpeak AI  -  REV 2
+   © 2026 LambdaMikel, TFM, & Claude
+   https://github.com/lambdamikel/
+```
+
+It went there rather than in a corner because there is no corner left: a
+search for a clear 20 x 3 mm patch on the main body, respecting pads,
+footprint reference fields and existing silkscreen, returns **zero**. The
+only free space is the bottom tab. Folding it into the attribution block
+costs no area at all, since that line is shorter than the copyright line
+beneath it.
 
 ## Copper and pour
 
