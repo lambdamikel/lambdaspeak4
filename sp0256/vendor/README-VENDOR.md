@@ -32,4 +32,25 @@ Kept to the minimum, each marked in the source:
    Verified not to change a single sample: the rendered WAVs are byte-identical
    before and after.
 
+3. **`sp0256.c` — the second utterance.** `sp0256_getNextSample()` returns 0
+   early whenever `halted` is set, without running the filter, so nothing
+   decrements `filt.rpt`; and `sp0256_micro()`'s HALT branch parks the chip
+   with `filt.rpt = 1`. Since `micro()` is gated on `rpt <= 0 && cnt <= 0`, it
+   is never re-entered once the chip runs dry — so the **next** allophone
+   written can never be picked up. `lrq` stays 0 and the chip deadlocks with a
+   command pending: the first utterance plays, everything after it is silence
+   forever. `&E1` and `&E2` would have died on the first CPC that spoke twice.
+
+   `ivoice_wr()` now clears the rest counter when it loads the ALD of a halted
+   chip, which is what the real part does. Scoped to exactly the rest state
+   (`halted`, nothing left in the filter), so a pipelined write during speech —
+   the normal case — is untouched, and the rendered audio is byte-identical
+   before and after.
+
+   Found on real hardware in the Perfect Paul ][ port and reported upstream as
+   [GmEsoft/SP0256_CTS256A-AL2#8](https://github.com/GmEsoft/SP0256_CTS256A-AL2/pull/8).
+   **It is invisible to `render_wav`**, which queues every allophone up front
+   and exits at idle, so it never asks the chip to speak twice.
+   `host/second_utterance` is the regression test — run it.
+
 Nothing else is modified, so tracking upstream stays easy.

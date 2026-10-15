@@ -1203,6 +1203,30 @@ void ivoice_wr(uint32_t addr, uint32_t data)
         ivoice->lrq = 0;
         ivoice->ald = (0xFF & data) << 4;
 
+        /* LambdaSpeak 4 port fix: leave the rest state. When the chip runs out
+           of allophones, sp0256_micro()'s HALT branch parks it with
+           filt.rpt = 1, and sp0256_getNextSample() returns 0 early whenever
+           `halted` is set -- WITHOUT running the filter, so nothing ever
+           decrements rpt again. micro() is gated on rpt <= 0 && cnt <= 0, so
+           it is never re-entered, and this ALD can never be picked up: lrq
+           stays 0 and the chip is deadlocked with a command pending. The first
+           utterance plays; everything after it is silence forever.
+
+           Writing the ALD of a halted SP0256 starts it, so clearing the rest
+           counter here is what the real part does. Scoped to exactly the rest
+           state (halted, nothing left in the filter) so a pipelined write
+           during speech -- the normal case -- is untouched, and the rendered
+           audio is byte-identical before and after.
+
+           Found on real hardware in the Perfect Paul ][ port, which spoke its
+           startup banner and then went permanently silent. Reported upstream
+           as GmEsoft/SP0256_CTS256A-AL2#8. It is invisible to a renderer that
+           queues every allophone up front and exits at idle -- which is what
+           render_wav does -- because such a harness never asks the chip to
+           speak twice. host/second_utterance is the regression test. */
+        if (ivoice->halted && ivoice->filt.cnt <= 0)
+            ivoice->filt.rpt = 0;
+
         return;
     }
 
