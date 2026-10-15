@@ -13,8 +13,9 @@ allo2dec
 cpc_stream
 drum_demo
 proto_test
-second_utterance
 render_wav
+say_rules
+second_utterance
 
 # Rendered audio
 *.wav

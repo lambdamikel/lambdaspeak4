@@ -213,10 +213,42 @@ later firmware extension rather than a socket needing 33 x 6 mm.
 
 ### `|SAYSPO` — NRL text-to-speech
 
-See the project notes. English text to SP0256-AL2 allophones in firmware or
-the RSX ROM, so that neither the DK'tronics nor the SSA-1 ROM is needed. The
-rules must be written fresh from the NRL report; the 1985 Amstrad binary that
-`animated-speaking-cpc-vector-head` extracts is not reusable here.
+**The rules are written.** `sp0256/src/nrl.{c,h}` implements NRL Report 7948,
+*Automatic Translation of English Text to Phonetic Codes* (Elovitz, Johnson,
+McHugh and Shore, 1976) — a US Government work — written from the report's own
+notation, **not** lifted from the 1985 Amstrad binary that
+`animated-speaking-cpc-vector-head` extracts, which carries no licence and is
+not reusable. So the licensing question that blocked this is settled.
+
+Two stages. Letter-to-sound to ARPAbet, then ARPAbet to AL2 where the chip's
+positional variants get chosen — `KK1`/`KK2`/`KK3`, `TT1`/`TT2`, the vowel+r
+allophones `OR`/`AR`/`YR`/`XR`, and the pauses that make a plosive audible.
+`host/say_rules` runs it with no CPC:
+
+```
+$ ./say_rules "THIS IS THE NAVY TEXT TO SPEECH"
+  al2 : DH1 IH SS PA3 IH ZZ PA3 DH1 AX PA3 NN2 EY VV IY PA3 PA2 TT2 EH PA1
+        KK2 SS PA1 TT1 PA3 PA2 TT2 UW2 PA3 SS PA1 PP IY PA1 CH PA5
+```
+
+It is shared verbatim with the Perfect Paul ][ Apple II card, where it is
+**running on real hardware** — that card's SP0256 firmware speaks English
+through these rules, and ELIZA with it. Keep the two copies identical.
+
+Validated by the mistakes the rules are *documented* to make:
+`say_rules -x HEAD` must still read "heed" and `-x HI` "hih". A ruleset that
+gets those right with the exception table off is not the NRL ruleset. The
+exception table began as the 35 words measured against the 1985 engine in the
+vector-head project; **17 proved unnecessary or harmful** against the full
+ruleset, because that engine held a cut-down version in 5170 bytes of Z80.
+
+**What remains is the wiring, and it is a decision rather than work.** The
+engine is plain C with no platform dependency and compiles for the firmware as
+it stands; nothing calls it yet. Still open, exactly as before: a firmware
+command (which costs the CPC nothing and works with no ROM fitted) or TFM's
+RSX ROM (which keeps the rule table in the CPC's memory). Pick the interface —
+`|SAYSPO, "..."` through the existing `ls4_proto` path is the obvious shape —
+and it is a call away.
 
 ## Lessons from building rev 1
 
