@@ -118,8 +118,8 @@ static void banner(void)
     printf("GPIO built : %d\n", NUM_BANK0_GPIOS);
     printf("sys clock  : %lu Hz\n", (unsigned long)clock_get_hz(clk_sys));
     puts("");
-    puts("driving GP35..GP45 only -- the bus pins, /RSET and GP47 are left");
-    puts("alone, see the note at the top of smoke.c");
+    puts("driving GP35..GP45 and GP32 (audio) only -- the bus pins, /RSET");
+    puts("and GP47 are left alone, see the note at the top of smoke.c");
     puts("");
     puts("  nothing lighting up?  that is expected until the resistors are in:");
     puts("    D4/D5 (GP45) need R35 and R36");

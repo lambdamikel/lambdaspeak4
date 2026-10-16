@@ -1628,6 +1628,14 @@ side to check against.
    is safe on a part-built board because it drives `R1`/`R2` into `U6` and
    nothing else; there is no second driver on that node.
 
+   **Done on 2026-10-16, and the chain works.** With `U6` fitted and
+   `LK1`/`LK2` bare, a full-scale 1 kHz tone came out of `J9` clean on the
+   first attempt, and the stepped sweep held level from 100 Hz to 10 kHz with
+   nothing buzzing or rasping on any step. So the PWM, the `R1`/`R2` and
+   `C1`/`C2` filter, both of `U6`'s followers, `C3` and `RV1` are all good,
+   and `RV1` is set. What is left of this step is `SW2`'s pole pairing and
+   `RV2`, which cannot be set until there is a CPC to inject into.
+
    **Check `SW2`'s pairing with a meter, not by ear.** Both filter poles are
    at 15.9 kHz, so `SW2.2` is only 0.4 dB of difference at 5 kHz — inaudible,
    and no basis for deciding whether the poles are wired right. Continuity
