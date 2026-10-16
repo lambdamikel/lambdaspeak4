@@ -275,10 +275,23 @@ static void speak_buffered(void)
 
 void ls4_proto_reset(void)
 {
-    /* LambdaSpeak 3 comes up in &ED, the DECtalk-backed SSA-1 emulation, so
-       that SSA-1 software such as Roland in Space speaks without being
-       configured first. Now that DECtalk is here, so does this. */
-    mode = LS4_MODE_SSA1_EMU;
+    /* &E2, the authentic SSA-1: the allophone interface backed by the SP0256
+       emulation, which is what a real SSA-1 had in it.
+
+       LambdaSpeak 3 came up in &ED instead, the same interface backed by
+       DECtalk, because that was the better voice available to it. The reason
+       has gone: the SP0256 core here is the one validated on Perfect Paul ][,
+       and software that drives an SSA-1 -- Roland in Space and the rest --
+       cannot tell the two apart at the port, so nothing needs configuring
+       first either way. Only the voice differs, and this is the right one.
+
+       It also means the card's power-up mode needs no DECtalk at all, which
+       matters for a build made without a DECtalkMini checkout.
+
+       The one cost: a machine that came up sounding like LambdaSpeak 3 now
+       comes up sounding like a 1985 SSA-1. That is the point, but it is a
+       change in behaviour and not only in provenance. */
+    mode = LS4_MODE_SSA1_SP0;
     ls4_leds_mode(mode_leds(mode));
     text_len = 0;
     allo_len = 0;
