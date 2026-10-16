@@ -129,7 +129,7 @@ else lives from GP32 up.
 | GP31 | UART RX | MP3 module via `R21`/`R22`, FTDI, or MIDI IN |
 | GP32 | AUDIO | 8-bit PWM, 586 kHz carrier |
 | GP33/GP34 | SDA/SCL | DS3231 clock, on `J3` and `J5` |
-| GP35-GP44 | LED0-9 | the ten-segment bar; GP35-42 double as an 8-bit port |
+| GP35-GP44 | LED0-9 | the ten-segment bar; GP35-42 double as an 8-bit port. **GP39 also drives the Core2350B's own LED** — see below |
 | GP45 | activity LEDs | `D4` READ and `D5` WRITE, both on this one pin — see `leds.md` |
 | GP46 | /RSET | CPC pin 41, so a machine reset reaches the card as a signal |
 | GP47 | — | **not used.** PSRAM chip select, and tied to `BOOTSEL` through `R11` on the Core2350B — see below |
@@ -163,9 +163,11 @@ Neither is better across the board:
   same either way.
 * The 0 MB PSRAM variant is the honest choice here, since this design keeps
   everything in flash and never touches PSRAM.
-* It also brings `USBD_N` and `USBD_P` out on the header, so a USB socket
-  can go on the carrier board -- useful, because the firmware's console is
-  on USB and that is how bring-up steps 1 and 2 are checked.
+* It also brings `USBD_N` and `USBD_P` out on the header, so USB can go on
+  the carrier board -- useful, because the firmware's console is on USB and
+  that is how bring-up steps 1 and 2 are checked. Here that is `J10`, a plain
+  1 x 5 header: **the receptacle itself is not on the card**, it arrives on a
+  breakout. See Programming.
 * The **PGA2350 is the better-distributed part** and has USB on the module
   itself.
 
@@ -966,7 +968,6 @@ does not need.
 | `R27`–`R34` | 8 | 100 Ω | axial | series on D0–D7, between `U1` and `J1` — see Level shifting |
 | `C17` | 1 | 2.2 µF, **non-polarised** | film or X7R | DC block on the MP3 injection path |
 | `J8` | 1 | — | **Ledino KB3SPRS**, 3.5 mm stereo, horizontal | **MP3 audio in**, from the module's headphone jack |
-
 | `J2` | 1 | — | 1 × 4 header | UART breakout: FTDI, or anything serial |
 | `J3` | 1 | — | 1 × 4 header | I2C breakout |
 | `J4` | 1 | — | 1 × 4 header | **MP3**, `TX RX VCC GND` from our side, **+5 V** |
@@ -1061,8 +1062,8 @@ connector vary most by source.
 | jacks, trimmers, optocoupler | $2.00 |
 | switches, links, headers | $1.45 |
 | all 17 capacitors | $0.85 |
-| **all 24 resistors and both networks** | **$0.88** |
-| the rest | ~$1.50 |
+| **all 26 resistors and both networks** | **$0.88** |
+| `U5` 74LVC32, the diodes, and the rest | ~$1.50 |
 | DIP sockets for `DS1`, `U6`, `OK1` | ~$0.60 |
 | **board parts** | **≈ $19** |
 
@@ -1128,8 +1129,21 @@ Off-board modules:
 
 | Qty | Part | Notes |
 |---:|---|---|
+| 1 | **micro-B-to-DIP breakout** | into `J10` — **the USB socket is not on the card**, see Programming |
 | 1 | **ZS-042** DS3231 + AT24C32 module, + LIR2032 | into `J5` — see The clock's header |
 | 1 | **YX5300** MP3 module + micro SD | optional, into `J4` — Catalex or any clone |
+
+**The module has an LED of its own, and it is on `GP39`.** Which is `SSA1`,
+the fifth segment of the bar — so that one segment has the Core2350B's LED
+permanently in parallel with it, and the module will flicker along with the
+mode display in normal use. Nothing is wrong when that happens.
+
+It is not in any Waveshare document that could be found; it was located on the
+bench on 2026-10-16 by bisection with `firmware/smoke/`, holding pins high one
+group at a time with nothing else fitted. **Before `DS1` and the networks are
+in, it is a free proxy for the bar** — GP39 can be watched without a single
+passive on the board, which is how the smoke test was confirmed to be driving
+real pins at all.
 
 **`DS1` must be red, yellow or green — not blue.** Blue and pure-green bars
 are InGaN, forward voltage around 3.2 V, which is above what a 3.3 V GPIO
@@ -1532,11 +1546,18 @@ side to check against.
    chip, the bootrom version, the flash size and the device's unique ID. A
    genuine Core2350B reports an **RP2350** with **16 MB**.
 
-   Then walk the pins. This design needs 48 GPIO, so the substitution that
-   would actually hurt -- an RP2350**A** in a board marked B -- shows up
-   immediately, because GP32 to GP47 simply will not exist. Toggling GP44
-   and GP45 is a complete test: they are the highest pins the design uses,
-   and an A-variant has neither.
+   The substitution that would actually hurt is an RP2350**A** in a board
+   marked B, because this design needs 48 GPIO. **Ask the chip:**
+   `SYSINFO.PACKAGE_SEL` is 0 for QFN80 and 1 for QFN60, which is the part
+   telling you its own package. `picotool info -a` reports it, and so does
+   the smoke test below.
+
+   An earlier version of this step said to toggle GP44 and GP45 instead.
+   **That does not work, and it is worth knowing why:** RP2350A and RP2350B
+   are the same die in different packages, so the pad logic for GP30 to GP47
+   answers on both, and a read-back follows whatever you wrote whether or not
+   the pin is bonded out to anything. The two honest tests are the package
+   bit and an LED, because a pin that is not bonded cannot light one.
 
    Counterfeit RP2350 silicon is unlikely on its own terms -- it is a cheap,
    widely stocked part, and fakes cluster around expensive or scarce ones --
@@ -1544,6 +1565,23 @@ side to check against.
    a real risk, and this check costs five minutes.
 
 1. Power, and the chip enumerating over USB.
+
+1a. **The smoke test**, [`firmware/smoke/`](../firmware/smoke/) -- a UF2 with
+   no DECtalk, no CPC and no passives behind it. It prints the package bit,
+   the chip ID and revision, the unique board ID and a heartbeat over USB,
+   then walks the LED bar and the two activity LEDs, naming each segment as
+   it lights so the console and the board can be read against each other.
+
+   It is deliberately the thing with the fewest prerequisites, because the
+   question it answers is *"did I just solder for an afternoon onto a module
+   that never worked?"* -- and it answers it before any of the passives are
+   in. **It drives GP35 to GP45 and nothing else:** the bus pins go to the
+   '245s, which with no CPC attached and `DIR` floating may be driving toward
+   the Pico, and GP47 is linked to `BOOTSEL` through `R11`.
+
+   Nothing will light until the series resistors are fitted -- `R35`/`R36`
+   for the activity LEDs, `RN1`/`RN2` for the bar -- which is the cheapest
+   staging there is: the console half needs no components at all.
 
 1b. **The LED bar and the two activity LEDs.** No CPC needed, and it is the
    cheapest test on the list. Check the bar reads the right way round:

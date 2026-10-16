@@ -31,6 +31,11 @@ USB    = {"USB_DM", "USB_DP"}
 NOTES = {
  "GP47": "tied to BOOTSEL through R11, a 0 ohm link -- not freely usable",
  "GP45": "the one genuinely free GPIO in this design",
+ "GP39": "THE MODULE'S OWN LED IS ON THIS PIN. Found by bisection on the "
+         "bench, 2026-10-16, not from any Waveshare document -- drive GP39 "
+         "high with nothing else fitted and the module lights up. It is the "
+         "SSA1 segment of DS1 here, so that one segment of the bar has the "
+         "module's LED permanently in parallel with it",
  "USB_DM": "brought out, so a USB socket can live on the carrier board",
  "USB_DP": "brought out, so a USB socket can live on the carrier board",
  "RUN":   "reset; SW1 pulls it to ground",
