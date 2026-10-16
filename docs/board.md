@@ -1727,6 +1727,22 @@ side to check against.
    when no frame parses. Reporting "no frame" as "no byte" is how a module
    that is answering gets blamed for a fault it does not have.
 
+   **The summing node works, and was tested with both sources at once.**
+   With the module's headphone jack cabled into `J8`, a track playing and
+   the card's own 1 kHz tone held at the same time came out of `J9`
+   together, each clearly audible. That proves `J8`, `R25`/`R26`,
+   `R16`/`R17` and the summing node itself -- the one part of the output
+   section nothing had touched until then -- and it is the first time this
+   card has mixed two sources.
+
+   Expect the MP3 to arrive about **6 dB down**. `R25` is 10 kΩ in series
+   and `R16` runs from the same node back to `RV1`'s wiper, which `U6`
+   holds at low impedance, so it shunts: a resistive mixer attenuates, and
+   that is the cost of not having a second buffer. **`RV1` does not affect
+   the MP3 level at all** -- it is the divider feeding `R16`/`R17` only --
+   so the module's own volume command is the only control on that path.
+   Around 24 of 30 matched the card's level on the bench.
+
 6b. **MIDI in and out.** `OK1`'s current loop, `D2` across its LED, and the
    DIN wiring — `J6` pins 4 and 5 are the easiest thing on this board to get
    backwards. MIDI out first, since it needs only `R14`/`R15`; then in.
