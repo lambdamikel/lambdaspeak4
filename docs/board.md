@@ -1704,10 +1704,28 @@ side to check against.
    reason. Same family of trap as the I²C pins, same cause: these are high
    GPIOs whose function map is not the one GP0-GP29 teaches.
 
-   **A YX5300 with no card is completely mute** -- measured, not assumed:
-   it answered neither `0x48`, nor `0x42`, nor `0x4b`. So nothing about the
-   command set, or about our TX reaching its RX, is established yet. Put a
-   card in with an mp3 on it and run `y` again.
+   **This module never transmits, and that is the headline.** With a card
+   in it, it obeys everything -- play, shuffle, next, previous, pause,
+   resume, volume -- and sends back nothing at all: zero bytes, with no
+   framing or overrun errors, to commands with the feedback flag set either
+   way and to `0x48`, `0x42` and `0x4b`, which are queries and ought to
+   answer regardless. Its TX pin is decorative.
+
+   For an hour that looked exactly like a dead receive path, and was
+   nothing of the kind. **Playing a track is what proved the link.** The
+   lesson is worth more than the finding: on a module that may not answer,
+   reach for the thing you can hear before the thing you have to wait for.
+   An earlier version of this entry recorded "a YX5300 with no card is
+   mute" as if it were about the card; the card was never the point.
+
+   It costs the design nothing, because `&F1` is a transparent pipe and the
+   CPC owns the conversation -- nothing in the firmware waits on an
+   acknowledgement. But anything written later against this module must not
+   either, and must not treat silence as failure.
+
+   `firmware/smoke/` now also reports **raw bytes and UART error flags**
+   when no frame parses. Reporting "no frame" as "no byte" is how a module
+   that is answering gets blamed for a fault it does not have.
 
 6b. **MIDI in and out.** `OK1`'s current loop, `D2` across its LED, and the
    DIN wiring — `J6` pins 4 and 5 are the easiest thing on this board to get

@@ -138,7 +138,10 @@ static void banner(void)
     puts("  socket empty. Both together shorts an op-amp output to the filter.");
     puts("mp3 / serial (GP30/GP31, step 6):");
     puts("       y probe the YX5300   j play track 1   n stop");
-    puts("       u listen on GP31 for 5 s");
+    puts("       r shuffle all   e next   f previous   h pause   > resume");
+    puts("       + louder   - quieter   u listen on GP31 for 5 s");
+    puts("  this module never answers: it obeys and says nothing. See the");
+    puts("  note above mp3_cmd -- do not wait on an acknowledgement.");
     puts("clock (GP33/GP34, step 6c):");
     puts("       c scan the I2C bus   d read the DS3231");
     puts("       k set it -- send 'k' then 7 BCD bytes, ss mm hh dow dd mo yy");
@@ -242,12 +245,25 @@ static void mp3_init(void)
     uart_set_fifo_enabled(MP3_UART, true);
 }
 
-/* 7E FF 06 CMD 00 DH DL EF -- the short frame, without the two optional
- * checksum bytes, which every YX5300 and clone accepts. The 00 is the
- * feedback flag: no acknowledgement wanted. Queries answer regardless. */
+/* 7E FF 06 CMD FB DH DL EF -- the short frame, without the two optional
+ * checksum bytes, which every YX5300 and clone accepts.
+ *
+ * FB is the feedback flag. It is 01 here, "acknowledge this", which is the
+ * correct thing to ask for -- but on the module fitted to this board it
+ * changes nothing. Tried both ways on 2026-10-16: it obeys every command
+ * perfectly and never sends a single byte back, not to a command with
+ * feedback requested, nor to 0x48, 0x42 or 0x4b, which are queries and
+ * should answer regardless.
+ *
+ * So this clone's TX pin is decorative. That looked exactly like a dead
+ * receive path for most of an hour, and was nothing of the kind: playing a
+ * track is what proved the link had been working the whole time. Anything
+ * built on top of this must not wait for an acknowledgement -- which, as it
+ * happens, is already true of the firmware, because &F1 serial mode is a
+ * transparent pipe and the CPC owns the conversation. */
 static void mp3_cmd(uint8_t cmd, uint8_t dh, uint8_t dl)
 {
-    const uint8_t f[8] = { 0x7e, 0xff, 0x06, cmd, 0x00, dh, dl, 0xef };
+    const uint8_t f[8] = { 0x7e, 0xff, 0x06, cmd, 0x01, dh, dl, 0xef };
     uart_write_blocking(MP3_UART, f, sizeof f);
 }
 
@@ -272,12 +288,19 @@ static const char *mp3_what(uint8_t c)
  * what is on GP31 without a scope, and it will serve MIDI in later. */
 static int mp3_listen(unsigned ms)
 {
-    uint8_t f[16];
-    unsigned n = 0, frames = 0;
+    uint8_t f[16], raw[64];
+    unsigned n = 0, frames = 0, nraw = 0, total = 0, errs = 0;
     const absolute_time_t until = make_timeout_time_ms(ms);
     while (!time_reached(until)) {
+        /* Frame and overrun errors are read separately. A module answering
+           at the wrong baud shows up here as noise rather than as nothing,
+           and that is a completely different diagnosis. */
+        errs |= uart_get_hw(MP3_UART)->rsr & 0xfu;
+        uart_get_hw(MP3_UART)->rsr = 0;
         if (!uart_is_readable(MP3_UART)) { tight_loop_contents(); continue; }
         const uint8_t b = uart_getc(MP3_UART);
+        ++total;
+        if (nraw < sizeof raw) raw[nraw++] = b;
         if (b == 0x7e) n = 0;
         if (n < sizeof f) f[n++] = b;
         if (b != 0xef || n < 8) continue;
@@ -287,6 +310,21 @@ static int mp3_listen(unsigned ms)
         if (f[3] == 0x48 || f[3] == 0x4b) printf(" = %u", (f[5] << 8) | f[6]);
         puts("");
         ++frames; n = 0;
+    }
+    /* The point of this: "no frame parsed" and "no byte arrived" are
+       different results, and reporting the first as the second is how you
+       end up blaming a module that was answering all along. */
+    if (total && !frames) {
+        printf("  %u byte%s arrived but no 7e..ef frame:", total,
+               total == 1 ? "" : "s");
+        for (unsigned i = 0; i < nraw; ++i) printf(" %02x", raw[i]);
+        puts(total > nraw ? " ..." : "");
+    }
+    if (errs) {
+        printf("  UART errors: %s%s%s%s-- the line is active but the bits\n",
+               (errs & 1u) ? "framing " : "", (errs & 2u) ? "parity " : "",
+               (errs & 4u) ? "break "   : "", (errs & 8u) ? "overrun " : "");
+        puts("  are not being read as 9600 8N1. Suspect the baud rate.");
     }
     return (int)frames;
 }
@@ -689,6 +727,29 @@ int main(void)
         case 'n': running = false;
                   puts("mp3: stop");
                   mp3_init(); mp3_cmd(0x16, 0, 0); mp3_listen(500); break;
+        case 'r': running = false;
+                  puts("mp3: shuffle everything on the card (0x18)");
+                  mp3_init(); mp3_cmd(0x18, 0, 0); mp3_listen(600); break;
+        case 'e': running = false;
+                  puts("mp3: next track (0x01)");
+                  mp3_init(); mp3_cmd(0x01, 0, 0); mp3_listen(600); break;
+        case 'f': running = false;
+                  puts("mp3: previous track (0x02)");
+                  mp3_init(); mp3_cmd(0x02, 0, 0); mp3_listen(600); break;
+        case 'h': running = false;
+                  puts("mp3: pause (0x0e) -- 'j' or '>' plays again");
+                  mp3_init(); mp3_cmd(0x0e, 0, 0); mp3_listen(400); break;
+        case '>': running = false;
+                  puts("mp3: resume (0x0d)");
+                  mp3_init(); mp3_cmd(0x0d, 0, 0); mp3_listen(400); break;
+        case '+': case '-': {
+            running = false;
+            const bool up = (c == '+');
+            printf("mp3: volume %s (0x%02x)\n", up ? "up" : "down",
+                   up ? 0x04 : 0x05);
+            mp3_init(); mp3_cmd(up ? 0x04 : 0x05, 0, 0); mp3_listen(400);
+            break;
+        }
         case 'u': running = false;
                   puts("serial: listening on GP31 for 5 s");
                   mp3_init();
