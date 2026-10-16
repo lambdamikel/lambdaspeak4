@@ -469,6 +469,12 @@ this design wired 1&2 as one pole and 3&4 as the other, which would have
 put the first switch straight across the buffer output to ground. Worth
 checking on any switch with more than one pole.
 
+**Confirmed on the board on 2026-10-16**, with `U6` out of its socket and
+the card unpowered: `U6` pin 7 never reaches ground in any switch
+combination, each of the three switches makes only its own net, and no
+switch changes another's reading. The corrected pairing is what got
+fabricated.
+
 ### Injecting into SOUND
 
 Pin 1 is documented as an *output* -- it is the AY tap -- but it is a
@@ -1616,8 +1622,8 @@ side to check against.
    **or** `U6`, never both. Then walk `SW2`'s three switches and confirm each
    does what the silkscreen says — **its poles were wired 1-2/3-4 in an
    earlier draft**, which would have shorted the buffer output to ground, and
-   the corrected 1-6/2-5/3-4 pairing has never been seen working. Set `RV1`
-   for line level and `RV2` for injection level.
+   the corrected 1-6/2-5/3-4 pairing was unconfirmed until this step was
+   first run. Set `RV1` for line level and `RV2` for injection level.
 
    **Nothing on the card can make a sound by itself**, which is what used to
    block this step: `main.c` has no console and speech only ever starts from
@@ -1635,6 +1641,11 @@ side to check against.
    `C1`/`C2` filter, both of `U6`'s followers, `C3` and `RV1` are all good,
    and `RV1` is set. What is left of this step is `SW2`'s pole pairing and
    `RV2`, which cannot be set until there is a CPC to inject into.
+
+   **`SW2` was metered the same day and is right.** All four checks pass:
+   pin 7 to ground open in every combination, `C2`'s lower plate to ground
+   following `SW2.2`, `U6` pin 7 to `R18` following `SW2.1`, the `R23`/`R24`
+   junction to `C17` following `SW2.3`, and no switch disturbing another.
 
    **Check `SW2`'s pairing with a meter, not by ear.** Both filter poles are
    at 15.9 kHz, so `SW2.2` is only 0.4 dB of difference at 5 kHz — inaudible,
