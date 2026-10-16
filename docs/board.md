@@ -1143,7 +1143,8 @@ Off-board modules:
 **The module has an LED of its own, and it is on `GP39`.** Which is `SSA1`,
 the fifth segment of the bar — so that one segment has the Core2350B's LED
 permanently in parallel with it, and the module will flicker along with the
-mode display in normal use. Nothing is wrong when that happens.
+mode display in normal use. Nothing is wrong when that happens. Confirmed
+on the bench on 2026-10-16 with the bar fitted: no visible dimming of either.
 
 It is not in any Waveshare document that could be found; it was located on the
 bench on 2026-10-16 by bisection with `firmware/smoke/`, holding pins high one
@@ -1594,8 +1595,16 @@ side to check against.
    cheapest test on the list. Check the bar reads the right way round:
    `firmware/led_hw.c` remaps the two halves so the mode group is on the
    **left**, reading `EPS SPO AM DK SSA1`, with the socket notch also left.
-   That mapping is verified in the disassembly and has never been seen lit.
    `DS1` is in a socket and will go in backwards given the chance.
+
+   **Done on 2026-10-16, and the mapping is right.** All ten segments walk,
+   left to right, reading `EPS SPO AM DK SSA1` with the notch left, so the
+   `led_hw.c` remap does on hardware what the disassembly said it would.
+   `D4` and `D5` both light from `GP45`. The `SSA1` segment shows no visible
+   brightness loss from sharing `GP39` with the module's own LED: the two are
+   parallel branches with their own series resistors, about 2.8 mA and a few
+   mA respectively, and a pin set to `GPIO_DRIVE_STRENGTH_4MA` carries that
+   without sagging enough to see.
 
 1c. **The buttons.** `SW1` resets the card, `SW3` resets the CPC, `SW4` plus
    `SW1` reaches the bootloader.
