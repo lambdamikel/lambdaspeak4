@@ -1619,6 +1619,22 @@ side to check against.
    the corrected 1-6/2-5/3-4 pairing has never been seen working. Set `RV1`
    for line level and `RV2` for injection level.
 
+   **Nothing on the card can make a sound by itself**, which is what used to
+   block this step: `main.c` has no console and speech only ever starts from
+   a CPC write. So `firmware/smoke/` generates its own, on GP32, through the
+   same 8-bit PWM at the same 586 kHz carrier and 22050 Hz rate the real
+   mixer uses — `t` for a 1 kHz tone, `v` to hold one while a trimmer is
+   turned, `g` for a stepped sweep to 10 kHz, `m` to park at mid-scale. GP32
+   is safe on a part-built board because it drives `R1`/`R2` into `U6` and
+   nothing else; there is no second driver on that node.
+
+   **Check `SW2`'s pairing with a meter, not by ear.** Both filter poles are
+   at 15.9 kHz, so `SW2.2` is only 0.4 dB of difference at 5 kHz — inaudible,
+   and no basis for deciding whether the poles are wired right. Continuity
+   from `C2`'s lower plate to ground with the board unpowered answers it
+   outright. `m` then gives the DC check: 1.65 V at `F` and at `U6`'s outputs,
+   0 V the far side of `C3` and `C15`.
+
 3. The CPC bus, reading and writing `&FBEE` — the first thing no host test
    can stand in for, and where `cpc_bus.pio` gets its first real test.
 

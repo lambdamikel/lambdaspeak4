@@ -7,8 +7,11 @@
  *
  * WHAT IT WILL NOT TOUCH
  *
- * Only GP35..GP45 are ever driven -- the ten LED-bar segments and the two
- * activity LEDs. Nothing else is safe on a part-built board:
+ * Only GP35..GP45 and GP32 are ever driven -- the ten LED-bar segments, the
+ * two activity LEDs, and the audio PWM. GP32 is safe because it drives a
+ * passive low-pass (R1/R2, C1/C2) into U6's inputs and nothing else: there is
+ * no other driver on that node to fight. Nothing else is safe on a part-built
+ * board:
  *
  *   GP0..GP26   go to U1..U4, the '245 buffers. With no CPC attached and
  *               DIR (GP27) floating, a buffer may well be driving toward the
@@ -26,10 +29,51 @@
 #include "pico/unique_id.h"
 #include "hardware/structs/sysinfo.h"
 #include "hardware/clocks.h"
+#include "hardware/pwm.h"
 
 #define LED0_PIN  35                  /* the bar, GP35..GP44 */
 #define LED_N     10
 #define ACT_PIN   45                  /* D4 READ and D5 WRITE, both on this */
+
+/* The audio generator, for step 2b. Deliberately the same shape the real
+ * firmware presents to the board -- audio_mix.c sets wrap 255 and idles the
+ * channel at 128, so the filter sees the same ~586 kHz carrier and the same
+ * 1.65 V mid-rail here as it will in service. Anything that works for this
+ * test works for speech.
+ *
+ * Why this exists at all: firmware/main.c has no console, and speech only
+ * ever starts from a CPC write. Without this, the whole analog path -- the
+ * filter, U6's buffers, C3, the trimmers, SW2's poles and the two output
+ * jacks -- could not be tested until a CPC was attached, which is exactly
+ * the staging docs/board.md's step 2b exists to avoid. */
+#define AUDIO_PIN   32
+#define AUDIO_WRAP  255               /* 8-bit, as audio_mix.c does */
+#define AUDIO_MID   128               /* idle level = 1.65 V at the filter */
+#define AUDIO_RATE  22050             /* AUDIO_MIX_RATE, so the band matches */
+
+static uint audio_slice, audio_chan;
+
+/* A quarter-LSB-centred sine, +-127, so a full-scale tone spans the whole
+ * 8-bit range the DMA would. Generated rather than computed at run time:
+ * 256 bytes of flash against pulling in sinf. */
+static const signed char sine256[256] = {
+       2,    5,    8,   11,   14,   17,   20,   23,   26,   29,   32,   35,   38,   41,   44,   47,
+      50,   53,   56,   58,   61,   64,   67,   69,   72,   74,   77,   79,   82,   84,   86,   89,
+      91,   93,   95,   97,   99,  101,  103,  105,  106,  108,  110,  111,  113,  114,  115,  117,
+     118,  119,  120,  121,  122,  123,  124,  124,  125,  125,  126,  126,  127,  127,  127,  127,
+     127,  127,  127,  127,  126,  126,  125,  125,  124,  124,  123,  122,  121,  120,  119,  118,
+     117,  115,  114,  113,  111,  110,  108,  106,  105,  103,  101,   99,   97,   95,   93,   91,
+      89,   86,   84,   82,   79,   77,   74,   72,   69,   67,   64,   61,   58,   56,   53,   50,
+      47,   44,   41,   38,   35,   32,   29,   26,   23,   20,   17,   14,   11,    8,    5,    2,
+      -2,   -5,   -8,  -11,  -14,  -17,  -20,  -23,  -26,  -29,  -32,  -35,  -38,  -41,  -44,  -47,
+     -50,  -53,  -56,  -58,  -61,  -64,  -67,  -69,  -72,  -74,  -77,  -79,  -82,  -84,  -86,  -89,
+     -91,  -93,  -95,  -97,  -99, -101, -103, -105, -106, -108, -110, -111, -113, -114, -115, -117,
+    -118, -119, -120, -121, -122, -123, -124, -124, -125, -125, -126, -126, -127, -127, -127, -127,
+    -127, -127, -127, -127, -126, -126, -125, -125, -124, -124, -123, -122, -121, -120, -119, -118,
+    -117, -115, -114, -113, -111, -110, -108, -106, -105, -103, -101,  -99,  -97,  -95,  -93,  -91,
+     -89,  -86,  -84,  -82,  -79,  -77,  -74,  -72,  -69,  -67,  -64,  -61,  -58,  -56,  -53,  -50,
+     -47,  -44,  -41,  -38,  -35,  -32,  -29,  -26,  -23,  -20,  -17,  -14,  -11,   -8,   -5,   -2,
+};
 
 /* The bar's labels, in the order the segments physically sit once the
  * remapping in led_hw.c is applied -- see docs/leds.md. Printed beside each
@@ -85,6 +129,12 @@ static void banner(void)
     puts("       p identify sweep   s stop/go   i info");
     puts("       1-9,0 toggle GP35..GP44   x toggle GP45   (steady)");
     puts("       q hold GP35-39   w hold GP40-44");
+    puts("audio (GP32, step 2b):");
+    puts("       t 1 kHz for 3 s   v 1 kHz held until a key");
+    puts("       g stepped sweep 100 Hz - 10 kHz   m park at mid-scale");
+    puts("");
+    puts("  no sound?  U6 must be in its socket -- OR LK1/LK2 fitted and the");
+    puts("  socket empty. Both together shorts an op-amp output to the filter.");
     puts("");
 }
 
@@ -151,10 +201,76 @@ static void blink_activity(void)
     gpio_put(ACT_PIN, 0);
 }
 
+static void audio_init(void)
+{
+    gpio_set_function(AUDIO_PIN, GPIO_FUNC_PWM);
+    audio_slice = pwm_gpio_to_slice_num(AUDIO_PIN);
+    audio_chan  = pwm_gpio_to_channel(AUDIO_PIN);
+
+    pwm_config cfg = pwm_get_default_config();
+    pwm_config_set_wrap(&cfg, AUDIO_WRAP);
+    pwm_init(audio_slice, &cfg, true);
+    pwm_set_chan_level(audio_slice, audio_chan, AUDIO_MID);
+}
+
+static void audio_park(void)
+{
+    pwm_set_chan_level(audio_slice, audio_chan, AUDIO_MID);
+}
+
+/* A sine of `hz` for `ms` at `amp` (127 is full scale), paced against
+ * time_us_64 so it neither drifts nor depends on how long the loop body
+ * takes. Returns the key that stopped it, or -1 if it ran to the end --
+ * any key stops a tone, because whoever is running this has a meter in one
+ * hand and a screwdriver in the other. */
+static int tone(unsigned hz, unsigned ms, int amp)
+{
+    const uint64_t t0  = time_us_64();
+    const uint64_t n   = ((uint64_t)ms * AUDIO_RATE) / 1000u;
+    const uint32_t inc = (uint32_t)(((uint64_t)hz << 32) / AUDIO_RATE);
+    uint32_t phase = 0;
+
+    for (uint64_t i = 0; i < n; ++i) {
+        busy_wait_until(from_us_since_boot(t0 + (i * 1000000ull) / AUDIO_RATE));
+        pwm_set_chan_level(audio_slice, audio_chan,
+                           (uint16_t)(AUDIO_MID + (sine256[phase >> 24] * amp) / 127));
+        phase += inc;
+        /* USB is far too slow to poll every sample. Every 256 of them is
+         * about 12 ms, which reads as immediate and costs nothing between. */
+        if ((i & 0xffu) == 0xffu) {
+            const int c = getchar_timeout_us(0);
+            if (c != PICO_ERROR_TIMEOUT) { audio_park(); return c; }
+        }
+    }
+    audio_park();
+    return -1;
+}
+
+/* Stepped, not glided. The point is to read the filter's shape off the
+ * board, and a tone held for a quarter second while the console names its
+ * frequency is far easier to judge than a glide nobody can place. */
+static void audio_sweep(void)
+{
+    static const unsigned step[] = {
+        100, 150, 220, 330, 470, 680, 1000, 1500,
+        2200, 3300, 4700, 6800, 10000
+    };
+    puts("sweep: 250 ms a step, full scale -- any key stops");
+    for (unsigned i = 0; i < count_of(step); ++i) {
+        printf("  %5u Hz\n", step[i]);
+        if (tone(step[i], 250, 127) >= 0) { puts("  stopped"); return; }
+    }
+    puts("sweep: done -- it should stay level all the way up.");
+    puts("  both filter poles sit at 15.9 kHz, so 10 kHz is only 1.5 dB down");
+    puts("  with SW2.2 open and 3 dB closed. If the top end falls away hard,");
+    puts("  suspect C1/C2 rather than the switch.");
+}
+
 int main(void)
 {
     stdio_init_all();
     leds_init();
+    audio_init();
 
     /* Two seconds for a terminal to attach, but never a wait that blocks:
      * the LEDs have to do something whether or not anyone is watching USB. */
@@ -207,6 +323,22 @@ int main(void)
             printf("GP%d %s\n", pin, gpio_get_out_level(pin) ? "ON" : "off");
             break;
         }
+        /* Audio stops the LED loop: a tone wants the console quiet, and
+           nobody setting a trimmer wants the bar walking underneath it. */
+        case 't': running = false;
+                  puts("tone: 1 kHz, 3 s, full scale");
+                  tone(1000, 3000, 127);            break;
+        case 'v': running = false;
+                  puts("tone: 1 kHz held -- set RV1 for line level at J9,");
+                  puts("      RV2 for injection level. Any key stops it.");
+                  tone(1000, 3600000u, 127);        break;
+        case 'g': running = false;
+                  audio_sweep();                    break;
+        case 'm': running = false;
+                  audio_park();
+                  puts("audio parked at mid-scale: 1.65 V at F and at U6's");
+                  puts("outputs, and 0 V the far side of C3 and C15 once they");
+                  puts("have charged. That is the DC-block check.");  break;
         case 's': running = !running;
                   puts(running ? "running" : "stopped"); break;
         default:  break;

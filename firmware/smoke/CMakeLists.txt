@@ -18,7 +18,7 @@ set(CMAKE_C_STANDARD 11)
 pico_sdk_init()
 
 add_executable(ls4_smoke smoke.c)
-target_link_libraries(ls4_smoke pico_stdlib pico_unique_id)
+target_link_libraries(ls4_smoke pico_stdlib pico_unique_id hardware_pwm)
 
 # USB only. UART would need GP30/GP31, which go to the MP3 header and the
 # MIDI path, and this test deliberately touches nothing but the LEDs.
