@@ -135,6 +135,9 @@ static void banner(void)
     puts("");
     puts("  no sound?  U6 must be in its socket -- OR LK1/LK2 fitted and the");
     puts("  socket empty. Both together shorts an op-amp output to the filter.");
+    puts("clock (GP33/GP34, step 6c):");
+    puts("       c scan the I2C bus   d read the DS3231");
+    puts("       k set it -- send 'k' then 7 BCD bytes, ss mm hh dow dd mo yy");
     puts("");
 }
 
@@ -199,6 +202,183 @@ static void blink_activity(void)
         sleep_ms(200);
     }
     gpio_put(ACT_PIN, 0);
+}
+
+/* ---- I2C, bit-banged, for the DS3231 on J5 ------------------------------
+ *
+ * It has to be bit-banged, and that is a property of the board rather than
+ * a preference. J5 is wired SDA to GP33 and SCL to GP34, and the RP2350
+ * offers I2C on those two pins as:
+ *
+ *     GP32  I2C0 SDA      GP33  I2C0 SCL
+ *     GP34  I2C1 SDA      GP35  I2C1 SCL
+ *
+ * -- so the two roles are exactly inverted from what the card needs, and the
+ * pins belong to different I2C instances regardless. Neither block can drive
+ * this pair. The two pairs that would work are both spoken for: GP32 is
+ * AUDIO and GP35 is LED0.
+ *
+ * None of which matters for a DS3231. It is a 100 kHz part with no timing
+ * subtleties, and the ZS-042 module carries its own pull-ups to VCC, which
+ * is why J5 pin 3 is +3.3 V and not +5 V.
+ *
+ * GP33 and GP34 are outside the rule at the top of this file, and safely so:
+ * they go to J3 and J5 and nowhere else, so there is no second driver on
+ * either net. Both are driven open-drain -- pulled low, released high --
+ * which is what I2C requires and also what makes a wiring error harmless. */
+#define SDA_PIN 33
+#define SCL_PIN 34
+#define I2C_T   5                     /* us per half bit, so about 100 kHz */
+
+static void sda_lo(void) { gpio_set_dir(SDA_PIN, GPIO_OUT); }
+static void sda_hi(void) { gpio_set_dir(SDA_PIN, GPIO_IN);  }
+static void scl_lo(void) { gpio_set_dir(SCL_PIN, GPIO_OUT); }
+static bool sda_get(void) { return gpio_get(SDA_PIN); }
+
+/* Releases SCL and waits for it to actually rise, which is how a slave
+ * stretches the clock. The timeout stops a missing module hanging the test. */
+static bool scl_hi(void)
+{
+    gpio_set_dir(SCL_PIN, GPIO_IN);
+    for (int i = 0; i < 1000; ++i) {
+        if (gpio_get(SCL_PIN)) return true;
+        busy_wait_us(1);
+    }
+    return false;
+}
+
+static void i2c_bb_init(void)
+{
+    /* The output register stays 0 for both pins forever: open-drain here is
+     * direction, not level. Driving a hard high would fight the pull-ups. */
+    gpio_init(SDA_PIN); gpio_put(SDA_PIN, 0); gpio_set_dir(SDA_PIN, GPIO_IN);
+    gpio_init(SCL_PIN); gpio_put(SCL_PIN, 0); gpio_set_dir(SCL_PIN, GPIO_IN);
+    gpio_pull_up(SDA_PIN);            /* belt and braces: the module has its
+                                         own, but this keeps the bus defined
+                                         when nothing is plugged into J5 */
+    gpio_pull_up(SCL_PIN);
+}
+
+static void i2c_start(void)
+{
+    sda_hi(); scl_hi(); busy_wait_us(I2C_T);
+    sda_lo(); busy_wait_us(I2C_T);
+    scl_lo(); busy_wait_us(I2C_T);
+}
+
+static void i2c_stop(void)
+{
+    sda_lo(); busy_wait_us(I2C_T);
+    scl_hi(); busy_wait_us(I2C_T);
+    sda_hi(); busy_wait_us(I2C_T);
+}
+
+/* Returns true when the slave acknowledged. */
+static bool i2c_tx(uint8_t v)
+{
+    for (int i = 0; i < 8; ++i) {
+        if (v & 0x80u) sda_hi(); else sda_lo();
+        v = (uint8_t)(v << 1);
+        busy_wait_us(I2C_T);
+        if (!scl_hi()) return false;
+        busy_wait_us(I2C_T);
+        scl_lo(); busy_wait_us(I2C_T);
+    }
+    sda_hi(); busy_wait_us(I2C_T);
+    if (!scl_hi()) return false;
+    busy_wait_us(I2C_T);
+    const bool ack = !sda_get();
+    scl_lo(); busy_wait_us(I2C_T);
+    return ack;
+}
+
+static uint8_t i2c_rx(bool ack)
+{
+    uint8_t v = 0;
+    sda_hi();
+    for (int i = 0; i < 8; ++i) {
+        busy_wait_us(I2C_T);
+        if (!scl_hi()) return 0xff;
+        busy_wait_us(I2C_T);
+        v = (uint8_t)((v << 1) | (sda_get() ? 1u : 0u));
+        scl_lo(); busy_wait_us(I2C_T);
+    }
+    if (ack) sda_lo(); else sda_hi();
+    busy_wait_us(I2C_T);
+    scl_hi(); busy_wait_us(I2C_T);
+    scl_lo(); sda_hi(); busy_wait_us(I2C_T);
+    return v;
+}
+
+static bool i2c_probe(uint8_t addr)
+{
+    i2c_start();
+    const bool ack = i2c_tx((uint8_t)(addr << 1));   /* write */
+    i2c_stop();
+    return ack;
+}
+
+/* A ZS-042 answers twice: 0x68 is the DS3231 itself and 0x57 the AT24C32
+ * EEPROM beside it. Seeing only one of them says the module is in but
+ * something is off; seeing neither says the bus is dead. */
+static void i2c_scan(void)
+{
+    puts("i2c: scanning 0x08..0x77 on GP33/GP34, bit-banged");
+    int n = 0;
+    for (uint8_t a = 0x08; a < 0x78; ++a) {
+        if (!i2c_probe(a)) continue;
+        const char *who = a == 0x68 ? "  <- DS3231, the clock"
+                        : a == 0x57 ? "  <- AT24C32 EEPROM on the ZS-042"
+                                    : "";
+        printf("  0x%02x%s\n", a, who);
+        ++n;
+    }
+    if (n == 0) {
+        puts("  nothing answered.");
+        puts("  SDA is GP33 = J5 pin 2, SCL is GP34 = J5 pin 1, and J5 is");
+        puts("  SCL SDA VCC GND -- swapping the module is the usual cause.");
+        puts("  J5 pin 3 must be +3.3 V, not +5 V: the module pulls the bus");
+        puts("  up to its own VCC and GP33/GP34 are not 5 V tolerant.");
+    } else {
+        printf("  %d device%s\n", n, n == 1 ? "" : "s");
+    }
+}
+
+#define DS3231 0x68
+
+static bool ds3231_regs(uint8_t *r, unsigned n)
+{
+    i2c_start();
+    if (!i2c_tx(DS3231 << 1) || !i2c_tx(0x00)) { i2c_stop(); return false; }
+    i2c_start();
+    if (!i2c_tx((DS3231 << 1) | 1u))           { i2c_stop(); return false; }
+    for (unsigned i = 0; i < n; ++i) r[i] = i2c_rx(i + 1 < n);
+    i2c_stop();
+    return true;
+}
+
+static unsigned bcd(uint8_t v) { return (v >> 4) * 10u + (v & 0x0fu); }
+
+static void ds3231_show(void)
+{
+    static const char *const dow[8] = {
+        "?", "Monday", "Tuesday", "Wednesday", "Thursday",
+        "Friday", "Saturday", "Sunday"
+    };
+    uint8_t r[7];
+    if (!ds3231_regs(r, sizeof r)) {
+        puts("clock: no answer at 0x68 -- run the scan with 'c' first");
+        return;
+    }
+    /* Bit 6 of the hours register selects 12-hour mode. The part powers up
+     * in 24-hour, and nothing here ever sets it, but read it rather than
+     * assume: a module that has been in someone else's project might. */
+    const unsigned hh = (r[2] & 0x40u)
+        ? bcd(r[2] & 0x1fu) % 12u + ((r[2] & 0x20u) ? 12u : 0u)
+        : bcd(r[2] & 0x3fu);
+    printf("clock: %s 20%02u-%02u-%02u %02u:%02u:%02u\n",
+           dow[r[3] & 7u], bcd(r[6]), bcd(r[5] & 0x1fu), bcd(r[4] & 0x3fu),
+           hh, bcd(r[1] & 0x7fu), bcd(r[0] & 0x7fu));
 }
 
 static void audio_init(void)
@@ -271,6 +451,7 @@ int main(void)
     stdio_init_all();
     leds_init();
     audio_init();
+    i2c_bb_init();
 
     /* Two seconds for a terminal to attach, but never a wait that blocks:
      * the LEDs have to do something whether or not anyone is watching USB. */
@@ -339,6 +520,31 @@ int main(void)
                   puts("audio parked at mid-scale: 1.65 V at F and at U6's");
                   puts("outputs, and 0 V the far side of C3 and C15 once they");
                   puts("have charged. That is the DC-block check.");  break;
+        case 'c': running = false; i2c_scan();    break;
+        case 'd': running = false; ds3231_show();  break;
+        /* Takes the time from the host rather than carrying a date in the
+           binary, which would be stale the moment it was flashed. Seven
+           bytes straight into registers 0x00..0x06, which is the layout the
+           part already uses, so there is nothing to translate. */
+        case 'k': {
+            running = false;
+            uint8_t t[7];
+            for (unsigned i = 0; i < sizeof t; ++i) {
+                const int v = getchar_timeout_us(2000000);
+                if (v == PICO_ERROR_TIMEOUT) {
+                    puts("set: timed out waiting for 7 bytes, nothing written");
+                    goto set_done;
+                }
+                t[i] = (uint8_t)v;
+            }
+            i2c_start();
+            bool ok = i2c_tx(DS3231 << 1) && i2c_tx(0x00);
+            for (unsigned i = 0; ok && i < sizeof t; ++i) ok = i2c_tx(t[i]);
+            i2c_stop();
+            puts(ok ? "set: written" : "set: the clock did not acknowledge");
+            if (ok) ds3231_show();
+        set_done: break;
+        }
         case 's': running = !running;
                   puts(running ? "running" : "stopped"); break;
         default:  break;

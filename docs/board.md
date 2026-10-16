@@ -128,7 +128,7 @@ else lives from GP32 up.
 | GP30 | UART TX | MP3 module (`J4`), FTDI (`J2`), or MIDI OUT |
 | GP31 | UART RX | MP3 module via `R21`/`R22`, FTDI, or MIDI IN |
 | GP32 | AUDIO | 8-bit PWM, 586 kHz carrier |
-| GP33/GP34 | SDA/SCL | DS3231 clock, on `J3` and `J5` |
+| GP33/GP34 | SDA/SCL | DS3231 clock, on `J3` and `J5`. **Bit-banged, not the I²C blocks** — see below |
 | GP35-GP44 | LED0-9 | the ten-segment bar; GP35-42 double as an 8-bit port. **GP39 also drives the Core2350B's own LED** — see below |
 | GP45 | activity LEDs | `D4` READ and `D5` WRITE, both on this one pin — see `leds.md` |
 | GP46 | /RSET | CPC pin 41, so a machine reset reaches the card as a signal |
@@ -882,6 +882,31 @@ The clock is the same module LambdaSpeak 3 used and that is the reason to
 keep it: the **ZS-042**, a DS3231 with an AT24C32 alongside it, sold by
 HiLetgo among many others. `J5` follows its six-pin header in its own
 order — `32K SQW SCL SDA VCC GND` — so it plugs in the way it is labelled.
+
+**The I²C has to be bit-banged, and that is the board, not a preference.**
+`J5` is wired SDA to GP33 and SCL to GP34. The RP2350 offers I²C on that
+neighbourhood as:
+
+| pin | function |
+|---|---|
+| GP32 | I2C0 SDA |
+| GP33 | **I2C0 SCL** |
+| GP34 | **I2C1 SDA** |
+| GP35 | I2C1 SCL |
+
+So the two roles are exactly inverted from what the card needs, and the pins
+belong to different instances regardless — no assignment of SDA and SCL to
+this pair can be driven by either hardware block. The two pairs that would
+work are both spoken for: GP32 is AUDIO and GP35 is LED0.
+
+This costs nothing. A DS3231 is a 100 kHz part with no timing subtleties,
+and `firmware/smoke/` bit-bangs it in about 90 lines, open-drain, with
+clock stretching honoured and a timeout so an absent module cannot hang.
+**Whoever writes the firmware's own driver must do the same** — reaching
+for `hardware_i2c` here will not work, and the failure is silent: the pins
+simply never leave their idle state.
+
+Found on 2026-10-16, when the clock was first brought up.
 
 **`J5` is four pins — `SCL SDA VCC GND` — and the module gets clipped.**
 The ZS-042's header is six, `32K SQW SCL SDA VCC GND`; LambdaSpeak 3 cut
@@ -1672,6 +1697,18 @@ side to check against.
 6c. **The clock.** `J5`, the DS3231 on I²C via `GP33`/`GP34`, with its
    battery fitted and `32K`/`SQW` clipped off. It mounts on the back, so
    check the pin order against the module's own silkscreen before power.
+
+   **Done on 2026-10-16.** `firmware/smoke/` gained a bit-banged I²C master
+   for it — `c` scans the bus, `d` reads the clock, `k` sets it from seven
+   BCD bytes sent after the key, which keeps the date out of the binary
+   where it would go stale. The scan found both devices a ZS-042 should
+   carry, `0x68` for the DS3231 and `0x57` for the AT24C32 beside it. The
+   clock read `2000-01-01 00:23:09` — the power-on default, already 23
+   minutes in, so it was ticking from the moment the battery went in. Set
+   from the host, it read back exactly and then advanced in step over
+   successive reads. What is left is to pull the USB and confirm the
+   LIR2032 carries it across, and to write the firmware's own driver
+   against `ls4_rtc.c`'s weak hooks, which nothing has overridden yet.
 
 7. The ROM, with `-DROM_HW_CPU_LOOP=ON` first — it proves the gate, the
    wiring and the image before the DMA chain is trusted.
