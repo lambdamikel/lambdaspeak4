@@ -1747,6 +1747,26 @@ side to check against.
    DIN wiring — `J6` pins 4 and 5 are the easiest thing on this board to get
    backwards. MIDI out first, since it needs only `R14`/`R15`; then in.
 
+   **Both directions work, 2026-10-16, against a microKORG.** `z` plays a
+   C major scale out of `J7` and the synth sounded it, so `R14`/`R15` and
+   the 3.3 V loop drive someone else's optocoupler correctly -- 4.8 mA is
+   enough, as the arithmetic above said it would be. `Z` listens on `J6`
+   and decoded note on and note off on channel 1 with the right note
+   numbers and varying velocities, which is `R19`, `OK1`'s LED, `D2`, the
+   6N137 and `R20` all passing live data.
+
+   **Leave active sensing on.** A synth emits it constantly -- 520 of the
+   787 bytes in that run -- and it is the cheapest proof-of-life the
+   receive path has: bytes arriving before anyone touches a key means the
+   opto works. `Z` counts realtime bytes separately and says so, because a
+   bare byte count with no decoded message reads like a failure when it is
+   the opposite.
+
+   One consequence of the shared UART: sending MIDI at 31250 also reaches
+   the MP3 module's RX, which is expecting 9600. It sees framing noise and
+   ignores it, but it is worth knowing before the module does something
+   unexpected mid-test.
+
 6c. **The clock.** `J5`, the DS3231 on I²C via `GP33`/`GP34`, with its
    battery fitted and `32K`/`SQW` clipped off. It mounts on the back, so
    check the pin order against the module's own silkscreen before power.

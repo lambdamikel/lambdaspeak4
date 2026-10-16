@@ -142,6 +142,8 @@ static void banner(void)
     puts("       + louder   - quieter   u listen on GP31 for 5 s");
     puts("  this module never answers: it obeys and says nothing. See the");
     puts("  note above mp3_cmd -- do not wait on an acknowledgement.");
+    puts("midi (GP30/GP31 at 31250, step 6b):");
+    puts("       z play a scale out of J7   Z listen on J6 for 10 s");
     puts("clock (GP33/GP34, step 6c):");
     puts("       c scan the I2C bus   d read the DS3231");
     puts("       k set it -- send 'k' then 7 BCD bytes, ss mm hh dow dd mo yy");
@@ -399,6 +401,118 @@ static void mp3_probe(void)
         puts("  If GP31 idled LOW, it is power or the connector, not the card.");
         puts("  And if a card is in and it is still mute, meter J4 pin 1: our");
         puts("  TX idles at 3.3 V, and 0 V there means the fault is our side.");
+    }
+}
+
+/* ---- MIDI, on the same UART at 31250 ------------------------------------
+ *
+ * One UART shared four ways: J2 as a breakout, J4 for the MP3 module, and
+ * the two DIN sockets. GP30 and GP31 land on all of them in parallel, so
+ * sending MIDI also squirts 31250-baud data at the MP3 module's RX, which
+ * is expecting 9600. Harmless -- it sees framing noise and ignores it --
+ * but worth knowing before the module does something unexpected.
+ *
+ * Out needs only R14 and R15. The loop runs from +3.3 V rather than the
+ * classic +5 V, and that is deliberate: (3.3 - 1.2) / 440 is about 4.8 mA,
+ * where the 5 V circuit everyone copies delivers 8.6 mA against a
+ * specification that asks for 5.
+ *
+ * In goes through OK1, so it needs the optocoupler, R19, D2 and R20. */
+#define MIDI_BAUD 31250
+
+static void midi_init(void)
+{
+    uart_init(MP3_UART, MIDI_BAUD);
+    gpio_set_function(MP3_TX_PIN, GPIO_FUNC_UART_AUX);
+    gpio_set_function(MP3_RX_PIN, GPIO_FUNC_UART_AUX);
+    uart_set_format(MP3_UART, 8, 1, UART_PARITY_NONE);
+    uart_set_fifo_enabled(MP3_UART, true);
+}
+
+static void midi_note(uint8_t note, uint8_t vel, bool on)
+{
+    const uint8_t m[3] = { (uint8_t)(on ? 0x90 : 0x80), note, vel };
+    uart_write_blocking(MP3_UART, m, sizeof m);
+}
+
+static void midi_out_test(void)
+{
+    /* C major up and back, channel 1. Long enough that each note reads as a
+     * note rather than a click. If the synth stays silent, check it is on
+     * channel 1 and that its local control has not been left off. */
+    static const uint8_t scale[] = {
+        60, 62, 64, 65, 67, 69, 71, 72, 71, 69, 67, 65, 64, 62, 60
+    };
+    puts("midi out: C major on channel 1, out of J7 at 31250");
+    puts("  the MP3 module shares GP30 and will see this as noise at 9600.");
+    puts("  Harmless, but do not be surprised if it reacts.");
+    midi_init();
+    for (unsigned i = 0; i < count_of(scale); ++i) {
+        midi_note(scale[i], 100, true);
+        sleep_ms(180);
+        midi_note(scale[i], 0, false);
+        sleep_ms(20);
+    }
+    puts("midi out: done");
+}
+
+static void midi_in_test(unsigned ms)
+{
+    static const char *const kind[8] = {
+        "note off", "note on", "aftertouch", "control change",
+        "program change", "channel pressure", "pitch bend", "system"
+    };
+    printf("midi in: listening on J6 for %u s -- play something\n", ms / 1000u);
+    midi_init();
+    while (uart_is_readable(MP3_UART)) (void)uart_getc(MP3_UART);
+
+    unsigned total = 0, shown = 0, rt = 0;
+    uint8_t st = 0, d[2];
+    unsigned nd = 0, want = 0;
+    const absolute_time_t until = make_timeout_time_ms(ms);
+    while (!time_reached(until)) {
+        if (!uart_is_readable(MP3_UART)) { tight_loop_contents(); continue; }
+        const uint8_t b = uart_getc(MP3_UART);
+        ++total;
+        /* Clock and active sensing, which a synth emits constantly and which
+           would bury everything worth seeing. Counted, not printed. */
+        if (b >= 0xf8) { ++rt; continue; }
+        if (b & 0x80u) {
+            st = b; nd = 0;
+            const uint8_t hi = b & 0xf0u;
+            want = (hi == 0xc0u || hi == 0xd0u) ? 1u : 2u;
+            continue;
+        }
+        if (!st) continue;              /* data before any status: ignore */
+        d[nd++] = b;
+        if (nd < want) continue;
+        nd = 0;
+        if (shown >= 40) continue;      /* a held chord can run away */
+        printf("  %-16s ch %2u  %3u", kind[(st >> 4) & 7u],
+               (st & 0x0fu) + 1u, d[0]);
+        if (want == 2) printf("  %3u", d[1]);
+        puts("");
+        ++shown;
+    }
+    /* Active sensing and clock are the proof the opto works even when
+       nobody touched a key, so say so rather than reporting a bare byte
+       count that reads like a failure. */
+    if (rt && !shown) {
+        printf("  %u bytes, all of them realtime (active sensing or clock).\n", rt);
+        puts("  That is the synth idling -- and it means the whole receive");
+        puts("  path works: R19, OK1's LED, D2, the 6N137 and R20 all pass.");
+        puts("  Press 'Z' again and play a key while it listens.");
+        return;
+    }
+    if (total == 0) {
+        puts("  nothing arrived.");
+        puts("  J6 pins 4 and 5 are the easiest thing on this board to get");
+        puts("  backwards, and OK1 must be in its socket the right way round.");
+        puts("  D2 goes cathode toward OK1 pin 2. Check the synth is really");
+        puts("  sending on its MIDI OUT and not its THRU.");
+    } else {
+        printf("  %u bytes in total, %u of them realtime%s\n", total, rt,
+               shown >= 40 ? ", display capped at 40 messages" : "");
     }
 }
 
@@ -755,6 +869,8 @@ int main(void)
                   mp3_init();
                   if (mp3_listen(5000) == 0) puts("  nothing arrived");
                   break;
+        case 'z': running = false; midi_out_test();    break;
+        case 'Z': running = false; midi_in_test(10000); break;
         case 'c': running = false; i2c_scan();    break;
         case 'd': running = false; ds3231_show();  break;
         /* Takes the time from the host rather than carrying a date in the
