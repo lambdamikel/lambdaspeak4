@@ -30,6 +30,7 @@
 #include "hardware/structs/sysinfo.h"
 #include "hardware/clocks.h"
 #include "hardware/pwm.h"
+#include "hardware/uart.h"
 
 #define LED0_PIN  35                  /* the bar, GP35..GP44 */
 #define LED_N     10
@@ -135,6 +136,9 @@ static void banner(void)
     puts("");
     puts("  no sound?  U6 must be in its socket -- OR LK1/LK2 fitted and the");
     puts("  socket empty. Both together shorts an op-amp output to the filter.");
+    puts("mp3 / serial (GP30/GP31, step 6):");
+    puts("       y probe the YX5300   j play track 1   n stop");
+    puts("       u listen on GP31 for 5 s");
     puts("clock (GP33/GP34, step 6c):");
     puts("       c scan the I2C bus   d read the DS3231");
     puts("       k set it -- send 'k' then 7 BCD bytes, ss mm hh dow dd mo yy");
@@ -202,6 +206,162 @@ static void blink_activity(void)
         sleep_ms(200);
     }
     gpio_put(ACT_PIN, 0);
+}
+
+/* ---- the serial port, and the YX5300 MP3 module on J4 -------------------
+ *
+ * GP30 is TX and GP31 is RX, shared between J4 (the MP3 module), J2 (an
+ * FTDI cable) and the MIDI pair. This drives it at 9600 for the MP3 module.
+ *
+ * THE TRAP: gpio_set_function(30, GPIO_FUNC_UART) does NOT give a UART
+ * here. On RP2350 these pins carry the UART on the AUX function:
+ *
+ *     funcsel 2   GP30 = UART0 CTS,  GP31 = UART0 RTS
+ *     funcsel 11  GP30 = UART0 TX,   GP31 = UART0 RX     <- this one
+ *
+ * so it must be GPIO_FUNC_UART_AUX. Ask for the obvious one and the port
+ * comes up on the flow-control pins instead and nothing is ever sent, with
+ * no error anywhere -- the same silent failure as the I2C blocks below,
+ * from the same cause: these are high-numbered pins whose function map is
+ * not the one GP0..GP29 taught you to expect.
+ *
+ * The module runs from +5 V and its TX comes back through the R21/R22
+ * divider, 6k8 over 10k, which puts 5 V down to 2.98 V at GP31. Our TX goes
+ * out at 3.3 V, which a YX5300 reads as a high perfectly well. */
+#define MP3_UART   uart0
+#define MP3_TX_PIN 30
+#define MP3_RX_PIN 31
+#define MP3_BAUD   9600
+
+static void mp3_init(void)
+{
+    uart_init(MP3_UART, MP3_BAUD);
+    gpio_set_function(MP3_TX_PIN, GPIO_FUNC_UART_AUX);
+    gpio_set_function(MP3_RX_PIN, GPIO_FUNC_UART_AUX);
+    uart_set_format(MP3_UART, 8, 1, UART_PARITY_NONE);
+    uart_set_fifo_enabled(MP3_UART, true);
+}
+
+/* 7E FF 06 CMD 00 DH DL EF -- the short frame, without the two optional
+ * checksum bytes, which every YX5300 and clone accepts. The 00 is the
+ * feedback flag: no acknowledgement wanted. Queries answer regardless. */
+static void mp3_cmd(uint8_t cmd, uint8_t dh, uint8_t dl)
+{
+    const uint8_t f[8] = { 0x7e, 0xff, 0x06, cmd, 0x00, dh, dl, 0xef };
+    uart_write_blocking(MP3_UART, f, sizeof f);
+}
+
+static const char *mp3_what(uint8_t c)
+{
+    switch (c) {
+    case 0x3a: return "card inserted";
+    case 0x3b: return "card removed";
+    case 0x3d: return "track finished";
+    case 0x3f: return "online, device mask";
+    case 0x40: return "ERROR returned by the module";
+    case 0x41: return "ack";
+    case 0x42: return "status";
+    case 0x48: return "file count on the card";
+    case 0x4b: return "current track";
+    default:   return "";
+    }
+}
+
+/* Dumps whatever arrives for `ms`, decoding any complete 7E..EF frames.
+ * Used on its own as a bare serial monitor -- it is the only way to see
+ * what is on GP31 without a scope, and it will serve MIDI in later. */
+static int mp3_listen(unsigned ms)
+{
+    uint8_t f[16];
+    unsigned n = 0, frames = 0;
+    const absolute_time_t until = make_timeout_time_ms(ms);
+    while (!time_reached(until)) {
+        if (!uart_is_readable(MP3_UART)) { tight_loop_contents(); continue; }
+        const uint8_t b = uart_getc(MP3_UART);
+        if (b == 0x7e) n = 0;
+        if (n < sizeof f) f[n++] = b;
+        if (b != 0xef || n < 8) continue;
+        printf("  <-");
+        for (unsigned i = 0; i < n; ++i) printf(" %02x", f[i]);
+        printf("   %s", mp3_what(f[3]));
+        if (f[3] == 0x48 || f[3] == 0x4b) printf(" = %u", (f[5] << 8) | f[6]);
+        puts("");
+        ++frames; n = 0;
+    }
+    return (int)frames;
+}
+
+/* Is anything out there at all, before a single byte is sent?
+ *
+ * R22 is 10k from GP31 to ground, so with nothing plugged into J4 that pin
+ * is pulled low and stays low. A powered YX5300 idles its TX high, which
+ * arrives through the R21/R22 divider as 2.98 V. So the resting level of
+ * GP31 separates "no module, no power, or TX not connected" from "module is
+ * there and we have not been understood" -- which are completely different
+ * problems, and guessing between them wastes an afternoon. */
+static void mp3_line_check(void)
+{
+    gpio_set_function(MP3_RX_PIN, GPIO_FUNC_SIO);
+    gpio_set_dir(MP3_RX_PIN, GPIO_IN);
+    gpio_disable_pulls(MP3_RX_PIN);      /* R22 is the only pull that counts */
+    busy_wait_us(200);
+    const bool high = gpio_get(MP3_RX_PIN);
+    printf("  GP31 idles %s -- %s\n",
+           high ? "HIGH" : "LOW",
+           high ? "a powered module is holding its TX up, good"
+                : "nothing is driving it; R22 is winning");
+    if (!high) {
+        puts("    so before anything else: is J4 pin 3 at +5 V, is the");
+        puts("    module the right way round (its silkscreen reads RX TX VCC");
+        puts("    GND against our TX RX VCC GND, so pin 1 to pin 1), and is");
+        puts("    its own power LED lit?");
+    }
+}
+
+static void mp3_probe(void)
+{
+    puts("mp3: 9600 on GP30/GP31, UART_AUX -- talking to the YX5300");
+    mp3_line_check();
+    mp3_init();
+    /* Prove the function select took. Asking for GPIO_FUNC_UART here would
+       quietly land on CTS/RTS and send nothing; 11 is the one that works. */
+    printf("  GP30 funcsel %d, GP31 funcsel %d (want 11, UART_AUX)\n",
+           gpio_get_function(MP3_TX_PIN), gpio_get_function(MP3_RX_PIN));
+    while (uart_is_readable(MP3_UART)) (void)uart_getc(MP3_UART);
+
+    puts("  reset (0x0c)");
+    mp3_cmd(0x0c, 0, 0);
+    mp3_listen(1500);
+    puts("  select the TF card (0x09)");
+    mp3_cmd(0x09, 0, 0x02);
+    mp3_listen(700);
+    puts("  how many files? (0x48)");
+    mp3_cmd(0x48, 0, 0);
+    int got = mp3_listen(1200);
+
+    if (got == 0) {
+        /* A cardless module may still answer a status query with a 0x40
+           error frame. Any frame at all proves our TX reaches its RX, which
+           is the half of the link the idle-level check cannot see. */
+        puts("  nothing yet -- asking for status (0x42), since even an error");
+        puts("  frame would prove our TX is getting through");
+        mp3_cmd(0x42, 0, 0);
+        got += mp3_listen(1200);
+        mp3_cmd(0x4b, 0, 0);
+        got += mp3_listen(1200);
+    }
+
+    if (got == 0) {
+        puts("  silence.");
+        puts("  If GP31 idled HIGH above, the module is powered and its TX");
+        puts("  is wired: start with the SD card. A YX5300 with no card is");
+        puts("  mute -- not just to 0x48, but to 0x42 and 0x4b as well, which");
+        puts("  was measured on 2026-10-16 rather than assumed. Put a card");
+        puts("  in with an mp3 on it and run this again.");
+        puts("  If GP31 idled LOW, it is power or the connector, not the card.");
+        puts("  And if a card is in and it is still mute, meter J4 pin 1: our");
+        puts("  TX idles at 3.3 V, and 0 V there means the fault is our side.");
+    }
 }
 
 /* ---- I2C, bit-banged, for the DS3231 on J5 ------------------------------
@@ -520,6 +680,20 @@ int main(void)
                   puts("audio parked at mid-scale: 1.65 V at F and at U6's");
                   puts("outputs, and 0 V the far side of C3 and C15 once they");
                   puts("have charged. That is the DC-block check.");  break;
+        case 'y': running = false; mp3_probe();   break;
+        case 'j': running = false;
+                  puts("mp3: volume 15, then play track 1");
+                  mp3_init();
+                  mp3_cmd(0x06, 0, 15); mp3_listen(400);
+                  mp3_cmd(0x03, 0, 1);  mp3_listen(800);  break;
+        case 'n': running = false;
+                  puts("mp3: stop");
+                  mp3_init(); mp3_cmd(0x16, 0, 0); mp3_listen(500); break;
+        case 'u': running = false;
+                  puts("serial: listening on GP31 for 5 s");
+                  mp3_init();
+                  if (mp3_listen(5000) == 0) puts("  nothing arrived");
+                  break;
         case 'c': running = false; i2c_scan();    break;
         case 'd': running = false; ds3231_show();  break;
         /* Takes the time from the host rather than carrying a date in the

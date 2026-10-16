@@ -1690,6 +1690,25 @@ side to check against.
 5. LambdaDrum, after uploading a kit with `&FE`.
 6. Serial, with an FTDI cable before an MP3 module.
 
+   **Half done on 2026-10-16, and blocked on an SD card.** `firmware/smoke/`
+   gained `y` to probe the YX5300, `j` to play track 1, `n` to stop and `u`
+   as a bare serial monitor on GP31. What is proven: the module is powered
+   and its TX is wired, because GP31 idles HIGH -- `R22` pulls that pin to
+   ground with nothing attached, so a high there is the module holding its
+   own TX up through the divider -- and the UART is on the right pins.
+
+   **The trap, which cost a flash to find:** on RP2350 `GP30`/`GP31` carry
+   the UART on **funcsel 11, `GPIO_FUNC_UART_AUX`**, not funcsel 2. Asking
+   for `GPIO_FUNC_UART` lands on `UART0 CTS`/`RTS` and sends nothing, with
+   no error anywhere. The probe prints the funcsel back for exactly that
+   reason. Same family of trap as the I²C pins, same cause: these are high
+   GPIOs whose function map is not the one GP0-GP29 teaches.
+
+   **A YX5300 with no card is completely mute** -- measured, not assumed:
+   it answered neither `0x48`, nor `0x42`, nor `0x4b`. So nothing about the
+   command set, or about our TX reaching its RX, is established yet. Put a
+   card in with an mp3 on it and run `y` again.
+
 6b. **MIDI in and out.** `OK1`'s current loop, `D2` across its LED, and the
    DIN wiring — `J6` pins 4 and 5 are the easiest thing on this board to get
    backwards. MIDI out first, since it needs only `R14`/`R15`; then in.
