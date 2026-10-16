@@ -1706,9 +1706,13 @@ side to check against.
    clock read `2000-01-01 00:23:09` — the power-on default, already 23
    minutes in, so it was ticking from the moment the battery went in. Set
    from the host, it read back exactly and then advanced in step over
-   successive reads. What is left is to pull the USB and confirm the
-   LIR2032 carries it across, and to write the firmware's own driver
-   against `ls4_rtc.c`'s weak hooks, which nothing has overridden yet.
+   successive reads. **It then survived a full power cycle** -- USB pulled
+   for ten seconds -- and came back reading the host's time to the second,
+   so the LIR2032 is doing its job and the module's `32K`/`SQW` clipping
+   did it no harm. This step is done on the hardware side. What is left is
+   software: the firmware's own driver, against `ls4_rtc.c`'s weak hooks,
+   which nothing has overridden yet. It must bit-bang, for the reason in
+   The clock's header.
 
 7. The ROM, with `-DROM_HW_CPU_LOOP=ON` first — it proves the gate, the
    wiring and the image before the DMA chain is trusted.
