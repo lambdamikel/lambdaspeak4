@@ -641,6 +641,13 @@ that number to be oriented correctly. 2.2 µF into the 4.7 kΩ worst case is
 a 15 Hz corner, which is more than enough, and a 2.2 µF film or X7R part is
 small. The question simply stops mattering.
 
+A **bipolar (NP) electrolytic** does the same job and is the easier part to
+find at these values: a 4.7 µF NP takes the corner down to 7.2 Hz, which is
+only better, and the footprint's 5.00 mm pitch takes a 2.5 mm radial can
+once its leads are splayed — check it does not lean into a neighbour. Going
+up in value costs nothing here, so fit whatever non-polarised part is to
+hand at 2.2 µF or above.
+
 One consequence of the restructure: **the CPC path now carries the full
 filter output** rather than `RV1`'s attenuated one, so `RV2` alone sets the
 injection level. That is what LambdaSpeak 3 and FS do — `R18` + `RV2` spans
@@ -949,7 +956,7 @@ does not need.
 | `C12` | 1 | 100 nF | ceramic | debounce, across `SW1` |
 | `C13` | 1 | 100 nF | ceramic | decoupling at `A1` |
 | `C14` | 1 | 10 µF | radial | bulk beside `U1`–`U4`, the bus buffers |
-| `C15` | 1 | 2.2 µF, **non-polarised** | film or X7R | DC block on the CPC injection path |
+| `C15` | 1 | 2.2 µF or more, **non-polarised** | film, X7R, or a bipolar (NP) electrolytic | DC block on the CPC injection path |
 | `C16` | 1 | 100 nF | ceramic | decoupling at `U6` |
 | `LK1`,`LK2` | 2 | — | 2 pins, 2.54 mm + shunt | bypass `U6` — fit these **or** `U6` |
 | `RV1` | 1 | 20 kΩ | Piher PT-6 trimmer | line-out level |
@@ -966,7 +973,7 @@ does not need.
 | `R23`,`R24` | 2 | 22 kΩ | axial | `J8` L and R, summed to mono for SOUND |
 | `R25`,`R26` | 2 | 10 kΩ | axial | `J8` L and R into the line out, kept stereo |
 | `R27`–`R34` | 8 | 100 Ω | axial | series on D0–D7, between `U1` and `J1` — see Level shifting |
-| `C17` | 1 | 2.2 µF, **non-polarised** | film or X7R | DC block on the MP3 injection path |
+| `C17` | 1 | 2.2 µF or more, **non-polarised** | film, X7R, or a bipolar (NP) electrolytic | DC block on the MP3 injection path |
 | `J8` | 1 | — | **Ledino KB3SPRS**, 3.5 mm stereo, horizontal | **MP3 audio in**, from the module's headphone jack |
 | `J2` | 1 | — | 1 × 4 header | UART breakout: FTDI, or anything serial |
 | `J3` | 1 | — | 1 × 4 header | I2C breakout |
