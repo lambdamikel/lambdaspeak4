@@ -1,0 +1,246 @@
+#!/usr/bin/env python3
+"""Build an Amstrad CPC disk, as both .dsk and .hfe.  GPL-3.
+
+Nothing on this machine could make a CPC disk, so this does it from scratch:
+an AMSDOS DATA-format filesystem, wrapped either in the CPCEMU .dsk container
+or MFM-encoded into an HxC .hfe for a hardware floppy emulator.
+
+BASIC programs go on as plain ASCII. AMSDOS decides whether a file is
+tokenised or text by looking at the 128-byte header's checksum, and a file
+with no valid header is treated as ASCII -- which RUN" handles perfectly
+well. That saves tokenising anything.
+
+Usage:  mkcpcdisk.py out_basename FILE.BAS [FILE2.BAS ...]
+"""
+import sys, os, struct
+
+# --- AMSDOS DATA format ---------------------------------------------------
+TRACKS, SIDES, SPT, SECSZ = 40, 1, 9, 512
+SEC_BASE = 0xC1                 # DATA format sector ids are C1..C9
+BLOCK    = 1024                 # two sectors
+DIR_BLOCKS = 2                  # 64 entries
+FILLER   = 0xE5
+
+def lsec_count():
+    return TRACKS * SPT
+
+def build_filesystem(files):
+    """Returns a flat image of TRACKS*SPT sectors, 512 bytes each."""
+    data = bytearray([FILLER]) * (lsec_count() * SECSZ)
+
+    def put_block(bno, payload):
+        off = bno * BLOCK
+        data[off:off + len(payload)] = payload
+
+    dir_entries = []
+    next_block = DIR_BLOCKS
+    for path in files:
+        raw = open(path, 'rb').read()
+        name = os.path.basename(path).upper()
+        stem, _, ext = name.partition('.')
+        stem = (stem + ' ' * 8)[:8]
+        ext  = (ext  + ' ' * 3)[:3]
+
+        # CP/M counts 128-byte records; each extent holds up to 16 blocks.
+        blocks = []
+        for off in range(0, len(raw), BLOCK):
+            chunk = raw[off:off + BLOCK]
+            chunk = chunk + bytes([0x1A]) * (BLOCK - len(chunk))  # ^Z pads text
+            put_block(next_block, chunk)
+            blocks.append(next_block)
+            next_block += 1
+
+        records = (len(raw) + 127) // 128
+        ext_no = 0
+        while blocks or ext_no == 0:
+            here, blocks = blocks[:16], blocks[16:]
+            rc = min(records, 128)
+            records -= rc
+            e = bytearray(32)
+            e[0] = 0                                   # user 0
+            e[1:9]  = stem.encode('ascii')
+            e[9:12] = ext.encode('ascii')
+            e[12] = ext_no & 0xFF
+            e[14] = (ext_no >> 8) & 0xFF
+            e[15] = rc
+            for i, b in enumerate(here):
+                e[16 + i] = b
+            dir_entries.append(bytes(e))
+            ext_no += 1
+            if not blocks:
+                break
+
+    directory = bytearray([FILLER]) * (DIR_BLOCKS * BLOCK)
+    for i, e in enumerate(dir_entries):
+        directory[i * 32:(i + 1) * 32] = e
+    data[0:len(directory)] = directory
+    return bytes(data)
+
+def sector(img, track, idx):
+    return img[(track * SPT + idx) * SECSZ:][:SECSZ]
+
+# --- the .dsk container ---------------------------------------------------
+def write_dsk(img, path):
+    tracksz = 0x100 + SPT * SECSZ
+    out = bytearray()
+    hdr = bytearray(0x100)
+    hdr[0:34] = b'MV - CPCEMU Disk-File\r\nDisk-Info\r\n'
+    hdr[0x30] = TRACKS
+    hdr[0x31] = SIDES
+    struct.pack_into('<H', hdr, 0x32, tracksz)
+    out += hdr
+    for t in range(TRACKS):
+        ti = bytearray(0x100)
+        ti[0:12] = b'Track-Info\r\n'
+        ti[0x10] = t
+        ti[0x11] = 0
+        ti[0x14] = 2            # 512 bytes
+        ti[0x15] = SPT
+        ti[0x16] = 0x4E
+        ti[0x17] = FILLER
+        for s in range(SPT):
+            o = 0x18 + s * 8
+            ti[o + 0] = t
+            ti[o + 1] = 0
+            ti[o + 2] = SEC_BASE + s
+            ti[o + 3] = 2
+            struct.pack_into('<H', ti, o + 6, SECSZ)
+        out += ti
+        for s in range(SPT):
+            out += sector(img, t, s)
+    open(path, 'wb').write(bytes(out))
+
+# --- MFM, and the .hfe container -----------------------------------------
+def crc16(data, crc=0xFFFF):
+    for b in data:
+        crc ^= b << 8
+        for _ in range(8):
+            crc = ((crc << 1) ^ 0x1021) & 0xFFFF if crc & 0x8000 else (crc << 1) & 0xFFFF
+    return crc
+
+class MFM:
+    """Builds a track as MFM cells. Each data bit becomes a clock cell and a
+    data cell; the clock is 1 only between two zero data bits. Bits go out
+    LSB first, which is what HFE stores."""
+    def __init__(self):
+        self.cells = bytearray()
+        self.prev = 0
+    def _bit(self, c, d):
+        self.cells.append(c)
+        self.cells.append(d)
+    def byte(self, v):
+        for i in range(7, -1, -1):
+            d = (v >> i) & 1
+            self._bit(1 if (self.prev == 0 and d == 0) else 0, d)
+            self.prev = d
+    def bytes_(self, bs):
+        for b in bs:
+            self.byte(b)
+    def mark_a1(self):
+        """A1 with the clock between bits 4 and 5 suppressed."""
+        v, bits = 0xA1, []
+        for i in range(7, -1, -1):
+            bits.append((v >> i) & 1)
+        for n, d in enumerate(bits):
+            c = 1 if (self.prev == 0 and d == 0) else 0
+            if n == 4:
+                c = 0                      # the missing clock
+            self._bit(c, d)
+            self.prev = d
+    def mark_c2(self):
+        v, bits = 0xC2, []
+        for i in range(7, -1, -1):
+            bits.append((v >> i) & 1)
+        for n, d in enumerate(bits):
+            c = 1 if (self.prev == 0 and d == 0) else 0
+            if n == 3:
+                c = 0
+            self._bit(c, d)
+            self.prev = d
+    def packed(self, length):
+        cells = self.cells[:]
+        while len(cells) < length * 8:
+            cells.append(0)
+        cells = cells[:length * 8]
+        out = bytearray()
+        for i in range(0, len(cells), 8):
+            v = 0
+            for j in range(8):
+                if cells[i + j]:
+                    v |= 1 << j          # LSB first
+            out.append(v)
+        return bytes(out)
+
+TRACK_BYTES = 6250               # 250 kbit/s, 300 rpm -> 12500 cell bytes
+
+def mfm_track(img, t):
+    m = MFM()
+    m.bytes_(b'\x4E' * 80)
+    m.bytes_(b'\x00' * 12)
+    for _ in range(3):
+        m.mark_c2()
+    m.byte(0xFC)
+    m.bytes_(b'\x4E' * 50)
+    for s in range(SPT):
+        sid = SEC_BASE + s
+        m.bytes_(b'\x00' * 12)
+        for _ in range(3):
+            m.mark_a1()
+        m.byte(0xFE)
+        idf = bytes([t, 0, sid, 2])
+        m.bytes_(idf)
+        m.bytes_(struct.pack('>H', crc16(b'\xA1\xA1\xA1\xFE' + idf)))
+        m.bytes_(b'\x4E' * 22)
+        m.bytes_(b'\x00' * 12)
+        for _ in range(3):
+            m.mark_a1()
+        m.byte(0xFB)
+        d = sector(img, t, s)
+        m.bytes_(d)
+        m.bytes_(struct.pack('>H', crc16(b'\xA1\xA1\xA1\xFB' + d)))
+        m.bytes_(b'\x4E' * 82)
+    return m.packed(TRACK_BYTES * 2)
+
+def write_hfe(img, path):
+    hdr = bytearray(512)
+    hdr[0:8] = b'HXCPICFE'
+    hdr[8]  = 0                      # revision
+    hdr[9]  = TRACKS
+    hdr[10] = 2                      # sides: HFE always stores two
+    hdr[11] = 0                      # ISOIBM_MFM
+    struct.pack_into('<H', hdr, 12, 250)
+    struct.pack_into('<H', hdr, 14, 300)
+    hdr[16] = 0x06                   # CPC_DD_FLOPPYMODE
+    hdr[17] = 0
+    struct.pack_into('<H', hdr, 18, 1)   # track list at block 1
+    hdr[20] = 0xFF                   # write allowed
+    hdr[21] = 0xFF                   # single step
+    hdr[22] = 0xFF                   # no alternate encoding
+    hdr[23] = 0xFF
+    hdr[24] = 0xFF
+    hdr[25] = 0xFF
+
+    lut = bytearray(512)
+    body = bytearray()
+    block = 2                        # header + lut
+    for t in range(TRACKS):
+        side0 = mfm_track(img, t)
+        side1 = bytes(len(side0))    # unformatted second side
+        inter = bytearray()
+        for off in range(0, len(side0), 256):
+            inter += side0[off:off + 256].ljust(256, b'\x00')
+            inter += side1[off:off + 256].ljust(256, b'\x00')
+        pad = (-len(inter)) % 512
+        inter += bytes(pad)
+        struct.pack_into('<HH', lut, t * 4, block, len(side0) * 2)
+        body += inter
+        block += len(inter) // 512
+    open(path, 'wb').write(bytes(hdr) + bytes(lut) + bytes(body))
+
+if __name__ == '__main__':
+    base, files = sys.argv[1], sys.argv[2:]
+    image = build_filesystem(files)
+    write_dsk(image, base + '.dsk')
+    write_hfe(image, base + '.hfe')
+    print(f'{base}.dsk  {os.path.getsize(base + ".dsk")} bytes')
+    print(f'{base}.hfe  {os.path.getsize(base + ".hfe")} bytes')
