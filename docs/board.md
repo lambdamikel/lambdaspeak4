@@ -1769,6 +1769,22 @@ side to check against.
    analog path, hence its place here. `SW2.1` for the card's own audio and
    `SW2.3` for the MP3 module's.
 
+   **Works, 2026-10-16.** The first speech came out of the 464's own
+   speaker with `SW2.1` closed, which is the authentic SSA-1 arrangement --
+   the original injected into the CPC's sound chip too.
+
+   **Set `RV1` against speech, not against the test tone.** The smoke
+   test's `t` and `v` play a full-scale sine, and SP0256 speech averages
+   well below that -- easily 10 to 15 dB. An `RV1` set so the tone sounds
+   comfortable leaves speech so faint it reads as a dead line out, which is
+   exactly what happened here: the CPC's speaker was clear while `J9`
+   seemed silent. Nothing was wrong. Use the tone to prove the path, then
+   set the level with the card actually talking.
+
+   Neither output is switched. `J9` runs `U6` pin 1 through `C3`, `RV1` and
+   `R16`/`R17` with nothing gating it, so if the CPC can hear the card, the
+   line out carries the same audio by construction -- both come from `F`.
+
 4. Speech: SSA-1 mode, then DECtalk.
 
    **SSA-1 spoke on 2026-10-16, on a CPC 464.** The first words were typed
