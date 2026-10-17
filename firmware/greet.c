@@ -1,0 +1,231 @@
+/* The boot announcement for LambdaSpeak AI.  GPL-3.
+ *
+ * Three engines in turn, because the point is to show what the card is:
+ * DECtalk speaks, then the SP0256-AL2 emulation says the same thing in its
+ * own 1985 voice, then a synthesised gong goes through the PCM path. The
+ * clock joins in too, so a cold start reads out the time, the date and the
+ * temperature.
+ *
+ * It is a state machine driven from the main loop rather than a blocking
+ * sequence, because it lasts the better part of ten seconds and the CPC bus
+ * has to keep being serviced the whole time. Nothing here waits.
+ */
+#include <math.h>
+#include <stdio.h>
+#include <string.h>
+#include "pico/stdlib.h"
+#include "greet.h"
+#include "audio_mix.h"
+#include "sp0256_speak.h"
+#include "ls4_rtc.h"
+#include "dectalk_speak.h"
+
+#define RATE 22050
+
+/* "LAMBDUH SPEEK AY IGH REDDY" put through the NRL rules.
+ *
+ * The spelling is deliberate and the obvious one does not work: LAMBDA ends
+ * in AE, the vowel in "cat", rather than a schwa, and EYE comes out as
+ * IY IH instead of the diphthong -- so the letters A and I need AY and IGH.
+ * Produced with sp0256/host/say_rules and pasted here rather than linking
+ * the whole NRL rule table into the firmware for one fixed phrase. */
+static const uint8_t greeting[] = {
+    45, 26, 16,  0, 63,  0, 21, 15,  2, 55,
+     0,  9, 19,  0, 41,  2, 20,  2,  6,  2,
+    14,  7,  0, 21, 19,  4,
+};
+
+/* A chime, not a gong -- and the difference is entirely in the ratios.
+ *
+ * The first version used a real gong's partials (1.52, 2.76, 3.76 ...),
+ * which are deliberately not whole multiples of anything. That is what
+ * makes struck metal sound like struck metal, and it is also what makes it
+ * sound ominous: none of those intervals belong to a chord.
+ *
+ * These are a major triad across two octaves instead -- root, major third,
+ * fifth, octave, and so on -- so every partial consonates with every other.
+ * Same synthesis, entirely different mood. The pitch went up three and a
+ * half times as well, from 146.8 Hz to C5. */
+#define GONG_F0      261.63f
+#define GONG_SAMPLES (RATE * 11 / 10)
+#define GONG_FADE    (RATE * 18 / 100)   /* raised-cosine tail, 180 ms */
+#define NPART        8
+/* Root, major third, fifth -- and then the fifth again, 0.8% sharp. Those
+ * two beat against each other at about 3 Hz, a cycle every third of a
+ * second, and that slow shimmer is what stops a consonant chime sounding
+ * like a plain organ chord. The top partial is stretched a little as well,
+ * the way a real bell's is. Pitch is C4: the first try at 146.8 Hz was
+ * ominous, the second at C5 was too thin. */
+static const float par_f[NPART] = { 1.0000f, 1.2599f, 1.4983f, 1.5100f,
+                                    2.0000f, 2.5198f, 3.0000f, 4.0400f };
+static const float par_a[NPART] = { 1.00f, 0.70f, 0.50f, 0.45f,
+                                    0.35f, 0.20f, 0.15f, 0.08f };
+/* Decay times matter more than the pitch does. The first set was far too
+ * slow -- the fundamental was still at half amplitude after 1.3 s, and what
+ * followed was not a strike dying away but a tone being faded out, which is
+ * what "droning" sounds like. These fall away by themselves, high partials
+ * first, so no fade is needed at the end. */
+static const float par_t[NPART] = { 0.40f, 0.34f, 0.30f, 0.30f,
+                                    0.22f, 0.17f, 0.13f, 0.09f };
+
+static int16_t sine[256];
+static uint32_t phase[NPART], inc[NPART];
+
+enum { G_IDLE, G_SAY, G_SAY_WAIT, G_ALLO, G_ALLO_WAIT, G_GONG, G_DONE };
+static int   st = G_IDLE;
+static int   line;
+static uint32_t gong_n;
+
+void greet_start(void)
+{
+    for (int i = 0; i < 256; i++)
+        sine[i] = (int16_t)(32767.0f * sinf(2.0f * (float)M_PI * (i + 0.5f) / 256.0f));
+    for (int k = 0; k < NPART; k++) {
+        phase[k] = 0;
+        inc[k] = (uint32_t)((double)GONG_F0 * par_f[k] * 4294967296.0 / RATE);
+    }
+    st = G_SAY; line = 0; gong_n = 0;
+}
+
+/* One DECtalk line per call, and only when the queue will take it, so a
+ * full queue costs a tick rather than a stall. */
+static int say_next(void)
+{
+    char buf[128];
+    switch (line) {
+    case 0:
+        /* It sings it.
+         *
+         * DECtalk's phoneme notation carries a duration and a pitch per
+         * phoneme -- [ax<300,20>] is 300 ms at pitch 20 -- and the pitch
+         * scale was measured rather than assumed: rendering single vowels
+         * at known numbers and reading the fundamental back by
+         * autocorrelation gives one semitone per unit, with 8 = G2, 98 Hz.
+         * So 20 is G3, 25 is C4, 29 is E4 and 32 is G4.
+         *
+         * The tune is a major triad climbing through "Speak A I" and
+         * resolving back down on "ready" -- G3 G3, C4, E4, G4, E4, C4.
+         * DECtalk glides between the notes by itself, which is what stops
+         * it sounding like a doorbell.
+         *
+         * This replaces three attempts at punctuating it as speech. "A. I."
+         * put 1.4 s of sentence pause in; "ay eye" was read as the word
+         * AYE, so it said "I I"; and [_<250>] fixed the gap but never did
+         * sound like anything but a machine pausing. Singing sidesteps the
+         * question: every duration is stated outright. */
+        if (!dectalk_say(
+                "[:phoneme arpabet speak on]"
+                "[l<110,20>ae<230,20>m<90,20>b<60,20>d<60,20>ax<190,20>"
+                "s<110,25>p<60,25>iy<270,25>k<90,25>"
+                "ey<380,29>ay<480,32>"
+                "r<90,29>eh<210,29>d<60,25>iy<520,25>]")) return 0;
+        break;
+    case 1:
+        if (!ls4_rtc_say_time(buf, sizeof buf)) { line++; return 1; }
+        if (!dectalk_say(buf)) return 0;
+        break;
+    case 2:
+        if (!ls4_rtc_say_date(buf, sizeof buf)) { line++; return 1; }
+        if (!dectalk_say(buf)) return 0;
+        break;
+    case 3:
+        if (!ls4_rtc_say_temp(buf, sizeof buf)) { line++; return 1; }
+        if (!dectalk_say(buf)) return 0;
+        break;
+    default:
+        return -1;                      /* nothing left to queue */
+    }
+    line++;
+    return 1;
+}
+
+void greet_tick(void)
+{
+    switch (st) {
+    case G_IDLE:
+    case G_DONE:
+        return;
+
+    case G_SAY: {
+        const int r = say_next();
+        if (r < 0) st = G_SAY_WAIT;
+        return;
+    }
+
+    case G_SAY_WAIT:
+        /* Let the whole queue drain before handing over, so the two voices
+           do not end up talking across each other. */
+        if (dectalk_idle()) st = G_ALLO;
+        return;
+
+    case G_ALLO:
+        /* The same sentence again, in the voice the SSA-1 actually had.
+           Hearing them back to back is the demonstration. */
+        for (unsigned i = 0; i < sizeof greeting; i++)
+            if (!sp0256_speak_push(greeting[i])) break;
+        st = G_ALLO_WAIT;
+        return;
+
+    case G_ALLO_WAIT:
+        if (sp0256_speak_idle()) st = G_GONG;
+        return;
+
+    case G_GONG: {
+        /* 256 samples a tick. The envelope is recomputed once per chunk
+           rather than per sample -- it moves far too slowly to care -- and
+           the partials run off a shared table, so this costs six multiplies
+           a sample and no transcendentals at all. */
+        int16_t chunk[256];
+
+        /* Ask before pushing. audio_mix_push_dectalk spins when the ring is
+           full, and the ring is drained by audio_mix_fill() further down
+           this same loop -- so blocking here would stop it ever emptying,
+           and the DMA would replay its last buffer indefinitely. That is a
+           drone that never ends, which is exactly what it did. */
+        const int space = audio_mix_dectalk_space();
+        if (space < 32) return;
+
+        const float t = (float)gong_n / RATE;
+        float env[NPART];
+        for (int k = 0; k < NPART; k++)
+            env[k] = par_a[k] * expf(-t / par_t[k]);
+
+        int n = (int)((GONG_SAMPLES - gong_n) < 256u
+                      ? (GONG_SAMPLES - gong_n) : 256u);
+        if (n > space) n = space;
+        for (int i = 0; i < n; i++) {
+            float v = 0.0f;
+            for (int k = 0; k < NPART; k++) {
+                v += env[k] * (float)sine[phase[k] >> 24];
+                phase[k] += inc[k];
+            }
+            /* A few milliseconds of rise, so the strike is a strike and not
+               a click; and a tail-out so it does not stop against a wall. */
+            /* A few milliseconds of rise so the strike is a strike and
+               not a click -- and a raised cosine at the other end.
+               Exponential decay never actually reaches zero, so without a
+               taper the buffer simply stops and you hear the step. A raised
+               cosine arrives at zero with zero slope, which is inaudible;
+               a straight line would still leave a corner. */
+            const uint32_t s = gong_n + i;
+            float g = 0.17f;
+            if (s < RATE / 250u) g *= (float)s / (RATE / 250.0f);
+            if (s > GONG_SAMPLES - GONG_FADE) {
+                const float u = (float)(s - (GONG_SAMPLES - GONG_FADE))
+                              / (float)GONG_FADE;
+                g *= 0.5f * (1.0f + cosf((float)M_PI * u));
+            }
+            float o = v * g;
+            if (o >  32000.0f) o =  32000.0f;
+            if (o < -32000.0f) o = -32000.0f;
+            chunk[i] = (int16_t)o;
+        }
+        audio_mix_push_dectalk(chunk, n);
+        gong_n += (uint32_t)n;
+        if (gong_n >= GONG_SAMPLES) st = G_DONE;
+        return;
+    }
+    }
+}
+
+int greet_busy(void) { return st != G_IDLE && st != G_DONE; }

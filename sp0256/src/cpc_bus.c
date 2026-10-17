@@ -71,7 +71,7 @@ void cpc_bus_act_tick(void)
  * answer "does the PIO see the bus at all?" without a logic analyser. */
 #define SEEN_N 16
 static uint32_t seen[SEEN_N];
-static unsigned seen_at, seen_total;
+static unsigned seen_at, seen_total, seen_full;
 
 /* Is U4 driving this pin, or are we reading our own pull-up?
  *
@@ -103,7 +103,8 @@ void cpc_bus_debug(void)
            (unsigned)((gpio_get_all64() >> CPC_A0_PIN) & 0xFFFFu),
            (unsigned)((gpio_get_all64() >> CPC_D0_PIN) & 0xFFu),
            gpio_get(CPC_DIR_PIN));
-    printf("write cycles seen by the PIO : %u\n", seen_total);
+    printf("I/O cycles seen by the PIO   : %u\n", seen_total);
+    printf("polls that found a FULL fifo : %u  (cycles were dropped)\n", seen_full);
     printf("matched writes to our ports  : %u\n", (unsigned)write_count);
     for (uint i = 0; i < N_PORTS; i++) {
         uint sm = SM_READ0 + i;
@@ -215,6 +216,11 @@ void cpc_bus_init(void)
 void cpc_bus_poll(void)
 {
     /* Writes the state machine caught. */
+    /* A full FIFO on arrival means cycles were discarded before we looked.
+       It should now be rare; it was constant when every memory write came
+       through here. */
+    if (pio_sm_get_rx_fifo_level(pio, SM_WRITE) >= 4) seen_full++;
+
     while (!pio_sm_is_rx_fifo_empty(pio, SM_WRITE)) {
         uint32_t w = pio_sm_get(pio, SM_WRITE);
         seen[seen_at] = w; seen_at = (seen_at + 1) % SEEN_N; seen_total++;
@@ -223,6 +229,10 @@ void cpc_bus_poll(void)
         bool     iorq = (w >> (CPC_IORQ_PIN - CPC_D0_PIN)) & 1;
 
         if (iorq) continue;                          /* memory write, not ours */
+        /* An I/O read trips the same /IORQ trigger: /WR is already high, so
+           the program flushes on its first pass. The read responders handle
+           those, so drop them here. */
+        if ((w >> (CPC_WR_PIN - CPC_D0_PIN)) & 1u) continue;
 
         if ((addr >> 8) == 0xFF) {          /* &FFxx: an Amdrum sample */
             ls4_proto_amdrum(data);

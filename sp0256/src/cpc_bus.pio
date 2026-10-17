@@ -30,6 +30,20 @@
 ; ---------------------------------------------------------------------------
 ; Write watcher -- catches CPC I/O writes, pushes {ctrl, A0-15, D0-7}.
 ;
+; **It triggers on /IORQ, not on /WR, and that is the whole point.** This
+; waited on /WR first, which meant every memory write the Z80 did entered the
+; program and was sorted out in software afterwards. A CPC does tens of
+; thousands of those a second; the RX FIFO is four deep and `push noblock`
+; discards silently when it is full, so an I/O write to our port stood a good
+; chance of being thrown away in the flood. The symptom was speech that
+; dropped the odd allophone -- intermittent, and nothing to do with the
+; 256-entry queue behind it. Reads were never affected, because each has its
+; own state machine matching in hardware.
+;
+; Gating on /IORQ keeps memory cycles out entirely. An I/O *read* still gets
+; pushed -- /WR is already high, so the jmp fires on the first pass -- which
+; is harmless and far rarer; cpc_bus_poll drops anything whose /WR bit is set.
+;
 ; Data is sampled repeatedly while /WR is low, and the newest snapshot taken
 ; wholly inside the pulse is pushed when /WR rises. A Z80 does not drive valid
 ; data until well into the cycle, so sampling at the start would latch garbage;
@@ -41,7 +55,7 @@
 ; ---------------------------------------------------------------------------
 .program cpc_io_write
 .wrap_target
-    wait 0 gpio 26          ; /WR low: a write cycle has started
+    wait 0 gpio 24          ; /IORQ low: an I/O cycle, and only an I/O cycle
 sample:
     in pins, 32             ; D0-7 | A0-15 | /IORQ /RD /WR
     mov osr, isr            ; hold it as the newest candidate
@@ -50,6 +64,7 @@ sample:
 flush:
     mov isr, osr            ; the last sample taken while /WR was still low
     push noblock            ; never stall the bus if the CPU is behind
+    wait 1 gpio 24          ; one push per I/O cycle, not one per sample
 .wrap
 
 ; ---------------------------------------------------------------------------

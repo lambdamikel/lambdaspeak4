@@ -35,6 +35,7 @@ add_executable(lambdaspeak4
     ${DECTALK_SOURCES}
     main.c
     dectalk_speak.c
+    greet.c
     drum_store.c
     rom_hw.c
     serial_hw.c

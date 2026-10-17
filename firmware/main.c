@@ -14,6 +14,7 @@
 #include "ls4_proto.h"
 #include "cpc_bus.h"
 #include "dectalk_speak.h"
+#include "greet.h"
 #include "rom_emu.h"
 #include "ls4_leds.h"
 
@@ -60,11 +61,16 @@ int main(void)
     rom_hw_init();
     ld_rom_init();          /* loads the saved slot-to-ROM-number map */
     led_hw_init();
+    /* Before DECtalk, which takes a moment to come up: the sweep is the only
+       thing that says "just started" as opposed to "has been sitting here",
+       and it proves all ten segments on the way past. */
+    ls4_leds_startup();
     dectalk_init();
 
     printf("LambdaSpeak 4: SP0256 + Amdrum + DECtalk + drum + ROM, %u MHz\n",
            (unsigned)(clock_get_hz(clk_sys) / 1000000));
 
+    greet_start();          /* plays out through the loop below */
     puts("console: 'd' dumps what the CPC bus looks like from here");
 
     for (;;) {
@@ -75,6 +81,7 @@ int main(void)
         }
         cpc_bus_poll();
         cpc_bus_act_tick();     /* D4/D5 on GP45: blips on any matched cycle */
+        greet_tick();           /* the boot announcement, a slice at a time */
         rom_hw_poll();          /* no-op unless the bring-up responder is in */
         /* Drives the &ED / &EC flush timer: an allophone stream is spoken
            once the CPC stops writing to it. */

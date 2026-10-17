@@ -101,6 +101,19 @@ void audio_mix_push_dectalk(const int16_t *samples, int n)
 
 void audio_mix_flush_dectalk(void) { dr_tail = dr_head; }
 
+/* How many samples the ring will take right now.
+ *
+ * audio_mix_push_dectalk blocks when it is full, which is right for core 1
+ * -- it has nothing else to do and the stall paces it against playback. It
+ * is fatal on core 0: the thing that drains this ring is audio_mix_fill(),
+ * called from the same main loop, so blocking here means the ring can never
+ * empty and the DMA replays its last buffer for ever. Anything pushing from
+ * core 0 asks first. */
+int audio_mix_dectalk_space(void)
+{
+    return (int)((dr_tail - dr_head - 1u) & (DECTALK_RING - 1u));
+}
+
 static int16_t dectalk_pop_raw(void)
 {
     if (dr_tail == dr_head) return 0;

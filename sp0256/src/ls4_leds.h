@@ -49,6 +49,8 @@ void     ls4_leds_tick(void);            /* decays the meter             */
 /* Overridden by the firmware to drive the pins; the host harness just
    watches the value. */
 void     ls4_leds_write(uint16_t b);
+/* Power-up sweep across the bar. Blocking, about 1.5 s. */
+void     ls4_leds_startup(void);
 
 #ifdef __cplusplus
 }
