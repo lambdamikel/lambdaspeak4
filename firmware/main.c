@@ -17,6 +17,8 @@
 #include "greet.h"
 #include "ls4_rtc.h"
 #include "rom_emu.h"
+
+static volatile float loop_us;
 #include "ls4_leds.h"
 
 void rom_hw_init(void);
@@ -78,12 +80,81 @@ int main(void)
     greet_start();          /* plays out through the loop below */
     puts("console: 'd' dumps what the CPC bus looks like from here");
 
+    uint32_t loops = 0, loop_t0 = to_ms_since_boot(get_absolute_time());
     for (;;) {
+        /* How fast the loop actually goes round. It matters because the ROM
+           select is handled here, in software, while the CPC reads the ROM
+           microseconds after asking for it. */
+        if (++loops >= 200000u) {
+            const uint32_t now = to_ms_since_boot(get_absolute_time());
+            loop_us = (now - loop_t0) * 1000.0f / (float)loops;
+            loops = 0; loop_t0 = now;
+        }
         {   /* A console, because bringing the bus up without one means
                guessing. Non-blocking, so it costs the bus nothing. */
             const int c = getchar_timeout_us(0);
             if (c == 'd') cpc_bus_debug();
             if (c == 'a') audio_mix_probe();
+#ifndef NO_ROM_EMU
+            if (c == 'n') {
+                for (unsigned i = 0; i < ROM_SLOTS; i++) {
+                    const uint8_t n = ld_rom_number(i);
+                    const uint8_t *img = ld_rom_image(i);
+                    printf("  slot %u: ", i);
+                    if (n == ROM_NUM_NONE) printf("no ROM number -- silent");
+                    else                   printf("answers to ROM %u", n);
+                    /* A CPC ROM header: type, then the name-table address.
+                       Type 1 is a background ROM, which is what an RSX is. */
+                    printf("   header %02x %02x %02x %02x  name table %04x\n",
+                           img[0], img[1], img[2], img[3],
+                           (unsigned)(img[4] | (img[5] << 8)));
+                }
+                printf("  active slot: %d\n", ld_rom_active_slot());
+                {
+                    unsigned calls, hits, rn, rat; const uint8_t *r;
+                    ld_rom_select_stats(&calls, &hits, &r, &rn, &rat);
+                    printf("  ROM selects seen: %u, of which ours: %u\n",
+                           calls, hits);
+                    printf("  main loop: %.2f us a pass\n", (double)loop_us);
+                    printf("  last numbers asked for:");
+                    for (unsigned i = 0; i < rn; i++)
+                        printf(" %u", r[(rat + i) % rn]);
+                    puts("");
+                }
+            }
+            /* Load a ROM over USB: 'R', then a slot byte, a ROM-number byte,
+               and 16384 bytes of image. Keeping this out of the firmware
+               binary is deliberate -- the ROMs people run on this card are
+               not ours to ship, so they arrive at run time and live in their
+               own flash region. */
+            if (c == 'R') {
+                static uint8_t page[4096];
+                const int slot = getchar_timeout_us(10000000);
+                const int num  = getchar_timeout_us(10000000);
+                if (slot < 0 || num < 0 || slot >= (int)ROM_SLOTS) {
+                    puts("rom: bad header, nothing written");
+                } else {
+                    bool ok = true;
+                    printf("rom: 16384 bytes -> slot %d, as ROM %d\n", slot, num);
+                    for (unsigned off = 0; off < 16384u && ok; off += sizeof page) {
+                        for (unsigned i = 0; i < sizeof page; i++) {
+                            const int v = getchar_timeout_us(10000000);
+                            if (v < 0) { ok = false; break; }
+                            page[i] = (uint8_t)v;
+                        }
+                        if (ok) {
+                            ld_rom_write((unsigned)slot, off, page, sizeof page);
+                            printf("  %u/16384\n", off + (unsigned)sizeof page);
+                        }
+                    }
+                    if (!ok) puts("rom: timed out; slot is partly written");
+                    else {
+                        ld_rom_set_number((unsigned)slot, (uint8_t)num);
+                        puts("rom: stored and selected");
+                    }
+                }
+            }
+#endif
             if (c == 't') {
                 /* Reads the clock the same way the &DD-&D1 commands do, so
                    what this prints is exactly what the card would say. */

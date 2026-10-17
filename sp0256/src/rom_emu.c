@@ -76,9 +76,29 @@ uint8_t ld_rom_number(unsigned s)
 /* A write to &DFxx. The CPC broadcasts the number to every expansion, and
    each answers only for its own -- so an unmatched number is not an error,
    it means another card is being addressed and this one must go quiet. */
+/* Which ROM numbers the CPC has asked for, and whether any were ours.
+   The question this answers is the first one to ask when a ROM is not
+   found: is the card never being selected, or being selected and not
+   answering? Those have nothing in common. */
+#define SEL_N 16
+static uint8_t  sel_ring[SEL_N];
+static unsigned sel_at, sel_count, sel_hits;
+
+void ld_rom_select_stats(unsigned *calls, unsigned *hits,
+                         const uint8_t **ring, unsigned *ring_n,
+                         unsigned *ring_at)
+{
+    *calls = sel_count; *hits = sel_hits;
+    *ring = sel_ring;   *ring_n = SEL_N; *ring_at = sel_at;
+}
+
 void ld_rom_select(uint8_t n)
 {
     unsigned s;
+
+    sel_ring[sel_at] = n;
+    sel_at = (sel_at + 1u) % SEL_N;
+    sel_count++;
 
     selected = n;
     active   = -1;
@@ -89,6 +109,7 @@ void ld_rom_select(uint8_t n)
     for (s = 0; s < ROM_SLOTS; s++) {
         if (rom_number[s] != ROM_NUM_NONE && rom_number[s] == n) {
             active = (int)s;
+            sel_hits++;
             break;
         }
     }

@@ -56,6 +56,11 @@ uint8_t ld_rom_number(unsigned s);
    writes here; the answer is which slot should now be answering, or -1. */
 void ld_rom_select(uint8_t rom_number);
 int  ld_rom_active_slot(void);
+/* Diagnostics: how many ROM selects have been seen, how many matched one of
+   our slots, and the last few numbers asked for. */
+void ld_rom_select_stats(unsigned *calls, unsigned *hits,
+                         const uint8_t **ring, unsigned *ring_n,
+                         unsigned *ring_at);
 
 #ifdef __cplusplus
 }

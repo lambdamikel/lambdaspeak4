@@ -36,3 +36,7 @@ __pycache__/
 
 # Working backups of the board, made before scripted edits
 *.kicad_pcb.bak*
+
+# ROM images are never ours to ship
+*.ROM
+*.rom
