@@ -1986,6 +1986,60 @@ side to check against.
 7. The ROM, with `-DROM_HW_CPU_LOOP=ON` first — it proves the gate, the
    wiring and the image before the DMA chain is trusted.
 
+   **First attempt, 2026-10-16. The ROM is selected, and answers too late.**
+
+   What works: a 16 KB image loads into a slot over USB and reads back with
+   its header intact; a slot takes a ROM number and persists it; the CPC's
+   ROM scan reaches the card; and the DMA build does not disturb the machine.
+   TFM's `LS3.ROM` — a real background ROM, type 01, name table at `&C0F6`,
+   79 RSX commands — sat in slot 0 as ROM 6 throughout.
+
+   What does not: the CPC never accepts it. The instrumentation says why:
+
+   ```
+   last numbers asked for: 6 0 5 0 4 0 3 0 2 0 1 0 7 0 7 0
+   ROM selects seen: 174, of which ours: 2
+   ```
+
+   That is the firmware walking its ROMs down from 6 to 1, returning to ROM 0
+   between probes, then 7 twice for AMSDOS. **ROM 6 is asked for and the card
+   matches it.** It is simply not ready in time.
+
+   **`ld_rom_select()` runs in the main loop, and that loop is 4.43 µs a
+   pass** — measured, not estimated. The CPC does `OUT (&DF00),6`, enables
+   the upper ROM and reads `&C000` within a few microseconds. Worse, the
+   write watcher pushes its captured word only when **`/WR` rises**, so the
+   select is not heard until the OUT has finished. Then `ld_rom_point_at()`
+   stops the state machine, clears its FIFOs, re-primes Y and restarts it.
+   The responder arms after the header read is over, and the next select
+   disarms it again.
+
+   **So the ROM number cannot be matched in software.** It has to move into
+   the PIO: the responder must watch `&DFxx` writes itself and hold the
+   current number in a register, comparing against its own. That is a design
+   change to `rom_emu.pio`, not a tweak.
+
+   **`-DROM_HW_CPU_LOOP=ON` cannot be used against a live CPC**, which this
+   step's own instructions got wrong. It hands the address to the main loop
+   and waits for the byte to come back:
+
+   ```c
+   uintptr_t p = (uintptr_t)pio_sm_get(rom_pio, rom_sm);
+   pio_sm_put(rom_pio, rom_sm, *(const uint8_t *)p);
+   ```
+
+   A Z80 memory read allows about 250 ns; the loop comes round every 4.43 µs
+   at best. Tried first, as instructed, it hung the 464 solidly — the card
+   asserting `ROMDIS` and then failing to supply a byte. It is good for
+   proving the PIO sees addresses on the bench, and nothing more.
+
+   **Loading a ROM is `R` on the USB console**: a slot byte, a ROM-number
+   byte, then 16384 bytes. `n` prints the slots, their numbers, each image's
+   header, the select log and the loop period. A ROM number of **255 disarms
+   a slot**, which is how the machine was recovered from that hang without
+   touching the hardware. Images arrive at run time and are never committed
+   or built in — the ROMs people run on this card are not ours to ship.
+
 Steps 1b, 1c, 2b, 3b, 6b and 6c were added on 2026-10-02, when the original
 seven turned out to leave the LED bar, the buttons, the whole analog path,
 MIDI and the RTC untested by anything.
