@@ -149,6 +149,21 @@ Cutting the track alone, with no diode, is a complete fix for any machine
 where this card does not need to supply a ROM -- which is every machine
 until step 7 works.
 
+**Done on the first board, and Parados came straight back.** `J1` pin 43 is
+a plated through-hole, so both layers meet at the pin: the front trace runs
+on to `R3`, the back trace went to `U5`. Cutting the **back** trace alone
+disconnects `U5` and leaves `R3` tied to the pin, which is the whole fix.
+
+Two checks afterwards, board unpowered: `U5` pin 3 to `J1` pin 43 reads
+**open**, and `J1` pin 43 to ground reads **2k2** -- the second one being
+what proves ROMDIS is still held low at the connector rather than floating.
+
+Worth knowing for anyone doing it: `ROMDIS` has exactly one via, beside
+`U5` pin 3. The via near `U3` is `GP29`, `U5`'s **input**, and cutting that
+instead would leave the input floating -- a 74LVC input that settles high
+would drive ROMDIS high and disable every ROM in the machine, internal one
+included. Strictly worse than the fault being fixed.
+
 **For the next revision:** fit that diode, or drive `ROMDIS` from a buffer
 with an output enable. Along with the 10 kΩ pull-up on `U1` pin 1, these are
 the two changes the first board has proved it needs.
