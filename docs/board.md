@@ -345,8 +345,13 @@ read, and both firmwares now drive GP27 high at start-up, pull it up, and
 pre-load the PIO state machine's pin value so the pad never dips low as the
 SM takes it over.
 
-Caught on the bench before the card was first plugged into a CPC, by
-measuring `U1` pin 1 against pin 10: it read 0 V. Nothing would have been
+**The symptom, for anyone who meets it: the grey screen of death.** A 464
+with this card installed and DIR stuck low never reaches BASIC, because the
+Z80 is reading its own ROM through a data bus the card is holding low. It
+looks like a dead machine or a bad solder joint. With DIR driven high the
+same machine boots to the usual blue screen with nothing else changed.
+
+Caught on the bench by measuring `U1` pin 1 against pin 10: it read 0 V. Nothing would have been
 damaged -- `R27`-`R34` bound the contention to about 50 mA a line, which a
 '245 survives indefinitely -- but the machine would not have booted, and
 the fault presents as bad soldering.
