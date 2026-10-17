@@ -65,8 +65,16 @@ int main(void)
     printf("LambdaSpeak 4: SP0256 + Amdrum + DECtalk + drum + ROM, %u MHz\n",
            (unsigned)(clock_get_hz(clk_sys) / 1000000));
 
+    puts("console: 'd' dumps what the CPC bus looks like from here");
+
     for (;;) {
+        {   /* A console, because bringing the bus up without one means
+               guessing. Non-blocking, so it costs the bus nothing. */
+            const int c = getchar_timeout_us(0);
+            if (c == 'd') cpc_bus_debug();
+        }
         cpc_bus_poll();
+        cpc_bus_act_tick();     /* D4/D5 on GP45: blips on any matched cycle */
         rom_hw_poll();          /* no-op unless the bring-up responder is in */
         /* Drives the &ED / &EC flush timer: an allophone stream is spoken
            once the CPC stops writing to it. */

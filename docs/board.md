@@ -1729,6 +1729,42 @@ side to check against.
 3. The CPC bus, reading and writing `&FBEE` — the first thing no host test
    can stand in for, and where `cpc_bus.pio` gets its first real test.
 
+   **Passed on 2026-10-16, against a CPC 464.** `PRINT INP(&FBEE)` returns
+   **128**, the idle status byte for the power-up mode, and the READ LED
+   blips with it. The write watcher had caught over four million bus cycles
+   by then and was decoding their addresses correctly.
+
+   Three faults stood between the first attempt and that number, and they
+   are worth keeping because none of them could have been found by reading
+   the code:
+
+   * **`U1`'s DIR polarity was inverted** -- see *`U1`'s direction reads
+     backwards*. The card drove the Z80's data bus continuously and the 464
+     showed the grey screen of death.
+   * **The read responder could never match an address.** `cpc_io_read`
+     does `in pins, 16` and compares against the port number, but the state
+     machine was configured to shift its ISR **right**, which puts incoming
+     data in the MSBs -- leaving `addr << 16` against a plain `0xFBEE`. The
+     write watcher uses the same setting harmlessly because it does
+     `in pins, 32`, where a full-width `IN` fills the register either way.
+     Side by side the two programs look consistent, which is exactly why
+     this survived review.
+   * **`U4` pins 15-18 were not soldered.** Four consecutive pins, so
+     `/IORQ`, `/RD`, `/WR` and `/ROMEN` never reached the Pico at all,
+     while `/RSET` on pin 14 worked perfectly and every other buffer on the
+     board was fine. The CPC's reads returned its own floating bus, which
+     reads as a plausible-looking number and wastes an evening.
+
+   **The tool that found the third one is worth keeping: `d` on the USB
+   console.** It reports the live control lines, what the write watcher has
+   seen, each read SM's program counter, and -- the decisive one -- whether
+   each of `U4`'s outputs is actually *driving* its pin or merely floating
+   under the RP2350's own pull-up. A '245 output beats a 50 kΩ pull, so
+   flipping the pull and watching whether the level follows separates a
+   dead output from a live one in software, with no scope and no magnifier.
+   That is what turned "the bus does not work" into "`U4` pins 15 to 18",
+   in one command.
+
 3b. **Injection into the CPC's SOUND pin**, which needs both the bus and the
    analog path, hence its place here. `SW2.1` for the card's own audio and
    `SW2.3` for the MP3 module's.

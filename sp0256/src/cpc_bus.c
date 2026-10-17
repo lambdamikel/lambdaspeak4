@@ -11,11 +11,13 @@
  * Writes are easier again: the state machine captures them autonomously and
  * the CPU picks them out of the FIFO whenever it next looks.
  */
+#include <stdio.h>
 #include "cpc_bus.h"
 #include "ls4_proto.h"
 #include "rom_emu.h"
 #include "hardware/pio.h"
 #include "hardware/gpio.h"
+#include "pico/time.h"
 #include "cpc_bus.pio.h"
 #include "audio_mix.h"
 
@@ -29,6 +31,106 @@ static const uint16_t ports[] = { 0xFBEE, 0xFAEE, 0xFBFE };
 
 static PIO pio = pio0;
 static uint32_t write_count;
+
+/* D4 READ and D5 WRITE, both on GP45 -- docs/leds.md describes them and
+ * nothing drove them until now. One pin for both, so this is "the card saw
+ * a bus cycle" rather than a direction indicator, which is still the single
+ * most useful thing to have blinking while bringing the bus up: it says the
+ * PIO matched an address without anyone needing a scope or a console. */
+#define CPC_ACT_PIN 45
+#define ACT_MS      100
+
+static uint32_t act_until;
+
+/* Idle is the pin as an INPUT, not a low output. D4 and D5 sit anti-parallel
+ * across GP45 -- +3V3 through R35 into D4's cathode on one side, D5's anode
+ * out through R36 to ground on the other -- so low lights READ, high lights
+ * WRITE, and only hi-Z is dark: two LEDs in series want about 3.9 V and the
+ * rail is 3.3. See docs/leds.md.
+ *
+ * Driving it low as an output, which this did first, is "READ, permanently". */
+static void act_off(void)
+{
+    gpio_set_dir(CPC_ACT_PIN, GPIO_IN);
+    act_until = 0;
+}
+
+static void act_blip(bool write)
+{
+    gpio_put(CPC_ACT_PIN, write);
+    gpio_set_dir(CPC_ACT_PIN, GPIO_OUT);
+    act_until = to_ms_since_boot(get_absolute_time()) + ACT_MS;
+}
+
+void cpc_bus_act_tick(void)
+{
+    if (act_until && to_ms_since_boot(get_absolute_time()) >= act_until) act_off();
+}
+
+/* Everything the write watcher caught, matched or not, so the console can
+ * answer "does the PIO see the bus at all?" without a logic analyser. */
+#define SEEN_N 16
+static uint32_t seen[SEEN_N];
+static unsigned seen_at, seen_total;
+
+/* Is U4 driving this pin, or are we reading our own pull-up?
+ *
+ * A 74LVC245 output sources and sinks milliamps; an internal pull is about
+ * 50k. So flip the pull and watch: a level that follows it has nothing
+ * driving it, and a level that ignores it is being held by the buffer. That
+ * separates "U4's outputs never reach the Pico" from "U4 is driving, but its
+ * inputs are not seeing the CPC" -- two faults at opposite ends of the same
+ * chip, which no amount of staring at a dead signal can tell apart. */
+static void pull_probe(const char *name, uint pin)
+{
+    const bool had_in = (gpio_get_dir(pin) == GPIO_IN);
+    gpio_pull_down(pin); busy_wait_us(500); const bool lo = gpio_get(pin);
+    gpio_pull_up(pin);   busy_wait_us(500); const bool hi = gpio_get(pin);
+    printf("  %-7s GP%-2u  pull-down reads %d, pull-up reads %d  ->  %s\n",
+           name, pin, lo, hi,
+           (lo == hi) ? (lo ? "DRIVEN HIGH by U4" : "DRIVEN LOW by U4")
+                      : "FLOATING -- nothing is driving it");
+    gpio_pull_up(pin);
+    (void)had_in;
+}
+
+void cpc_bus_debug(void)
+{
+    printf("\n-- cpc bus --\n");
+    printf("control now : /IORQ=%d /RD=%d /WR=%d   (1 = idle high)\n",
+           gpio_get(CPC_IORQ_PIN), gpio_get(CPC_RD_PIN), gpio_get(CPC_WR_PIN));
+    printf("address now : %04x   data now: %02x   DIR=%d\n",
+           (unsigned)((gpio_get_all64() >> CPC_A0_PIN) & 0xFFFFu),
+           (unsigned)((gpio_get_all64() >> CPC_D0_PIN) & 0xFFu),
+           gpio_get(CPC_DIR_PIN));
+    printf("write cycles seen by the PIO : %u\n", seen_total);
+    printf("matched writes to our ports  : %u\n", (unsigned)write_count);
+    for (uint i = 0; i < N_PORTS; i++) {
+        uint sm = SM_READ0 + i;
+        printf("read SM %u (port %04x): pc=%u  rx=%u  tx=%u\n", sm, ports[i],
+               pio_sm_get_pc(pio, sm) ,
+               pio_sm_get_rx_fifo_level(pio, sm),
+               pio_sm_get_tx_fifo_level(pio, sm));
+    }
+    puts("is U4 driving its outputs?");
+    pull_probe("/IORQ",  CPC_IORQ_PIN);
+    pull_probe("/RD",    CPC_RD_PIN);
+    pull_probe("/WR",    CPC_WR_PIN);
+    pull_probe("/ROMEN", 28);
+    pull_probe("/RSET",  46);
+
+    printf("last %d write-watcher words, newest last:\n", SEEN_N);
+    for (unsigned i = 0; i < SEEN_N; ++i) {
+        const uint32_t w = seen[(seen_at + i) % SEEN_N];
+        if (!w) continue;
+        printf("   %08lx  addr=%04x data=%02x /IORQ=%u /RD=%u /WR=%u\n",
+               (unsigned long)w, (unsigned)((w >> 8) & 0xFFFFu),
+               (unsigned)(w & 0xFFu),
+               (unsigned)((w >> (CPC_IORQ_PIN - CPC_D0_PIN)) & 1u),
+               (unsigned)((w >> (CPC_RD_PIN   - CPC_D0_PIN)) & 1u),
+               (unsigned)((w >> (CPC_WR_PIN   - CPC_D0_PIN)) & 1u));
+    }
+}
 
 void cpc_bus_init(void)
 {
@@ -50,6 +152,11 @@ void cpc_bus_init(void)
      * not boot. Drive it high as a plain GPIO first, pull it up so the pad
      * favours the safe direction even while the PIO is being set up, and
      * only then hand the pin over. */
+    gpio_init(CPC_ACT_PIN);
+    gpio_set_drive_strength(CPC_ACT_PIN, GPIO_DRIVE_STRENGTH_4MA);
+    gpio_disable_pulls(CPC_ACT_PIN);   /* a pull would trickle through an LED */
+    act_off();                         /* hi-Z, both dark */
+
     gpio_init(CPC_DIR_PIN);
     gpio_put(CPC_DIR_PIN, 1);
     gpio_set_dir(CPC_DIR_PIN, GPIO_OUT);
@@ -73,7 +180,23 @@ void cpc_bus_init(void)
         uint sm = SM_READ0 + i;
         pio_sm_config cr = cpc_io_read_program_get_default_config(off_r);
         sm_config_set_in_pins(&cr, CPC_A0_PIN);
-        sm_config_set_in_shift(&cr, true, false, 32);
+        /* Shift LEFT, unlike the write watcher, and the difference matters.
+         *
+         * The read program does `in pins, 16` and compares the result
+         * against the port address put in the FIFO. Shifting right puts
+         * incoming data into the ISR's MSBs -- the datasheet is explicit --
+         * so `in pins, 16` would leave ISR = addr << 16, and the compare
+         * against a plain 0xFBEE could never match. Every read would take
+         * the skip branch and the card would answer nothing, ever.
+         *
+         * The write watcher gets away with shifting right because it does
+         * `in pins, 32`: a full-width IN fills the register either way, so
+         * the direction is invisible there. That is why this was not caught
+         * by reading the two programs side by side -- they look consistent.
+         *
+         * Found on 2026-10-16, the first time a CPC read the port: it
+         * returned the floating bus rather than the status byte. */
+        sm_config_set_in_shift(&cr, false, false, 32);
         sm_config_set_out_pins(&cr, CPC_D0_PIN, 8);
         sm_config_set_set_pins(&cr, CPC_DIR_PIN, 1);
         sm_config_set_jmp_pin(&cr, CPC_IORQ_PIN);
@@ -94,6 +217,7 @@ void cpc_bus_poll(void)
     /* Writes the state machine caught. */
     while (!pio_sm_is_rx_fifo_empty(pio, SM_WRITE)) {
         uint32_t w = pio_sm_get(pio, SM_WRITE);
+        seen[seen_at] = w; seen_at = (seen_at + 1) % SEEN_N; seen_total++;
         uint8_t  data = w & 0xFF;
         uint16_t addr = (w >> 8) & 0xFFFF;
         bool     iorq = (w >> (CPC_IORQ_PIN - CPC_D0_PIN)) & 1;
@@ -116,7 +240,7 @@ void cpc_bus_poll(void)
             continue;
         }
         for (uint i = 0; i < N_PORTS; i++) {
-            if (addr == ports[i]) { ls4_proto_write(data); write_count++; break; }
+            if (addr == ports[i]) { ls4_proto_write(data); write_count++; act_blip(true); break; }
         }
     }
 
@@ -128,6 +252,7 @@ void cpc_bus_poll(void)
         while (!pio_sm_is_rx_fifo_empty(pio, sm)) {
             (void)pio_sm_get(pio, sm);
             ls4_proto_read_event();
+            act_blip(false);
         }
     }
 

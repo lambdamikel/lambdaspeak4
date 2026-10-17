@@ -23,7 +23,9 @@
 ;               direction is a continuous fight with the Z80 for the data
 ;               bus, bounded only by the 100 ohm series resistors.
 ;
-; NOT YET VERIFIED ON HARDWARE. The reasoning is in cpc_bus.c.
+; Verified on hardware 2026-10-16, against a CPC 464: a read of &FBEE
+; returns the status byte, and the write watcher catches millions of cycles
+; and decodes their addresses correctly.
 
 ; ---------------------------------------------------------------------------
 ; Write watcher -- catches CPC I/O writes, pushes {ctrl, A0-15, D0-7}.
