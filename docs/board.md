@@ -164,9 +164,27 @@ instead would leave the input floating -- a 74LVC input that settles high
 would drive ROMDIS high and disable every ROM in the machine, internal one
 included. Strictly worse than the fault being fixed.
 
-**For the next revision:** fit that diode, or drive `ROMDIS` from a buffer
-with an output enable. Along with the 10 kΩ pull-up on `U1` pin 1, these are
-the two changes the first board has proved it needs.
+**The diode is in, and it works.** Fitted on the first board the same
+evening, bridging the cut: a 1N5817 with its anode on the `U5` side and the
+band toward `J1` pin 43. Parados still announces itself on boot, which is
+the test that matters -- it proves the diode blocks while `U5` idles, so
+the DDI-3 can assert `ROMDIS` freely. And our own responder can now assert
+it too, which the bare cut did not allow.
+
+Use a **Schottky**, not a signal diode. The drop comes straight off the
+asserted level: a 1N5817 leaves about 3.05 V against the CPC's 2.0 V
+V_IH, where a 1N4148 leaves 2.70 V. The silicon part would work, but for
+an identical part already on the board there is no reason to halve the
+margin. They are easy to confuse and a meter separates them instantly --
+0.15-0.35 V on diode test is the Schottky, 0.55-0.70 V the 1N4148.
+
+So this board now does something the design did not: **two ROM cards share
+the machine.**
+
+**For the next revision:** put that diode in the schematic, or drive
+`ROMDIS` from a buffer with an output enable. Along with the 10 kΩ pull-up
+on `U1` pin 1, these are the two changes the first board has proved it
+needs.
 
 ## Pin assignment
 
