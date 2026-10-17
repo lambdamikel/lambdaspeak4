@@ -83,6 +83,7 @@ int main(void)
                guessing. Non-blocking, so it costs the bus nothing. */
             const int c = getchar_timeout_us(0);
             if (c == 'd') cpc_bus_debug();
+            if (c == 'a') audio_mix_probe();
             if (c == 't') {
                 /* Reads the clock the same way the &DD-&D1 commands do, so
                    what this prints is exactly what the card would say. */

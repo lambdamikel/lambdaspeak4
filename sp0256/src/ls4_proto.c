@@ -54,13 +54,34 @@ static const char voice_letter[] = "pbhfdkurw";
 static uint32_t flush_delay_ms(void) { return 10u + 10u * set_flush_x; }
 static unsigned speak_rate_wpm(void) { return 15u + 25u * set_rate_x; }
 
+/* LambdaSpeak's volume is 1..14, DECtalk's [:volume set] is 0..100, and
+   passing one straight into the other is a 15 dB mistake.
+ *
+ * The default of 13 was being sent as "13", which DECtalk heard as 13 per
+ * cent: measured against the native engine, an utterance at [:volume set
+ * 13] comes out at an rms of 771 against 4572 with no prefix at all, and a
+ * peak of 4272 out of 32767. That is faint, and it is also *noisy*, because
+ * a peak of 4272 leaves about five usable bits of the 8-bit PWM.
+ *
+ * It presented as "the startup announcement is clear but everything the CPC
+ * asks for is faint and gritty", which is exactly right: the boot greeting
+ * calls dectalk_say() directly and never goes through this prefix.
+ *
+ * Scaled so 14 is full and the default 13 lands at 92. */
+static unsigned speak_volume_pct(void)
+{
+    unsigned v = set_volume ? set_volume : 13u;
+    if (v > 14u) v = 14u;
+    return (v * 100u) / 14u;
+}
+
 /* Voice, rate and volume are carried on every utterance rather than being
    set once, because DECtalk is reset between lines. */
 static int settings_prefix(char *out, size_t cap)
 {
     return snprintf(out, cap, "[:n%c][:rate %u][:volume set %u]",
                     voice_letter[(set_voice - 1u) % (sizeof voice_letter - 1u)],
-                    speak_rate_wpm(), set_volume);
+                    speak_rate_wpm(), speak_volume_pct());
 }
 
 

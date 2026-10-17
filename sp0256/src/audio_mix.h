@@ -36,6 +36,7 @@ void audio_mix_fill(void);
    paces the synthesiser. */
 void audio_mix_push_dectalk(const int16_t *samples, int n);
 void audio_mix_flush_dectalk(void);     /* drop what is queued, on stop */
+void audio_mix_probe(void);             /* what each source is producing */
 int  audio_mix_dectalk_space(void);     /* room now; ask before pushing
                                            from core 0, which must not block */
 

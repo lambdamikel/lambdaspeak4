@@ -1,4 +1,5 @@
 /* LambdaSpeak 4, GPL-3. */
+#include <stdio.h>
 #include "audio_mix.h"
 #include "lambdadrum.h"
 #include "ls4_leds.h"
@@ -32,16 +33,28 @@ static volatile uint32_t dr_head, dr_tail;
 /* SP0256 resampler state. */
 static sp0256_rs_t sp_rs;
 
+/* Buffers the main loop never got round to refilling. free_buf still being
+   set when the next buffer completes means audio_mix_fill() did not claim
+   the last one in time, so the DMA has just replayed 11.6 ms of stale
+   samples. A handful at start-up is nothing; a steady count is the loop
+   losing to something -- and it sounds like speech gone faint and gritty,
+   because that is what a repeated buffer is. */
+static volatile uint32_t underruns, buffers;
+
 static void __isr dma_handler(void)
 {
     if (dma_hw->ints0 & (1u << dma_a)) {
         dma_hw->ints0 = 1u << dma_a;
         dma_channel_set_read_addr(dma_a, buf[0], false);
+        if (free_buf >= 0) underruns++;
+        buffers++;
         free_buf = 0;
     }
     if (dma_hw->ints0 & (1u << dma_b)) {
         dma_hw->ints0 = 1u << dma_b;
         dma_channel_set_read_addr(dma_b, buf[1], false);
+        if (free_buf >= 0) underruns++;
+        buffers++;
         free_buf = 1;
     }
 }
@@ -159,6 +172,33 @@ static int32_t fill_peak;
 bool audio_mix_needs_fill(void)
 {
     return started && !direct && (fill_buf >= 0 || free_buf >= 0);
+}
+
+/* What is each source actually producing right now?
+ *
+ * audio_mix_fill sums three of them and clips, so one source sitting on a
+ * noise floor both adds its own hiss AND eats the headroom the others need
+ * -- which presents as speech that is faint and noisy at the same time,
+ * with nothing wrong in the speech path at all. Measuring them separately
+ * is the only way to tell which one it is. Costs a few hundred samples of
+ * whatever is playing, so it is a diagnostic, not a monitor. */
+void audio_mix_probe(void)
+{
+    int32_t pd = 0, ps = 0, pl = 0;
+    for (int i = 0; i < 2000; i++) {
+        int32_t d = dectalk_pop(), sp = sp0256_pop(), l = ld_next_sample();
+        if (d  < 0) d  = -d;   if (d  > pd) pd = d;
+        if (sp < 0) sp = -sp;  if (sp > ps) ps = sp;
+        if (l  < 0) l  = -l;   if (l  > pl) pl = l;
+    }
+    printf("audio over 2000 samples:  dectalk peak %5ld   sp0256 peak %5ld"
+           "   drum peak %5ld\n", (long)pd, (long)ps, (long)pl);
+    printf("  buffers played %lu, underruns %lu (%.2f%%)\n",
+           (unsigned long)buffers, (unsigned long)underruns,
+           buffers ? 100.0 * (double)underruns / (double)buffers : 0.0);
+    printf("  dectalk ring: %lu queued   direct mode: %d\n",
+           (unsigned long)((dr_head - dr_tail) & (DECTALK_RING - 1u)),
+           (int)direct);
 }
 
 void audio_mix_fill(void)
