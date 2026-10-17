@@ -122,7 +122,7 @@ else lives from GP32 up.
 | GP24 | /IORQ | |
 | GP25 | /RD | |
 | GP26 | /WR | |
-| GP27 | DIR | 1 = the '245 drives the CPC |
+| GP27 | DIR | **1 = the CPC drives us, 0 = we drive the CPC** — reads backwards, see Level shifting |
 | GP28 | /ROMEN | CPC pin 42 |
 | GP29 | ROMDIS | CPC pin 43, with the 2k2 pull-down |
 | GP30 | UART TX | MP3 module (`J4`), FTDI (`J2`), or MIDI OUT |
@@ -315,6 +315,48 @@ not.
 | U2, U3 | A0-A15, DIR tied, CPC to chip |
 | U4 | /IORQ, /RD, /WR, /ROMEN, /RSET — five of eight |
 | U5 | 74LVC32 — one gate buffers ROMDIS out |
+
+### `U1`'s direction reads backwards, and `CE` is tied low
+
+**GP27 high is the CPC driving us. GP27 low is us driving the CPC.** That is
+the opposite of what the net name suggests and of what this document said
+until 2026-10-16, so it is set out here with the evidence.
+
+`U1`'s **A side faces the connector**: pins 2-9 are `D0_BUF`-`D7_BUF`,
+through `R27`-`R34` to `J1`. Its **B side is GP0-GP7**, pins 11-18. A
+74LVC245 sends **A to B when DIR is high**, and the KiCad symbol names pin 1
+`A->B` for exactly that reason. So high means data flowing from the
+connector into the chip.
+
+Two things make getting this wrong expensive rather than merely incorrect:
+
+* **`U1` pin 19, `CE`, is tied to ground.** The buffer is permanently
+  enabled. There is no output-disable to fall back on, and no third state:
+  one of the two directions is always being driven.
+* **The RP2350 brings its pads out of reset with the pull-DOWN enabled**
+  (`PADS_BANK0_GPIO0_PDE_RESET` is 1). So a firmware that does not touch
+  GP27 at all leaves DIR low, which is the card driving the Z80's data bus,
+  from power-on until something says otherwise.
+
+`cpc_bus.pio` had the two `set pins` values the wrong way round, and
+`firmware/smoke/` did not drive GP27 at all. Both are fixed: the PIO drives
+DIR low only for the few hundred nanoseconds it is actually answering a
+read, and both firmwares now drive GP27 high at start-up, pull it up, and
+pre-load the PIO state machine's pin value so the pad never dips low as the
+SM takes it over.
+
+Caught on the bench before the card was first plugged into a CPC, by
+measuring `U1` pin 1 against pin 10: it read 0 V. Nothing would have been
+damaged -- `R27`-`R34` bound the contention to about 50 mA a line, which a
+'245 survives indefinitely -- but the machine would not have booted, and
+the fault presents as bad soldering.
+
+**A 10 kΩ pull-up from `U1` pin 1 to pin 20 would close the remaining
+window.** Firmware cannot run before the boot ROM has loaded it, and for
+those few tens of milliseconds the internal pull-down still rules. The two
+pins are directly opposite each other at the top of the package, so it is a
+tack-on across the chip rather than a redesign, and it belongs in the next
+revision properly.
 
 ### The 3.3 V data bus
 

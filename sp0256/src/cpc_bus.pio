@@ -6,7 +6,22 @@
 ;   GP24        /IORQ
 ;   GP25        /RD
 ;   GP26        /WR
-;   GP27        DIR for the data '245 (1 = drive the CPC)
+;   GP27        DIR for the data '245.  **0 drives the CPC, 1 listens.**
+;
+;               This reads backwards and is not a typo. U1's A side faces
+;               the connector -- pins 2-9 go through R27-R34 to J1 -- and
+;               its B side is GP0-GP7. A 74LVC245 sends A to B when DIR is
+;               high, so DIR high is the CPC driving us, and DIR low is us
+;               driving the CPC.
+;
+;               This was inverted here until 2026-10-16, when it was caught
+;               on the bench before the card was ever plugged into a CPC.
+;               It matters more than an ordinary polarity slip because U1's
+;               CE (pin 19) is tied to ground: the buffer is permanently
+;               enabled, so direction is the only control there is and
+;               there is no high-Z state to fall back on. Idle in the wrong
+;               direction is a continuous fight with the Z80 for the data
+;               bus, bounded only by the 100 ohm series resistors.
 ;
 ; NOT YET VERIFIED ON HARDWARE. The reasoning is in cpc_bus.c.
 
@@ -66,7 +81,7 @@ flush:
     mov x, isr
     mov isr, null           ; leave ISR clean for the next cycle
     jmp x!=y, skip          ; not our port
-    set pins, 1             ; '245 turns round to drive the CPC
+    set pins, 0             ; '245 turns round to drive the CPC -- see below
     mov osr, ~null
     out pindirs, 8          ; D0-D7 become outputs
     pull noblock            ; status byte (see the underrun note above)
@@ -74,7 +89,7 @@ flush:
     wait 1 gpio 25          ; hold until /RD is released
     mov osr, null
     out pindirs, 8          ; let go of the bus
-    set pins, 0             ; '245 listens again
+    set pins, 1             ; '245 listens again
     push noblock            ; a read of our port completed -- ISR is null
                             ; here, so this is an event, not data. The bus
                             ; cycle is over, so it costs no timing budget.

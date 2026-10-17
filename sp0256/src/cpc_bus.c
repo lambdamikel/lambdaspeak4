@@ -41,6 +41,19 @@ void cpc_bus_init(void)
     for (int p = CPC_IORQ_PIN; p <= CPC_WR_PIN; p++) {
         gpio_init(p); gpio_set_dir(p, GPIO_IN); gpio_pull_up(p);
     }
+    /* DIR must be HIGH before anything else happens. High is A to B, which
+     * is the CPC driving us; low is us driving the CPC. U1's CE is tied to
+     * ground so the buffer is always enabled, and the RP2350 brings its pads
+     * up with the pull-DOWN enabled -- so from reset until this line runs,
+     * the card is wired to drive the Z80's data bus. Nothing is damaged,
+     * because R27-R34 bound it to about 50 mA a line, but the machine will
+     * not boot. Drive it high as a plain GPIO first, pull it up so the pad
+     * favours the safe direction even while the PIO is being set up, and
+     * only then hand the pin over. */
+    gpio_init(CPC_DIR_PIN);
+    gpio_put(CPC_DIR_PIN, 1);
+    gpio_set_dir(CPC_DIR_PIN, GPIO_OUT);
+    gpio_pull_up(CPC_DIR_PIN);
     pio_gpio_init(pio, CPC_DIR_PIN);
     pio_sm_set_consecutive_pindirs(pio, SM_WRITE, CPC_D0_PIN, 8, false);
 
@@ -65,6 +78,12 @@ void cpc_bus_init(void)
         sm_config_set_set_pins(&cr, CPC_DIR_PIN, 1);
         sm_config_set_jmp_pin(&cr, CPC_IORQ_PIN);
         pio_sm_init(pio, sm, off_r, &cr);
+        /* And the state machine's own idea of the pin, before it runs: a
+         * freshly initialised SM would otherwise drive DIR low the moment it
+         * took the pad, which is the direction we have just spent four lines
+         * avoiding. */
+        pio_sm_set_pins_with_mask(pio, sm, 1u << CPC_DIR_PIN, 1u << CPC_DIR_PIN);
+        pio_sm_set_pindirs_with_mask(pio, sm, 1u << CPC_DIR_PIN, 1u << CPC_DIR_PIN);
         pio_sm_set_enabled(pio, sm, true);
         pio_sm_put_blocking(pio, sm, ports[i]);     /* the address it answers */
     }

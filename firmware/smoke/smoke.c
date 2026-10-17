@@ -119,8 +119,11 @@ static void banner(void)
     printf("GPIO built : %d\n", NUM_BANK0_GPIOS);
     printf("sys clock  : %lu Hz\n", (unsigned long)clock_get_hz(clk_sys));
     puts("");
-    puts("driving GP35..GP45 and GP32 (audio) only -- the bus pins, /RSET");
-    puts("and GP47 are left alone, see the note at the top of smoke.c");
+    puts("driving GP35..GP45, GP32 (audio) and GP27 (bus DIR, held HIGH so");
+    puts("the card does not fight the CPC) -- the rest of the bus pins,");
+    puts("/RSET and GP47 are left alone, see the note at the top of smoke.c");
+    printf("bus DIR   : GP27 = %d  (1 = CPC drives us, which is the safe one)\n",
+           gpio_get_out_level(27));
     puts("");
     puts("  nothing lighting up?  that is expected until the resistors are in:");
     puts("    D4/D5 (GP45) need R35 and R36");
@@ -693,6 +696,28 @@ static void ds3231_show(void)
            hh, bcd(r[1] & 0x7fu), bcd(r[0] & 0x7fu));
 }
 
+/* The one bus pin this test must touch, and the reason is worth stating.
+ *
+ * GP27 is DIR on U1, the data '245, whose CE is tied to ground -- it is
+ * always enabled, and direction is the only control. High is A to B, the
+ * CPC driving us; LOW is us driving the CPC.
+ *
+ * The RP2350 brings its pads out of reset with the pull-DOWN enabled, so a
+ * firmware that simply ignores GP27 leaves the card wired to drive the
+ * Z80's data bus, for as long as it is powered. R27-R34 bound that to about
+ * 50 mA a line so nothing burns, but the machine will not boot and the
+ * fault looks like bad soldering.
+ *
+ * So this test drives it high and leaves it there. That makes the smoke
+ * test safe to run with the card in a CPC, which it was not before. */
+static void bus_safe(void)
+{
+    gpio_init(27);
+    gpio_put(27, 1);
+    gpio_set_dir(27, GPIO_OUT);
+    gpio_pull_up(27);
+}
+
 static void audio_init(void)
 {
     gpio_set_function(AUDIO_PIN, GPIO_FUNC_PWM);
@@ -764,6 +789,7 @@ int main(void)
     leds_init();
     audio_init();
     i2c_bb_init();
+    bus_safe();
 
     /* Two seconds for a terminal to attach, but never a wait that blocks:
      * the LEDs have to do something whether or not anyone is watching USB. */
