@@ -1770,6 +1770,21 @@ side to check against.
    `SW2.3` for the MP3 module's.
 
 4. Speech: SSA-1 mode, then DECtalk.
+
+   **SSA-1 spoke on 2026-10-16, on a CPC 464.** The first words were typed
+   straight into BASIC in direct mode:
+
+   ```basic
+   OUT &FBEE,27:OUT &FBEE,7:OUT &FBEE,45:OUT &FBEE,53
+   ```
+
+   `HH1 EH LL OW` -- "hello" -- out of `J9`, in the power-up `&E2` mode,
+   through the SP0256 emulation and the whole analog chain. That one line
+   proves the write half of the bus as well: in an SP0 mode any byte below
+   `&80` goes to `sp0256_speak_push`, so a port write and speech are the
+   same test. The `OUT` path had not been exercised until then -- the
+   `matched writes` the console had been counting were ROM selects, which
+   share the same counter.
 5. LambdaDrum, after uploading a kit with `&FE`.
 6. Serial, with an FTDI cable before an MP3 module.
 
