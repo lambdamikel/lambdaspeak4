@@ -1774,12 +1774,17 @@ side to check against.
    the original injected into the CPC's sound chip too.
 
    **Set `RV1` against speech, not against the test tone.** The smoke
-   test's `t` and `v` play a full-scale sine, and SP0256 speech averages
-   well below that -- easily 10 to 15 dB. An `RV1` set so the tone sounds
-   comfortable leaves speech so faint it reads as a dead line out, which is
-   exactly what happened here: the CPC's speaker was clear while `J9`
-   seemed silent. Nothing was wrong. Use the tone to prove the path, then
-   set the level with the card actually talking.
+   test's `t` and `v` play a full-scale sine and SP0256 speech averages
+   well below it, easily 10 to 15 dB, so a level set against the tone will
+   be low for speech. Use the tone to prove the path and set the level with
+   the card actually talking.
+
+   On the bench the line out did seem silent at first while the CPC's
+   speaker was clear -- but the cause was the amplifier's own mixer
+   channel, not the card and not `RV1`. Worth saying because the symptom
+   points straight at the board and the board was blameless: before
+   suspecting `RV1`, check the cable, the input selector and every gain
+   stage between `J9` and the speaker.
 
    Neither output is switched. `J9` runs `U6` pin 1 through `C3`, `RV1` and
    `R16`/`R17` with nothing gating it, so if the CPC can hear the card, the
