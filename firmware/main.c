@@ -15,6 +15,7 @@
 #include "cpc_bus.h"
 #include "dectalk_speak.h"
 #include "greet.h"
+#include "ls4_rtc.h"
 #include "rom_emu.h"
 #include "ls4_leds.h"
 
@@ -82,6 +83,18 @@ int main(void)
                guessing. Non-blocking, so it costs the bus nothing. */
             const int c = getchar_timeout_us(0);
             if (c == 'd') cpc_bus_debug();
+            if (c == 't') {
+                /* Reads the clock the same way the &DD-&D1 commands do, so
+                   what this prints is exactly what the card would say. */
+                ls4_time_t tm;
+                if (!ls4_rtc_get(&tm)) {
+                    puts("clock: not answering, or never set");
+                } else {
+                    printf("clock: %u 20%02u-%02u-%02u %02u:%02u:%02u  %d C\n",
+                           tm.weekday, tm.year, tm.month, tm.date,
+                           tm.hour, tm.min, tm.sec, (int)tm.temp_c);
+                }
+            }
         }
         cpc_bus_poll();
         cpc_bus_act_tick();     /* D4/D5 on GP45: blips on any matched cycle */
