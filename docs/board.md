@@ -109,6 +109,50 @@ enabled only while asserting would or-together instead. Not designed in,
 because stacking two ROM cards is unusual and it costs a part; worth knowing
 the failure mode exists.
 
+### It happened, on 2026-10-16
+
+**A DDI-3 with Parados is that second ROM card.** With this card plugged
+into the same machine its ROM vanished entirely: the 464 booted to BASIC
+with cassette only and no Parados banner, and pulling this card out brought
+it straight back.
+
+`U5` is push-pull. It does not release `ROMDIS`, it holds it **low**
+continuously for as long as the card is powered, so the DDI-3 could never
+assert it and its ROM was never enabled. `R3` cannot help -- a 2k2 pull-down
+loses to a totem-pole output every time.
+
+It cost most of an evening because every plausible software cause had to be
+eliminated first, and each elimination was clean and each was wrong:
+
+* `ROMDIS` measured 0 V at `U5` pin 3, which looked like the card keeping
+  out of the way. It was the card **holding the line down**. The same
+  reading means both things and nothing distinguishes them from one side.
+* `rom_hw_init` makes GP29 a PIO output before the state machine runs, which
+  looked like the obvious suspect. Compiling the ROM emulation out entirely
+  (`-DNO_ROM_EMU=ON`) changed nothing.
+* The RP2350 brings its pads up with the pull-down on, so `U1`'s DIR is low
+  until `cpc_bus_init` runs, and the CPC scans its ROMs during exactly that
+  window. Resetting the CPC alone, with the card long since booted, changed
+  nothing.
+* Flashing `firmware/smoke/`, which drives GP27 high and touches no other
+  bus pin and runs no PIO at all, changed nothing. That is what proved it
+  was not firmware: the card was inert and the ROM was still gone.
+
+**The fix is one diode.** Cut the track at `U5` pin 3 and bridge the cut
+with a Schottky, **anode on `U5`, cathode toward `ROMDIS`**. `U5` can then
+pull the line high and never low, `R3` provides the idle state, and the two
+cards or-together as this section always said they should. A 1N5817 drops
+about 0.25 V at the 1.4 mA `R3` draws, leaving ~3.05 V against the CPC's
+2.0 V V_IH.
+
+Cutting the track alone, with no diode, is a complete fix for any machine
+where this card does not need to supply a ROM -- which is every machine
+until step 7 works.
+
+**For the next revision:** fit that diode, or drive `ROMDIS` from a buffer
+with an output enable. Along with the 10 kΩ pull-up on `U1` pin 1, these are
+the two changes the first board has proved it needs.
+
 ## Pin assignment
 
 The RP2350B has 48 GPIO. The CPC bus takes 30 and everything

@@ -69,6 +69,14 @@ if(ROM_HW_CPU_LOOP)
     target_compile_definitions(lambdaspeak4 PRIVATE ROM_HW_CPU_LOOP=1)
 endif()
 
+# Leaves the ROM emulation out entirely -- no rom_hw_init, no ld_rom_init,
+# no poll. For bisecting: if a CPC behaves differently with this on, the
+# fault is in the ROM half and not in cpc_bus or the analog side.
+option(NO_ROM_EMU "Leave the ROM emulation out, for bisecting" OFF)
+if(NO_ROM_EMU)
+    target_compile_definitions(lambdaspeak4 PRIVATE NO_ROM_EMU=1)
+endif()
+
 target_include_directories(lambdaspeak4 PRIVATE
     ${CMAKE_CURRENT_LIST_DIR}
     ${LS4}/src

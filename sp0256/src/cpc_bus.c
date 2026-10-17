@@ -119,6 +119,13 @@ void cpc_bus_debug(void)
     pull_probe("/WR",    CPC_WR_PIN);
     pull_probe("/ROMEN", 28);
     pull_probe("/RSET",  46);
+    /* ROMDIS is the one that can stop a CPC reaching any external ROM at
+       all. U5 buffers GP29 straight to J1 pin 43 -- one gate of the '32
+       with its other input grounded -- so the pin IS the signal, and it is
+       active HIGH. Low here means the card is keeping out of the way. */
+    printf("ROMDIS  GP29  reads %d  -> external ROMs are %s\n",
+           gpio_get(29), gpio_get(29) ? "DISABLED BY US" : "free (good)");
+    printf("/ROMEN  GP28  reads %d\n", gpio_get(28));
 
     printf("last %d write-watcher words, newest last:\n", SEEN_N);
     for (unsigned i = 0; i < SEEN_N; ++i) {

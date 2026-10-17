@@ -58,8 +58,12 @@ int main(void)
     ls4_proto_reset();
     audio_mix_init(AUDIO_GPIO);
     cpc_bus_init();
+#ifndef NO_ROM_EMU
     rom_hw_init();
     ld_rom_init();          /* loads the saved slot-to-ROM-number map */
+#else
+    puts("ROM emulation COMPILED OUT -- bisecting the Parados fault");
+#endif
     led_hw_init();
     /* Before DECtalk, which takes a moment to come up: the sweep is the only
        thing that says "just started" as opposed to "has been sitting here",
@@ -82,7 +86,9 @@ int main(void)
         cpc_bus_poll();
         cpc_bus_act_tick();     /* D4/D5 on GP45: blips on any matched cycle */
         greet_tick();           /* the boot announcement, a slice at a time */
+#ifndef NO_ROM_EMU
         rom_hw_poll();          /* no-op unless the bring-up responder is in */
+#endif
         /* Drives the &ED / &EC flush timer: an allophone stream is spoken
            once the CPC stops writing to it. */
         {
