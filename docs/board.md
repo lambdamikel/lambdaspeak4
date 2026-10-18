@@ -2184,6 +2184,16 @@ side to check against.
    `&FBEE`. `LS3.ROM` had been testing the bus *and* the protocol at once,
    and failing in a way that could not distinguish them.
 
+   **Two ROMs, live at once.** `Frost_Byte.rom` in slot 0 as ROM 1 and
+   `DKSPEECH.ROM` -- the DK'tronics speech driver, `'SET UP'`, nine RSX
+   commands -- in slot 1 as ROM 2. The DK'tronics ROM **announces itself at
+   boot**, so its init runs and returns properly, and `|FROSTBYTE` still
+   works beside it. Both images went over USB in about a second each.
+
+   That is four slots of expansion ROM on a card bought for speech, with no
+   programmer, no EPROM and no opening the case -- and nothing else in the
+   LambdaSpeak line can do it.
+
    **`LS3.ROM` still hangs in its init**, which is now known to be a
    protocol question rather than a bus one -- the bus demonstrably works.
    It is TFM's driver for LambdaSpeak **III**, its init will probe `&FBEE`,

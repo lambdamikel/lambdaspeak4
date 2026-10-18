@@ -201,8 +201,13 @@ class App(ttk.Frame):
         ttk.Label(go, text='into slot').pack(side='left')
         self.slot = ttk.Combobox(go, values=list(range(SLOTS)), width=4, state='readonly')
         self.slot.set(0); self.slot.pack(side='left', padx=6)
+        self.slot.bind('<<ComboboxSelected>>', self.on_slot)
         ttk.Label(go, text='as ROM number').pack(side='left')
-        self.num = ttk.Spinbox(go, from_=0, to=255, width=5); self.num.set(6)
+        # Default to the slot's current number if it has one, so re-uploading
+        # an image does not silently move it somewhere else. That happened:
+        # a ROM at 1 came back as 6 because this box was pre-set to 6, and
+        # the command that used to work no longer existed.
+        self.num = ttk.Spinbox(go, from_=0, to=255, width=5); self.num.set(1)
         self.num.pack(side='left', padx=6)
         self.upload = ttk.Button(go, text='Upload', command=self.send, state='disabled')
         self.upload.pack(side='left', padx=(12, 0))
@@ -255,6 +260,17 @@ class App(ttk.Frame):
             self.rom = None
             self.upload.config(state='disabled')
             self.say(f'{os.path.basename(p)}: {note}')
+
+    def on_slot(self, _evt=None):
+        """Follow the slot selection: show what that slot already answers
+        to, so an upload defaults to leaving it where it is."""
+        try:
+            row = self.tree.get_children()[int(self.slot.get())]
+        except (IndexError, ValueError):
+            return
+        cur = self.tree.item(row, 'values')[0]
+        if isinstance(cur, str) and cur.isdigit():
+            self.num.set(cur)
 
     def send(self, number=None):
         if self.rom is None and number != NONE:
