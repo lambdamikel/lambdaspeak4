@@ -2194,6 +2194,21 @@ side to check against.
    programmer, no EPROM and no opening the case -- and nothing else in the
    LambdaSpeak line can do it.
 
+   **And `|SAY` speaks.** With the card put into `&E1` first -- DK'tronics
+   reports `SBY` and `/LRQ` in the opposite bits to the SSA-1, so the ROM
+   misreads the status until the mode is switched -- a 1985 DK'tronics
+   driver detects the hardware, initialises it and talks through the
+   emulated SP0256. The ROM is being served out of the same card it is
+   driving.
+
+   That is the whole stack at once, and it settles a question: the SP0256
+   emulation and the status encoding are compatible with period software,
+   not merely with our own test programs. Where a game like *Alex Higgins'
+   World Snooker* fails to find the hardware, the fault is in the
+   particulars of its detection and not in the emulation -- its probe reads
+   the port sixty-odd times, writes allophone `00` (`PA1`, a pause), reads
+   twice more and gives up, which the protocol log shows outright.
+
    **`LS3.ROM` still hangs in its init**, which is now known to be a
    protocol question rather than a bus one -- the bus demonstrably works.
    It is TFM's driver for LambdaSpeak **III**, its init will probe `&FBEE`,
