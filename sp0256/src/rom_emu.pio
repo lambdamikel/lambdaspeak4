@@ -87,7 +87,33 @@
 ; The address is valid well before /ROMEN falls, so A15 is stable when tested.
 
 .program rom_read
+.side_set 1 opt                 ; ROMDIS, asserted the instant we know it is ours
 
+; IT HAS TO TURN U1 ROUND, AND FOR A LONG TIME IT DID NOT. The data bus is
+; buffered by a 74LVC245 whose direction is GP27, and this program never
+; touched it -- so it fetched the right byte, drove it onto GP0-GP7, and the
+; buffer was still pointing the other way. Nothing reached the CPC. Worse,
+; once ROMDIS was being asserted properly the machine's own ROM was silenced
+; too, so the CPC read a bus that nobody was driving at all.
+;
+; That is why this program has to live in the same PIO block as the I/O read
+; responder: one GPIO has one owner, and both of them drive DIR. The write
+; watcher moved to PIO2 to make room, which RP2350 has and RP2040 does not.
+;
+; THE UPPER PATH MUST NOT FALL INTO THE LOWER ONE'S WAIT. It used to end
+; by dropping through to a `wait 1 gpio 28` carrying the comment "already
+; high if we just answered: no-op" -- which is an assumption, and a wrong
+; one. The Z80 reads ROM bytes back to back, so /ROMEN can be low again
+; within the two instructions it takes to release the bus. Falling into
+; that wait then blocks until it rises, sitting out the whole of the next
+; read.
+;
+; It cost exactly what it sounds like: the card answered the first read of
+; a probe and missed the second, so the CPC saw a correct type byte and
+; then nothing. The counters said it plainly -- two upper-ROM reads asked
+; of us, one byte served, and the address fetched was offset +0, the right
+; byte from the right place.
+;
 ; THE ORDER OF THE LAST THREE MATTERS. This used to take the bus before
 ; the byte had arrived -- `out pindirs` first, then `pull block`, then
 ; `out pins` -- so for the whole DMA round trip it drove whatever was last
@@ -96,30 +122,45 @@
 ; output register first now, and the pins are turned round only once it is
 ; there, so nothing wrong is ever driven.
 ;
-; ROMDIS is no longer side-set from here. It has to be true for the whole
-; of a read, and side-set could only assert it partway through; it is now a
-; plain output held for as long as one of our banks is selected. See
-; rom_hw.c.
+; ROMDIS IS PER-CYCLE, AND IT IS ASSERTED ON THE FIRST INSTRUCTION OF
+; `upper`. Two things were tried before this and both were wrong.
+;
+; It was originally side-set on `out pindirs`, six instructions in, so the
+; machine's own ROM was still enabled at the start of every cycle and drove
+; the bus itself.
+;
+; Then it was made a plain output, held for as long as one of our banks was
+; selected -- and that crashes the CPC outright. ROMDIS silences the
+; internal ROM for whichever ROM is being read, and the firmware executes
+; from the LOWER one. Holding it high statically takes the machine's own OS
+; away from it while this program answers only upper reads.
+;
+; So it has to be exactly as wide as an upper-ROM access, which is what
+; `jmp pin` has just established. Asserting it on the instruction straight
+; after that is two instructions and about 13 ns from /ROMEN falling --
+; early enough that the internal ROM never gets a word in, and narrow
+; enough that the lower ROM is untouched.
 ;
 ; Y holds the image's base address shifted down by 14, loaded once at
 ; start-up. Because IN shifts left, seeding the ISR with Y and then shifting
 ; in the 14 address bits produces base|offset -- a complete pointer. That is
 ; what makes the DMA side pure plumbing: it never has to add anything.
 .wrap_target
+top:
     wait 0 gpio 28              ; /ROMEN low: some ROM is being read
     jmp pin, upper              ; A15 high -> the upper ROM, which is ours
-    jmp lower                   ; A15 low  -> the internal lower ROM
+    jmp top                     ; A15 low: the machine's own ROM, not ours
 upper:
-    mov isr, y                  ; high bits of where the image lives
+    mov isr, y          side 1  ; ROMDIS, before anything else happens
     in pins, 14                 ; A0-A13 shifted in underneath them
     push noblock                ; a whole pointer -> DMA, which fetches a byte
     pull block                  ; the byte, back from the DMA pair
     out pins, 8                 ; into the output register FIRST
+    set pins, 0                 ; DIR: turn U1 round to face the CPC
     mov osr, ~null
     out pindirs, 8              ; ...and only now take the bus
     wait 1 gpio 28              ; hold until the CPC has taken it
     mov osr, null
-    out pindirs, 8              ; let go
-lower:
-    wait 1 gpio 28              ; already high if we just answered: no-op
-.wrap
+    out pindirs, 8              ; let go of the data bus
+    set pins, 1         side 0  ; DIR back, and release ROMDIS with it
+.wrap                           ; straight back to the top -- see below

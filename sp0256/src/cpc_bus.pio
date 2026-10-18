@@ -87,17 +87,30 @@ flush:
 ; defined -- it cannot hang the Z80. cpc_bus_poll() refills every pass.
 ;
 ; jmp_pin = /IORQ.  IN base = A0 (GP8).  OUT base = D0 (GP0).  SET base = DIR.
+;
+; THE SKIP BRANCHES GO BACK TO THE TOP, and the program no longer ends by
+; falling into a `wait 1 gpio 25`. That wait carried the reasoning "sit out
+; the rest of the cycle rather than spin", which is true of a skip and quite
+; wrong after a successful answer: /RD can have fallen again for the next
+; read in the few instructions it takes to let go of the bus, and the wait
+; then blocks until it rises, sitting out that whole read. The identical
+; mistake in the ROM responder is what made it answer the first byte of a
+; probe and miss the second. Spinning costs a few PIO cycles and nothing
+; else.
 ; ---------------------------------------------------------------------------
+; Y is loaded from C with pio_sm_exec rather than by two instructions here,
+; because instruction memory is the scarce resource in this PIO: it holds
+; this program and the ROM responder, which both have to drive DIR and so
+; both have to live in the same block. See cpc_bus_init.
 .program cpc_io_read
-    pull block              ; first word written = the port address we answer
-    mov y, osr              ; Y keeps it from here on
 .wrap_target
+top:
     wait 0 gpio 25          ; /RD low
-    jmp pin, skip           ; /IORQ high -> memory read, none of our business
+    jmp pin, top            ; /IORQ high -> memory read, none of our business
     in pins, 16             ; sample A0-A15
     mov x, isr
     mov isr, null           ; leave ISR clean for the next cycle
-    jmp x!=y, skip          ; not our port
+    jmp x!=y, top           ; not our port
     set pins, 0             ; '245 turns round to drive the CPC -- see below
     mov osr, ~null
     out pindirs, 8          ; D0-D7 become outputs
@@ -110,6 +123,4 @@ flush:
     push noblock            ; a read of our port completed -- ISR is null
                             ; here, so this is an event, not data. The bus
                             ; cycle is over, so it costs no timing budget.
-skip:
-    wait 1 gpio 25          ; sit out the rest of the cycle rather than spin
-.wrap
+.wrap                       ; and straight back to the top: see below

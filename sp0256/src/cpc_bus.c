@@ -30,7 +30,12 @@ static const uint16_t ports[] = { 0xFBEE, 0xFAEE, 0xFBFE };
 #define SM_WRITE 0
 #define SM_READ0 1
 
-static PIO pio = pio0;
+/* The read responders live on pio0 and so does the ROM responder, because
+ * both drive DIR and one GPIO has exactly one owner. That fills pio0: three
+ * read state machines and one ROM one. The write watcher has no such tie, so
+ * it moved to pio2 -- which RP2350 has and RP2040 does not. */
+static PIO pio  = pio0;         /* the read responders */
+static PIO wpio = pio2;         /* the write watcher   */
 static uint32_t write_count;
 
 /* D4 READ and D5 WRITE, both on GP45 -- docs/leds.md describes them and
@@ -154,8 +159,8 @@ static void __isr romen_isr(void)
 
 static void __isr cpc_write_isr(void)
 {
-    while (!pio_sm_is_rx_fifo_empty(pio, SM_WRITE)) {
-        const uint32_t w    = pio_sm_get(pio, SM_WRITE);
+    while (!pio_sm_is_rx_fifo_empty(wpio, SM_WRITE)) {
+        const uint32_t w    = pio_sm_get(wpio, SM_WRITE);
         const uint16_t addr = (uint16_t)((w >> 8) & 0xFFFFu);
         const bool iorq = (w >> (CPC_IORQ_PIN - CPC_D0_PIN)) & 1u;
         const bool wr   = (w >> (CPC_WR_PIN   - CPC_D0_PIN)) & 1u;
@@ -270,6 +275,9 @@ void cpc_bus_init(void)
      * with the machine switched off -- three floating CMOS inputs would settle
      * somewhere and the state machines would capture noise all day. */
     for (int i = 0; i < 8; i++)  pio_gpio_init(pio, CPC_D0_PIN + i);
+    /* The write watcher only ever reads pins, and an input needs no
+       function select -- but its own block must still be told which SM
+       owns nothing, so there is nothing to do for it here. */
     for (int i = 0; i < 16; i++) { gpio_init(CPC_A0_PIN + i); gpio_set_dir(CPC_A0_PIN + i, GPIO_IN); }
     for (int p = CPC_IORQ_PIN; p <= CPC_WR_PIN; p++) {
         gpio_init(p); gpio_set_dir(p, GPIO_IN); gpio_pull_up(p);
@@ -304,7 +312,7 @@ void cpc_bus_init(void)
     gpio_add_raw_irq_handler(ROM_ROMEN_PIN, romen_isr);
     irq_set_enabled(IO_IRQ_BANK0, true);
 
-    uint off_w = pio_add_program(pio, &cpc_io_write_program);
+    uint off_w = pio_add_program(wpio, &cpc_io_write_program);
     uint off_r = pio_add_program(pio, &cpc_io_read_program);
 
     /* Write watcher: samples everything from D0 up, jmp_pin on /WR. */
@@ -312,17 +320,17 @@ void cpc_bus_init(void)
     sm_config_set_in_pins(&cw, CPC_D0_PIN);
     sm_config_set_in_shift(&cw, true, false, 32);   /* shift right, no autopush */
     sm_config_set_jmp_pin(&cw, CPC_WR_PIN);
-    pio_sm_init(pio, SM_WRITE, off_w, &cw);
-    pio_sm_set_enabled(pio, SM_WRITE, true);
+    pio_sm_init(wpio, SM_WRITE, off_w, &cw);
+    pio_sm_set_enabled(wpio, SM_WRITE, true);
 
-    irq_set_exclusive_handler(PIO0_IRQ_0, cpc_write_isr);
-    pio_set_irq0_source_enabled(pio, pis_sm0_rx_fifo_not_empty, true);
+    irq_set_exclusive_handler(PIO2_IRQ_0, cpc_write_isr);
+    pio_set_irq0_source_enabled(wpio, pis_sm0_rx_fifo_not_empty, true);
     /* Above the audio DMA, which takes the SDK default of 0x80 -- lower
        numbers win on ARM. That is the right way round: this handler exists
        to be prompt and is a few dozen cycles, while the audio handler only
        hands a buffer back and does not care about a microsecond. */
-    irq_set_priority(PIO0_IRQ_0, 0x40);
-    irq_set_enabled(PIO0_IRQ_0, true);
+    irq_set_priority(PIO2_IRQ_0, 0x40);
+    irq_set_enabled(PIO2_IRQ_0, true);
 
     /* One read responder per port address, jmp_pin on /IORQ. */
     for (uint i = 0; i < N_PORTS; i++) {
@@ -350,6 +358,12 @@ void cpc_bus_init(void)
         sm_config_set_set_pins(&cr, CPC_DIR_PIN, 1);
         sm_config_set_jmp_pin(&cr, CPC_IORQ_PIN);
         pio_sm_init(pio, sm, off_r, &cr);
+        /* Y holds the port this machine answers for. It used to be the
+           program's first two instructions; they moved here so the ROM
+           responder would fit in the same block. */
+        pio_sm_put_blocking(pio, sm, ports[i]);
+        pio_sm_exec(pio, sm, pio_encode_pull(false, true));
+        pio_sm_exec(pio, sm, pio_encode_mov(pio_y, pio_osr));
         /* And the state machine's own idea of the pin, before it runs: a
          * freshly initialised SM would otherwise drive DIR low the moment it
          * took the pad, which is the direction we have just spent four lines
@@ -357,7 +371,6 @@ void cpc_bus_init(void)
         pio_sm_set_pins_with_mask(pio, sm, 1u << CPC_DIR_PIN, 1u << CPC_DIR_PIN);
         pio_sm_set_pindirs_with_mask(pio, sm, 1u << CPC_DIR_PIN, 1u << CPC_DIR_PIN);
         pio_sm_set_enabled(pio, sm, true);
-        pio_sm_put_blocking(pio, sm, ports[i]);     /* the address it answers */
     }
 }
 
@@ -367,7 +380,7 @@ void cpc_bus_poll(void)
     /* A full FIFO on arrival means cycles were discarded before we looked.
        It should now be rare; it was constant when every memory write came
        through here. */
-    if (pio_sm_get_rx_fifo_level(pio, SM_WRITE) >= 4) seen_full++;
+    if (pio_sm_get_rx_fifo_level(wpio, SM_WRITE) >= 4) seen_full++;
 
     while (wq_tail != wq_head) {
         uint32_t w = wq[wq_tail];

@@ -2133,6 +2133,44 @@ side to check against.
    The select-to-read gap is **13-140 µs** across the readings, so there is
    no timing pressure anywhere in this.
 
+   ### The responder never turned the buffer round
+
+   **The data bus is buffered by `U1`, whose direction is `GP27`, and
+   `rom_emu.pio` never touched it.** It fetched the right byte -- the
+   console proved the address was offset `+0`, the first byte of the image,
+   with the correct value `01` in it -- drove that onto GP0-GP7, and the
+   buffer was still pointing CPC-to-Pico. Nothing ever reached the machine.
+   Once `ROMDIS` was being asserted properly it got worse, because the CPC's
+   own ROM was silenced too, so it read a bus nobody was driving.
+
+   Every earlier fix was real and none of them could have helped: they were
+   all upstream of a byte with nowhere to go.
+
+   **The fix costs a PIO block.** One GPIO has one owner, so the ROM
+   responder has to live in the same PIO as the I/O read responders, which
+   also drive `DIR`. That is four state machines and, after trimming, 32
+   instructions exactly -- 17 for the read responder and 15 for the ROM. The
+   write watcher moved to **PIO2**, which RP2350 has and RP2040 does not.
+
+   The trimming found two instructions in `cpc_io_read` that only ran once
+   (`pull block` / `mov y, osr`, now done from C with `pio_sm_exec`, the way
+   `rom_hw.c` already did it) and one redundant `wait` at the end of each
+   program -- the same fall-through bug in both, where answering a read and
+   then falling into "sit out the rest of the cycle" blocks until the *next*
+   cycle ends, losing a read that has already begun.
+
+   **The CPC now executes code out of the card.** 74 bytes served against 45
+   counted reads, at offsets `+16 +17 +18` walking the jump block and
+   `+796 +797 +798 +799 +800` running straight through code. It reads the
+   header, accepts it, and calls the ROM's initialisation.
+
+   It hangs partway through that init, and that is a different kind of
+   problem: `LS3.ROM` is TFM's driver for LambdaSpeak **III** and its init
+   will probe the hardware at `&FBEE`. This card answers
+   `LS4_FIRMWARE_VERSION` 40 to `&C9`. Whether that satisfies what the ROM
+   is looking for is the next thing to find out -- the bus is no longer the
+   question.
+
    ### What a working project does differently
 
    `mattcallow/CPC_PICOROM` is a Pico CPC ROM emulator that works, and
