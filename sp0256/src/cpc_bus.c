@@ -17,6 +17,7 @@
 #include "rom_emu.h"
 #include "hardware/pio.h"
 #include "hardware/gpio.h"
+#include "hardware/irq.h"
 #include "pico/time.h"
 #include "cpc_bus.pio.h"
 #include "audio_mix.h"
@@ -73,6 +74,78 @@ void cpc_bus_act_tick(void)
 static uint32_t seen[SEEN_N];
 static unsigned seen_at, seen_total, seen_full;
 
+#define ROM_ROMEN_PIN 28                /* CPC pin 42, active low */
+#define CPC_A15_PIN   23                /* upper ROM when high */
+
+/* ---- the write path, and why the ROM select left it -------------------
+ *
+ * Everything the write watcher catches used to be sorted in cpc_bus_poll(),
+ * from the main loop. That is fine for a port write, which nobody is waiting
+ * on, and hopeless for the upper-ROM select: the CPC does OUT (&DF00),n and
+ * reads &C000 microseconds later, while the loop -- measured at 4.43 us a
+ * pass -- has not necessarily come round even once. The responder armed
+ * after the header read was over, and the next select disarmed it again.
+ *
+ * So the FIFO is now drained in an interrupt. The select is acted on there
+ * and nothing else is: every other cycle goes into a software queue for the
+ * main loop to sort at its leisure. That also retires the other problem with
+ * draining from the loop -- the PIO's RX FIFO is four deep and discards
+ * silently when full, and it was overflowing. This queue is 256.
+ *
+ * I/O cycles arrive at a few hundred a second, so an interrupt per cycle
+ * costs nothing measurable. */
+#define WQ_N 256                        /* power of two */
+static volatile uint32_t wq[WQ_N];
+static volatile uint32_t wq_head, wq_tail, wq_drops;
+
+/* How long the CPC leaves between selecting a ROM and reading it. This is
+ * THE number for deciding whether an interrupt is fast enough or the compare
+ * has to move into PIO, and until now it has been guessed at. Armed by the
+ * select, stopped by the first upper-ROM read after it. */
+static volatile uint32_t sel_us, gap_last, gap_min = 0xFFFFFFFFu, gap_max;
+static volatile uint32_t gap_n, gap_awaiting;
+
+static void __isr romen_isr(void)
+{
+    gpio_acknowledge_irq(ROM_ROMEN_PIN, GPIO_IRQ_EDGE_FALL);
+    /* /ROMEN falls for the lower ROM too; A15 says which, and it is stable
+       well before /ROMEN falls. Only an upper-ROM read is ours to answer. */
+    if (!gap_awaiting || !gpio_get(CPC_A15_PIN)) return;
+    const uint32_t g = time_us_32() - sel_us;
+    gap_last = g;
+    if (g < gap_min) gap_min = g;
+    if (g > gap_max) gap_max = g;
+    gap_n++;
+    gap_awaiting = 0;
+    gpio_set_irq_enabled(ROM_ROMEN_PIN, GPIO_IRQ_EDGE_FALL, false);
+}
+
+static void __isr cpc_write_isr(void)
+{
+    while (!pio_sm_is_rx_fifo_empty(pio, SM_WRITE)) {
+        const uint32_t w    = pio_sm_get(pio, SM_WRITE);
+        const uint16_t addr = (uint16_t)((w >> 8) & 0xFFFFu);
+        const bool iorq = (w >> (CPC_IORQ_PIN - CPC_D0_PIN)) & 1u;
+        const bool wr   = (w >> (CPC_WR_PIN   - CPC_D0_PIN)) & 1u;
+
+        /* The one thing that cannot wait. A13 low is the CPC's own decode
+           for the upper-ROM select; it broadcasts the number to every
+           expansion and each answers only for its own. */
+        if (!iorq && !wr && !(addr & 0x2000u)) {
+            ld_rom_select((uint8_t)(w & 0xFFu));
+            sel_us = time_us_32();
+            gap_awaiting = 1;
+            gpio_set_irq_enabled(ROM_ROMEN_PIN, GPIO_IRQ_EDGE_FALL, true);
+            continue;
+        }
+
+        const uint32_t next = (wq_head + 1u) & (WQ_N - 1u);
+        if (next == wq_tail) { wq_drops++; continue; }   /* queue full */
+        wq[wq_head] = w;
+        wq_head = next;
+    }
+}
+
 /* Is U4 driving this pin, or are we reading our own pull-up?
  *
  * A 74LVC245 output sources and sinks milliamps; an internal pull is about
@@ -105,6 +178,14 @@ void cpc_bus_debug(void)
            gpio_get(CPC_DIR_PIN));
     printf("I/O cycles seen by the PIO   : %u\n", seen_total);
     printf("polls that found a FULL fifo : %u  (cycles were dropped)\n", seen_full);
+    printf("software queue drops         : %u\n", (unsigned)wq_drops);
+    if (gap_n)
+        printf("select -> upper-ROM read     : last %u us, min %u, max %u"
+               "   (%u measured)\n",
+               (unsigned)gap_last, (unsigned)gap_min, (unsigned)gap_max,
+               (unsigned)gap_n);
+    else
+        puts("select -> upper-ROM read     : nothing measured yet");
     printf("matched writes to our ports  : %u\n", (unsigned)write_count);
     for (uint i = 0; i < N_PORTS; i++) {
         uint sm = SM_READ0 + i;
@@ -172,6 +253,15 @@ void cpc_bus_init(void)
     pio_gpio_init(pio, CPC_DIR_PIN);
     pio_sm_set_consecutive_pindirs(pio, SM_WRITE, CPC_D0_PIN, 8, false);
 
+    /* The write watcher's FIFO is drained by an interrupt, not the main
+       loop: see the note above cpc_write_isr. The /ROMEN handler is left
+       disabled and is armed only by a select, since /ROMEN falls on every
+       ROM read the machine does and timing one is all that is wanted. */
+    gpio_init(ROM_ROMEN_PIN);
+    gpio_set_dir(ROM_ROMEN_PIN, GPIO_IN);
+    gpio_add_raw_irq_handler(ROM_ROMEN_PIN, romen_isr);
+    irq_set_enabled(IO_IRQ_BANK0, true);
+
     uint off_w = pio_add_program(pio, &cpc_io_write_program);
     uint off_r = pio_add_program(pio, &cpc_io_read_program);
 
@@ -182,6 +272,15 @@ void cpc_bus_init(void)
     sm_config_set_jmp_pin(&cw, CPC_WR_PIN);
     pio_sm_init(pio, SM_WRITE, off_w, &cw);
     pio_sm_set_enabled(pio, SM_WRITE, true);
+
+    irq_set_exclusive_handler(PIO0_IRQ_0, cpc_write_isr);
+    pio_set_irq0_source_enabled(pio, pis_sm0_rx_fifo_not_empty, true);
+    /* Above the audio DMA, which takes the SDK default of 0x80 -- lower
+       numbers win on ARM. That is the right way round: this handler exists
+       to be prompt and is a few dozen cycles, while the audio handler only
+       hands a buffer back and does not care about a microsecond. */
+    irq_set_priority(PIO0_IRQ_0, 0x40);
+    irq_set_enabled(PIO0_IRQ_0, true);
 
     /* One read responder per port address, jmp_pin on /IORQ. */
     for (uint i = 0; i < N_PORTS; i++) {
@@ -228,8 +327,9 @@ void cpc_bus_poll(void)
        through here. */
     if (pio_sm_get_rx_fifo_level(pio, SM_WRITE) >= 4) seen_full++;
 
-    while (!pio_sm_is_rx_fifo_empty(pio, SM_WRITE)) {
-        uint32_t w = pio_sm_get(pio, SM_WRITE);
+    while (wq_tail != wq_head) {
+        uint32_t w = wq[wq_tail];
+        wq_tail = (wq_tail + 1u) & (WQ_N - 1u);
         seen[seen_at] = w; seen_at = (seen_at + 1) % SEEN_N; seen_total++;
         uint8_t  data = w & 0xFF;
         uint16_t addr = (w >> 8) & 0xFFFF;
@@ -247,15 +347,10 @@ void cpc_bus_poll(void)
             continue;
         }
 
-        /* The upper-ROM select register. The CPC decodes it on A13 being low
-           rather than on the whole address, which is why software writes to
-           &DF00 but hardware must not insist on it. The number goes to every
-           expansion at once and each answers only for its own. */
-        if (!(addr & 0x2000u)) {
-            ld_rom_select(data);
-            write_count++;
-            continue;
-        }
+        /* The upper-ROM select never reaches here any more -- cpc_write_isr
+           acts on it the moment the PIO catches it, because the CPC reads
+           the ROM microseconds later. This only counts it. */
+        if (!(addr & 0x2000u)) { write_count++; continue; }
         for (uint i = 0; i < N_PORTS; i++) {
             if (addr == ports[i]) { ls4_proto_write(data); write_count++; act_blip(true); break; }
         }
