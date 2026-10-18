@@ -117,6 +117,20 @@ static volatile uint32_t gap_n, gap_awaiting, gap_missed;
 static volatile uint32_t up_reads;
 static volatile int      rom_live;
 
+/* The protocol conversation, as it happens: every byte the CPC writes to
+ * one of our ports and every read of one, in order. When a ROM's init talks
+ * to the card and then stops, this is what says which command it stopped
+ * on -- which no amount of staring at the bus can tell you. */
+#define PLOG_N 64
+static volatile uint16_t plog[PLOG_N];   /* 0x100|byte = write, 0x200 = read */
+static volatile unsigned plog_i;
+
+static inline void plog_put(uint16_t e)
+{
+    plog[plog_i % PLOG_N] = e;
+    plog_i++;
+}
+
 /* Armed only by a select that matched one of our slots, and disarmed by the
  * first upper-ROM read or after GAP_BUDGET edges, whichever comes first.
  *
@@ -254,6 +268,20 @@ void cpc_bus_debug(void)
     printf("ROMDIS  GP29  reads %d  -> external ROMs are %s\n",
            gpio_get(29), gpio_get(29) ? "DISABLED BY US" : "free (good)");
     printf("/ROMEN  GP28  reads %d\n", gpio_get(28));
+
+    {
+        const unsigned n = plog_i < PLOG_N ? plog_i : PLOG_N;
+        printf("protocol, oldest first (W=write, r=read of our port):\n  ");
+        unsigned runs = 0;
+        for (unsigned k = 0; k < n; k++) {
+            const uint16_t e = plog[(plog_i - n + k) % PLOG_N];
+            if (e & 0x200u) { runs++; continue; }
+            if (runs) { printf("r*%u ", runs); runs = 0; }
+            printf("W%02x ", e & 0xFFu);
+        }
+        if (runs) printf("r*%u", runs);
+        puts(n ? "" : "nothing yet");
+    }
 
     printf("last %d write-watcher words, newest last:\n", SEEN_N);
     for (unsigned i = 0; i < SEEN_N; ++i) {
@@ -407,7 +435,10 @@ void cpc_bus_poll(void)
            the ROM microseconds later. This only counts it. */
         if (!(addr & 0x2000u)) { write_count++; continue; }
         for (uint i = 0; i < N_PORTS; i++) {
-            if (addr == ports[i]) { ls4_proto_write(data); write_count++; act_blip(true); break; }
+            if (addr == ports[i]) {
+                plog_put((uint16_t)(0x100u | data));
+                ls4_proto_write(data); write_count++; act_blip(true); break;
+            }
         }
     }
 
@@ -418,6 +449,7 @@ void cpc_bus_poll(void)
         uint sm = SM_READ0 + i;
         while (!pio_sm_is_rx_fifo_empty(pio, sm)) {
             (void)pio_sm_get(pio, sm);
+            plog_put(0x200u);
             ls4_proto_read_event();
             act_blip(false);
         }

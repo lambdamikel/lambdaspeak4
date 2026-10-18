@@ -2164,12 +2164,33 @@ side to check against.
    `+796 +797 +798 +799 +800` running straight through code. It reads the
    header, accepts it, and calls the ROM's initialisation.
 
-   It hangs partway through that init, and that is a different kind of
-   problem: `LS3.ROM` is TFM's driver for LambdaSpeak **III** and its init
-   will probe the hardware at `&FBEE`. This card answers
-   `LS4_FIRMWARE_VERSION` 40 to `&C9`. Whether that satisfies what the ROM
-   is looking for is the next thing to find out -- the bus is no longer the
-   question.
+   ### Step 7 passes: a ROM runs
+
+   **2026-10-18.** `Frost_Byte.rom` -- a 1986 game, a background ROM with
+   one RSX command -- was loaded into slot 0 over USB, armed as ROM 1, and
+   `|FROSTBYTE` at the BASIC prompt **runs the game**. Sixteen kilobytes of
+   Z80 code executing out of the card's flash, across a bus interface
+   written in PIO, with the image delivered by serial.
+
+   The counters while it runs: **16430 bytes served against 16670 reads
+   asked**, and the addresses fetched read `+65 +66 +79 / +65 +66 +80 /
+   +65 +66 +81` -- a tight loop with a moving index, which is what a game's
+   main loop looks like from underneath.
+
+   **Using a game ROM is what made the difference**, and it was the right
+   instinct: it isolates the ROM emulation from everything else. A game ROM
+   reserves memory at init and returns, so it exercises the header read, the
+   accept, the init call and sustained execution without ever touching
+   `&FBEE`. `LS3.ROM` had been testing the bus *and* the protocol at once,
+   and failing in a way that could not distinguish them.
+
+   **`LS3.ROM` still hangs in its init**, which is now known to be a
+   protocol question rather than a bus one -- the bus demonstrably works.
+   It is TFM's driver for LambdaSpeak **III**, its init will probe `&FBEE`,
+   and this card answers `LS4_FIRMWARE_VERSION` 40 to `&C9`. The firmware
+   now logs the protocol conversation -- every byte written to our ports and
+   every read, in order -- so the command it stops on can simply be read
+   off `d`.
 
    ### What a working project does differently
 
