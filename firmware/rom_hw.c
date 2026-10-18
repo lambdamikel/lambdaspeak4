@@ -70,6 +70,7 @@ static uint8_t rom_ram[ROM_SLOTS][ROM_SIZE] __attribute__((aligned(ROM_SIZE)));
 
 static PIO      rom_pio = pio1;
 static uint     rom_sm;
+static uint     rom_offset;         /* where the program was loaded */
 static int      ch_addr = -1, ch_data = -1;
 
 const uint8_t *ld_rom_image(unsigned s)
@@ -160,9 +161,31 @@ void ld_rom_save_numbers(const uint8_t *numbers)
 void ld_rom_point_at(const uint8_t *image)
 {
     pio_sm_set_enabled(rom_pio, rom_sm, false);
+
+    /* A disabled state machine stops at whatever instruction it was on, and
+     * this one is disabled from the CPC's point of view -- at a moment of
+     * the Z80's choosing, not ours. It can therefore be stopped halfway
+     * through answering a read, with the data pins driven and ROMDIS
+     * asserted by the side-set. Both have to be put back by hand, or the
+     * card sits on the CPC's data bus while deselected. */
+    pio_sm_set_pindirs_with_mask(rom_pio, rom_sm, 0u, 0xFFu << ROM_D0_PIN);
+    pio_sm_set_pins_with_mask(rom_pio, rom_sm, 0u, 1u << ROM_ROMDIS_PIN);
+
     if (!image) return;
 
+    /* And it RESUMES from where it stopped, which is the bug that made this
+     * answer the first read after a select and then miss the rest: the next
+     * select restarted it halfway down the program, at `pull block` with an
+     * empty FIFO or at `out pins` with stale data. The console counted it
+     * exactly -- five upper-ROM reads asked of us, two bytes served.
+     *
+     * So put the program counter back to the wrap target, and restart the
+     * machine to clear its shift counters with it. */
     pio_sm_clear_fifos(rom_pio, rom_sm);
+    pio_sm_restart(rom_pio, rom_sm);
+    pio_sm_exec(rom_pio, rom_sm,
+                pio_encode_jmp(rom_offset + rom_read_wrap_target));
+
     /* Y is the base shifted down by 14; the PIO shifts the address in under
        it to make a whole pointer. */
     pio_sm_put_blocking(rom_pio, rom_sm, ((uintptr_t)image) >> 14);
@@ -200,6 +223,7 @@ void rom_hw_init(void)
     for (s = 0; s < ROM_SLOTS; s++) rom_mirror(s);
 
     offset = pio_add_program(rom_pio, &rom_read_program);
+    rom_offset = offset;
     rom_sm = (uint)pio_claim_unused_sm(rom_pio, true);
 
     c = rom_read_program_get_default_config(offset);

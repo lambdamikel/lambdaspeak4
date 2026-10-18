@@ -2101,9 +2101,37 @@ side to check against.
    FIFO filled. The console showed it exactly: **one byte served, `tx=4`**.
 
    Fixed, the chain went from **1 byte served to 15**, and `tx` idles at 0.
-   Still not enough -- four selects produced fifteen bytes, under four each,
-   where a header read needs at least six. **Something still truncates the
-   response**, and that is where this stands.
+
+   **The second fault: the state machine resumed mid-program.**
+   `ld_rom_point_at()` disabled it, set `Y`, and re-enabled -- but a PIO
+   state machine stops at whatever instruction it was on and **resumes from
+   there**, not from `.wrap_target`. It is disabled at a moment of the
+   Z80's choosing, so it could restart halfway down the program: at `pull
+   block` with an empty FIFO, or at `out pins` with stale data. It now
+   restarts the machine and jumps the PC back to the wrap target.
+
+   The same reasoning says it can be stopped *mid-answer*, with the data
+   pins driven and `ROMDIS` asserted by the side-set, leaving the card on
+   the CPC's data bus while deselected. Both are now forced back by hand on
+   disable.
+
+   **Still not accepted, and the counters are the thing to carry forward.**
+   The console now reports the upper-ROM reads the CPC asked of us against
+   the bytes the DMA chain served, which separates "missing reads" from
+   "wrong data" -- indistinguishable from the CPC's side. The last readings
+   were **5 asked / 2 served**, then **3 asked / 2 served** after the PC
+   fix.
+
+   Two things to chase from there. First, the CPC asks for very few reads
+   per probe -- two or three, where a header is six -- which is what giving
+   up after a bad byte 0 looks like. Second, **`ROMDIS` is asserted by
+   side-set on `out pindirs`, several instructions after `/ROMEN` falls**,
+   so the internal ROM is still enabled at the start of the cycle and the
+   CPC may be latching its byte, not ours. That ordering is the next thing
+   to question.
+
+   The select-to-read gap is **13-140 µs** across the readings, so there is
+   no timing pressure anywhere in this.
 
    **`-DROM_HW_CPU_LOOP=ON` cannot be used against a live CPC**, which this
    step's own instructions got wrong. It hands the address to the main loop
