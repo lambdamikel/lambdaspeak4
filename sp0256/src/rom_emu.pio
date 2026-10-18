@@ -87,8 +87,20 @@
 ; The address is valid well before /ROMEN falls, so A15 is stable when tested.
 
 .program rom_read
-.side_set 1 opt                 ; side-set drives ROMDIS
 
+; THE ORDER OF THE LAST THREE MATTERS. This used to take the bus before
+; the byte had arrived -- `out pindirs` first, then `pull block`, then
+; `out pins` -- so for the whole DMA round trip it drove whatever was last
+; left in the output register, and corrected it afterwards. A CPC that
+; latched early in the cycle got the stale byte. The byte goes into the
+; output register first now, and the pins are turned round only once it is
+; there, so nothing wrong is ever driven.
+;
+; ROMDIS is no longer side-set from here. It has to be true for the whole
+; of a read, and side-set could only assert it partway through; it is now a
+; plain output held for as long as one of our banks is selected. See
+; rom_hw.c.
+;
 ; Y holds the image's base address shifted down by 14, loaded once at
 ; start-up. Because IN shifts left, seeding the ISR with Y and then shifting
 ; in the 14 address bits produces base|offset -- a complete pointer. That is
@@ -101,13 +113,13 @@ upper:
     mov isr, y                  ; high bits of where the image lives
     in pins, 14                 ; A0-A13 shifted in underneath them
     push noblock                ; a whole pointer -> DMA, which fetches a byte
-    mov osr, ~null
-    out pindirs, 8      side 1  ; take the bus, and silence the internal ROM
     pull block                  ; the byte, back from the DMA pair
-    out pins, 8                 ; drive it
+    out pins, 8                 ; into the output register FIRST
+    mov osr, ~null
+    out pindirs, 8              ; ...and only now take the bus
     wait 1 gpio 28              ; hold until the CPC has taken it
     mov osr, null
-    out pindirs, 8      side 0  ; let go, release ROMDIS
+    out pindirs, 8              ; let go
 lower:
     wait 1 gpio 28              ; already high if we just answered: no-op
 .wrap
