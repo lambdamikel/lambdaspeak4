@@ -122,23 +122,35 @@ int main(void)
                     puts("");
                 }
             }
-            /* Load a ROM over USB: 'R', then a slot byte, a ROM-number byte,
-               and 16384 bytes of image. Keeping this out of the firmware
-               binary is deliberate -- the ROMs people run on this card are
-               not ours to ship, so they arrive at run time and live in their
-               own flash region. */
+            /* Load a ROM over USB: "ROM", then a slot byte, a ROM-number
+               byte, and 16384 bytes of image. Keeping images out of the
+               firmware binary is deliberate -- the ROMs people run on this
+               card are not ours to ship, so they arrive at run time and live
+               in their own flash region.
+             
+               It spells the word out because it is destructive and because
+               everything after it is read HERE, in the main loop, which also
+               services the CPC bus and refills the audio buffers. One stray
+               'R' on this port would otherwise start a transfer that waits
+               for data nobody is sending. Two more characters make that
+               vanishingly unlikely, and a one-second timeout keeps a wrong
+               guess cheap. */
             if (c == 'R') {
                 static uint8_t page[4096];
-                const int slot = getchar_timeout_us(10000000);
-                const int num  = getchar_timeout_us(10000000);
-                if (slot < 0 || num < 0 || slot >= (int)ROM_SLOTS) {
+                bool armed = (getchar_timeout_us(1000000) == 'O')
+                          && (getchar_timeout_us(1000000) == 'M');
+                const int slot = armed ? getchar_timeout_us(1000000) : -1;
+                const int num  = armed ? getchar_timeout_us(1000000) : -1;
+                if (!armed) {
+                    puts("rom: spell it -- ROM<slot><number><16384 bytes>");
+                } else if (slot < 0 || num < 0 || slot >= (int)ROM_SLOTS) {
                     puts("rom: bad header, nothing written");
                 } else {
                     bool ok = true;
                     printf("rom: 16384 bytes -> slot %d, as ROM %d\n", slot, num);
                     for (unsigned off = 0; off < 16384u && ok; off += sizeof page) {
                         for (unsigned i = 0; i < sizeof page; i++) {
-                            const int v = getchar_timeout_us(10000000);
+                            const int v = getchar_timeout_us(2000000);
                             if (v < 0) { ok = false; break; }
                             page[i] = (uint8_t)v;
                         }

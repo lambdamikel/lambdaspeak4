@@ -171,7 +171,10 @@ class MFM:
             out.append(v)
         return bytes(out)
 
-TRACK_BYTES = 6250               # 250 kbit/s, 300 rpm -> 12500 cell bytes
+# 250 kbit/s at 300 rpm is 12500 cell bytes a side. Real CPC images carry
+# 12508, so match them: a track that is slightly long simply has a little
+# more gap at the end, which is what a real one has too.
+TRACK_BYTES = 6254
 
 def mfm_track(img, t):
     m = MFM()
@@ -206,12 +209,17 @@ def write_hfe(img, path):
     hdr[0:8] = b'HXCPICFE'
     hdr[8]  = 0                      # revision
     hdr[9]  = TRACKS
-    hdr[10] = 2                      # sides: HFE always stores two
+    # ONE side, not two. The track data is still stored interleaved in
+    # 256-byte chunks with an empty second side -- that is just how HFE lays
+    # tracks out -- but this field says how many sides the disk HAS, and a
+    # CPC disk has one. Declaring two is what a DDI-3 refuses: images that
+    # work on it say 1 here while being byte-for-byte the same size.
+    hdr[10] = SIDES
     hdr[11] = 0                      # ISOIBM_MFM
     struct.pack_into('<H', hdr, 12, 250)
-    struct.pack_into('<H', hdr, 14, 300)
+    struct.pack_into('<H', hdr, 14, 0)   # RPM: unused, and 0 in real images
     hdr[16] = 0x06                   # CPC_DD_FLOPPYMODE
-    hdr[17] = 0
+    hdr[17] = 1
     struct.pack_into('<H', hdr, 18, 1)   # track list at block 1
     hdr[20] = 0xFF                   # write allowed
     hdr[21] = 0xFF                   # single step
