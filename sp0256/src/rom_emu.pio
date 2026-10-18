@@ -1,6 +1,71 @@
 ; CPC expansion-ROM responder for LambdaSpeak 4.  GPL-3.
 ;
-; NOT YET VERIFIED ON HARDWARE.
+; Tried on a CPC 464 on 2026-10-16. The DMA path does not disturb the
+; machine, but the ROM is never accepted, because this program has no notion
+; of a ROM number: it answers every upper-ROM read whenever the state machine
+; is enabled, and the matching is done by software enabling and disabling it.
+; That cannot be fast enough -- see docs/board.md, step 7.
+;
+; ---- MOVING THE COMPARE IN HERE: WHAT BLOCKS IT ------------------------
+;
+; Worked through before writing any of it, because the constraints turn out
+; to decide the design rather than the other way round.
+;
+;   * ONE `IN` BASE PER STATE MACHINE. The read path below needs base GP8,
+;     so A0-A13 shift in underneath Y and the DMA never has to add anything.
+;     Capturing a ROM number needs the data bus, base GP0. One SM cannot
+;     have both, and GP0-7 sit below GP8 so no single `in` reaches the
+;     address without dragging the data in with it.
+;
+;   * FOUR REGISTERS, ALL SPOKEN FOR. X, Y, ISR, OSR. Y holds the image
+;     base, ISR and OSR build and return the pointer, which leaves X -- and
+;     a select compare needs somewhere for the incoming number *and* our own
+;     number at the same time.
+;
+;   * `JMP` HAS NO IRQ CONDITION. Its conditions are !X, X--, !Y, Y--,
+;     X!=Y, PIN and !OSRE. So a second SM cannot hand this one a "you are
+;     selected" level that it can branch on without blocking. `WAIT 1 IRQ`
+;     exists but blocks, and clears the flag when satisfied, so it cannot
+;     express "carry on if not selected".
+;
+;   * `JMP PIN` IS SPENT ON A15, and the obvious fix -- test A15 by shifting
+;     it out of the OSR instead, about four instructions -- frees the pin
+;     condition but needs a GPIO for the other SM to drive. There is no
+;     spare: 47 of the 48 are used, and GP47 is the PSRAM chip select tied
+;     to BOOTSEL through R11.
+;
+;   * THE TX FIFO IS TAKEN. The neat trick of DMA-ing one SM's RX FIFO into
+;     another's TX FIFO cannot be used, because this SM's TX FIFO is already
+;     how the DMA pair returns the fetched byte.
+;
+; ---- WHAT MIGHT STILL WORK ---------------------------------------------
+;
+;   1. THE INTERRUPT, which is implemented and awaiting measurement. The
+;      select is acted on in a PIO interrupt rather than the main loop, so
+;      the responder arms in a few hundred nanoseconds instead of several
+;      microseconds. cpc_bus.c now also times the gap between the select and
+;      the first upper-ROM read, and that number says whether this is
+;      sufficient on its own.
+;
+;   2. DMA INTO THIS SM'S `INSTR` REGISTER. A state machine's instruction
+;      register is memory-mapped, so a DMA channel can inject an instruction
+;      into it -- including a `jmp`. A select-watcher SM that compares the
+;      number itself could push one of two pre-encoded jumps, and DMA would
+;      drop it straight in, switching this program between a selected and an
+;      unselected loop with no CPU and no spare pin. The open question is
+;      where the watcher keeps two 16-bit instruction encodings when `set`
+;      only loads five bits immediate -- probably refilled from its own TX
+;      FIFO by a second DMA out of a two-word table.
+;
+;   3. A WIDER READ. If the pointer were built differently -- base GP0, 22
+;      bits in, the data byte discarded through the OSR -- one SM could do
+;      both jobs. It costs the scratch register that is not there, so it
+;      needs the base to live somewhere other than Y, or the offset to be
+;      added on the DMA side rather than here.
+;
+; Option 1 is cheap and may be enough. Option 2 is the one that is
+; unconditionally fast, and is where to go if the measurement says the
+; interrupt still loses the race.
 ;
 ; A ROM read has to be answered inside a Z80 memory cycle. The CPC's gate
 ; array stretches those to four T-states, so the budget is about 500 ns at
