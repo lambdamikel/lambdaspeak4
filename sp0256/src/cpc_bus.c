@@ -272,14 +272,20 @@ void cpc_bus_debug(void)
     {
         const unsigned n = plog_i < PLOG_N ? plog_i : PLOG_N;
         printf("protocol, oldest first (W=write, r=read of our port):\n  ");
-        unsigned runs = 0;
+        unsigned runs = 0, last_port = 0;
         for (unsigned k = 0; k < n; k++) {
             const uint16_t e = plog[(plog_i - n + k) % PLOG_N];
-            if (e & 0x200u) { runs++; continue; }
-            if (runs) { printf("r*%u ", runs); runs = 0; }
+            if (e & 0x200u) {
+                const unsigned which = e & 3u;
+                if (runs && which != last_port) {
+                    printf("%04x*%u ", ports[last_port], runs); runs = 0;
+                }
+                last_port = which; runs++; continue;
+            }
+            if (runs) { printf("%04x*%u ", ports[last_port], runs); runs = 0; }
             printf("W%02x ", e & 0xFFu);
         }
-        if (runs) printf("r*%u", runs);
+        if (runs) printf("%04x*%u", ports[last_port], runs);
         puts(n ? "" : "nothing yet");
     }
 
@@ -437,7 +443,50 @@ void cpc_bus_poll(void)
         for (uint i = 0; i < N_PORTS; i++) {
             if (addr == ports[i]) {
                 plog_put((uint16_t)(0x100u | data));
-                ls4_proto_write(data); write_count++; act_blip(true); break;
+                ls4_proto_write(data); write_count++; act_blip(true);
+                /* The status just changed, and up to four bytes of the OLD
+                   one are sitting in each responder's TX FIFO waiting to be
+                   handed out. They are pre-loaded so a read can be answered
+                   inside the bus cycle, but that makes every answer up to
+                   four reads stale -- and a caller that writes an allophone
+                   and immediately polls for BUSY gets an idle byte queued
+                   before its write, and concludes nothing reacted. Throw
+                   them away; cpc_bus_poll refills below with the new value. */
+                for (uint k = 0; k < N_PORTS; k++)
+                    pio_sm_clear_fifos(pio, SM_READ0 + k);
+                break;
+            }
+        }
+    }
+
+    /* Only the ports the current mode actually owns may answer.
+     *
+     * LambdaSpeak 3's CPLD decodes them separately:
+     *
+     *   oSPEECH_READ_SPO_SSA1      = (&FBEE | &FAEE) & read & ssa1_spo256
+     *   oSPEECH_READ_SPO_DKTRONICS =  &FBFE          & read & dk_spo256
+     *
+     * so in SSA-1 mode a read of &FBFE is left high-impedance and the CPC
+     * sees 0xFF, and in DK'tronics mode the same is true of &FBEE/&FAEE.
+     * This firmware answered all three in every mode, which is a card
+     * present at both addresses at once -- and a detection routine that
+     * looks for its own synthesiser at one port and nothing at the other
+     * concludes the hardware is wrong. Amstrad's own SSA-1 demo does
+     * exactly that: 64 reads, not one write, then "SSA1 not operational".
+     *
+     * Disabling the state machine is how a port is made silent: nothing
+     * drives the bus, so it floats, which is what high-impedance means. */
+    {
+        static uint8_t last_mode = 0xFF;
+        const uint8_t m = ls4_proto_mode();
+        if (m != last_mode) {
+            last_mode = m;
+            const bool ssa1 = (m == LS4_MODE_SSA1_SP0);
+            const bool dk   = (m == LS4_MODE_DK_SP0);
+            for (uint i = 0; i < N_PORTS; i++) {
+                /* ports[] is { &FBEE, &FAEE, &FBFE } */
+                const bool own = (ssa1 || dk) ? ((i < 2) ? ssa1 : dk) : true;
+                pio_sm_set_enabled(pio, SM_READ0 + i, own);
             }
         }
     }
@@ -449,7 +498,10 @@ void cpc_bus_poll(void)
         uint sm = SM_READ0 + i;
         while (!pio_sm_is_rx_fifo_empty(pio, sm)) {
             (void)pio_sm_get(pio, sm);
-            plog_put(0x200u);
+            /* Which port, not just that a read happened: we answer three
+               and a real SSA-1 answers one, so a probe that checks for
+               something at &FBEE and nothing at &FBFE would fail here. */
+            plog_put((uint16_t)(0x200u | i));
             ls4_proto_read_event();
             act_blip(false);
         }

@@ -606,6 +606,27 @@ void ls4_proto_write(uint8_t b)
     }
 }
 
+/*  The six bits a real LambdaSpeak never drives.
+
+    LambdaSpeak 3's CPLD assigns only bits 7 and 6 of the status register:
+
+        always @(posedge oSPEECH_READ_SPO_SSA1)
+           //spo_status_ssa1[5:0] <= 'bzzzzzz ;
+                spo_status_ssa1[7] <= i_SPO256_SBY ;
+                spo_status_ssa1[6] <= i_SPO256__LRQ ;
+
+    and then drives the whole register onto ioCPC_DATA. Bits 5..0 are
+    therefore never driven at all: they float on the CPC's data bus, where
+    they read as ones.
+
+    This firmware returned them as zeros, so an idle SSA-1 read 0x80 here
+    where real hardware reads 0xBF. Amstrad's own SSA-1 demo disk answered
+    "SSA1 not operational" and Roland in Space stayed silent, while the
+    DK'tronics ROM -- which evidently looks only at its own bit -- worked
+    perfectly. Found by reading the CPLD rather than by guessing at the
+    bits, after swapping them turned out to change nothing.  */
+#define SP0_FLOAT 0x3Fu
+
 /*  Status byte, read back from &FBEE.
 
     The bit positions come from LambdaSpeak 3's CPLD, where the SSA-1 reports
@@ -666,9 +687,9 @@ uint8_t ls4_proto_status(void)
 
     switch (mode) {
     case LS4_MODE_SSA1_SP0:
-        return (uint8_t)((sby ? 0x80 : 0) | (lrq_low ? 0 : 0x40));
+        return (uint8_t)(SP0_FLOAT | (sby ? 0x80 : 0) | (lrq_low ? 0 : 0x40));
     case LS4_MODE_DK_SP0:
-        return (uint8_t)((sby ? 0x40 : 0) | (lrq_low ? 0 : 0x80));
+        return (uint8_t)(SP0_FLOAT | (sby ? 0x40 : 0) | (lrq_low ? 0 : 0x80));
     /* The emulation modes are polled through the same port by the same
        software, so they report the same bits -- driven by DECtalk, and by a
        buffer that can always take another allophone until it is full. */
