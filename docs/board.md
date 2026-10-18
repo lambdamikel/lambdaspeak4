@@ -2133,6 +2133,44 @@ side to check against.
    The select-to-read gap is **13-140 µs** across the readings, so there is
    no timing pressure anywhere in this.
 
+   ### What a working project does differently
+
+   `mattcallow/CPC_PICOROM` is a Pico CPC ROM emulator that works, and
+   reading it corrects two assumptions in this design.
+
+   **It does not use PIO or DMA to serve bytes at all.** `emulate()` is a
+   tight `while(1)` on **core 1**, `__not_in_flash_func` so it runs from
+   RAM, with the chip overclocked to 250 MHz -- the comment reads *"pick the
+   lowest freq that works reliably"*. Each pass reads every GPIO at once,
+   and if `/ROMEN` is low it drives the bus straight from a RAM array
+   indexed by the address bits. So a CPU can do this, given a core that does
+   nothing else. Our `ROM_HW_CPU_LOOP` failed because it went through the
+   *main* loop, which also runs the audio mixer; that is not the same thing
+   at all.
+
+   **The ROM-number test lives inside the serving path**, as
+   `if (rom_bank == NO_ROM) release;`. There is nothing to arm or disarm, so
+   none of the faults this card has had -- a state machine resuming
+   mid-program, bytes missed after the first of a selection, the bus left
+   driven while deselected -- can arise there. Every one of ours came from
+   enabling and disabling a state machine around the selection.
+
+   **And `ROMDIS` on their board is tied to 5 V**, permanently asserted,
+   because the Pico supplies the lower ROM and every upper ROM. That is not
+   available to us, since the whole point here is coexisting with the
+   machine's own ROMs and a disk interface. But it says plainly that nobody
+   drives `ROMDIS` per read cycle.
+
+   **Which is what this card was doing.** `ROMDIS` came from the PIO's
+   side-set, asserted on the `out pindirs` that turns the data bus round --
+   several instructions after `/ROMEN` falls. `ROMDIS` has to be true for
+   the *whole* of a read: assert it late and the machine's own ROM is still
+   enabled at the start of the cycle and drives the bus itself, which is
+   exactly what "byte 0 reads wrong and the CPC gives up after two or three
+   reads" looks like. It is now a plain output, asserted by
+   `ld_rom_point_at()` for as long as one of our slots is the selected bank,
+   which is the way real expansion ROM boards do it.
+
    **`-DROM_HW_CPU_LOOP=ON` cannot be used against a live CPC**, which this
    step's own instructions got wrong. It hands the address to the main loop
    and waits for the byte to come back:

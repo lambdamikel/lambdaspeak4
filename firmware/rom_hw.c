@@ -169,9 +169,9 @@ void ld_rom_point_at(const uint8_t *image)
      * asserted by the side-set. Both have to be put back by hand, or the
      * card sits on the CPC's data bus while deselected. */
     pio_sm_set_pindirs_with_mask(rom_pio, rom_sm, 0u, 0xFFu << ROM_D0_PIN);
-    pio_sm_set_pins_with_mask(rom_pio, rom_sm, 0u, 1u << ROM_ROMDIS_PIN);
 
-    if (!image) return;
+    /* Deselected: stop telling the machine to silence its own ROM. */
+    if (!image) { gpio_put(ROM_ROMDIS_PIN, 0); return; }
 
     /* And it RESUMES from where it stopped, which is the bug that made this
      * answer the first read after a select and then miss the rest: the next
@@ -192,6 +192,11 @@ void ld_rom_point_at(const uint8_t *image)
     pio_sm_exec(rom_pio, rom_sm, pio_encode_pull(false, true));
     pio_sm_exec(rom_pio, rom_sm, pio_encode_mov(pio_y, pio_osr));
     pio_sm_set_enabled(rom_pio, rom_sm, true);
+
+    /* Selected: assert ROMDIS and hold it for as long as we are the chosen
+       bank, so it is already true when /ROMEN falls rather than arriving
+       partway through the cycle. */
+    gpio_put(ROM_ROMDIS_PIN, 1);
 }
 
 /* Bytes the DMA chain has handed to the CPC. */
@@ -234,8 +239,23 @@ void rom_hw_init(void)
     sm_config_set_in_shift(&c, false, false, 32);
     sm_config_set_out_shift(&c, true, false, 32);
 
-    pio_gpio_init(rom_pio, ROM_ROMDIS_PIN);
-    pio_sm_set_consecutive_pindirs(rom_pio, rom_sm, ROM_ROMDIS_PIN, 1, true);
+    /* ROMDIS is OURS, not the state machine's.
+     *
+     * It was driven from side-set, asserted on the `out pindirs` that turns
+     * the data bus round -- several instructions after /ROMEN falls. That is
+     * too late and the wrong model. ROMDIS tells the machine to keep its own
+     * ROM out of the way, and it has to be true for the WHOLE of a read, not
+     * from partway through: assert it late and the internal ROM is still
+     * enabled at the start of the cycle and drives the bus itself.
+     *
+     * A real expansion ROM board asserts ROMDIS for as long as its bank is
+     * the selected one, statically, which is something ld_rom_select()
+     * already knows. So it is a plain output here, set when a slot of ours
+     * becomes active and cleared when it stops being. The side-set in the
+     * program is now a no-op, because PIO no longer owns the pin. */
+    gpio_init(ROM_ROMDIS_PIN);
+    gpio_put(ROM_ROMDIS_PIN, 0);
+    gpio_set_dir(ROM_ROMDIS_PIN, GPIO_OUT);
     gpio_init(ROM_ROMEN_PIN);
     gpio_set_dir(ROM_ROMEN_PIN, GPIO_IN);
     /* A15 decides upper ROM from lower in a single JMP, which is why the
