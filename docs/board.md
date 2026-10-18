@@ -1698,6 +1698,69 @@ buffer's direction pin and the RP2350's own pin directions change on adjacent
 instructions, so for about 7 ns the buffer is enabled towards the CPC while
 the chip's pins are still inputs. Brief and bounded, but it is real.
 
+## The next revision
+
+Three changes the first board has argued for, two of them by failing.
+
+### 1. A diode on `ROMDIS` — proven necessary
+
+`U5` is push-pull, so it holds the shared `ROMDIS` line low for as long as
+the card is powered, and any other ROM card in the machine can never assert
+it. A DDI-3 running Parados lost its ROM entirely. Put a Schottky in the
+schematic — anode on `U5`, cathode toward `J1` pin 43 — or drive the line
+from a buffer with an output enable. See **ROMDIS** above; board one is
+bodged this way and both ROMs now coexist.
+
+### 2. A 10 kΩ pull-up on `U1` pin 1 — cheap insurance
+
+The RP2350 brings its pads up with the pull-down enabled, so `DIR` sits low
+from power-on until `cpc_bus_init()` runs, and low means the card is driving
+the Z80's data bus. **No symptom has ever been observed** — the 464 boots
+cleanly every time once the polarity was right — so this is hygiene rather
+than a fix. Pins 1 and 20 are directly opposite each other at the top of
+the package, so it costs one resistor and no layout grief.
+
+### 3. Memory expansion — three pins, and they are not there
+
+A DK'tronics-style RAM expansion is the obvious next capability, and this
+board cannot do it at all. Three connector pins are unconnected:
+
+| pin | | why it is needed |
+|---|---|---|
+| 28 | `/MREQ` | without it there is no way to know a memory cycle is happening |
+| 44 | `/RAMRD` | distinguishes a banked read from a write |
+| 45 | `RAMDIS` | silences the internal RAM — the whole point |
+
+It is not merely three wires, because **there is no spare GPIO**: 47 of the
+48 are used and GP47 is the PSRAM chip select tied to `BOOTSEL` through
+`R11`. Something has to give, and the ten-segment bar is the obvious donor —
+ten pins spent on decoration against three that would buy 64 KB.
+
+**`RAMDIS` is wired-OR exactly like `ROMDIS`,** so it wants the same diode
+from the start rather than after a day of debugging.
+
+**On capacity.** The firmware uses 99 KB of the module's 520 KB, the biggest
+single item being `rom_ram`'s 64 KB of slot mirrors — so **a 64 KB expansion
+fits in SRAM today**, which is the classic upgrade that makes a 464 behave
+like a 6128. **512 KB does not fit**, but the Core2350B ships in 0, 2 and 8
+MB PSRAM variants and GP47 is its chip select, parked high by `main.c`
+precisely because this design never uses it. A PSRAM module makes 512 KB
+unremarkable.
+
+**On timing.** The budget is the same ~500 ns the ROM responder works to,
+since the gate array stretches memory cycles to four T-states, and a QMI
+PSRAM random read is roughly 100-200 ns into a memory-mapped window. The
+DMA chain that fetches ROM bytes would work against PSRAM essentially
+unchanged.
+
+**The hard part is neither of those.** A ROM responder answers the occasional
+read, and a missed one during a scan costs nothing because the firmware
+simply moves on. A RAM expansion banked into `&4000`-`&7FFF` has to answer
+**every** access, instruction fetches included — hundreds of thousands a
+second — and a single missed cycle is a crash rather than a retry. That is a
+far higher bar than anything this card does today, and it is the reason this
+is a project in its own right rather than a feature to bolt on.
+
 ## Bring-up order
 
 Each step needs only the one before it, and each has something on the host
