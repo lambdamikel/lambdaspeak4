@@ -23,6 +23,7 @@
 #include "hardware/sync.h"
 #include "hardware/pio.h"
 #include "hardware/dma.h"
+#include <stdio.h>
 #include "rom_emu.h"
 #include "lambdadrum.h"
 #include "rom_emu.pio.h"
@@ -170,6 +171,26 @@ void ld_rom_point_at(const uint8_t *image)
     pio_sm_set_enabled(rom_pio, rom_sm, true);
 }
 
+/* Bytes the DMA chain has handed to the CPC. */
+static volatile uint32_t rom_served;
+
+static void __isr rom_dma_isr(void)
+{
+    dma_hw->ints1 = 1u << ch_data;
+    rom_served++;
+}
+
+void rom_hw_debug(void)
+{
+    printf("  rom SM: pc=%u  rx=%u  tx=%u   ROMDIS now %d\n",
+           pio_sm_get_pc(rom_pio, rom_sm),
+           pio_sm_get_rx_fifo_level(rom_pio, rom_sm),
+           pio_sm_get_tx_fifo_level(rom_pio, rom_sm),
+           gpio_get(ROM_ROMDIS_PIN));
+    printf("  bytes the DMA chain has served to the CPC: %u\n",
+           (unsigned)rom_served);
+}
+
 void rom_hw_init(void)
 {
     uint offset;
@@ -202,13 +223,30 @@ void rom_hw_init(void)
 
 #ifndef ROM_HW_CPU_LOOP
     ch_addr = dma_claim_unused_channel(true);
+    (void)rom_dma_isr;
     ch_data = dma_claim_unused_channel(true);
 
     /* Address out of the PIO, straight into the other channel's read-address
        trigger: writing that register both aims the second channel and starts
        it, so the two of them turn an address into a byte with no arithmetic
-       and no CPU. TRIGGER_SELF re-arms each channel after its single
-       transfer, which is what RP2350 added the mode for. */
+       and no CPU.
+     
+       THE TWO CHANNELS WANT DIFFERENT MODES, and giving both TRIGGER_SELF
+       was the bug that made the first board serve exactly one byte.
+     
+       ch_addr does want it: nothing else triggers that channel, so it has to
+       re-trigger itself and wait on the PIO's RX DREQ for the next pointer.
+     
+       ch_data must NOT have it. It is triggered by ch_addr writing its
+       read-address, and on RP2350 a written TRANS_COUNT is a RELOAD value
+       that is copied into the live counter on every trigger -- so a plain
+       count of 1 already re-arms it, which is all it needs. With
+       TRIGGER_SELF it re-triggered itself as well, and since read_increment
+       is false it transferred the SAME byte again and again until the TX
+       FIFO filled. The state machine then pulled stale bytes for every
+       subsequent read, the CPC saw byte 0 repeated where the header should
+       be, and rejected the ROM. The console showed it exactly: one byte
+       served and tx=4. */
     {
         dma_channel_config a = dma_channel_get_default_config((uint)ch_addr);
         channel_config_set_transfer_data_size(&a, DMA_SIZE_32);
@@ -226,8 +264,17 @@ void rom_hw_init(void)
         channel_config_set_write_increment(&d, false);
         channel_config_set_dreq(&d, pio_get_dreq(rom_pio, rom_sm, true));
         dma_channel_configure((uint)ch_data, &d,
-            &rom_pio->txf[rom_sm], NULL,
-            dma_encode_transfer_count_with_self_trigger(1), false);
+            &rom_pio->txf[rom_sm], NULL, 1, false);
+
+        /* Count the bytes this chain actually serves. It is all hardware,
+           so nothing otherwise knows whether it has ever fired -- and "the
+           CPC rejects the ROM" has two completely different causes
+           depending on whether the answer is zero or not. Reads only happen
+           while one of our slots is selected, so the interrupt is rare.
+           DMA_IRQ_1 because the audio mixer owns DMA_IRQ_0. */
+        dma_channel_set_irq1_enabled((uint)ch_data, true);
+        irq_set_exclusive_handler(DMA_IRQ_1, rom_dma_isr);
+        irq_set_enabled(DMA_IRQ_1, true);
 
         dma_channel_start((uint)ch_addr);
     }

@@ -103,19 +103,51 @@ static volatile uint32_t wq_head, wq_tail, wq_drops;
  * has to move into PIO, and until now it has been guessed at. Armed by the
  * select, stopped by the first upper-ROM read after it. */
 static volatile uint32_t sel_us, gap_last, gap_min = 0xFFFFFFFFu, gap_max;
-static volatile uint32_t gap_n, gap_awaiting;
+static volatile uint32_t gap_n, gap_awaiting, gap_missed;
+
+/* Upper-ROM reads the CPC has attempted while one of our slots was the
+ * selected one. Against the bytes the DMA chain actually served, this says
+ * whether the responder is missing reads or returning wrong data -- which
+ * are different faults and look identical from the CPC's side. */
+static volatile uint32_t up_reads;
+static volatile int      rom_live;
+
+/* Armed only by a select that matched one of our slots, and disarmed by the
+ * first upper-ROM read or after GAP_BUDGET edges, whichever comes first.
+ *
+ * Both of those are load-bearing. /ROMEN falls on EVERY ROM read the machine
+ * does, and the OS and BASIC both live in ROM, so that is a continuous
+ * stream -- hundreds of thousands a second. The first version of this armed
+ * on every select and disarmed only on an upper-ROM read that might never
+ * come, so the handler ran away and starved everything, USB included: the
+ * card simply stopped answering. Arming only on a match makes it rare, and
+ * the budget makes it finite even then. */
+#define GAP_BUDGET 2000
 
 static void __isr romen_isr(void)
 {
+    static uint32_t edges;
     gpio_acknowledge_irq(ROM_ROMEN_PIN, GPIO_IRQ_EDGE_FALL);
-    /* /ROMEN falls for the lower ROM too; A15 says which, and it is stable
-       well before /ROMEN falls. Only an upper-ROM read is ours to answer. */
-    if (!gap_awaiting || !gpio_get(CPC_A15_PIN)) return;
-    const uint32_t g = time_us_32() - sel_us;
-    gap_last = g;
-    if (g < gap_min) gap_min = g;
-    if (g > gap_max) gap_max = g;
-    gap_n++;
+    if (!gap_awaiting) { edges = 0; return; }
+
+    /* A15 says upper or lower, and it is stable well before /ROMEN falls.
+       Only an upper-ROM read is one we would have had to answer. */
+    if (gpio_get(CPC_A15_PIN)) {
+        up_reads++;
+        const uint32_t g = time_us_32() - sel_us;
+        gap_last = g;
+        if (g < gap_min) gap_min = g;
+        if (g > gap_max) gap_max = g;
+        gap_n++;
+        /* Stay armed while the slot is ours: every read in this window is
+           one the card had to answer, and counting them is the point. */
+        if (rom_live) { edges = 0; return; }
+    } else if (++edges < GAP_BUDGET) {
+        return;                         /* the machine reading its own ROM */
+    } else {
+        gap_missed++;                   /* selected, and never read upper */
+    }
+    edges = 0;
     gap_awaiting = 0;
     gpio_set_irq_enabled(ROM_ROMEN_PIN, GPIO_IRQ_EDGE_FALL, false);
 }
@@ -133,9 +165,16 @@ static void __isr cpc_write_isr(void)
            expansion and each answers only for its own. */
         if (!iorq && !wr && !(addr & 0x2000u)) {
             ld_rom_select((uint8_t)(w & 0xFFu));
-            sel_us = time_us_32();
-            gap_awaiting = 1;
-            gpio_set_irq_enabled(ROM_ROMEN_PIN, GPIO_IRQ_EDGE_FALL, true);
+            /* Time it only when the select was ours. Arming on every select
+               means arming on every ROM the CPC probes, which is most of
+               them, and the handler below is far too hot to leave running
+               on a machine that is simply executing from ROM. */
+            rom_live = (ld_rom_active_slot() >= 0);
+            if (rom_live && !gap_awaiting) {
+                sel_us = time_us_32();
+                gap_awaiting = 1;
+                gpio_set_irq_enabled(ROM_ROMEN_PIN, GPIO_IRQ_EDGE_FALL, true);
+            }
             continue;
         }
 
@@ -186,6 +225,9 @@ void cpc_bus_debug(void)
                (unsigned)gap_n);
     else
         puts("select -> upper-ROM read     : nothing measured yet");
+    printf("upper-ROM reads asked of us  : %u\n", (unsigned)up_reads);
+    if (gap_missed)
+        printf("selected but never read upper: %u\n", (unsigned)gap_missed);
     printf("matched writes to our ports  : %u\n", (unsigned)write_count);
     for (uint i = 0; i < N_PORTS; i++) {
         uint sm = SM_READ0 + i;

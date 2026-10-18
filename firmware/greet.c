@@ -22,6 +22,11 @@
 
 #define RATE 22050
 
+/* The ring is 2048 samples; "nearly empty" rather than exactly empty
+ * because the consumer is pulling from it the whole time and an exact
+ * comparison would be a race of its own. */
+#define DECTALK_RING_NEARLY_EMPTY 2040
+
 /* "LAMBDUH SPEEK AY IGH REDDY" put through the NRL rules.
  *
  * The spelling is deliberate and the obvious one does not work: LAMBDA ends
@@ -167,7 +172,25 @@ void greet_tick(void)
         return;
 
     case G_ALLO_WAIT:
-        if (sp0256_speak_idle()) st = G_GONG;
+        /* Both: the allophones finished, AND the DECtalk ring has actually
+         * drained.
+         *
+         * audio_mix_push_dectalk is documented single-producer -- core 1
+         * writes it, core 0 reads it -- and the gong below makes core 0 a
+         * second writer. dectalk_idle() means "nothing queued and nothing
+         * speaking", which does not mean core 1 has finished pushing its
+         * last samples; it can still be draining. Starting the gong then
+         * puts two writers on one head index.
+         *
+         * It showed up as a gong that was garbled on the first boot after a
+         * flash and clean after a reset -- the first boot being slower,
+         * with a cold XIP cache and DECtalk reading its dictionary out of
+         * flash, so core 1 lagged far enough to still be writing. Waiting
+         * for the ring to empty removes the overlap rather than hoping the
+         * timing stays lucky. */
+        if (sp0256_speak_idle() &&
+            audio_mix_dectalk_space() >= DECTALK_RING_NEARLY_EMPTY)
+            st = G_GONG;
         return;
 
     case G_GONG: {

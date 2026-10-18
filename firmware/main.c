@@ -22,6 +22,7 @@ static volatile float loop_us;
 #include "ls4_leds.h"
 
 void rom_hw_init(void);
+void rom_hw_debug(void);
 void led_hw_init(void);
 void rom_hw_poll(void);
 
@@ -110,6 +111,7 @@ int main(void)
                            (unsigned)(img[4] | (img[5] << 8)));
                 }
                 printf("  active slot: %d\n", ld_rom_active_slot());
+                rom_hw_debug();
                 {
                     unsigned calls, hits, rn, rat; const uint8_t *r;
                     ld_rom_select_stats(&calls, &hits, &r, &rn, &rat);

@@ -2077,10 +2077,33 @@ side to check against.
    The responder arms after the header read is over, and the next select
    disarms it again.
 
-   **So the ROM number cannot be matched in software.** It has to move into
-   the PIO: the responder must watch `&DFxx` writes itself and hold the
-   current number in a register, comparing against its own. That is a design
-   change to `rom_emu.pio`, not a tweak.
+   **That conclusion was wrong, and the measurement says so.** Moving the
+   select into a PIO interrupt also made it possible to time the thing
+   nobody had timed: a select arms a falling-edge interrupt on `/ROMEN`, and
+   the first edge with A15 high stops the clock. The answer is **17 to 20
+   µs** — the CPC leaves the better part of twenty microseconds between
+   `OUT (&DF00),n` and reading `&C000`. The old 4.43 µs main loop fitted
+   inside that four times over. **Timing was never the fault**, and the
+   argument above was confident, detailed and mistaken.
+
+   The interrupt earned its place anyway: `polls that found a FULL fifo`
+   went from 78 to **0**. The PIO's four-deep RX FIFO really was overflowing
+   and discarding cycles, which is what had been eating the odd allophone.
+
+   **The first real fault was in the DMA chain.** Both channels were given
+   `TRIGGER_SELF`. That is right for `ch_addr`, which nothing else triggers
+   and which must re-arm and wait on the PIO's RX DREQ. It is wrong for
+   `ch_data`: that one is triggered by `ch_addr` writing its read-address,
+   and on RP2350 a written `TRANS_COUNT` is a RELOAD value copied into the
+   live counter on every trigger, so a plain count of 1 already re-arms it.
+   With `TRIGGER_SELF` it re-triggered itself as well and, `read_increment`
+   being false, transferred the **same byte** again and again until the TX
+   FIFO filled. The console showed it exactly: **one byte served, `tx=4`**.
+
+   Fixed, the chain went from **1 byte served to 15**, and `tx` idles at 0.
+   Still not enough -- four selects produced fifteen bytes, under four each,
+   where a header read needs at least six. **Something still truncates the
+   response**, and that is where this stands.
 
    **`-DROM_HW_CPU_LOOP=ON` cannot be used against a live CPC**, which this
    step's own instructions got wrong. It hands the address to the main loop
