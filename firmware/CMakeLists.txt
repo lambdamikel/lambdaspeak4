@@ -48,6 +48,7 @@ add_executable(lambdaspeak4
     ${LS4}/src/ls4_proto.c
     ${LS4}/src/allophone_map.c
     ${LS4}/src/lambdadrum.c
+    ${LS4}/src/nrl.c
     ${LS4}/src/ls4_rtc.c
     ${LS4}/src/ls4_serial.c
     ${LS4}/src/rom_emu.c

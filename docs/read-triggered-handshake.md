@@ -198,3 +198,53 @@ in 16-sample chunks (~5 µs) rather than whole 256-sample buffers (~85 µs).
 * Stray reads during a getter change meaning.
 * (ii) breaks old software outright, hence the mode.
 * One control byte, from a table that has none spare.
+
+## |SAYSPO and |GETSPO: letter-to-sound, from the card
+
+`&E8` speaks a line of English through the SP0256; `&E9` hands the allophones
+back instead. Both take the text a byte at a time and act on a carriage
+return.
+
+The rules are NRL Report 7948 -- Elovitz, Johnson, McHugh and Shore, 1976, a
+US Government work -- reimplemented in `sp0256/src/nrl.c` from the report's
+own notation. That file already existed and was already shared verbatim with
+the Perfect Paul ][ Apple II card; it was simply never built into the firmware
+or reachable from the CPC. It is both now.
+
+**Why this is worth a control byte.** Amstrad's 1985 expression of the same
+rules, the SSA-1 driver's `|SAY`, is a relocatable Z80 blob that is not
+redistributable, so every CPC program wanting letter-to-sound has had to
+extract it from a driver the user owns -- `extract_nrl.sh` in the vector head
+repository exists for exactly that, and costs 6 KB in any program that carries
+the result. A card that already holds a clean implementation can just be asked.
+
+**`&E9` is where the read-triggered handshake earns its keep.** The reply is a
+count followed by that many allophones, and nothing times anything: each read
+of `&FBEE` advances the card by one byte through `ls4_proto_read_event()`,
+which is the same machinery an EEPROM download uses. The source of that stream
+used to be the drum store and nothing else; it is a pointer now, so the
+allophones travel the same path.
+
+On LambdaSpeak 3 this would have needed delays, because its CPLD held a byte
+and the ATmega could not learn that it had been taken.
+
+```basic
+10 OUT &FBEE,&E9
+20 a$="HELLO MICHAEL":FOR i=1 TO LEN(a$):OUT &FBEE,ASC(MID$(a$,i,1)):NEXT
+30 OUT &FBEE,13
+40 n=INP(&FBEE)
+50 FOR i=1 TO n:PRINT INP(&FBEE);:NEXT
+```
+
+Verified on the host by `sp0256/host/sayspo_test.c`, which drives the protocol
+exactly as a CPC would and compares the result with `say_rules` -- the same
+rules reached directly rather than through the protocol. Seven phrases, all
+identical.
+
+**One placement trap, and it cost a round.** The text collector has to sit with
+the other states that swallow every byte -- `ECHO`, `LED`, the upload stages --
+*above* the control-byte switch and the mode dispatch. Put below them it never
+sees a character: in an SP0256 mode every byte under 128 is an allophone, so
+"HELLO" was spoken as five allophones and the rules were handed an empty line.
+The symptom was a reply of 127 bytes all reading `BB2`, which is `&7F` and
+`&3F` -- the status byte, because no download had been set up at all.

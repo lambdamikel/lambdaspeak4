@@ -1,0 +1,48 @@
+/* |GETSPO over the protocol, on the host.  LambdaSpeak 4, GPL-3.
+ *
+ * Drives ls4_proto exactly as a CPC would -- control byte, text, carriage
+ * return, then one read per byte -- and prints what comes back. The point is
+ * to check the protocol path, not the rules: say_rules already exercises
+ * those, and this must agree with it.
+ */
+#include <stdio.h>
+#include <string.h>
+#include "ls4_proto.h"
+#include "allophone_map.h"
+
+static void send(const char *s)
+{
+    for (; *s; s++) ls4_proto_write((uint8_t)*s);
+    ls4_proto_write(13);                 /* the carriage return acts on it */
+}
+
+int main(int argc, char **argv)
+{
+    const char *text = argc > 1 ? argv[1] : "HELLO MICHAEL";
+    uint8_t n, i;
+
+    ls4_proto_reset();
+    ls4_proto_write(LS4_CB_SSA1_SP0);    /* any SP0256 mode will do */
+
+    ls4_proto_write(LS4_CB_GETSPO);
+    send(text);
+
+    /* The count comes first, and every read advances the card by one byte --
+       the read-triggered handshake, so no timing is involved anywhere. */
+    n = ls4_proto_status();
+    ls4_proto_read_event();
+    printf("\"%s\"\n  %u allophones:", text, n);
+
+    for (i = 0; i < n; i++) {
+        const uint8_t a = ls4_proto_status();
+        ls4_proto_read_event();
+        printf(" %s", ls4_allophones[a & 63].name);
+    }
+    putchar('\n');
+
+    if (ls4_proto_read_pending())
+        puts("  ERROR: the card still thinks a read is in progress");
+    else
+        puts("  stream closed cleanly");
+    return 0;
+}

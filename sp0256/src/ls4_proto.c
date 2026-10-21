@@ -1,6 +1,7 @@
 /* LambdaSpeak 4, GPL-3. */
 #include "ls4_proto.h"
 #include "sp0256_speak.h"
+#include "nrl.h"
 #include "allophone_map.h"
 #include "lambdadrum.h"
 #include "ls4_rtc.h"
@@ -97,7 +98,30 @@ static uint32_t up_off, up_end;
 static uint8_t  up_buf[LD_PAGE_BYTES];
 static unsigned up_fill;
 
+/*  The NRL rules, turning typed English into SP0256 allophones.
+ *
+ *  These are NRL Report 7948 (Elovitz, Johnson, McHugh and Shore, 1976), a US
+ *  Government work, reimplemented in nrl.c from the report's own notation.
+ *  Amstrad's 1985 expression of the same rules -- the SSA-1 driver's |SAY --
+ *  is a relocatable Z80 blob that is not ours to pass on, which is why every
+ *  program wanting letter-to-sound on a CPC has had to extract it from a
+ *  driver the user owns. A card that already holds a clean implementation can
+ *  simply be asked instead.
+ *
+ *  Two commands, because a caller may want either answer:
+ *    &E8  speak it   -- the allophones go straight to the synthesiser
+ *    &E9  hand it back -- the allophones are read back, count first, so the
+ *                       caller can do something else with them as well. The
+ *                       vector head needs this one: it drives the mouth
+ *                       shapes off the allophones, not off the sound.  */
+static uint8_t  nrl_pending;       /* 0 none, 1 speak it, 2 hand it back */
+static uint8_t  nrl_out[1 + 255];  /* count, then the allophones          */
+
 static uint32_t dl_off, dl_end;    /* download in progress, read back at &FBEE */
+/*  Where that download streams from. It used to be the drum store and nothing
+    else; |SAYSPO hands back a list of allophones the same way, through the
+    same read-triggered handshake, so the source became a pointer. */
+static const uint8_t *dl_src;
 
 static ls4_mode_t mode;
 static ls4_mode_t mode_before_led;
@@ -324,6 +348,8 @@ void ls4_proto_reset(void)
     up_fill = 0;
     handshake = 0;
     dl_off = dl_end = 0;
+    dl_src = ld_store();
+    nrl_pending = 0;
     get_state = GET_IDLE;
     /* Deliberately not ld_rom_init(): the slot-to-ROM-number map is
        configuration held in flash, and the CPC can only act on it during
@@ -371,6 +397,38 @@ void ls4_proto_write(uint8_t b)
 
     /* An upload owns the port completely while it runs: the payload can
        contain any byte, including what would otherwise be control bytes. */
+    /*  Collecting a line for the rules.
+     *
+     *  Up here with the other states that swallow every byte, and that
+     *  placement is the whole trick. It sat below, with the mode dispatch,
+     *  and never saw a character: in an SP0256 mode every byte under 128 is
+     *  an allophone, so "HELLO" was spoken as five allophones and the rules
+     *  were handed an empty line. The symptom was a reply of 127 bytes all
+     *  reading BB2 -- which is &7F and &3F, the status byte, because no
+     *  download had been set up at all.  */
+    if (nrl_pending) {
+        if (b == 13 || b == 10) {
+            size_t n;
+            text_buf[text_len] = 0;
+            n = nrl_text_to_al2(text_buf, nrl_out + 1, sizeof nrl_out - 1);
+            if (n > 255) n = 255;
+            if (nrl_pending == 1) {
+                size_t i;
+                for (i = 0; i < n; i++) sp0256_speak_push(nrl_out[1 + i]);
+            } else {
+                nrl_out[0] = (uint8_t)n;      /* the count comes first */
+                dl_src = nrl_out;
+                dl_off = 0;
+                dl_end = n + 1u;
+            }
+            text_len    = 0;
+            nrl_pending = 0;
+            return;
+        }
+        if (text_len < TEXT_MAX) text_buf[text_len++] = (char)b;
+        return;
+    }
+
     if (up_stage) {
         if (up_stage == 1) {
             up_start = b;
@@ -388,7 +446,8 @@ void ls4_proto_write(uint8_t b)
             if (up_end > LD_STORE_BYTES) up_end = LD_STORE_BYTES;
             up_fill  = 0;
             if (up_test == 2) {          /* &F7: read back, not write */
-                dl_off = up_off; dl_end = up_end; up_stage = 0;
+                dl_src = ld_store(); dl_off = up_off; dl_end = up_end;
+                up_stage = 0;
             } else {
                 up_stage = 3;
             }
@@ -464,6 +523,9 @@ void ls4_proto_write(uint8_t b)
         /* &C7 was LambdaSpeak 3's HAL 9000 quote, which this card does not
            want, so the byte pays for the short getter protocol instead. */
         case LS4_CB_HANDSHAKE: handshake = 1; return;
+
+        case LS4_CB_SAYSPO: text_len = 0; nrl_pending = 1; return;
+        case LS4_CB_GETSPO: text_len = 0; nrl_pending = 2; return;
 
         case 0xE7: set_lang = 0; return;      /* English  */
         case 0xE6: set_lang = 1; return;      /* Spanish  */
@@ -716,7 +778,7 @@ int ls4_proto_status_ald(uint8_t *busy, uint8_t *taken)
 uint8_t ls4_proto_status(void)
 {
     /* A download streams a byte per read, until the requested pages run out. */
-    if (dl_off < dl_end) return ld_store()[dl_off];
+    if (dl_off < dl_end) return dl_src[dl_off];
 
     /* A getter in progress owns the bus until its sequence has played out. */
     if (get_state != GET_IDLE) {

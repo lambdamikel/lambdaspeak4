@@ -36,6 +36,11 @@ typedef enum {
 #define LS4_CB_HANDSHAKE  0xC7   /* short getters: one command, one read    */
 #define LS4_CB_AMDRUM     0xE3
 #define LS4_CB_EPSON      0xEF
+/*  Letter-to-sound, from the card's own clean NRL implementation.
+    &E8 speaks the line; &E9 hands the allophones back, count first. */
+#define LS4_CB_SAYSPO     0xE8
+#define LS4_CB_GETSPO     0xE9
+
 #define LS4_CB_DECTALK    0xEE
 #define LS4_CB_FLUSH      0xDE   /* speak what is buffered now */
 #define LS4_CB_STOP       0xDF   /* asynchronous stop          */

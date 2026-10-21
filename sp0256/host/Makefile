@@ -6,7 +6,7 @@ OBJS = $(COMMON) render_wav.o
 OBJS2 = $(COMMON) ls4_proto.o allophone_map.o lambdadrum.o ls4_rtc.o ls4_serial.o ls4_serial_mode.o ls4_leds.o rom_emu.o cpc_stream.o
 OBJS3 = $(COMMON) ls4_proto.o allophone_map.o lambdadrum.o ls4_rtc.o ls4_serial.o ls4_serial_mode.o ls4_leds.o rom_emu.o drum_demo.o
 
-all: render_wav cpc_stream allo2dec drum_demo proto_test second_utterance say_rules
+all: render_wav cpc_stream allo2dec drum_demo proto_test second_utterance say_rules sayspo_test
 
 render_wav: $(OBJS)
 	$(CXX) -o $@ $(OBJS)
@@ -41,6 +41,10 @@ drum_demo.o: drum_demo.c ; $(CC) $(CFLAGS) -c -o $@ $<
 
 drum_demo: $(OBJS3)
 	$(CXX) -o $@ $(OBJS3) -lm
+
+sayspo_test.o: sayspo_test.c ; $(CC) $(CFLAGS) -c -o $@ $<
+sayspo_test: ls4_proto.o allophone_map.o lambdadrum.o ls4_rtc.o ls4_serial.o ls4_serial_mode.o ls4_leds.o rom_emu.o nrl.o $(COMMON) sayspo_test.o
+	$(CXX) -o $@ ls4_proto.o allophone_map.o lambdadrum.o ls4_rtc.o ls4_serial.o ls4_serial_mode.o ls4_leds.o rom_emu.o nrl.o $(COMMON) sayspo_test.o
 
 proto_test.o: proto_test.c ; $(CC) $(CFLAGS) -c -o $@ $<
 proto_test: ls4_proto.o allophone_map.o lambdadrum.o ls4_rtc.o ls4_serial.o ls4_serial_mode.o ls4_leds.o rom_emu.o $(COMMON) proto_test.o
