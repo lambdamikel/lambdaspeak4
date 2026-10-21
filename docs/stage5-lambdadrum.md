@@ -255,3 +255,54 @@ stays active. With the DR-660 kit that is `crash`: 44 pages at 16 kHz is
 1408 ms, and it measured **1410**. The same check on the synthesised tone reads
 415-418 against 416. Both would read half that if the output rate were wrong,
 which is the one error here that sounds plausible rather than broken.
+
+## The LambdaSpeak 3 demos, recovered
+
+The programs were on `cpc/lambda/midefseq2.dsk` in the LambdaSpeak 3 tree,
+together with the DR-660 kit they drive: `DRUMMER.BAS` and `DRUMMER2.BAS`,
+`DRUMLOAD.BAS`, and `SEQUENC2.BAS` -- "LambdaDrum BASIC Sequencer v2", a
+sixteen-step sequencer with eleven drum tracks and an SP0256 track. A sibling
+disk, `hidefseq1.dsk`, carries a higher-rate subset with `DRUMSEQ.BAS` and
+`SEQUENC1.BAS`.
+
+They are tokenised, so `tools/cpcbasic.py` was written to read them back.
+Two details in Locomotive BASIC's format cost the most time:
+
+* A variable reference is `0x02`-`0x0D`, then a two-byte slot BASIC fills in
+  at run time, then the name -- and the name carries no length. It ends at the
+  first byte with bit 7 set, and that byte is part of the name. So `pages` is
+  `70 61 67 65 F3`, where `F3` is `'s' | 0x80`. Read as plain ASCII the tail
+  looks like the operator `<=`.
+* `0x1C` is hexadecimal. `AA 20 1C FF 11` is `MEMORY &11FF`, not
+  `MEMORY 4607` -- and `&11FF` is just the value a program sets HIMEM to
+  before `LOAD`ing a 35 KB sample at `&1200`, which is what the sample demos
+  on `samples.dsk` do.
+
+`disk/src/DRUMMER.BAS` is the 2019 demo ported, with the page table remapped
+to the layout `tools/kitloader.py` produces. `disk/src/DRUM8.BAS` is the same
+instrument in note mode: eight channels, round-robin so a cymbal is never cut
+off, and no page arithmetic at all, because the card knows what each sample is.
+`disk/src/HAL.BAS` speaks the HAL 9000 lines through DECtalk, which is how
+LambdaSpeak 3 did it -- they were text in `HAL9000_defines.h`, never samples,
+which is why they need no kit uploaded.
+
+### A limit that had to be emulated, not just a formula
+
+`DRUMMER.BAS` sends `speed` = 5. Taken at face value that is 2500000/5 =
+500 kHz, and the pitch table above says 16 kHz needs about 156.
+
+Both are right. `speed` really is a delay in Timer 2 ticks and Timer 2 really
+ran at F_CPU/8 (`TCCR2B = 1 << CS21`), but the rate it asked for was often one
+the hardware could not reach: the sample byte came out of a 25LC1024 over SPI,
+one transaction per byte, in a polled loop. Below roughly `speed` 156 the delay
+stopped mattering and the loop ran flat out at about 16 kHz -- which is why the
+kit is recorded at 16 kHz, and why the demo calls itself a 16 kHz drum
+computer.
+
+Here the store is memory-mapped flash with no SPI transaction to slow it down,
+so `speed` 5 would have been taken literally and played every sample 32 times
+too fast: a click instead of a drum. The formula had been reimplemented
+faithfully and the limit that made it usable had not. `ld_trigger_legacy()` now
+saturates where LambdaSpeak 3 did, at `LD_LEGACY_TIMER_HZ / 156`, so the
+pitch table above describes speeds of 156 and up and real hardware gave one
+rate below that.

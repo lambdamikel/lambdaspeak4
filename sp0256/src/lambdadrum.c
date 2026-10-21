@@ -5,6 +5,9 @@
 /* LambdaSpeak 3's Timer 2 ran at F_CPU/8 = 20 MHz/8, and `speed` was the
    number of those ticks between samples. */
 #define LD_LEGACY_TIMER_HZ 2500000u
+/* What the 25LC1024 could actually sustain, one SPI transaction a byte:
+   the rate LambdaSpeak 3 reached whenever `speed` asked for more. */
+#define LD_LEGACY_MAX_HZ   (LD_LEGACY_TIMER_HZ / 156u)
 
 /* The calibrated mode's byte is Hz/125: one byte covers 125 Hz to 31875 Hz
    in steps small enough to be inaudible at the rates samples actually use. */
@@ -98,8 +101,38 @@ static void trigger(unsigned v, uint8_t start_page, uint8_t n_pages,
 void ld_trigger_legacy(unsigned voice, uint8_t start_page, uint8_t n_pages,
                        uint8_t speed)
 {
+    uint32_t hz;
+
     if (!speed) return;                    /* the 0 separator forbids it anyway */
-    trigger(voice, start_page, n_pages, LD_LEGACY_TIMER_HZ / speed, 255);
+
+    /*  LambdaSpeak 3's own ceiling, reproduced.
+     *
+     *  `speed` is a delay in Timer 2 ticks and Timer 2 ran at F_CPU/8 = 2.5 MHz
+     *  (lambdaspeak.c: TCCR2B = 1 << CS21), so the arithmetic below is right.
+     *  But the rate it asks for was often one the hardware could not reach:
+     *  the sample byte came out of a 25LC1024 over SPI, one transaction per
+     *  byte, inside a polled loop. Below about speed 156 the delay stopped
+     *  mattering and the loop simply ran flat out, at around 16 kHz -- which
+     *  is why the DR-660 kit is recorded at 16 kHz and why LambdaMikel's own
+     *  1999-era drum demo calls itself "An 8 Bit 16 kHz PCM Drum Computer".
+     *
+     *  That demo sends speed 5. Taken literally that is 500 kHz, and this
+     *  store is memory-mapped flash with no SPI transaction to slow it down,
+     *  so every sample would be played 32 times too fast -- a click instead of
+     *  a drum. The formula was faithfully reimplemented and the limit that
+     *  made it usable was not.
+     *
+     *  So the rate saturates where LambdaSpeak 3's did. The two meet at speed
+     *  156, 16026 Hz, which is presumably how the kit's rate was chosen in the
+     *  first place. Above that the delay dominates and the arithmetic stands;
+     *  below it, this is what the EEPROM could actually do.
+     *
+     *  The pitch-error table in docs/stage5-lambdadrum.md therefore describes
+     *  speeds of 156 and up. Below that, real hardware gave one rate.  */
+    hz = LD_LEGACY_TIMER_HZ / speed;
+    if (hz > LD_LEGACY_MAX_HZ) hz = LD_LEGACY_MAX_HZ;
+
+    trigger(voice, start_page, n_pages, hz, 255);
 }
 
 void ld_trigger_hz(unsigned voice, uint8_t start_page, uint8_t n_pages,
