@@ -1698,6 +1698,20 @@ buffer's direction pin and the RP2350's own pin directions change on adjacent
 instructions, so for about 7 ns the buffer is enabled towards the CPC while
 the chip's pins are still inputs. Brief and bounded, but it is real.
 
+## Ideas worth keeping
+
+**Ship with a second ROM pre-loaded.** There are four slots and the card
+only needs one for its own RSX driver. A second, loaded at the factory,
+would mean the thing does something interesting the moment it is plugged in
+-- the vector head, or `DKSPEECH.ROM` so a bare card can speak through a
+period driver with nothing else installed.
+
+**DSK emulation.** The card already answers the CPC bus, holds megabytes of
+flash, and takes files over USB. Presenting a disk image is a much bigger
+job than a ROM -- the FDC protocol rather than a read of a byte -- but the
+hardware underneath it is the hardware that already works, and it would make
+this a disk interface as well as a speech card.
+
 ## The next revision
 
 Three changes the first board has argued for, two of them by failing.

@@ -483,6 +483,9 @@ void cpc_bus_poll(void)
             last_mode = m;
             const bool ssa1 = (m == LS4_MODE_SSA1_SP0);
             const bool dk   = (m == LS4_MODE_DK_SP0);
+            /* DK'tronics ran their SP0256 from a 4 MHz crystal, not the
+               usual 3.12 -- 28% faster, and audibly so. */
+            audio_mix_set_sp0256_hz(dk ? 12820u : 10000u);
             for (uint i = 0; i < N_PORTS; i++) {
                 /* ports[] is { &FBEE, &FAEE, &FBFE } */
                 const bool own = (ssa1 || dk) ? ((i < 2) ? ssa1 : dk) : true;

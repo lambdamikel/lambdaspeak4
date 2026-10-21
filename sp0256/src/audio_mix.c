@@ -19,6 +19,24 @@
    sample. Under 1.0, so some output samples reuse the source sample. */
 #define SP0256_INC ((uint32_t)(((uint64_t)SP0256_SAMPLE_RATE << 16) / AUDIO_MIX_RATE))
 
+/* How fast the SP0256's own samples are played back, which is a property of
+ * the crystal the host card used rather than of the chip.
+ *
+ *     3.12 MHz / 2 / 156 = 10000 samples a second   -- the usual part
+ *     4.00 MHz / 2 / 156 = 12820                    -- DK'tronics
+ *
+ * DK'tronics clocked theirs at 4 MHz, which is 28% faster, and it is
+ * audible: the |SAY RSX out of DKSPEECH.ROM came out about thirty per cent
+ * too slow against the real thing. Arguably 3.12 MHz sounds better, but
+ * sounding like the hardware the software was written for matters more. */
+static volatile uint32_t sp_inc = SP0256_INC;
+
+void audio_mix_set_sp0256_hz(unsigned hz)
+{
+    if (!hz) hz = SP0256_SAMPLE_RATE;
+    sp_inc = (uint32_t)(((uint64_t)hz << 16) / AUDIO_MIX_RATE);
+}
+
 static uint16_t buf[2][BUF_SAMPLES];
 static int dma_a, dma_b, pacer;
 static uint audio_slice, audio_chan;
@@ -148,7 +166,7 @@ static inline int16_t dectalk_pop(void)
 /* One output sample of SP0256, interpolated from its 10 kHz stream. */
 static inline int16_t sp0256_pop(void)
 {
-    return sp0256_rs_next(&sp_rs, SP0256_INC, sp0256_speak_next_sample);
+    return sp0256_rs_next(&sp_rs, sp_inc, sp0256_speak_next_sample);
 }
 
 /* Filled in bounded chunks rather than a whole buffer at a time. A 256-sample
