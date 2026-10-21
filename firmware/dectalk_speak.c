@@ -89,3 +89,10 @@ bool dectalk_idle(void)
 {
     return !speaking && queue_is_empty(&line_queue);
 }
+
+/* How many lines are still waiting, not counting the one being spoken. Zero
+   while the last one is in progress, which is what greet.c overlaps on. */
+unsigned dectalk_queued(void)
+{
+    return (unsigned)queue_get_level(&line_queue);
+}

@@ -158,9 +158,33 @@ void greet_tick(void)
     }
 
     case G_SAY_WAIT:
-        /* Let the whole queue drain before handing over, so the two voices
-           do not end up talking across each other. */
-        if (dectalk_idle()) st = G_ALLO;
+        /*  Hand over once the LAST line has started, so the SP0256 voice comes
+         *  in over it. Deliberately overlapping, and it needs saying why,
+         *  because this used to try for the opposite.
+         *
+         *  It waited on dectalk_idle() and called that "let the whole queue
+         *  drain, so the two voices do not end up talking across each other".
+         *  That did not work, for the reason G_ALLO_WAIT below spells out:
+         *  dectalk_idle() means nothing queued and nothing speaking, which
+         *  does not mean core 1 has finished pushing its samples. So the
+         *  allophones already overlapped the tail -- further on a cold boot,
+         *  where core 1 lags with an empty XIP cache and a dictionary coming
+         *  off flash, and hardly at all on a warm one. Sequential by
+         *  intention, overlapping in practice, and unpredictably so.
+         *
+         *  Overlapping is the better behaviour: hearing DECtalk and the
+         *  SP0256 at once is a demonstration in itself, and it takes a couple
+         *  of seconds off the boot. So it is now chosen rather than suffered.
+         *  Waiting for the queue to empty -- not for playback to finish --
+         *  starts the allophones as the last line begins, which with a clock
+         *  fitted is the temperature.
+         *
+         *  This is safe where the gong is not. The allophones go through the
+         *  SP0256's own queue and the mixer sums the two sources; the gong
+         *  writes the DECtalk ring from core 0, which puts two writers on one
+         *  head index, and that is why G_ALLO_WAIT still waits for the ring
+         *  itself to drain.  */
+        if (dectalk_queued() == 0) st = G_ALLO;
         return;
 
     case G_ALLO:
