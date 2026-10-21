@@ -253,12 +253,24 @@ void cpc_bus_debug(void)
     if (gap_missed)
         printf("selected but never read upper: %u\n", (unsigned)gap_missed);
     printf("matched writes to our ports  : %u\n", (unsigned)write_count);
+    /* The byte this instant, and the byte the CPC would actually be handed.
+       They differed for the whole of the SSA-1 detection hunt: the FIFOs held
+       copies of the busy byte left over from the boot greeting. Printing both
+       is how that is seen rather than inferred. */
+    {
+        const uint8_t now = ls4_proto_status();
+        printf("status now: %02x (AND C0 = %02x, SSA-1 wants 80)   "
+               "queued in FIFOs: %02x%s\n",
+               now, now & 0xC0u, status_held,
+               status_primed ? "" : " (not primed)");
+    }
     for (uint i = 0; i < N_PORTS; i++) {
         uint sm = SM_READ0 + i;
-        printf("read SM %u (port %04x): pc=%u  rx=%u  tx=%u\n", sm, ports[i],
+        printf("read SM %u (port %04x): pc=%u  rx=%u  tx=%u%s\n", sm, ports[i],
                pio_sm_get_pc(pio, sm) ,
                pio_sm_get_rx_fifo_level(pio, sm),
-               pio_sm_get_tx_fifo_level(pio, sm));
+               pio_sm_get_tx_fifo_level(pio, sm),
+               (pio->ctrl & (1u << (SM_READ0 + i))) ? "" : "  [disabled]");
     }
     puts("is U4 driving its outputs?");
     pull_probe("/IORQ",  CPC_IORQ_PIN);
