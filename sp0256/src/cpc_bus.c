@@ -21,6 +21,7 @@
 #include "pico/time.h"
 #include "cpc_bus.pio.h"
 #include "hardware/timer.h"
+#include "hardware/sync.h"
 #include "audio_mix.h"
 #include "sp0256_speak.h"
 
@@ -843,40 +844,86 @@ void cpc_bus_poll(void)
     }
 }
 
-/*  Replay Roland in Space's detection handshake against ourselves.
-
-    The game writes an allophone and then reads the status twice, at about
-    4 us and about 25 us. Those are too tight to check by eye on a CPC and too
-    tight for the main loop to serve, so this walks the same timeline here and
-    prints what the CPC would have been handed. Expected:
-
-        idle   bf  -> &80      ~4 us   7f -> &40      ~25 us  3f -> &00  */
+/*  Replay Roland in Space's detection handshake against ourselves, in every
+ *  mode that answers it.
+ *
+ *  The game writes an allophone and reads the status twice, at about 4 us and
+ *  about 25 us. Those are too tight to judge on a CPC and too tight for the
+ *  main loop to serve, so this walks the same timeline here and prints what
+ *  the CPC would have been handed, for all four speech modes:
+ *
+ *      SSA-1 SP0    bf -> 7f -> 3f      masked  80 -> 40 -> 00
+ *      DK SP0       bf -> bf -> 3f              80 -> 80 -> 00   (bits swap)
+ *      SSA-1 Emu    80 -> 40 -> 00
+ *      DK Emu       40 -> 80 -> 00
+ *
+ *  It no longer queues an allophone. It used to, which perturbed the speech
+ *  core -- it left one sitting in the queue and the latch timestamp set -- and
+ *  that polluted a measurement the following day. The latch flag alone is
+ *  what the handshake turns on, so setting that is the whole of the setup, and
+ *  it is cleared again at the end.  */
 void cpc_bus_ald_test(void)
 {
-    uint8_t  busy, taken;
-    const uint8_t idle = ls4_proto_status();
+    static const struct { uint8_t cb; const char *name; } m[] = {
+        { LS4_CB_SSA1_SP0, "SSA-1 SP0" }, { LS4_CB_DK_SP0, "DK SP0"    },
+        { LS4_CB_SSA1_EMU, "SSA-1 Emu" }, { LS4_CB_DK_EMU, "DK Emu"    },
+    };
+    const uint8_t was = (uint8_t)ls4_proto_mode();
+    unsigned k;
 
-    if (!ls4_proto_status_ald(&busy, &taken)) {
-        puts("ald test: not in an SP0256 mode, nothing to test");
-        return;
+    puts("ald test -- Roland in Space's three reads, every mode that answers:");
+    puts("  mode        idle      +4 us     +25 us     (us measured)");
+
+    for (k = 0; k < sizeof m / sizeof m[0]; k++) {
+        uint8_t  busy, taken, idle, at4, at25;
+        uint32_t d4 = 0, d25 = 0;
+        int ok;
+
+        ls4_proto_write(m[k].cb);
+        if (!ls4_proto_status_ald(&busy, &taken)) {
+            printf("  %-10s does not answer the handshake\n", m[k].name);
+            continue;
+        }
+        idle = ls4_proto_status();
+
+        /*  Exactly what cpc_write_isr does, minus the FIFO work -- with
+         *  interrupts off and the real offsets measured.
+         *
+         *  Both were needed. Without them this reported DK SP0 failing with
+         *  3f where bf was wanted, because a USB completion interrupt from
+         *  the previous line's printf landed between the write and the 4 us
+         *  read and pushed it past the 12 us latch window. The firmware was
+         *  right and the harness was not, which is the sort of thing a test
+         *  should be able to tell you rather than leave you to guess. */
+        { const uint32_t ints = save_and_disable_interrupts();
+          const uint32_t t0 = time_us_32();
+          sp0256_speak_note_ald_at(t0);
+          busy_wait_us(4);
+          d4   = time_us_32() - t0;
+          at4  = ls4_proto_status();
+          busy_wait_us(21);
+          d25  = time_us_32() - t0;
+          at25 = ls4_proto_status();
+          restore_interrupts(ints); }
+        sp0256_ald_pending = 0u;            /* leave nothing behind */
+
+        /* The DK modes carry SBY and /LRQ the other way round, so the byte a
+           DK probe wants differs -- it tests bit 7 on its own, not &C0. */
+        ok = (m[k].cb == LS4_CB_SSA1_SP0 || m[k].cb == LS4_CB_SSA1_EMU)
+           ? ((idle & 0xC0u) == 0x80u && (at4 & 0xC0u) == 0x40u
+                                     && (at25 & 0xC0u) == 0x00u)
+           : (!(idle & 0x80u) && (at4 & 0x80u) && !(at25 & 0x80u));
+
+        printf("  %-10s %02x        %02x (+%2u)  %02x (+%2u)  %s\n",
+               m[k].name, idle, at4, (unsigned)d4, at25, (unsigned)d25,
+               ok ? "ok" : "FAIL");
     }
 
-    /* Exactly what cpc_write_isr does, minus the FIFO work. */
-    sp0256_speak_note_ald_at(time_us_32());
-    sp0256_speak_push(0);                /* allophone 0, as the game writes */
-
-    busy_wait_us(4);
-    const uint8_t at4 = ls4_proto_status();
-    busy_wait_us(21);
-    const uint8_t at25 = ls4_proto_status();
-
-    printf("ald test, Roland in Space's three reads:\n");
-    printf("  idle      : %02x  AND C0 = %02x  want 80  %s\n",
-           idle, idle & 0xC0u, (idle  & 0xC0u) == 0x80u ? "ok" : "FAIL");
-    printf("  +4 us     : %02x  AND C0 = %02x  want 40  %s\n",
-           at4,  at4  & 0xC0u, (at4   & 0xC0u) == 0x40u ? "ok" : "FAIL");
-    printf("  +25 us    : %02x  AND C0 = %02x  want 00  %s\n",
-           at25, at25 & 0xC0u, (at25  & 0xC0u) == 0x00u ? "ok" : "FAIL");
+    ls4_proto_write(was == LS4_MODE_SSA1_SP0 ? LS4_CB_SSA1_SP0 :
+                    was == LS4_MODE_DK_SP0   ? LS4_CB_DK_SP0   :
+                    was == LS4_MODE_SSA1_EMU ? LS4_CB_SSA1_EMU :
+                    was == LS4_MODE_DK_EMU   ? LS4_CB_DK_EMU   : LS4_CB_SSA1_SP0);
+    printf("  (mode restored to %u)\n", (unsigned)ls4_proto_mode());
 }
 
 uint32_t cpc_bus_writes(void) { return write_count; }

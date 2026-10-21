@@ -594,6 +594,9 @@ void ls4_proto_write(uint8_t b)
        CPC has stopped writing. */
     if (mode_is_allo_emu(mode)) {
         allo_dirty = 1;          /* the tick stamps it; this layer has no clock */
+        /* It has arrived; allo_buf can answer for it from here on. The SP0
+           modes clear this in sp0256_speak_push() for the same reason. */
+        sp0256_ald_pending = 0u;
         allo_buf[allo_len++] = (uint8_t)(b & 0x3F);
         if (allo_len == ALLO_MAX) speak_allophones();
         return;
@@ -701,6 +704,10 @@ int ls4_proto_status_ald(uint8_t *busy, uint8_t *taken)
         *busy = (uint8_t)(SP0_FLOAT | 0x40u); *taken = SP0_FLOAT; return 1;
     case LS4_MODE_DK_SP0:
         *busy = (uint8_t)(SP0_FLOAT | 0x80u); *taken = SP0_FLOAT; return 1;
+    /* The emulation modes answer the same handshake, with no floating bits:
+       LambdaSpeak 3 drove these from a port it held at zero. */
+    case LS4_MODE_SSA1_EMU: *busy = 0x40u; *taken = 0x00u; return 1;
+    case LS4_MODE_DK_EMU:   *busy = 0x80u; *taken = 0x00u; return 1;
     default:
         return 0;
     }
@@ -726,15 +733,37 @@ uint8_t ls4_proto_status(void)
         return (uint8_t)(SP0_FLOAT | (sby ? 0x80 : 0) | (lrq_low ? 0 : 0x40));
     case LS4_MODE_DK_SP0:
         return (uint8_t)(SP0_FLOAT | (sby ? 0x40 : 0) | (lrq_low ? 0 : 0x80));
-    /* The emulation modes are polled through the same port by the same
-       software, so they report the same bits -- driven by DECtalk, and by a
-       buffer that can always take another allophone until it is full. */
-    case LS4_MODE_SSA1_EMU:
-        return (uint8_t)((ls4_speak_idle() && !allo_len ? 0x80 : 0) |
-                         (allo_len < ALLO_MAX ? 0 : 0x40));
-    case LS4_MODE_DK_EMU:
-        return (uint8_t)((ls4_speak_idle() && !allo_len ? 0x40 : 0) |
-                         (allo_len < ALLO_MAX ? 0 : 0x80));
+    /*  The emulation modes are polled through the same port by the same
+        software, so they report the same three states -- and they have to,
+        because Roland in Space's detection is three reads inside 25 us
+        whichever synthesiser is behind the port:
+
+            idle                 &80   nothing written, nothing speaking
+            just written         &40   the latch holds an allophone
+            latch taken          &00   speaking, and able to take another
+
+        LambdaSpeak 3 used exactly these values here too; see
+        ls199hardware.h's speech_idle_loadme / speech_busy /
+        speech_speaking_loadme, which set no low bits at all -- unlike the SP0
+        modes above, where the unused bits float high on the real part.
+
+        The latch state cannot come from DECtalk or from allo_buf, because the
+        write reaches neither until the main loop has run. It comes from the
+        interrupt that saw the write, the same source the SP0 modes use. */
+    case LS4_MODE_SSA1_EMU: {
+        const int latch = sp0256_ald_latch_active();
+        const int idle  = !latch && !sp0256_ald_outstanding()
+                          && ls4_speak_idle() && !allo_len;
+        return (uint8_t)((idle ? 0x80 : 0) |
+                         ((latch || allo_len >= ALLO_MAX) ? 0x40 : 0));
+    }
+    case LS4_MODE_DK_EMU: {
+        const int latch = sp0256_ald_latch_active();
+        const int idle  = !latch && !sp0256_ald_outstanding()
+                          && ls4_speak_idle() && !allo_len;
+        return (uint8_t)((idle ? 0x40 : 0) |
+                         ((latch || allo_len >= ALLO_MAX) ? 0x80 : 0));
+    }
     case LS4_MODE_DECTALK:
     case LS4_MODE_EPSON:
         /* LambdaSpeak 3's native modes use 32 for READY, 0 for BUSY. */

@@ -56,6 +56,9 @@ static inline void sp0256_speak_note_ald_at(uint32_t now_us)
 }
 int sp0256_speak_lrq(void);
 int sp0256_speak_lrq_nolatch(void);
+/* The latch state, for the emulation modes, which do not use the queue. */
+int sp0256_ald_latch_active(void);
+int sp0256_ald_outstanding(void);
 int sp0256_speak_sby(void);
 
 #ifdef __cplusplus

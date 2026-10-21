@@ -123,6 +123,21 @@ int sp0256_speak_lrq_nolatch(void)
     return (sp0256_getStatus() & LRQ_READY) ? 1 : 0;
 }
 
+/*  Is the ALD latch busy, and is a write still on its way to the queue?
+ *
+ *  Exposed because the DECtalk-based emulation modes need the same two
+ *  answers. They do not go through the allophone queue at all -- they buffer
+ *  into ls4_proto's allo_buf and speak through DECtalk -- but the CPC polls
+ *  them through the same port with the same three-read handshake, so they need
+ *  the same notion of "written microseconds ago" that the queue cannot give. */
+int sp0256_ald_latch_active(void)
+{
+    return (sp0256_ald_seen &&
+            (time_us_32() - sp0256_ald_us) < SP0256_ALD_LATCH_US) ? 1 : 0;
+}
+
+int sp0256_ald_outstanding(void) { return sp0256_ald_pending ? 1 : 0; }
+
 int sp0256_speak_sby(void)
 {
     /*  A chip that was handed an allophone microseconds ago is not in
