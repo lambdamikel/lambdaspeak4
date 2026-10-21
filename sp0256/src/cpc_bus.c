@@ -20,6 +20,7 @@
 #include "hardware/irq.h"
 #include "pico/time.h"
 #include "cpc_bus.pio.h"
+#include "hardware/timer.h"
 #include "audio_mix.h"
 #include "sp0256_speak.h"
 
@@ -35,6 +36,24 @@ static volatile bool     status_primed;
 /* Bumped whenever the write ISR primes the FIFOs, so the main loop can tell
    that it did and not undo it with a byte computed before the write. */
 static volatile uint32_t ald_gen;
+/* The busy byte, worked out by the main loop so the ISR does not have to call
+   into ls4_proto for it. 0 means "no SP0256 mode, leave the FIFOs alone". */
+static volatile uint8_t  ald_busy_byte;
+/* ...and the byte for once the latch has been taken, served by the alarm. */
+static volatile uint8_t  ald_taken_byte;
+static int ald_alarm = -1;
+/* How long the handler takes to get that byte into the FIFOs. The SSA-1
+   handshake reads about 4 us after the write, so this is the number that
+   decides whether a game hears anything, and it is worth watching rather
+   than inferring from a trace that holds only the first few events. */
+static volatile uint32_t pri_last, pri_min = 0xFFFFFFFFu, pri_max, pri_n, pri_late;
+/* Reads answered out of an empty TX FIFO, which serve the address instead of
+   the status byte. The PIO reports what it served, and anything above 0xFF
+   could only have come from `pull noblock` falling back to X. */
+static volatile uint32_t rd_starved;
+/* Reads of a port the current mode does not answer on -- a foreign ROM
+   polling its own hardware. Counted, not traced. */
+static volatile uint32_t rd_foreign;
 
 /*  A trace of the first speech-port events after boot, with microsecond
     timestamps and the status byte standing in the FIFOs at the time.
@@ -44,10 +63,10 @@ static volatile uint32_t ald_gen;
     This records the sequence itself, which is the only way to tell "the game
     never asked" from "it asked and we answered wrongly". */
 #define TRC_N 64
-static struct { uint32_t us; char kind; uint8_t val; uint8_t port; } trc[TRC_N];
+static struct { uint32_t us; char kind; uint16_t val; uint8_t port; } trc[TRC_N];
 static volatile uint32_t trc_n;
 
-static inline void trc_put(char kind, uint8_t val, uint8_t port)
+static inline __attribute__((always_inline)) void trc_put(char kind, uint16_t val, uint8_t port)
 {
     const uint32_t n = trc_n;
     if (n >= TRC_N) return;
@@ -57,6 +76,7 @@ static inline void trc_put(char kind, uint8_t val, uint8_t port)
 }
 
 void cpc_bus_trace_clear(void) { trc_n = 0; }
+
 
 #define SM_WRITE 0
 #define SM_READ0 1
@@ -202,7 +222,96 @@ static void __isr romen_isr(void)
     gpio_set_irq_enabled(ROM_ROMEN_PIN, GPIO_IRQ_EDGE_FALL, false);
 }
 
-static void __isr cpc_write_isr(void)
+/*  Put one byte in front of every read state machine this mode owns.
+ *
+ *  In RAM and calling nothing: both callers are interrupts answering to a
+ *  CPC that reads 4 us after it writes. Reads the main loop has not collected
+ *  yet are drained first, because clearing takes the RX FIFO with it and
+ *  those are the very reads the handshake is made of. */
+/*  The whole critical section, and nothing else in it.
+ *
+ *  Three register writes: empty this one state machine's FIFO and put one
+ *  byte in it. That is all the CPC's next read can consume, and the main loop
+ *  tops the rest up within a pass.
+ *
+ *  The budget is brutal. The write watcher reports a write when /WR rises,
+ *  and the I/O cycle of the IN A,(C) that follows an OUT (C),A begins about
+ *  2 us later -- measured on the bench at 2 us flat, against a prime that
+ *  also took 2 us. The state machine pulls its byte at the START of the read
+ *  cycle, so losing by a hair means it serves the byte from before the write
+ *  and the game reads "nothing reacted". That was the coin toss behind a
+ *  first run being silent and a second speaking.
+ *
+ *  So everything that is not those three writes -- the other ports, the
+ *  trace, the statistics -- happens afterwards, in prime_rest().  */
+static void __not_in_flash_func(prime_one)(uint sm, uint8_t byte)
+{
+    pio_sm_clear_fifos(pio, sm);
+    pio_sm_put(pio, sm, byte);
+}
+
+/* The rest of the work, off the critical path: the mirror port, the stale
+   bytes, and the reads the main loop had not collected. */
+static void __not_in_flash_func(prime_rest)(uint skip_sm, uint8_t byte)
+{
+    for (uint k = 0; k < N_PORTS; k++) {
+        const uint sm = SM_READ0 + k;
+        if (!(pio->ctrl & (1u << sm))) continue;
+        if (sm != skip_sm) {
+            while (!pio_sm_is_rx_fifo_empty(pio, sm))
+                trc_put('R', (uint16_t)pio_sm_get(pio, sm), (uint8_t)k);
+            pio_sm_clear_fifos(pio, sm);
+        }
+        while (!pio_sm_is_tx_fifo_full(pio, sm)) pio_sm_put(pio, sm, byte);
+    }
+    status_held   = byte;
+    status_primed = true;
+    ald_gen++;
+}
+
+static void __not_in_flash_func(prime_reads)(uint8_t byte)
+{
+    for (uint k = 0; k < N_PORTS; k++) {
+        if (!(pio->ctrl & (1u << (SM_READ0 + k)))) continue;
+        const uint sm = SM_READ0 + k;
+        while (!pio_sm_is_rx_fifo_empty(pio, sm)) {
+            trc_put('R', (uint16_t)pio_sm_get(pio, sm), (uint8_t)k);
+        }
+        pio_sm_clear_fifos(pio, sm);
+        while (!pio_sm_is_tx_fifo_full(pio, sm)) pio_sm_put(pio, sm, byte);
+    }
+    status_held   = byte;
+    status_primed = true;
+    ald_gen++;
+}
+
+/*  The latch has been held long enough; report it taken.
+ *
+ *  This is the third of Roland in Space's three reads, and it used to be left
+ *  to the main loop's change detection. That worked when the loop happened to
+ *  come round in time and not when it did not -- the game was silent on a
+ *  first run and spoke on a second or third, with the only difference being
+ *  how warm things were. A hardware alarm is not a race. */
+static void __isr __not_in_flash_func(ald_alarm_isr)(void)
+{
+    timer_hw->intr = 1u << ald_alarm;          /* acknowledge */
+    const uint8_t taken = ald_taken_byte;
+    if (taken) { prime_reads(taken); trc_put('L', taken, 0); }
+}
+
+/*  In RAM, not flash, and this is not an optimisation.
+ *
+ *  Measured on hardware: 18 us between seeing a speech-port write and getting
+ *  the busy byte into the read FIFOs. The SSA-1 handshake gives us 4. The path
+ *  is two cold cross-unit calls and some PIO register work -- nothing, in
+ *  cycles -- but it runs from flash through an XIP cache that core 1 is
+ *  thrashing with DECtalk, and after a couple of hundred seconds of gameplay
+ *  none of it is resident. IRQ priority was not the problem; PIO2_IRQ_0 is
+ *  already at 0x40, above the GPIO bank's 0x80.
+ *
+ *  It also explains why the ROM path has always been marginal: the CPC asks
+ *  for the byte 17 us after the select, against an ISR that took 18.  */
+static void __isr __not_in_flash_func(cpc_write_isr)(void)
 {
     while (!pio_sm_is_rx_fifo_empty(wpio, SM_WRITE)) {
         const uint32_t w    = pio_sm_get(wpio, SM_WRITE);
@@ -239,23 +348,59 @@ static void __isr cpc_write_isr(void)
            latch is full, and put the busy byte where the next read will find
            it. The main loop still owns the steady state, and takes over
            when the latch window expires about 12 us from now. */
+        /* Every I/O cycle aimed at one of our ports, whatever its
+           direction, so the trace can show a write that arrived with control
+           bits we did not expect instead of silently not showing it:
+             W = write (what we act on)   r = read   i = /IORQ high  */
+        for (uint i = 0; i < N_PORTS; i++) {
+            if (addr != ports[i]) continue;
+            /* Only ports this mode answers on. A background ROM polls the
+               port it owns on every frame flyback -- DKSPEECH.ROM reads
+               &FBFE 50 times a second whether or not we are in a DK mode --
+               and logging those filled all 64 slots in 1.3 seconds, so the
+               detection events this trace exists for were pushed out before
+               anyone could read them. In SSA-1 mode they are not even ours
+               to answer: SM 3 is disabled. */
+            if ((iorq || wr)) {
+                if (pio->ctrl & (1u << (SM_READ0 + i)))
+                    trc_put(iorq ? 'i' : 'r', (uint8_t)(w & 0xFFu), (uint8_t)i);
+                else
+                    rd_foreign++;
+            }
+            break;
+        }
+
         if (!iorq && !wr) {
             for (uint i = 0; i < N_PORTS; i++) {
                 if (addr != ports[i]) continue;
-                uint8_t busy;
-                trc_put('W', (uint8_t)(w & 0xFFu), (uint8_t)i);
-                if (ls4_proto_status_ald(&busy)) {
-                    sp0256_speak_note_ald();
-                    for (uint k = 0; k < N_PORTS; k++) {
-                        uint sm = SM_READ0 + k;
-                        pio_sm_clear_fifos(pio, sm);
-                        while (!pio_sm_is_tx_fifo_full(pio, sm))
-                            pio_sm_put(pio, sm, busy);
-                    }
-                    status_held   = busy;
-                    status_primed = true;
-                    ald_gen++;
+                const uint8_t  busy = ald_busy_byte;
+                const uint32_t t0   = time_us_32();
+                if (busy) {
+                    /* Order matters. The latch flag first, because it is what
+                       makes every later recomputation of the status agree
+                       with what goes into the FIFOs. Then the one state
+                       machine the CPC is about to read, and nothing else
+                       until that is done. */
+                    sp0256_speak_note_ald_at(t0);
+                    prime_one(SM_READ0 + i, busy);
+                    /* Armed by writing the register, not through the SDK: that
+                       call lives in flash, which is exactly what this handler
+                       cannot afford. */
+                    if (ald_alarm >= 0)
+                        timer_hw->alarm[ald_alarm] =
+                            timer_hw->timerawl + SP0256_ALD_LATCH_US;
+                    const uint32_t d = time_us_32() - t0;   /* measure HERE */
+                    prime_rest(SM_READ0 + i, busy);
+                    /* Tracing is instrumentation, so it waits its turn. */
+                    trc_put('W', (uint8_t)(w & 0xFFu), (uint8_t)i);
                     trc_put('P', busy, (uint8_t)i);
+                    pri_last = d;
+                    if (d < pri_min) pri_min = d;
+                    if (d > pri_max) pri_max = d;
+                    if (d >= 4u)     pri_late++;
+                    pri_n++;
+                } else {
+                    trc_put('W', (uint8_t)(w & 0xFFu), (uint8_t)i);
                 }
                 break;
             }
@@ -316,7 +461,13 @@ void cpc_bus_debug(void)
        They differed for the whole of the SSA-1 detection hunt: the FIFOs held
        copies of the busy byte left over from the boot greeting. Printing both
        is how that is seen rather than inferred. */
-    printf("uptime: %u ms\n", (unsigned)(time_us_32() / 1000u));
+    printf("uptime: %u ms   latch alarm: %d\n",
+           (unsigned)(time_us_32() / 1000u), ald_alarm);
+    if (pri_n)
+        printf("write -> busy byte in FIFO  : last %u us, min %u, max %u"
+               "   (%u primed, %u took 4 us or more -- the SSA-1 budget)\n",
+               (unsigned)pri_last, (unsigned)pri_min, (unsigned)pri_max,
+               (unsigned)pri_n, (unsigned)pri_late);
     {
         const uint8_t now = ls4_proto_status();
         printf("status now: %02x (AND C0 = %02x, SSA-1 wants 80)   "
@@ -350,16 +501,24 @@ void cpc_bus_debug(void)
         const unsigned n = plog_i < PLOG_N ? plog_i : PLOG_N;
         {
         const uint32_t n = trc_n < TRC_N ? trc_n : TRC_N;
-        printf("speech-port trace (%u event%s, W=write P=ISR primed "
+        if (rd_foreign)
+        printf("reads of ports this mode ignores: %u  (a foreign ROM polling "
+               "its own port)\n", (unsigned)rd_foreign);
+    if (rd_starved)
+        printf("reads answered from an EMPTY fifo: %u  (served the address, "
+               "not the status)\n", (unsigned)rd_starved);
+    printf("speech-port trace (%u event%s, W=write P=ISR primed "
                "R=read):\n", (unsigned)n, n == 1 ? "" : "s");
         if (!n) puts("  nothing -- the CPC has not touched a speech port");
         for (uint32_t k = 0; k < n; k++) {
             const uint32_t d = k ? trc[k].us - trc[k - 1].us : 0;
-            printf("  %8u ms  +%-7u us  %c  %04x  %02x",
+            printf("  %8u ms  +%-7u us  %c  %04x  %04x",
                    (unsigned)(trc[k].us / 1000u), (unsigned)d,
                    trc[k].kind, ports[trc[k].port], trc[k].val);
             if (trc[k].kind == 'R')
-                printf("  AND C0 = %02x", trc[k].val & 0xC0u);
+                printf("  AND C0 = %02x%s", trc[k].val & 0xC0u,
+                       trc[k].val > 0xFFu ? "   <- EMPTY FIFO, served the "
+                                            "address" : "");
             puts("");
         }
     }
@@ -457,6 +616,18 @@ void cpc_bus_init(void)
        hands a buffer back and does not care about a microsecond. */
     irq_set_priority(PIO2_IRQ_0, 0x40);
     irq_set_enabled(PIO2_IRQ_0, true);
+
+    /* One hardware alarm, for releasing the ALD latch on time. Claimed so
+       nothing else takes it, then driven by register and serviced here --
+       the SDK's own alarm path is flash-resident and this runs against the
+       CPC's 25 us. */
+    ald_alarm = hardware_alarm_claim_unused(false);
+    if (ald_alarm >= 0) {
+        hw_set_bits(&timer_hw->inte, 1u << ald_alarm);
+        irq_set_exclusive_handler(TIMER0_IRQ_0 + ald_alarm, ald_alarm_isr);
+        irq_set_priority(TIMER0_IRQ_0 + ald_alarm, 0x40);
+        irq_set_enabled(TIMER0_IRQ_0 + ald_alarm, true);
+    }
 
     /* One read responder per port address, jmp_pin on /IORQ. */
     for (uint i = 0; i < N_PORTS; i++) {
@@ -596,12 +767,13 @@ void cpc_bus_poll(void)
     for (uint i = 0; i < N_PORTS; i++) {
         uint sm = SM_READ0 + i;
         while (!pio_sm_is_rx_fifo_empty(pio, sm)) {
-            (void)pio_sm_get(pio, sm);
+            const uint16_t served = (uint16_t)pio_sm_get(pio, sm);
             /* Which port, not just that a read happened: we answer three
                and a real SSA-1 answers one, so a probe that checks for
                something at &FBEE and nothing at &FBFE would fail here. */
             plog_put((uint16_t)(0x200u | i));
-            trc_put('R', status_held, (uint8_t)i);
+            trc_put('R', served, (uint8_t)i);
+            if (served > 0xFFu) rd_starved++;
             ls4_proto_read_event();
             act_blip(false);
         }
@@ -641,6 +813,11 @@ void cpc_bus_poll(void)
      * immediately. The RX drain above has already run, so at worst one
      * cosmetic activity blip is lost.
      */
+    {   /* Keep the interrupts' copies current; they must not call out. */
+        uint8_t b, t;
+        if (ls4_proto_status_ald(&b, &t)) { ald_busy_byte = b; ald_taken_byte = t; }
+        else                              { ald_busy_byte = 0; ald_taken_byte = 0; }
+    }
     const uint32_t gen0 = ald_gen;
     uint8_t status = ls4_proto_status();
     if (ald_gen != gen0) {
@@ -655,6 +832,7 @@ void cpc_bus_poll(void)
         status_primed = false;        /* the deep copies are gone; re-prime */
     } else {
         const bool changed = !status_primed || status != status_held;
+        if (changed) trc_put('M', status, 0);   /* main loop reloaded them */
         for (uint i = 0; i < N_PORTS; i++) {
             uint sm = SM_READ0 + i;
             if (changed) pio_sm_clear_fifos(pio, sm);
@@ -675,16 +853,16 @@ void cpc_bus_poll(void)
         idle   bf  -> &80      ~4 us   7f -> &40      ~25 us  3f -> &00  */
 void cpc_bus_ald_test(void)
 {
-    uint8_t  busy;
+    uint8_t  busy, taken;
     const uint8_t idle = ls4_proto_status();
 
-    if (!ls4_proto_status_ald(&busy)) {
+    if (!ls4_proto_status_ald(&busy, &taken)) {
         puts("ald test: not in an SP0256 mode, nothing to test");
         return;
     }
 
     /* Exactly what cpc_write_isr does, minus the FIFO work. */
-    sp0256_speak_note_ald();
+    sp0256_speak_note_ald_at(time_us_32());
     sp0256_speak_push(0);                /* allophone 0, as the game writes */
 
     busy_wait_us(4);

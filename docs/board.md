@@ -2448,3 +2448,91 @@ failure looked the way it did on the bench -- one write, and no second one:
 stage 2 failed, the DK probe bailed on its own first read against a port that
 SSA-1 mode correctly leaves high-impedance, and the game gave up.
 
+
+### Why Roland in Space took five goes to fix
+
+The handshake from the disassembly was right the first time, and the firmware
+reported the right bytes the first time -- `'h'` on the console said so at
+every stage of this. What was wrong was *when* the CPC got them, and that
+turned out to be four separate defects stacked on one root cause. Each one
+hid the next, and none was deducible from the symptom, which never varied:
+first run silent, second or third run speaks.
+
+The root cause, in one line: **`SBY` was derived from the allophone queue, and
+the allophone queue is filled by the main loop.**
+
+1. **18 µs to prime the FIFO.** The write interrupt put the busy byte in the
+   read FIFOs, but the path ran from flash through an XIP cache that core 1
+   thrashes with DECtalk, and after a few hundred seconds of gameplay none of
+   it was resident. The SSA-1 budget is 4 µs. Fixed by moving the handler and
+   everything it calls into RAM, and inlining the one cross-unit call so no
+   veneer in flash remained. 18 µs became 1-2.
+
+   This was also why the symptom moved around: each run left the path warmer,
+   so a second or third attempt could win.
+
+2. **2 µs is still a coin toss.** The watcher reports a write when `/WR`
+   rises; the I/O cycle of the `IN A,(C)` after an `OUT (C),A` begins about
+   2 µs later, and the state machine pulls its byte at the *start* of that
+   cycle. Fixed by cutting the critical section to three register writes --
+   clear one state machine's FIFO, put one byte in it -- and doing the mirror
+   port, the stale bytes, the trace and the statistics afterwards. 2 µs
+   became 0.
+
+3. **The main loop called the chip idle, 2 µs after it was handed an
+   allophone.** `SBY` came from the queue, the queue is filled by the main
+   loop from the watcher's ring, and the write had not got there yet. So the
+   main loop computed the idle byte, found it differed from what the
+   interrupt had just written, and overwrote it. Fixed with a latch window:
+   for 12 µs after an ALD write the chip reports busy whatever the queue
+   says, which is what the real part does anyway.
+
+4. **The gap is not 12 µs.** Measured, the allophone took **43 µs** to get
+   from the ring into the queue. So when the alarm released the latch the
+   main loop said "idle" again and clobbered the third byte. Fixed with an
+   explicit *written but not yet queued* flag, set by the interrupt that sees
+   the write and cleared by the queue push itself -- a handshake rather than
+   a timeout, which is the difference between this fix and the one before it.
+
+The trace is what made each layer visible, and three additions to it did the
+work. The `W`->`P` latency figure exposed the flash problem. Making the PIO
+report the byte it actually served -- one instruction, the last free slot in
+pio0 -- exposed stage 2 being handed `bf`; before that every read in the
+trace was showing what the firmware *believed*, not what the CPC received,
+and those two had been diverging the whole time. An `M` marker on main-loop
+reloads exposed the overwrite in point 4, which was otherwise invisible: the
+alarm was doing its job correctly and being undone 6 µs later.
+
+Two lessons worth keeping. Instrumentation that reports intent rather than
+outcome will confirm whatever you already believe -- the first version of
+this trace agreed with the firmware at every step while the CPC was getting
+something else. And a 50 Hz background poll from an unrelated ROM
+(`DKSPEECH.ROM` reads `&FBFE` on every frame flyback, whether or not we are
+in a DK mode) filled all 64 trace slots in 1.3 seconds and flushed the
+evidence before it could be read, which cost two rounds on its own.
+
+The working sequence, first attempt:
+
+```
+  +8    R  fbee  00bf  AND C0 = 80    stage 1
+  +0    P  fbee  007f                 primed, 0 us
+  +11   R  fbee  007f  AND C0 = 40    stage 2
+  +2    R  fbee  003f  AND C0 = 00    stage 3
+  +1017 W  fbee  001a                 a real allophone: detected
+```
+
+### Still open: the read FIFOs do run dry
+
+`pull noblock` on an empty TX FIFO is `MOV OSR, X`, and X holds the sampled
+address -- so an underrun does not stall, it quietly serves `&EE` for
+`&FBEE`. The counter says it happens: 236 times during one run of Roland,
+all inside the game's tight polling loop rather than in the detection. It
+appears to be harmless there (`&EE` masks to `&C0`, which a wait-for-ready
+loop simply treats as "not yet"), but it is luck, not design.
+
+The proper fix is to stop pre-loading the byte and have the state machine
+fetch it during the bus cycle, the way the ROM responder already does: push
+to request, DMA supplies, pull, drive. That needs two instructions pio0 does
+not have -- it is full, 32 of 32 -- so it means moving the read responders to
+pio1, which is free. Worth doing before trusting this on games that poll
+harder than Roland does.

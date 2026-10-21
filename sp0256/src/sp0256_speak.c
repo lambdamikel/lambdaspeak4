@@ -14,6 +14,7 @@ static inline uint32_t time_us_32(void)
     clock_gettime(CLOCK_MONOTONIC, &ts);
     return (uint32_t)(ts.tv_sec * 1000000u + (uint32_t)(ts.tv_nsec / 1000));
 }
+#define __not_in_flash_func(f) f
 #endif
 
 #define LRQ_READY 0x8000u   /* ivoice_rd(0) returns lrq; set = ready for ALD */
@@ -38,10 +39,14 @@ static inline uint32_t time_us_32(void)
     Tying this to the real handoff instead would not work -- that happens in
     sp0256_speak_next_sample(), called at the SP0256 sample rate, so 100 us
     at 10 kHz. Four times too late.  */
-#define ALD_LATCH_US 12u
+/* the number itself lives in the header: the bus layer arms an alarm on it */
 
-static volatile uint32_t ald_us;    /* when ALD was last written */
-static volatile bool     ald_seen;  /* ...and whether it ever was */
+/* Not static, and set through an inline in the header: the only caller is the
+   bus write ISR, which runs from RAM against a 4 us budget, and a cross-unit
+   call there goes through a veneer that lives in flash. */
+volatile uint32_t sp0256_ald_us;
+volatile uint8_t  sp0256_ald_seen;
+volatile uint8_t  sp0256_ald_pending;
 
 static uint8_t  queue[SP0256_QUEUE_LEN];
 static volatile uint32_t head, tail;
@@ -52,19 +57,12 @@ void sp0256_speak_init(void)
     ivoice_init(sp0256_al2_rom());
 }
 
-/*  Called from the bus write ISR, not from the queue push: the CPC's next
-    read can be 4 us away, and the write does not reach sp0256_speak_push()
-    until the main loop drains its ring. See cpc_write_isr(). */
-void sp0256_speak_note_ald(void)
-{
-    ald_us   = time_us_32();
-    ald_seen = true;
-}
-
 int sp0256_speak_push(uint8_t allophone)
 {
     uint32_t next = (head + 1u) % SP0256_QUEUE_LEN;
     if (next == tail) return 0;
+    /* It has arrived; the queue can speak for it from here on. */
+    sp0256_ald_pending = 0u;
     queue[head] = allophone;
     head = next;
     return 1;
@@ -111,13 +109,41 @@ int sp0256_speak_lrq(void)
        register, and a caller that writes and immediately polls -- which is
        what the real chip's handshake invites -- sees "ready" and concludes
        its write went nowhere. */
-    if (ald_seen && (time_us_32() - ald_us) < ALD_LATCH_US) return 0;
+    if (sp0256_ald_seen &&
+        (time_us_32() - sp0256_ald_us) < SP0256_ALD_LATCH_US) return 0;
 
+    return sp0256_speak_lrq_nolatch();
+}
+
+/* The same question with the latch window ignored: what /LRQ will read once
+   the latch has been taken. */
+int sp0256_speak_lrq_nolatch(void)
+{
     if (sp0256_speak_queued() >= 2) return 0;
     return (sp0256_getStatus() & LRQ_READY) ? 1 : 0;
 }
 
 int sp0256_speak_sby(void)
 {
+    /*  A chip that was handed an allophone microseconds ago is not in
+     *  standby, even though the allophone has not reached the queue yet.
+     *
+     *  This used to be the queue alone, and the queue is filled by the main
+     *  loop out of the write watcher's ring -- so for the first few
+     *  microseconds after a write, with the allophone still in that ring,
+     *  this reported "idle". The main loop would then compute the idle byte,
+     *  find it different from what the write interrupt had just put in the
+     *  read FIFOs, and overwrite it. Roland in Space reads 2 to 4 us after
+     *  its write and was handed bf, meaning idle, where it wanted 40. It
+     *  concluded nothing had reacted and never spoke -- intermittently,
+     *  depending on whether a main-loop pass fell in that window, which is
+     *  why a first run failed and a second or third worked.
+     *
+     *  The latch window is the authority on this, not the queue: it is set
+     *  by the interrupt that sees the write, at the moment it happens.  */
+    if (sp0256_ald_seen &&
+        (time_us_32() - sp0256_ald_us) < SP0256_ALD_LATCH_US) return 0;
+    if (sp0256_ald_pending) return 0;
+
     return sp0256_speak_idle() ? 1 : 0;
 }

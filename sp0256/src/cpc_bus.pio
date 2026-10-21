@@ -115,6 +115,20 @@ top:
     mov osr, ~null
     out pindirs, 8          ; D0-D7 become outputs
     pull noblock            ; status byte (see the underrun note above)
+    mov isr, osr            ; ...and remember exactly what we are about to
+                            ; serve, so the push at the end reports it.
+                            ;
+                            ; This costs the one instruction pio0 had left
+                            ; (16 here + 15 for rom_read = 31 of 32) and it
+                            ; earns it: `pull noblock` on an empty TX FIFO is
+                            ; MOV OSR, X, and X holds the sampled ADDRESS. So
+                            ; an underrun quietly serves &EE for &FBEE, and
+                            ; &EE AND &C0 is &C0 -- an SSA-1 probe reads "no
+                            ; hardware" and never writes. Until this was here
+                            ; the push reported a null ISR, so a trace could
+                            ; not tell a good answer from a starved one.
+                            ; An underrun now shows up as fbee in the trace,
+                            ; which is unmistakable.
     out pins, 8             ; put it on the bus
     wait 1 gpio 25          ; hold until /RD is released
     mov osr, null

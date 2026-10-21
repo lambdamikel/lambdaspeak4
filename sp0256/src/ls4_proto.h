@@ -90,7 +90,7 @@ uint8_t    ls4_proto_status(void);       /* what a CPC read of &FBEE gives  */
    to put straight into the read FIFOs -- the CPC can read 4 us after its OUT,
    which is inside one pass of the main loop. 0 means there is no such byte and
    the FIFOs must be left alone. */
-int        ls4_proto_status_ald(uint8_t *out);
+int        ls4_proto_status_ald(uint8_t *busy, uint8_t *taken);
 
 /* Called when the CPC has actually completed a read. The read cycle is what
    advances a getter or a download, rather than a timer -- see

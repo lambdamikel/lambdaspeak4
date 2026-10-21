@@ -683,14 +683,26 @@ int ls4_proto_read_pending(void)
     the FIFOs alone: a download or a getter is streaming through the same
     port and its sequence must not be disturbed, and the LS4 native modes do
     not report SP0256 bits at all.  */
-int ls4_proto_status_ald(uint8_t *out)
+int ls4_proto_status_ald(uint8_t *busy, uint8_t *taken)
 {
     if (dl_off < dl_end || get_state != GET_IDLE) return 0;
 
+    /*  Both bytes are fixed, which is what lets an interrupt serve them
+        without computing anything.
+
+        busy  -- the latch has just been written: SBY low because an allophone
+                 was handed over, /LRQ high because the latch holds it.
+        taken -- the sequencer has taken the latch, microseconds later: SBY
+                 still low, /LRQ low again. SBY and /LRQ are both 0, so this
+                 is SP0_FLOAT in either mode, which is the 3f that Roland in
+                 Space wants from its third read.  */
     switch (mode) {
-    case LS4_MODE_SSA1_SP0: *out = (uint8_t)(SP0_FLOAT | 0x40u); return 1;
-    case LS4_MODE_DK_SP0:   *out = (uint8_t)(SP0_FLOAT | 0x80u); return 1;
-    default:                return 0;
+    case LS4_MODE_SSA1_SP0:
+        *busy = (uint8_t)(SP0_FLOAT | 0x40u); *taken = SP0_FLOAT; return 1;
+    case LS4_MODE_DK_SP0:
+        *busy = (uint8_t)(SP0_FLOAT | 0x80u); *taken = SP0_FLOAT; return 1;
+    default:
+        return 0;
     }
 }
 
