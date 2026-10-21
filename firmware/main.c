@@ -80,7 +80,7 @@ int main(void)
            (unsigned)(clock_get_hz(clk_sys) / 1000000));
 
     greet_start();          /* plays out through the loop below */
-    puts("console: 'd' bus dump, 'a' audio, 'n' ROMs, 'h' handshake, 'BL' bootsel");
+    puts("console: 'd' bus dump, 'a' audio, 'n' ROMs, 'h' handshake, 'c' re-arm trace, 'BL' bootsel");
 
     uint32_t loops = 0, loop_t0 = to_ms_since_boot(get_absolute_time());
     for (;;) {
@@ -98,6 +98,7 @@ int main(void)
             if (c == 'd') cpc_bus_debug();
             if (c == 'a') audio_mix_probe();
             if (c == 'h') cpc_bus_ald_test();
+            if (c == 'c') { cpc_bus_trace_clear(); puts("trace re-armed"); }
             /* Reboot into BOOTSEL so a new build can be flashed without
                reaching behind the CPC to power-cycle the card. Spelled out
                for the same reason as 'ROM' below: one stray byte on this

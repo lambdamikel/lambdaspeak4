@@ -36,6 +36,28 @@ static volatile bool     status_primed;
    that it did and not undo it with a byte computed before the write. */
 static volatile uint32_t ald_gen;
 
+/*  A trace of the first speech-port events after boot, with microsecond
+    timestamps and the status byte standing in the FIFOs at the time.
+
+    The SSA-1 handshake is three reads inside 25 us, so a dump that only
+    counts events cannot say which stage failed, and the LED cannot either.
+    This records the sequence itself, which is the only way to tell "the game
+    never asked" from "it asked and we answered wrongly". */
+#define TRC_N 64
+static struct { uint32_t us; char kind; uint8_t val; uint8_t port; } trc[TRC_N];
+static volatile uint32_t trc_n;
+
+static inline void trc_put(char kind, uint8_t val, uint8_t port)
+{
+    const uint32_t n = trc_n;
+    if (n >= TRC_N) return;
+    trc[n].us = time_us_32(); trc[n].kind = kind;
+    trc[n].val = val;         trc[n].port = port;
+    trc_n = n + 1;
+}
+
+void cpc_bus_trace_clear(void) { trc_n = 0; }
+
 #define SM_WRITE 0
 #define SM_READ0 1
 
@@ -221,6 +243,7 @@ static void __isr cpc_write_isr(void)
             for (uint i = 0; i < N_PORTS; i++) {
                 if (addr != ports[i]) continue;
                 uint8_t busy;
+                trc_put('W', (uint8_t)(w & 0xFFu), (uint8_t)i);
                 if (ls4_proto_status_ald(&busy)) {
                     sp0256_speak_note_ald();
                     for (uint k = 0; k < N_PORTS; k++) {
@@ -232,6 +255,7 @@ static void __isr cpc_write_isr(void)
                     status_held   = busy;
                     status_primed = true;
                     ald_gen++;
+                    trc_put('P', busy, (uint8_t)i);
                 }
                 break;
             }
@@ -292,6 +316,7 @@ void cpc_bus_debug(void)
        They differed for the whole of the SSA-1 detection hunt: the FIFOs held
        copies of the busy byte left over from the boot greeting. Printing both
        is how that is seen rather than inferred. */
+    printf("uptime: %u ms\n", (unsigned)(time_us_32() / 1000u));
     {
         const uint8_t now = ls4_proto_status();
         printf("status now: %02x (AND C0 = %02x, SSA-1 wants 80)   "
@@ -323,7 +348,22 @@ void cpc_bus_debug(void)
 
     {
         const unsigned n = plog_i < PLOG_N ? plog_i : PLOG_N;
-        printf("protocol, oldest first (W=write, r=read of our port):\n  ");
+        {
+        const uint32_t n = trc_n < TRC_N ? trc_n : TRC_N;
+        printf("speech-port trace (%u event%s, W=write P=ISR primed "
+               "R=read):\n", (unsigned)n, n == 1 ? "" : "s");
+        if (!n) puts("  nothing -- the CPC has not touched a speech port");
+        for (uint32_t k = 0; k < n; k++) {
+            const uint32_t d = k ? trc[k].us - trc[k - 1].us : 0;
+            printf("  %8u ms  +%-7u us  %c  %04x  %02x",
+                   (unsigned)(trc[k].us / 1000u), (unsigned)d,
+                   trc[k].kind, ports[trc[k].port], trc[k].val);
+            if (trc[k].kind == 'R')
+                printf("  AND C0 = %02x", trc[k].val & 0xC0u);
+            puts("");
+        }
+    }
+    printf("protocol, oldest first (W=write, r=read of our port):\n  ");
         unsigned runs = 0, last_port = 0;
         for (unsigned k = 0; k < n; k++) {
             const uint16_t e = plog[(plog_i - n + k) % PLOG_N];
@@ -561,6 +601,7 @@ void cpc_bus_poll(void)
                and a real SSA-1 answers one, so a probe that checks for
                something at &FBEE and nothing at &FBFE would fail here. */
             plog_put((uint16_t)(0x200u | i));
+            trc_put('R', status_held, (uint8_t)i);
             ls4_proto_read_event();
             act_blip(false);
         }

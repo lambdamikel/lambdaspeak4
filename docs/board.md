@@ -2412,9 +2412,16 @@ that had been queued *before* the write, and concluded nothing had reacted.
 Clearing the FIFOs when the write is processed -- which the firmware already
 did -- happens in the main loop, one pass too late to help.
 
-This is the wall LambdaSpeak 3 hit from the other side, and its own notes
-describe it: the CPLD held a byte and the ATmega could not learn in time that
-it had been taken.
+LambdaSpeak 3 never had to solve this, which is worth being clear about. Its
+CPLD takes `i_SPO256_SBY` and `i_SPO256__LRQ` as *inputs*: the SP0-based modes
+run a real SP0256-AL2, optionally fitted, and the CPLD routes that chip's own
+status pins onto the data bus combinatorially. Its README is explicit that
+those modes "are not using buffered input, and speech is synchronous". So the
+handshake came free, out of silicon, with no latency to make up -- and Roland
+in Space works on LambdaSpeak 3 on video (youtu.be/E_u7NzCXM1k?t=17).
+
+Here there is no chip. Everything above is the cost of synthesising in
+software what LambdaSpeak 3 read straight off a pin.
 
 So the write ISR now produces the edge itself. It already had to, for the
 upper-ROM select; this is the second thing that cannot wait. On a matched
