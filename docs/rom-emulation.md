@@ -147,3 +147,43 @@ certainly too slow at full CPC speed, but enough to prove the gate, the
 wiring and the image before trusting the DMA. Pass it as an option, never
 through `CMAKE_C_FLAGS`, which replaces the SDK's flags rather than adding to
 them and quietly drops `-mcpu=cortex-m33`.
+
+## The ROM loader GUI needs reworking, not patching
+
+Reported by Mike, 2026-10-21, after using `tools/romloader.py` on the bench
+through an evening of ROM swapping:
+
+> please record that your ROM loader has various usability bugs, too... it
+> should be as simple as possible. chosing a file and asigning it to a slot
+> doesn't seem to work reliably, etc.
+
+Recorded as observed, without a diagnosis, because none has been made yet. The
+one bug found and fixed so far was adjacent to this and is worth remembering as
+a clue rather than as the answer: the slot's ROM-number field defaulted to 6
+regardless of what the slot already answered to, so loading a replacement image
+into slot 0 silently moved it from ROM 1 to ROM 6 and the CPC stopped seeing
+it. It now follows the slot's current number. That the trouble persists after
+that fix suggests the file-to-slot binding is wrong somewhere else too, not
+that the fix was incomplete.
+
+**The design note matters more than the bug list.** "As simple as possible" is
+a direct instruction and the current GUI does not meet it: it asks for a file,
+a slot and a ROM number as three independent choices, which means three ways to
+get it wrong and no feedback until the CPC fails to list the ROM. What is
+actually wanted is picking a file and having the obvious thing happen.
+
+Worth doing when this is next opened:
+
+- **Drive it from the card, not from the form.** Read the live slot table over
+  USB first (`n` already prints slots, numbers, headers and the select log) and
+  show the four slots as they actually are, so the GUI reflects the card rather
+  than a set of defaults.
+- **Make the ROM number follow the slot** unless deliberately changed, and show
+  what the CPC will see.
+- **Verify after writing** by reading the slot table back, and say so plainly.
+  A silent success that did not happen is the worst of the failure modes here.
+- **Test the whole path on hardware**, not just the upload: the one fixed bug
+  was invisible to anything short of asking the CPC to list its ROMs.
+
+Until this is reworked the console path is the reliable one: `R`, then a slot
+byte, a ROM-number byte, and 16384 bytes, with `n` to confirm.
