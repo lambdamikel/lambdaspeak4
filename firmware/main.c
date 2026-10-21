@@ -93,6 +93,13 @@ int main(void)
      *  worth a comment rather than a silent one-liner.  */
     ld_init(AUDIO_MIX_RATE);
 
+    /*  And the sample table, which note mode cannot work without. The sample
+     *  data has always survived a power cycle, sitting in flash; what it said
+     *  about itself did not, so a perfectly good kit looked empty after a
+     *  reset. */
+    { const int n = ld_table_load();
+      if (n) printf("drum: sample table restored, %d entries\n", n); }
+
     greet_start();          /* plays out through the loop below */
     puts("console: 'd' bus dump  'a' audio  'n' ROMs  'h' handshake  'c' trace");
     puts("         'k' build drum kit  't' beat  'y' scale  'BL' bootsel");
@@ -117,6 +124,8 @@ int main(void)
             if (c == 't') drum_kit_play(0);
             if (c == 'y') drum_kit_play(1);
             if (c == 'u') drum_kit_timecheck();
+            if (c == 'K') drum_kit_receive();
+            if (c >= '0' && c <= '9') drum_kit_hit((unsigned)(c - '0'));
             if (c == 'c') { cpc_bus_trace_clear(); puts("trace re-armed"); }
             /* Reboot into BOOTSEL so a new build can be flashed without
                reaching behind the CPC to power-cycle the card. Spelled out

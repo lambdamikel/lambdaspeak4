@@ -47,6 +47,17 @@ typedef struct {
     uint8_t  root_note;     /* MIDI note it sounds at when played at that rate */
 } ld_sample_t;
 
+/*  The sample table, persisted. Implemented by the firmware's store
+    (firmware/drum_store.c); the host harness has no flash and does not need
+    them. ld_table_set() also pushes the entry into the engine, so it is the
+    one way to populate the table. */
+void        ld_table_set(unsigned i, const ld_sample_t *s, const char *name);
+int         ld_table_get(unsigned i, ld_sample_t *out);
+const char *ld_table_name(unsigned i);
+int         ld_table_count(void);
+void        ld_table_save(void);
+int         ld_table_load(void);      /* entries restored, 0 if none stored */
+
 void ld_init(uint32_t output_rate);
 void ld_set_voices(unsigned n);          /* 1..LD_MAX_VOICES */
 void ld_set_sample(unsigned i, const ld_sample_t *s);

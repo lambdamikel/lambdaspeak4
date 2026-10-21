@@ -195,3 +195,63 @@ sample is pitched down. Two loads and a multiply per voice.
 MIDI IN is already wanted on this board. Note mode plus MIDI IN makes
 LambdaSpeak 4 a playable PCM sampler — from a keyboard directly, with the CPC
 sequencing it or not involved at all.
+
+
+## The Boss DR-660 kit, and why it did not fit
+
+The LambdaSpeak 3 tree carries a real kit -- twelve Boss DR-660 voices, in
+both 11 kHz and 16 kHz versions, under `cpc/samples/lambdadrum boss dr660/`.
+Two things about those files are worth knowing.
+
+**They are already in the store's format.** Despite the `.wav` extension they
+are headerless raw unsigned 8-bit PCM with 127 as silence -- `bd.wav` opens
+`7f 7f 80 80 7f ...` -- so nothing needs converting. `file(1)` calls one of
+them an "RDI Acoustic Doppler Current Profiler", which is what happens when a
+tool guesses from bytes that carry no header at all.
+
+**The 16 kHz set does not fit, by 1 KB.** Twelve voices need 257 pages and
+only 255 are usable, page 0 being the parameter separator. The obvious
+responses -- drop a voice, or fall back to the 11 kHz set at 179 pages -- both
+cost something real. Neither is necessary, because almost all of the excess is
+*silence*:
+
+| voice | raw | trimmed |
+|---|---:|---:|
+| cymbal | 58 pages | 34 |
+| crash | 57 | 44 |
+| ride | 42 | 34 |
+| the other nine | 100 | 81 |
+| **total** | **257** | **193** |
+
+The last 200 ms of each cymbal sits within 1 of silence on a scale of 127.
+`cymbal` alone carries 12 KB of it. `tools/kitloader.py` strips the trailing
+silence -- keeping a 10 ms guard so nothing clicks, and padding back up to a
+page boundary with 127 -- which brings the kit to 193 pages with 62 spare, at
+full rate, with every voice intact and no decay shortened.
+
+## The sample table had to go in flash
+
+Note mode needs each sample's native rate and root note, and those lived only
+in RAM. So the sample *data* survived a power cycle, sitting in flash where it
+always was, while everything describing it did not: after a reset a perfectly
+good kit looked like an empty table.
+
+The table now occupies the one 4 KB sector immediately below the store, so the
+page numbering legacy software uses is untouched and nothing addressing pages
+1-255 can reach it. The store owns it rather than mirroring `lambdadrum.c`'s
+copy -- `ld_table_set()` writes the entry and pushes it into the engine in the
+same call, so there is one source of truth -- and `ld_table_load()` at boot
+restores it. Names are carried too, eight bytes an entry, which is what lets a
+pattern say `hit("snare", ...)` instead of naming a page number that belongs to
+whichever kit happens to be loaded.
+
+Verified by reflashing, which wipes all RAM: the voices still answer by name
+afterwards, and only the flash table can supply those.
+
+## Measuring it rather than listening to it
+
+`u` triggers the longest voice in whatever kit is loaded and times how long it
+stays active. With the DR-660 kit that is `crash`: 44 pages at 16 kHz is
+1408 ms, and it measured **1410**. The same check on the synthesised tone reads
+415-418 against 416. Both would read half that if the output rate were wrong,
+which is the one error here that sounds plausible rather than broken.

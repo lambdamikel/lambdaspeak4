@@ -19,6 +19,7 @@
 #include "pico/stdlib.h"
 #include "lambdadrum.h"
 #include "audio_mix.h"
+#include "hardware/flash.h"
 #include "drum_kit.h"
 
 #define KIT_RATE 16000u              /* what the kit is "recorded" at */
@@ -99,8 +100,9 @@ void drum_kit_build(void)
        a sample was recorded at and what pitch that sounds. */
     { const ld_sample_t tone = { P_TONE, n_tone, KIT_RATE, 60 };   /* C4 */
       const ld_sample_t kick = { P_KICK, n_kick, KIT_RATE, 60 };
-      ld_set_sample(0, &tone);
-      ld_set_sample(1, &kick); }
+      ld_table_set(0, &tone, "tone");
+      ld_table_set(1, &kick, "kick"); }
+    ld_table_save();
 
     printf("kit: kick p%u+%u  snare p%u+%u  hat p%u+%u  tom p%u+%u  tone p%u+%u\n",
            P_KICK, n_kick, P_SNARE, n_snare, P_HAT, n_hat,
@@ -117,13 +119,38 @@ void drum_kit_build(void)
  *  console command that blocks for a beat starves the thing it is testing.
  *  Same reason greet.c is a state machine.  */
 static enum { D_IDLE, D_BEAT, D_SCALE, D_TIME } st;
-static uint32_t step, next_ms, t_start;
+static uint32_t step, next_ms, t_start, t_expect;
 
 static const uint8_t scale[] = { 60,62,64,65,67,69,71,72 };
 
+/* Find a voice by name, so a pattern describes itself rather than hard-coding
+   page numbers that belong to whichever kit happens to be loaded. Returns -1
+   if this kit has nothing by that name. */
+static int slot(const char *want)
+{
+    const int n = ld_table_count();
+    int i, k;
+    for (i = 0; i < n; i++) {
+        const char *have = ld_table_name((unsigned)i);
+        for (k = 0; want[k] && have[k] && want[k] == have[k]; k++) { }
+        if (!want[k] && !have[k]) return i;
+    }
+    return -1;
+}
+
+/* Trigger a named voice at its own root note, which is its recorded pitch. */
+static void hit(const char *name, unsigned voice, uint8_t vel)
+{
+    ld_sample_t sm;
+    const int i = slot(name);
+    if (i < 0 || !ld_table_get((unsigned)i, &sm)) return;
+    ld_trigger_note(voice, (uint8_t)i, sm.root_note, vel);
+}
+
 void drum_kit_play(int which)
 {
-    if (!n_kick) { puts("kit: build it first with 'k'"); return; }
+    if (!ld_table_count()) { puts("kit: none loaded -- 'k' builds one, or"
+                                  " tools/kitloader.py sends a real one"); return; }
     ld_set_voices(8);
     ld_stop_all();
     st      = which ? D_SCALE : D_BEAT;
@@ -143,15 +170,25 @@ void drum_kit_play(int which)
  *  sharp, which on a synthesised tone is entirely plausible. So measure it. */
 void drum_kit_timecheck(void)
 {
-    if (!n_tone) { puts("kit: build it first with 'k'"); return; }
+    ld_sample_t sm;
+    /* The longest voice in whatever kit is loaded: the most to measure
+       against, and the least sensitive to a millisecond either way. */
+    int i, best = -1; unsigned best_pg = 0;
+    for (i = 0; i < ld_table_count(); i++)
+        if (ld_table_get((unsigned)i, &sm) && sm.n_pages > best_pg)
+            { best = i; best_pg = sm.n_pages; }
+    if (best < 0) { puts("kit: none loaded"); return; }
+    ld_table_get((unsigned)best, &sm);
+
     ld_set_voices(8);
     ld_stop_all();
-    ld_trigger_note(0, 0, 60, 200);      /* sample 1, its own root note */
-    st      = D_TIME;
-    t_start = to_ms_since_boot(get_absolute_time());
-    printf("kit: timing the tone at its root note -- %u pages at %u Hz "
-           "should be %u ms\n", n_tone, KIT_RATE,
-           (unsigned)((uint32_t)n_tone * LD_PAGE_BYTES * 1000u / KIT_RATE));
+    ld_trigger_note(0, (uint8_t)best, sm.root_note, 200);
+    st       = D_TIME;
+    t_expect = (uint32_t)sm.n_pages * LD_PAGE_BYTES * 1000u / sm.native_rate;
+    t_start  = to_ms_since_boot(get_absolute_time());
+    printf("kit: timing '%s' at its root note -- %u pages at %u Hz "
+           "should be %u ms\n", ld_table_name((unsigned)best),
+           sm.n_pages, sm.native_rate, (unsigned)t_expect);
 }
 
 void drum_kit_tick(void)
@@ -163,7 +200,7 @@ void drum_kit_tick(void)
     if (st == D_TIME) {
         if (ld_active_voices()) return;
         { const uint32_t ms  = to_ms_since_boot(get_absolute_time()) - t_start;
-          const uint32_t exp = (uint32_t)n_tone * LD_PAGE_BYTES * 1000u / KIT_RATE;
+          const uint32_t exp = t_expect;
           printf("kit: played for %u ms, expected %u -- %s\n", ms, exp,
                  (ms + 25u >= exp && ms <= exp + 25u) ? "ok"
                  : (ms * 2u + 40u >= exp && ms * 2u <= exp + 40u)
@@ -176,13 +213,17 @@ void drum_kit_tick(void)
     if ((int32_t)(now - next_ms) < 0) return;
 
     if (st == D_BEAT) {
-        /* 125 ms a step, so 120 bpm in sixteenths of a bar. Rate byte 128 is
-           16 kHz, the rate the kit was generated at, so these play at pitch. */
-        const uint32_t s = step & 15u;
-        if (s % 4 == 0)            ld_trigger_hz(0, P_KICK,  n_kick,  128);
-        if (s % 8 == 4)            ld_trigger_hz(1, P_SNARE, n_snare, 128);
-        if (s % 2 == 0)            ld_trigger_hz(2, P_HAT,   n_hat,   128);
-        if (s == 14)               ld_trigger_hz(3, P_TOM,   n_tom,   128);
+        /* 125 ms a step: sixteenths at 120 bpm. Voices are addressed by name
+           through the table, so this plays whatever kit is loaded -- the
+           synthesised one or the Boss DR-660 -- without knowing its layout. */
+        const uint32_t b = step & 15u;
+        if (b % 4 == 0)              hit("bd",     0, 255);
+        if (b % 8 == 4)              hit("snare",  1, 230);
+        if (b % 2 == 0 && b % 8 != 6) hit("hhcl",  2, 150);
+        if (b % 8 == 6)              hit("hhop",   2, 200);
+        if (b == 14)                 hit("midtom", 3, 210);
+        if (step == 0 || step == 32) hit("crash",  4, 255);
+        if (step == 48)              hit("clap",   5, 230);
         next_ms += 125;
         if (++step >= 64) { st = D_IDLE; puts("kit: done"); }
         return;
@@ -191,4 +232,91 @@ void drum_kit_tick(void)
     ld_trigger_note((unsigned)(step % 8u), 0, scale[step % 8u], 200);
     next_ms += 300;
     if (++step >= sizeof scale) { st = D_IDLE; puts("kit: done"); }
+}
+
+/*  Receive a kit over USB: "KIT", then a count, then one descriptor per
+ *  sample, then the data in the same order.
+ *
+ *      'K' 'I' 'T'  n
+ *      n x { name[8], start_page, n_pages, rate_lo, rate_hi, root_note }
+ *      then, per sample in order, n_pages * 512 bytes
+ *
+ *  Spelled out for the same reason the ROM loader is: it is destructive, and
+ *  everything after it is read here in the main loop, which also services the
+ *  CPC bus and refills the audio buffers. A stray 'K' should not start a
+ *  transfer that waits for data nobody is sending.
+ *
+ *  Data is taken in whole flash sectors so the store commits once per sector
+ *  rather than once per sample -- ld_store_write() flushes on every call, and
+ *  a careless caller can erase the same sector a dozen times over.
+ */
+void drum_kit_receive(void)
+{
+    static uint8_t  buf[FLASH_SECTOR_SIZE];
+    static ld_sample_t s[LD_MAX_SAMPLES];
+    static char     nm[LD_MAX_SAMPLES][9];
+    int n, i, k;
+    uint32_t total = 0, done = 0, fill = 0, off;
+
+    if (getchar_timeout_us(1000000) != 'I' ||
+        getchar_timeout_us(1000000) != 'T') {
+        puts("kit: spell it -- KIT<count><descriptors><data>");
+        return;
+    }
+    n = getchar_timeout_us(1000000);
+    if (n < 1 || n > (int)LD_MAX_SAMPLES) { puts("kit: bad count"); return; }
+
+    for (i = 0; i < n; i++) {
+        int b[13];
+        for (k = 0; k < 13; k++) {
+            b[k] = getchar_timeout_us(1000000);
+            if (b[k] < 0) { puts("kit: short descriptor"); return; }
+        }
+        for (k = 0; k < 8; k++) nm[i][k] = (char)b[k];
+        nm[i][8] = 0;
+        s[i].start_page  = (uint8_t)b[8];
+        s[i].n_pages     = (uint8_t)b[9];
+        s[i].native_rate = (uint16_t)(b[10] | (b[11] << 8));
+        s[i].root_note   = (uint8_t)b[12];
+        total += (uint32_t)s[i].n_pages * LD_PAGE_BYTES;
+    }
+    printf("kit: %d samples, %u bytes -- the CPC must be idle\n",
+           n, (unsigned)total);
+
+    off = (uint32_t)s[0].start_page * LD_PAGE_BYTES;
+    while (done < total) {
+        const int c = getchar_timeout_us(2000000);
+        if (c < 0) { printf("kit: stalled after %u of %u bytes\n",
+                            (unsigned)done, (unsigned)total); return; }
+        buf[fill++] = (uint8_t)c;
+        done++;
+        if (fill == sizeof buf || done == total) {
+            ld_store_write(off, buf, fill);
+            off += fill; fill = 0;
+        }
+    }
+
+    for (i = 0; i < n; i++) ld_table_set((unsigned)i, &s[i], nm[i]);
+    ld_table_save();
+
+    /* So a pattern can be played without a build first. */
+    n_kick = s[0].n_pages;
+    n_tone = ld_table_count() ? s[n - 1].n_pages : 0;
+
+    printf("kit: stored and the table saved -- %d entries\n", ld_table_count());
+    for (i = 0; i < n; i++)
+        printf("  %2d %-8s page %3u + %3u  %5u Hz  root %u\n", i,
+               ld_table_name((unsigned)i), s[i].start_page, s[i].n_pages,
+               s[i].native_rate, s[i].root_note);
+}
+
+/* Play table entry `i` at its root note, so a received kit can be auditioned
+   by name without knowing any page numbers. */
+void drum_kit_hit(unsigned i)
+{
+    ld_sample_t s;
+    if (!ld_table_get(i, &s)) { printf("kit: slot %u is empty\n", i); return; }
+    ld_set_voices(8);
+    ld_trigger_note(i % LD_MAX_VOICES, (uint8_t)i, s.root_note, 220);
+    printf("kit: %u %s\n", i, ld_table_name(i));
 }
