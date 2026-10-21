@@ -78,15 +78,76 @@ int sp0256_speak_idle(void)
     return sp0256_speak_queued() == 0 && sp0256_halted();
 }
 
+/*  A release tail, for software that feeds allophones slowly.
+ *
+ *  Amstrad's SSA-1 demo writes one allophone at a time from machine code and
+ *  synchronises its mouth graphics to each, so there is a long gap between
+ *  them. The chip is genuinely silent in those gaps -- sp0256_micro() only
+ *  reaches its HLT once the LPC filter has drained, so nothing is being cut
+ *  short, and MAME models the halt as silence too -- but silence between every
+ *  allophone is what makes slow output sound chopped up.
+ *
+ *  So the last of the sound is held a little, which is an invention rather
+ *  than emulation and is off by default. The most recent samples are kept and
+ *  replayed under a falling envelope while the chip is halted, which sustains
+ *  a vowel plausibly because a vowel is periodic. It stops the instant another
+ *  allophone arrives, so continuously-fed speech never reaches it.
+ *
+ *  Tune it by ear: sp0256_speak_set_hold_ms(). Zero restores the chip.  */
+#define HOLD_TAIL  192u              /* samples kept, ~19 ms at 10 kHz */
+
+static int16_t  tail_buf[HOLD_TAIL];
+static uint32_t tail_w;              /* how many samples have been recorded */
+static uint32_t hold_max;            /* release length, in samples; 0 = off */
+static uint32_t hold_n;              /* how far into the release we are     */
+
+void sp0256_speak_set_hold_ms(unsigned ms)
+{
+    hold_max = (uint32_t)ms * SP0256_SAMPLE_RATE / 1000u;
+    hold_n   = 0;
+}
+
+unsigned sp0256_speak_hold_ms(void)
+{
+    return (unsigned)(hold_max * 1000u / SP0256_SAMPLE_RATE);
+}
+
 int16_t sp0256_speak_next_sample(void)
 {
+    int16_t v;
+
     /* Load the next allophone exactly when the chip raises LRQ, which is what
        the real SSA-1 and DK'tronics driver code does. */
     if (head != tail && (sp0256_getStatus() & LRQ_READY)) {
         sp0256_sendCommand(queue[tail]);
         tail = (tail + 1u) % SP0256_QUEUE_LEN;
     }
-    return (int16_t)sp0256_getNextSample();
+
+    if (!sp0256_halted()) {
+        /* Speaking. Remember the sound, and cancel any release in progress:
+           a zero sample here is a zero crossing, not the end of anything,
+           which is why this asks the chip rather than watching for silence. */
+        v = (int16_t)sp0256_getNextSample();
+        tail_buf[tail_w % HOLD_TAIL] = v;
+        tail_w++;
+        hold_n = 0;
+        return v;
+    }
+
+    (void)sp0256_getNextSample();        /* keep the core's own timing */
+
+    if (!hold_max || tail_w < HOLD_TAIL || hold_n >= hold_max) return 0;
+
+    {   /* Replay the kept samples in order, oldest first, under an envelope
+           that falls as the square of the time left -- which reaches exactly
+           zero at the end, so the tail cannot click when it stops. */
+        const uint32_t left = hold_max - hold_n;
+        const int32_t  g    = (int32_t)((left * left * 32768u)
+                                        / (hold_max * hold_max));
+        const int16_t  smp  = tail_buf[(tail_w + hold_n) % HOLD_TAIL];
+        hold_n++;
+        return (int16_t)((smp * g) >> 15);
+    }
 }
 
 int sp0256_speak_lrq(void)

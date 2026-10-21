@@ -54,6 +54,12 @@ static inline void sp0256_speak_note_ald_at(uint32_t now_us)
     sp0256_ald_seen    = 1u;
     sp0256_ald_pending = 1u;
 }
+/*  Hold the last of a sound after the chip halts, in milliseconds, so
+    software that feeds one allophone at a time does not sound chopped up.
+    An invention, not emulation: 0 is the real chip and is the default. */
+void     sp0256_speak_set_hold_ms(unsigned ms);
+unsigned sp0256_speak_hold_ms(void);
+
 int sp0256_speak_lrq(void);
 int sp0256_speak_lrq_nolatch(void);
 /* The latch state, for the emulation modes, which do not use the queue. */

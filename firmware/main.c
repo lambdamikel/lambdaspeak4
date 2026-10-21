@@ -124,6 +124,14 @@ int main(void)
             if (c == 't') drum_kit_play(0);
             if (c == 'y') drum_kit_play(1);
             if (c == 'u') drum_kit_timecheck();
+            if (c == 'o') {   /* cycle the SP0256 release tail */
+                static const unsigned step[] = { 0, 20, 40, 80 };
+                static unsigned at;
+                at = (at + 1u) % 4u;
+                sp0256_speak_set_hold_ms(step[at]);
+                printf("sp0256 hold: %u ms%s\n", step[at],
+                       step[at] ? "" : "  (the real chip)");
+            }
             if (c == 'K') drum_kit_receive();
             if (c >= '0' && c <= '9') drum_kit_hit((unsigned)(c - '0'));
             if (c == 'c') { cpc_bus_trace_clear(); puts("trace re-armed"); }

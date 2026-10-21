@@ -56,27 +56,6 @@ static volatile uint32_t rd_starved;
    polling its own hardware. Counted, not traced. */
 static volatile uint32_t rd_foreign;
 
-/*  A trace of the first speech-port events after boot, with microsecond
-    timestamps and the status byte standing in the FIFOs at the time.
-
-    The SSA-1 handshake is three reads inside 25 us, so a dump that only
-    counts events cannot say which stage failed, and the LED cannot either.
-    This records the sequence itself, which is the only way to tell "the game
-    never asked" from "it asked and we answered wrongly". */
-#define TRC_N 64
-static struct { uint32_t us; char kind; uint16_t val; uint8_t port; } trc[TRC_N];
-static volatile uint32_t trc_n;
-
-static inline __attribute__((always_inline)) void trc_put(char kind, uint16_t val, uint8_t port)
-{
-    const uint32_t n = trc_n;
-    if (n >= TRC_N) return;
-    trc[n].us = time_us_32(); trc[n].kind = kind;
-    trc[n].val = val;         trc[n].port = port;
-    trc_n = n + 1;
-}
-
-void cpc_bus_trace_clear(void) { trc_n = 0; }
 
 
 #define SM_WRITE 0
@@ -88,6 +67,33 @@ void cpc_bus_trace_clear(void) { trc_n = 0; }
  * it moved to pio2 -- which RP2350 has and RP2040 does not. */
 static PIO pio  = pio0;         /* the read responders */
 static PIO wpio = pio2;         /* the write watcher   */
+
+/*  A trace of the first speech-port events after boot, with microsecond
+    timestamps and the status byte standing in the FIFOs at the time.
+
+    The SSA-1 handshake is three reads inside 25 us, so a dump that only
+    counts events cannot say which stage failed, and the LED cannot either.
+    This records the sequence itself, which is the only way to tell "the game
+    never asked" from "it asked and we answered wrongly". */
+#define TRC_N 64
+static struct { uint32_t us; char kind; uint16_t val; uint8_t port, tx; } trc[TRC_N];
+static volatile uint32_t trc_n;
+
+static inline __attribute__((always_inline)) void trc_put(char kind, uint16_t val, uint8_t port)
+{
+    const uint32_t n = trc_n;
+    if (n >= TRC_N) return;
+    trc[n].us = time_us_32(); trc[n].kind = kind;
+    trc[n].val = val;         trc[n].port = port;
+    /* How many bytes the responder had in hand at that instant. An underrun
+       serves the sampled address instead of a status byte, so knowing the
+       depth at every step is the difference between seeing the cause and
+       guessing at it. */
+    trc[n].tx  = (uint8_t)pio_sm_get_tx_fifo_level(pio, SM_READ0 + port);
+    trc_n = n + 1;
+}
+
+void cpc_bus_trace_clear(void) { trc_n = 0; }
 static uint32_t write_count;
 
 /* D4 READ and D5 WRITE, both on GP45 -- docs/leds.md describes them and
@@ -515,9 +521,9 @@ void cpc_bus_debug(void)
         if (!n) puts("  nothing -- the CPC has not touched a speech port");
         for (uint32_t k = 0; k < n; k++) {
             const uint32_t d = k ? trc[k].us - trc[k - 1].us : 0;
-            printf("  %8u ms  +%-7u us  %c  %04x  %04x",
+            printf("  %8u ms  +%-7u us  %c  %04x  %04x  tx=%u",
                    (unsigned)(trc[k].us / 1000u), (unsigned)d,
-                   trc[k].kind, ports[trc[k].port], trc[k].val);
+                   trc[k].kind, ports[trc[k].port], trc[k].val, trc[k].tx);
             if (trc[k].kind == 'R')
                 printf("  AND C0 = %02x%s", trc[k].val & 0xC0u,
                        trc[k].val > 0xFFu ? "   <- EMPTY FIFO, served the "
