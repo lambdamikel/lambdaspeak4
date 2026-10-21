@@ -2293,3 +2293,58 @@ side to check against.
 Steps 1b, 1c, 2b, 3b, 6b and 6c were added on 2026-10-02, when the original
 seven turned out to leave the LED bar, the buttons, the whole analog path,
 MIDI and the RTC untested by anything.
+
+## The SSA-1 detection, and the stale status byte
+
+Amstrad's own `SSA1_DEMO.DSK` and Roland in Space both refused to speak,
+reporting "SSA1 not operational", while `DKSPEECH.ROM`'s `|SAY` worked
+perfectly through the same port hardware. Four plausible causes were tested and
+eliminated first — swapped SBY//LRQ bit positions (the LambdaSpeak 3 CPLD
+settled it: they were already right), the low six bits reading as zero instead
+of floating high, the two emulations answering on each other's ports, and stale
+status surviving a port write. Three of those were real defects and are fixed,
+but none of them was this one.
+
+The BASIC loader on the demo disk says, in effect:
+
+```basic
+IF INP(&FBEE) AND &C0 <> &80 THEN PRINT "SSA1 not operational"
+```
+
+`&C0` is SBY and `/LRQ`, and `&80` means *idle, and able to accept an
+allophone*. An idle emulation computes exactly that: `sby=1`, `/LRQ` low, so
+`0x3F | 0x80 = 0xBF`, and `&BF AND &C0 = &80`. The value was right. It just
+never reached the CPC.
+
+The read responders are fed from the main loop, and the refill used to say:
+
+```c
+while (!pio_sm_is_tx_fifo_full(pio, sm)) pio_sm_put(pio, sm, status);
+```
+
+with a comment arguing that "when nothing is in flight the byte is the same
+every time, so the FIFO is filled and the refill cost disappears". The premise
+is false. SBY and `/LRQ` move as speech starts and stops, and the boot greeting
+speaks 26 allophones — long enough to pack four copies of the *busy* byte into
+every read FIFO. When the greeting ended, `ls4_proto_status()` duly started
+returning `0xBF`, and nothing was pushed, because the refill only tops up a
+FIFO that is not already full. The CPC was handed `0x3F` from several seconds
+earlier, four reads in a row. `&3F AND &C0 = &00`, and the demo gave up before
+speaking a word.
+
+DKSPEECH never noticed because it polls in a tight loop *while* speaking: it
+drains the stale bytes itself, and looks only at the busy bit, which was the
+stale value anyway.
+
+The deep FIFO has to stay — two consecutive `IN A,(C)` on a 4 MHz Z80 are
+closer together than one pass of the main loop, and a state machine that finds
+its TX FIFO empty stalls in `pull` without driving the bus, so the CPC would
+read the floating bus instead of us. So the fix keeps the depth and throws the
+contents away the moment the value changes, which for a status byte that moves
+at speech rate costs nothing. A mode change invalidates it too: disabling a
+state machine does not empty its FIFO, and the next mode reports its bits
+differently.
+
+The lesson is narrower than "don't cache": it is that a comment asserting a
+value is constant is a claim worth checking against the thing that produces it.
+

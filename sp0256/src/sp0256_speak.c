@@ -46,9 +46,20 @@ int16_t sp0256_speak_next_sample(void)
 
 int sp0256_speak_lrq(void)
 {
-    /* Report "busy" while our own queue still holds allophones, so the CPC
-       sees one continuous utterance rather than the gaps between our loads. */
-    if (head != tail) return 0;
+    /* A real SP0256 drops /LRQ as soon as its ALD latch is free, which is
+     * while the current allophone is still being spoken -- so the driver
+     * always has the next one loaded and playback runs continuously.
+     *
+     * This used to report "cannot accept" whenever the queue held anything
+     * at all, on the reasoning that it would make the CPC see one
+     * continuous utterance. It does the opposite: the driver cannot load
+     * ahead, so it waits for each allophone to finish, notices, and only
+     * then sends the next. The gap between every pair of allophones is
+     * audible, and |SAY out of DKSPEECH.ROM came out chopped up.
+     *
+     * One in flight and one pending is what the chip does, so that is what
+     * is reported here. */
+    if (sp0256_speak_queued() >= 2) return 0;
     return (sp0256_getStatus() & LRQ_READY) ? 1 : 0;
 }
 

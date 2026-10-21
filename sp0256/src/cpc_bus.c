@@ -27,6 +27,11 @@
 static const uint16_t ports[] = { 0xFBEE, 0xFAEE, 0xFBFE };
 #define N_PORTS (sizeof ports / sizeof ports[0])
 
+/* The status byte currently sitting in every read FIFO, so a change can be
+   noticed and the stale copies dropped. See the refill in cpc_bus_poll(). */
+static uint8_t status_held;
+static bool    status_primed;
+
 #define SM_WRITE 0
 #define SM_READ0 1
 
@@ -491,6 +496,10 @@ void cpc_bus_poll(void)
                 const bool own = (ssa1 || dk) ? ((i < 2) ? ssa1 : dk) : true;
                 pio_sm_set_enabled(pio, SM_READ0 + i, own);
             }
+            /* Disabling a state machine does not empty its FIFO, so whatever
+               the previous mode queued is still there -- and the new mode
+               reports its bits differently. Force a clean refill. */
+            status_primed = false;
         }
     }
 
@@ -512,8 +521,37 @@ void cpc_bus_poll(void)
 
     /* Refill. While a sequence is in flight only ONE byte may be queued: a
      * deeper queue would hand the CPC stale copies of a value that has
-     * already been superseded. When nothing is in flight the byte is the
-     * same every time, so the FIFO is filled and the refill cost disappears.
+     * already been superseded.
+     *
+     * Outside a sequence the FIFO is filled instead, because the CPC can read
+     * back-to-back faster than this poll loop comes round: two consecutive
+     * IN A,(C) on a 4 MHz Z80 are closer together than one iteration here, and
+     * a state machine that finds its TX FIFO empty stalls in `pull` without
+     * driving the bus, so the CPC reads the floating bus instead of us.
+     *
+     * But a full FIFO is only safe while the byte does not change, and this
+     * one does: SBY and /LRQ move as speech starts and stops. The first
+     * version of this filled the FIFO unconditionally, on the reasoning that
+     * "when nothing is in flight the byte is the same every time". It is not.
+     * The boot greeting speaks 26 allophones, during which the status byte is
+     * the busy value; four copies of it went into the FIFO and stayed there,
+     * because the refill below only tops up a FIFO that is not already full.
+     * Speech ended, this function started returning 0xBF, and the CPC went on
+     * being handed the stale 0x3F. Amstrad's own SSA-1 demo tests
+     *
+     *     IF INP(&FBEE) AND &C0 <> &80 THEN "SSA1 not operational"
+     *
+     * which 0x3F fails, so the demo and Roland in Space both gave up before
+     * speaking a word -- while DKSPEECH.ROM worked throughout, because it
+     * polls in a tight loop while speaking and so drains the stale bytes
+     * itself, and looks only at the busy bit in any case.
+     *
+     * So: keep the deep FIFO, but throw it away the moment the value changes.
+     * Clearing takes the RX FIFO with it, which is harmless here -- in this
+     * branch ls4_proto_read_event() is a no-op by definition, since
+     * !read_pending() is exactly the condition under which it returns
+     * immediately. The RX drain above has already run, so at worst one
+     * cosmetic activity blip is lost.
      */
     uint8_t status = ls4_proto_status();
     if (ls4_proto_read_pending()) {
@@ -521,11 +559,16 @@ void cpc_bus_poll(void)
             uint sm = SM_READ0 + i;
             if (pio_sm_is_tx_fifo_empty(pio, sm)) pio_sm_put(pio, sm, status);
         }
+        status_primed = false;        /* the deep copies are gone; re-prime */
     } else {
+        const bool changed = !status_primed || status != status_held;
         for (uint i = 0; i < N_PORTS; i++) {
             uint sm = SM_READ0 + i;
+            if (changed) pio_sm_clear_fifos(pio, sm);
             while (!pio_sm_is_tx_fifo_full(pio, sm)) pio_sm_put(pio, sm, status);
         }
+        status_held   = status;
+        status_primed = true;
     }
 }
 

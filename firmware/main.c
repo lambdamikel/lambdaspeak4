@@ -7,6 +7,7 @@
  */
 #include <stdio.h>
 #include "pico/stdlib.h"
+#include "pico/bootrom.h"
 #include "hardware/clocks.h"
 #include "sp0256_speak.h"
 #include "sp0256_rom.h"
@@ -79,7 +80,7 @@ int main(void)
            (unsigned)(clock_get_hz(clk_sys) / 1000000));
 
     greet_start();          /* plays out through the loop below */
-    puts("console: 'd' dumps what the CPC bus looks like from here");
+    puts("console: 'd' bus dump, 'a' audio, 'n' ROM slots, 'BL' bootsel");
 
     uint32_t loops = 0, loop_t0 = to_ms_since_boot(get_absolute_time());
     for (;;) {
@@ -96,6 +97,19 @@ int main(void)
             const int c = getchar_timeout_us(0);
             if (c == 'd') cpc_bus_debug();
             if (c == 'a') audio_mix_probe();
+            /* Reboot into BOOTSEL so a new build can be flashed without
+               reaching behind the CPC to power-cycle the card. Spelled out
+               for the same reason as 'ROM' below: one stray byte on this
+               port should not take the card off the bus. */
+            if (c == 'B') {
+                if (getchar_timeout_us(1000000) == 'L') {
+                    puts("bootsel: see you in a moment");
+                    sleep_ms(50);          /* let the message reach the host */
+                    rom_reset_usb_boot(0, 0);
+                } else {
+                    puts("bootsel: spell it -- BL");
+                }
+            }
 #ifndef NO_ROM_EMU
             if (c == 'n') {
                 for (unsigned i = 0; i < ROM_SLOTS; i++) {
