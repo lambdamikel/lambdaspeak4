@@ -127,7 +127,7 @@ int sp0256_speak_idle(void)
 #define PER_MIN       40u            /* 250 Hz                             */
 #define PER_MAX      200u            /* 50 Hz                              */
 #define PER_WIN      256u            /* samples the period search looks at */
-#define END_NUM        3u             /* "over" = below 3/10 of the peak     */
+#define END_NUM        7u             /* "over" = below 7/10 of the peak     */
 #define END_DEN       10u
 #define LOUD_NUM       6u             /* loop from where it was 6/10 of it   */
 #define LOUD_DEN      10u
@@ -137,6 +137,8 @@ static uint32_t hist_w;              /* samples recorded, ever              */
 static uint32_t hold_max;            /* release length in samples; 0 = off  */
 static uint32_t hold_n;              /* how far into the release we are     */
 static uint32_t loop_at, loop_len;   /* the one period being repeated       */
+static int32_t  loop_g;              /* scale, so it starts at the level
+                                        the sound actually left off at      */
 static int32_t  peak;                /* the loudest the envelope ever got   */
 static int32_t  env;                 /* a peak follower, not a raw sample   */
 /*  Where the allophone being held began.
@@ -194,18 +196,93 @@ static void choose_loop(uint32_t avail)
         if ((v < 0 ? -v : v) >= want) break;
     }
 
-    for (lag = PER_MIN; lag <= PER_MAX; lag += 2u) {
-        int64_t  acc = 0;
+    /*  Normalised autocorrelation, and getting the normalisation right took
+     *  two tries in opposite directions.
+     *
+     *  Dividing the score by the lag -- to stop a long lag winning merely by
+     *  overlapping more signal -- biases the search towards short lags, so it
+     *  locked onto a sub-multiple of the real period and the held note came
+     *  out sharp. The classic octave error.
+     *
+     *  Dividing by the energy of the lagged window instead went the other
+     *  way: that rewards a lag whose window happens to be *quiet*, because a
+     *  small denominator makes a small correlation look excellent. Every
+     *  vowel then chose 182 samples, the top of the range, which at 10 kHz is
+     *  55 Hz and is nobody's pitch.
+     *
+     *  So: compare against both energies, which is what makes the measure
+     *  scale-free, and require the lagged window to carry a comparable amount
+     *  of signal before its score is believed at all.  */
+    {
+        static int64_t scores[PER_MAX - PER_MIN];
+        int64_t e0 = 1;
         uint32_t i;
-        for (i = 0; i < PER_WIN; i += 4u)
-            acc += (int32_t)at(back + i) * (int32_t)at(back + i + lag);
-        acc /= (int64_t)lag;         /* do not favour a long lag merely for
-                                        overlapping more of a decay */
-        if (acc > best_score) { best_score = acc; best_lag = lag; }
+        for (i = 0; i < PER_MAX - PER_MIN; i++) scores[i] = 0;
+        for (i = 0; i < PER_WIN; i += 4u) {
+            const int32_t a = at(back + i);
+            e0 += (int64_t)a * a;
+        }
+
+        /*  Every lag, not every second one.
+         *
+         *  This stepped by two, on the reasoning that being a sample out
+         *  moves the held note by a few cents. The SP0256-AL2 speaks at a
+         *  fixed pitch and its period is 91 samples at 10 kHz -- 110 Hz,
+         *  measured, the same for every vowel. 91 is odd, so the true period
+         *  was never tested: only 90 and 92 were, correlating at about 0.40,
+         *  and 182 -- exactly twice 91 -- won at 0.58. The search was
+         *  choosing the octave below because it could not see the fundamental.
+         *
+         *  Subsampling the window is harmless. Subsampling the lag is not. */
+        for (lag = PER_MIN; lag <= PER_MAX; lag++) {
+            int64_t acc = 0, e1 = 1, score;
+            for (i = 0; i < PER_WIN; i += 4u) {
+                const int32_t a = at(back + i);
+                const int32_t b = at(back + i + lag);
+                acc += (int64_t)a * b;
+                e1  += (int64_t)b * b;
+            }
+            if (acc <= 0 || e1 * 4 < e0) continue;   /* too quiet to trust */
+            /* acc^2 / (e0*e1) is the squared correlation coefficient, scaled
+               to keep it in range; e0 is constant but kept in for clarity. */
+            score = (acc / 1024) * (acc / 1024)
+                  / ((e0 / 1024) * (e1 / 1024) / 1024 + 1);
+            if (score > best_score) { best_score = score; best_lag = lag; }
+            if (lag < PER_MAX) scores[lag - PER_MIN] = score;
+        }
+
+        /*  And prefer the fundamental over a multiple of it. A true period's
+            multiples correlate almost as well -- 182 scored 0.58 against 91's
+            0.82 -- so take the shortest lag that is nearly as good as the
+            best, which is the fundamental by definition. */
+        for (lag = PER_MIN; lag < PER_MAX; lag++)
+            if (scores[lag - PER_MIN] * 100 >= best_score * 72) {
+                best_lag = lag;
+                break;
+            }
     }
     loop_len = best_lag;
     loop_at  = back + loop_len;      /* the last whole period before there */
     if (loop_at + loop_len > avail) loop_at = avail - loop_len;
+
+    /*  Match the level the sound left off at.
+     *
+     *  The loop comes from the body of the vowel, at full amplitude, but the
+     *  hold begins once the envelope has fallen below a fraction of the peak
+     *  -- so playing the loop as recorded steps the volume up at exactly the
+     *  moment it should be continuous. Scaling it to the envelope at that
+     *  instant makes the join seamless whatever the threshold is, and the
+     *  release envelope then takes it down from there.  */
+    {
+        uint32_t i, lp = 1;
+        for (i = 0; i < loop_len; i++) {
+            const int32_t q = at(loop_at + i);
+            const uint32_t m = (uint32_t)(q < 0 ? -q : q);
+            if (m > lp) lp = m;
+        }
+        loop_g = (int32_t)(((uint32_t)env << 15) / lp);
+        if (loop_g > 32768) loop_g = 32768;
+    }
 #ifdef SP0256_HOLD_DEBUG
     {   uint32_t i, lp = 0;
         for (i = 0; i < loop_len; i++) {
@@ -312,7 +389,7 @@ int16_t sp0256_speak_next_sample(void)
         }
 
         hold_n++;
-        return (int16_t)((smp * g) >> 15);
+        return (int16_t)(((smp * loop_g) >> 15) * g >> 15);
     }
 }
 
