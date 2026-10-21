@@ -52,6 +52,8 @@ static void push_list(const char *list)
     for (char *t = strtok(buf, " "); t; t = strtok(NULL, " ")) push_word(t);
 }
 
+static unsigned hold_ms;
+
 int main(int argc, char **argv)
 {
     if (argc < 3) {
@@ -65,7 +67,15 @@ int main(int argc, char **argv)
         argv += 2; argc -= 2;
         if (argc < 3) { fprintf(stderr, "need out.wav and content\n"); return 2; }
     }
+    /* --hold renders the release tail as well, so candidates can be
+       auditioned on a desktop instead of a flash cycle per guess. */
+    if (argc > 2 && !strcmp(argv[1], "--hold")) {
+        hold_ms = (unsigned)atoi(argv[2]);
+        argv += 2; argc -= 2;
+        if (argc < 3) { fprintf(stderr, "need out.wav and content\n"); return 2; }
+    }
     sp0256_speak_init();
+    sp0256_speak_set_hold_ms(hold_ms);
 
     if (!strcmp(argv[2], "--sweep")) {
         printf("allophone sweep, 0..63:\n");
@@ -95,7 +105,17 @@ int main(int argc, char **argv)
                   : sp0256_rs_next(&rs, inc, sp0256_speak_next_sample);
         put16(f, (uint16_t)s); n++;
     }
-    for (uint32_t i = 0; i < out_rate / 5; i++) { put16(f, 0); n++; }
+    /* Past idle, so the hold is in the file. The chip is halted by now, and
+       sp0256_speak_next_sample() is what decides when the tail ends. */
+    {
+        uint32_t extra = hold_ms * out_rate / 1000u + out_rate / 5u;
+        for (uint32_t i = 0; i < extra && n < MAX_SAMPLES; i++) {
+            int16_t s = (out_rate == SP0256_SAMPLE_RATE)
+                      ? sp0256_speak_next_sample()
+                      : sp0256_rs_next(&rs, inc, sp0256_speak_next_sample);
+            put16(f, (uint16_t)s); n++;
+        }
+    }
 
     fseek(f, 0, SEEK_SET); wav_header(f, n); fclose(f);
     printf("\nwrote %s: %u samples, %.2f s at %d Hz\n",

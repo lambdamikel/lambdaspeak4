@@ -125,9 +125,9 @@ int main(void)
             if (c == 'y') drum_kit_play(1);
             if (c == 'u') drum_kit_timecheck();
             if (c == 'o') {   /* cycle the SP0256 release tail */
-                static const unsigned step[] = { 0, 20, 40, 80 };
+                static const unsigned step[] = { 0, 300, 600, 900, 1200 };
                 static unsigned at;
-                at = (at + 1u) % 4u;
+                at = (at + 1u) % 5u;
                 sp0256_speak_set_hold_ms(step[at]);
                 printf("sp0256 hold: %u ms%s\n", step[at],
                        step[at] ? "" : "  (the real chip)");
