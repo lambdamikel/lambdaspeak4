@@ -124,11 +124,31 @@ int sp0256_speak_idle(void)
  *  from while it was still near that peak, and begin immediately, so there is
  *  no silence in between to jump out of.  */
 #define HOLD_HIST   3072u            /* ~307 ms kept                       */
-#define PER_MIN       40u            /* 250 Hz                             */
-#define PER_MAX      200u            /* 50 Hz                              */
-#define PER_WIN      256u            /* samples the period search looks at */
-#define END_NUM        7u             /* "over" = below 7/10 of the peak     */
-#define END_DEN       10u
+/*  The search range, narrowed to what the part actually does.
+ *
+ *  40 to 200 samples -- 250 Hz down to 50 Hz -- was a guess, and it cost the
+ *  shortest vowels entirely: the search needs window plus maximum lag before
+ *  it can say anything, which came to 520 samples, and IH is 46 ms, or 460.
+ *  So IH held nothing at all.
+ *
+ *  Measured, the SP0256-AL2 speaks at a fixed pitch: 91 samples at 10 kHz,
+ *  110 Hz, the same for every vowel. 60 to 140 covers 167 Hz down to 71 Hz,
+ *  which is ample either side of that, and brings the requirement low enough
+ *  for a 46 ms allophone to be held.  */
+#define PER_MIN       60u            /* 167 Hz                             */
+#define PER_MAX      140u            /* 71 Hz                              */
+#define PER_WIN      192u            /* samples the period search looks at */
+/*  "Over" = the envelope has fallen below this fraction of the peak.
+ *
+ *  At 7/10 the hold joined a third of the way down and sounded faint. It can
+ *  be much closer to the top without losing the seam: the envelope follower
+ *  rises instantly, so during the attack mag, env and peak move together and
+ *  nothing triggers, and these allophones hold full amplitude and then simply
+ *  stop -- EH is flat at 24576 for 50 ms and zero thereafter. So the earlier
+ *  the hold takes over, the louder it is and the less of the chip's own fall
+ *  is heard.  */
+#define END_NUM       88u             /* of 100                              */
+#define END_DEN      100u
 #define LOUD_NUM       6u             /* loop from where it was 6/10 of it   */
 #define LOUD_DEN      10u
 
