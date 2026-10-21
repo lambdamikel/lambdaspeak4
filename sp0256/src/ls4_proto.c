@@ -389,6 +389,23 @@ void ls4_proto_write(uint8_t b)
         return;
     }
 
+    /*  Ultimate MIDI Card: every byte is a MIDI byte, with no escape.
+     *
+     *  That is the card this imitates. Michael's BluePillCPC "Ultimate MIDI
+     *  Card" sits on the same two addresses as LambdaSpeak -- &FBEE for data,
+     *  &FBFE for status -- and writes to &FBEE go out of the UART at 31250
+     *  baud. TRACKER and the tablature composer drive it that way, pacing the
+     *  bytes themselves: a MIDI byte owns the wire for 320 us and no FIFO
+     *  changes that, so the caller waits and the card need only not drop any.
+     *
+     *  No byte can escape the mode, because every one of 0..255 is legal MIDI
+     *  -- &FF is System Reset. Leaving it means resetting the card, which is
+     *  what the original needs too. */
+    if (mode == LS4_MODE_MIDI) {
+        ls4_serial_write(b);
+        return;
+    }
+
     if (mode == LS4_MODE_LED) {         /* &F0 consumes exactly one byte */
         led_byte = b;
         ls4_leds_byte(b);
@@ -540,6 +557,11 @@ void ls4_proto_write(uint8_t b)
         /* &C7 was LambdaSpeak 3's HAL 9000 quote, which this card does not
            want, so the byte pays for the short getter protocol instead. */
         case LS4_CB_HANDSHAKE: handshake = 1; return;
+
+        case LS4_CB_MIDI:
+            ls4_serial_open(31250u, 8u, 'N', 1u);
+            enter(LS4_MODE_MIDI);
+            return;
 
         case LS4_CB_SAYSPO: text_len = 0; nrl_pending = 1; return;
         case LS4_CB_GETSPO: text_len = 0; nrl_pending = 2; return;
@@ -849,6 +871,13 @@ uint8_t ls4_proto_status(void)
         return ls4_speak_idle() ? 32 : 0;
     case LS4_MODE_SERIAL:
         return ls4_serialmode_status();
+    /*  The Ultimate MIDI Card answers &FBFE with "is an incoming byte
+        waiting" and &FBEE with the byte itself. This card cannot yet tell the
+        two ports apart -- one status byte is filled into every responder --
+        so MIDI IN is not offered, and the status says "nothing waiting" so a
+        caller that polls is told the truth rather than being misled. */
+    case LS4_MODE_MIDI:
+        return 0;
     case LS4_MODE_LAMBDADRUM:
         /* The parser always has room for the next byte, so this is only ever
            a "still playing" indication for software that wants one. */

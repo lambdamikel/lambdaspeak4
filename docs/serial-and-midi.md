@@ -111,3 +111,46 @@ start bit. The only way round it could bite is a device that genuinely
 requires two stop bits, and almost nothing does.
 
 This version sets what was asked for, but as tidiness rather than a fix.
+
+## Driving MIDI the way the Ultimate MIDI Card does (`&EA`)
+
+LambdaSpeak 3's serial mode can carry MIDI, but the software people already
+have does not use it. TRACKER/CPC and the tablature composer drive the
+**Ultimate MIDI Card**, Michael's own BluePillCPC design -- and that card sits
+on the same two addresses this one does:
+
+| | Ultimate MIDI Card | |
+| --- | --- | --- |
+| `&FBEE` write | a MIDI byte, straight out at 31250 baud | `ultimate-midi.c`, `WRITE PB6` |
+| `&FBEE` read | the next buffered MIDI **IN** byte | `midi_in[read_cursor]` |
+| `&FBFE` read | whether a byte is waiting | `byte_avail` |
+
+So `&EA` makes this card answer the same way, and that software can drive it
+with no second card in the machine.
+
+**Pacing is the caller's job, and deliberately so.** A MIDI byte owns the wire
+for 320 us at 31250 baud and no FIFO changes that. `midi.asm` waits 308 us
+after every byte, with a comment recording why: TRACKER's first CPC version
+sent them 98 us apart, 88% of bytes too fast, and the ones lost were program
+changes -- so a channel that lost one stayed on Acoustic Grand Piano. Michael
+heard piano on track 2 of BOOGIE on a real 6128. The card's only duty is not
+to drop anything.
+
+**There is no escape byte.** Every value from 0 to 255 is legal MIDI -- `&FF`
+is System Reset -- so nothing can mean "leave the mode". The original needs a
+reset too, so this one does as well.
+
+### MIDI IN is not offered yet, and why
+
+The Ultimate card answers its two addresses differently: `&FBFE` says whether
+a byte is waiting, `&FBEE` hands it over. This card cannot do that yet. One
+status byte is computed and filled into **every** read responder, so `&FBEE`
+and `&FBFE` always answer alike -- see the refill in `cpc_bus_poll()`.
+
+Supporting it means a status per port, which is a change to the code that the
+SSA-1 handshake depends on, so it is not something to do blind. Until then
+`&EA` reports "nothing waiting", which is at least true rather than
+misleading.
+
+MIDI **out** is the half the existing software needs: the tablature composer
+declares `MSTAT equ #FBFE` and never reads it.

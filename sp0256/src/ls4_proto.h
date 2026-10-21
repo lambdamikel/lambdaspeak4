@@ -20,6 +20,7 @@ typedef enum {
     LS4_MODE_DK_EMU,         /* &EC  DK'tronics allophones spoken by DECtalk*/
     LS4_MODE_AMDRUM,         /* &E3  write-driven 8-bit PCM at &FFxx        */
     LS4_MODE_LAMBDADRUM,     /* &FA-&FD, &C0, &C1: sample playback         */
+    LS4_MODE_MIDI,           /* &EA  the Ultimate MIDI Card                */
     LS4_MODE_DRUM_ARM,       /* &C0/&C1 sent, waiting for the voice count  */
     LS4_MODE_SERIAL,         /* &F1  UART passthrough -- and the MP3 path  */
     LS4_MODE_ECHO,           /* &C4  every byte to the LED bar / output port*/
@@ -38,6 +39,12 @@ typedef enum {
 #define LS4_CB_EPSON      0xEF
 /*  Letter-to-sound, from the card's own clean NRL implementation.
     &E8 speaks the line; &E9 hands the allophones back, count first. */
+/*  Ultimate MIDI Card emulation: every byte written to &FBEE goes straight
+    out of the MIDI port at 31250 baud. Michael's BluePillCPC card decodes the
+    same two addresses this one does, so software written for it -- TRACKER
+    and the tablature composer -- can drive this card instead. */
+#define LS4_CB_MIDI       0xEA
+
 #define LS4_CB_SAYSPO     0xE8
 #define LS4_CB_GETSPO     0xE9
 
