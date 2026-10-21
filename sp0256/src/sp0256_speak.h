@@ -25,6 +25,9 @@ int16_t sp0256_speak_next_sample(void);       /* one sample; feeds ALD itself */
      SBY  -- StandBy:      1 when the chip is idle (not speaking).
    The SSA-1 reports SBY in bit 7 and LRQ in bit 6; the DK'tronics reports
    them the other way round. Stage 2 maps these onto whichever it is. */
+/* Tell the speech core an allophone was just written to ALD, from the bus
+   write ISR, so /LRQ is high for the next few microseconds. */
+void sp0256_speak_note_ald(void);
 int sp0256_speak_lrq(void);
 int sp0256_speak_sby(void);
 

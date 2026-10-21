@@ -16,5 +16,6 @@ void cpc_bus_init(void);
 void cpc_bus_poll(void);              /* drain writes, refresh the status byte */
 void cpc_bus_act_tick(void);          /* clears the GP45 activity LED */
 void cpc_bus_debug(void);             /* what the PIO can actually see */
-uint32_t cpc_bus_writes(void);    /* counter, for the console */
+uint32_t cpc_bus_writes(void);        /* counter, for the console */
+void cpc_bus_ald_test(void);          /* replay the SSA-1 handshake here */
 #endif

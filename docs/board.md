@@ -2348,3 +2348,96 @@ differently.
 The lesson is narrower than "don't cache": it is that a comment asserting a
 value is constant is a claim worth checking against the thing that produces it.
 
+
+### Roland in Space, and the 4 µs read
+
+Getting the SSA-1 demo disk to run did not get Roland in Space to speak. The
+guess was partial address decoding, which turned out to be wrong twice over:
+LambdaSpeak 3's CPLD decodes all sixteen bits too (`iADR[15:0] == 16'hFBEE`),
+and disassembling the game showed it uses only the addresses we already
+answer. What it does with them is the problem.
+
+Reading the sectors out of `ROLAND_SSA1_A.DSK` and looking for `LD BC,&FBxx`
+followed by an `ED 78`/`ED 79` found the detection routine whole:
+
+```
+01 ee fb     LD BC,&FBEE
+cd 19 bd     CALL &BD19        ; MC WAIT FLYBACK
+ed 78        IN A,(C)
+e6 c0        AND &C0
+fe 80        CP &80            ; stage 1
+20 22        JR NZ,+&22        ; -> the DK'tronics probe at &FBFE
+af           XOR A             ; allophone 0
+ed 79        OUT (C),A
+ed 78        IN A,(C)          ; immediately
+e6 c0        AND &C0
+fe 40        CP &40            ; stage 2
+20 17        JR NZ,+&17
+dd 2a 00 00  LD IX,(0)         ; three of these, a deliberate delay
+dd 2a 00 00
+dd 2a 00 00
+ed 78        IN A,(C)
+e6 c0        AND &C0
+b7           OR A
+20 04        JR NZ,+4          ; stage 3
+3e 41        LD A,&41          ; 'A' -- SSA-1 found
+```
+
+Three reads, and between them a complete specification of the part:
+
+| when | wants | meaning |
+| --- | --- | --- |
+| idle | `&80` | SBY=1, /LRQ low |
+| ~4 µs after the `OUT` | `&40` | SBY=0, /LRQ **high** — the ALD latch is full |
+| ~25 µs after the `OUT` | `&00` | SBY=0, /LRQ low — latch taken, still speaking |
+
+The timings come from the T-states: the `IN` after the `OUT` is some 12-16 T,
+and the second `IN` another 93 T behind the three `LD IX,(nn)`, at 4 MHz with
+the CPC's bus stretching.
+
+Two things were wrong. The smaller one was `/LRQ`: the firmware modelled the
+ALD latch with the software queue, so one allophone outstanding still read
+"can accept", and stage 2 got `&3F` instead of `&40`. A real SP0256 raises
+/LRQ the instant ALD is written and drops it when the sequencer takes the
+latch, microseconds later -- so that is now modelled in time, with a 12 µs
+window that outlasts stage 2 and is over before stage 3. Tying it to the real
+handoff would not do: that happens in `sp0256_speak_next_sample()`, at the
+SP0256 sample rate, which is 100 µs at 10 kHz -- four times too late.
+
+The larger one was architectural. The status byte is pre-computed into the
+read FIFOs, because a state machine that finds its TX FIFO empty stalls in
+`pull` without driving the bus. The main loop refills it, once every 4.43 µs.
+Stage 2 reads 4 µs after the write, so the CPC was being handed the idle byte
+that had been queued *before* the write, and concluded nothing had reacted.
+Clearing the FIFOs when the write is processed -- which the firmware already
+did -- happens in the main loop, one pass too late to help.
+
+This is the wall LambdaSpeak 3 hit from the other side, and its own notes
+describe it: the CPLD held a byte and the ATmega could not learn in time that
+it had been taken.
+
+So the write ISR now produces the edge itself. It already had to, for the
+upper-ROM select; this is the second thing that cannot wait. On a matched
+write to a speech port it tells the core its latch is full and fills the read
+FIFOs with the busy byte, which needs no computation -- SBY low because an
+allophone was just handed over, /LRQ high because the latch holds it. The main
+loop keeps the steady state and takes over when the window expires. A
+generation counter stops it undoing the ISR's work with a byte it computed
+before the write landed.
+
+`'h'` on the console replays the whole timeline against the firmware and
+prints what the CPC would have been handed, because 4 µs is not something to
+check by eye:
+
+```
+  idle      : bf  AND C0 = 80  want 80  ok
+  +4 us     : 7f  AND C0 = 40  want 40  ok
+  +25 us    : 3f  AND C0 = 00  want 00  ok
+```
+
+The game probes `&FBEE` for the SSA-1 first and `&FBFE` for the DK'tronics
+only if that fails, and the DK probe reads before it writes. That is why the
+failure looked the way it did on the bench -- one write, and no second one:
+stage 2 failed, the DK probe bailed on its own first read against a port that
+SSA-1 mode correctly leaves high-impedance, and the game gave up.
+

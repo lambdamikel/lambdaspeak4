@@ -670,6 +670,30 @@ int ls4_proto_read_pending(void)
     return dl_off < dl_end || get_state != GET_IDLE;
 }
 
+/*  The status byte to show the instant an allophone is written, before the
+    main loop has run at all.
+
+    The CPC can read 4 us after its OUT -- far inside one pass of the main
+    loop -- so the write ISR has to prime the read FIFOs itself. It needs the
+    byte without computing anything that touches the speech core, and the
+    answer is fixed: SBY low because an allophone was just handed over, and
+    /LRQ high because the latch now holds it.
+
+    Returns 0 when there is no such byte, which means the caller must leave
+    the FIFOs alone: a download or a getter is streaming through the same
+    port and its sequence must not be disturbed, and the LS4 native modes do
+    not report SP0256 bits at all.  */
+int ls4_proto_status_ald(uint8_t *out)
+{
+    if (dl_off < dl_end || get_state != GET_IDLE) return 0;
+
+    switch (mode) {
+    case LS4_MODE_SSA1_SP0: *out = (uint8_t)(SP0_FLOAT | 0x40u); return 1;
+    case LS4_MODE_DK_SP0:   *out = (uint8_t)(SP0_FLOAT | 0x80u); return 1;
+    default:                return 0;
+    }
+}
+
 uint8_t ls4_proto_status(void)
 {
     /* A download streams a byte per read, until the requested pages run out. */

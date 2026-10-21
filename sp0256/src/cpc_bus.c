@@ -21,6 +21,7 @@
 #include "pico/time.h"
 #include "cpc_bus.pio.h"
 #include "audio_mix.h"
+#include "sp0256_speak.h"
 
 /* The three addresses LambdaSpeak answers on: &FBEE and its &FAEE mirror for
  * the SSA-1, and &FBFE for the DK'tronics. One read state machine each. */
@@ -29,8 +30,11 @@ static const uint16_t ports[] = { 0xFBEE, 0xFAEE, 0xFBFE };
 
 /* The status byte currently sitting in every read FIFO, so a change can be
    noticed and the stale copies dropped. See the refill in cpc_bus_poll(). */
-static uint8_t status_held;
-static bool    status_primed;
+static volatile uint8_t  status_held;
+static volatile bool     status_primed;
+/* Bumped whenever the write ISR primes the FIFOs, so the main loop can tell
+   that it did and not undo it with a byte computed before the write. */
+static volatile uint32_t ald_gen;
 
 #define SM_WRITE 0
 #define SM_READ0 1
@@ -200,6 +204,37 @@ static void __isr cpc_write_isr(void)
                 gpio_set_irq_enabled(ROM_ROMEN_PIN, GPIO_IRQ_EDGE_FALL, true);
             }
             continue;
+        }
+
+        /* The other thing that cannot wait. A write of an allophone changes
+           the status byte, and Roland in Space reads it 4 us later -- inside
+           a single pass of the main loop, which is where the allophone is
+           actually queued and where the FIFOs are normally refilled. By then
+           the CPC has long since been handed the idle byte that was sitting
+           in the FIFO before the write, read "nothing reacted", and given up.
+
+           So the edge is produced here instead: tell the speech core its ALD
+           latch is full, and put the busy byte where the next read will find
+           it. The main loop still owns the steady state, and takes over
+           when the latch window expires about 12 us from now. */
+        if (!iorq && !wr) {
+            for (uint i = 0; i < N_PORTS; i++) {
+                if (addr != ports[i]) continue;
+                uint8_t busy;
+                if (ls4_proto_status_ald(&busy)) {
+                    sp0256_speak_note_ald();
+                    for (uint k = 0; k < N_PORTS; k++) {
+                        uint sm = SM_READ0 + k;
+                        pio_sm_clear_fifos(pio, sm);
+                        while (!pio_sm_is_tx_fifo_full(pio, sm))
+                            pio_sm_put(pio, sm, busy);
+                    }
+                    status_held   = busy;
+                    status_primed = true;
+                    ald_gen++;
+                }
+                break;
+            }
         }
 
         const uint32_t next = (wq_head + 1u) & (WQ_N - 1u);
@@ -565,8 +600,13 @@ void cpc_bus_poll(void)
      * immediately. The RX drain above has already run, so at worst one
      * cosmetic activity blip is lost.
      */
+    const uint32_t gen0 = ald_gen;
     uint8_t status = ls4_proto_status();
-    if (ls4_proto_read_pending()) {
+    if (ald_gen != gen0) {
+        /* The write ISR primed the FIFOs while this was being computed, so
+           `status` predates the write. Leave it; the next pass is 4.43 us
+           away and the CPC's own follow-up read is 25 us away. */
+    } else if (ls4_proto_read_pending()) {
         for (uint i = 0; i < N_PORTS; i++) {
             uint sm = SM_READ0 + i;
             if (pio_sm_is_tx_fifo_empty(pio, sm)) pio_sm_put(pio, sm, status);
@@ -582,6 +622,42 @@ void cpc_bus_poll(void)
         status_held   = status;
         status_primed = true;
     }
+}
+
+/*  Replay Roland in Space's detection handshake against ourselves.
+
+    The game writes an allophone and then reads the status twice, at about
+    4 us and about 25 us. Those are too tight to check by eye on a CPC and too
+    tight for the main loop to serve, so this walks the same timeline here and
+    prints what the CPC would have been handed. Expected:
+
+        idle   bf  -> &80      ~4 us   7f -> &40      ~25 us  3f -> &00  */
+void cpc_bus_ald_test(void)
+{
+    uint8_t  busy;
+    const uint8_t idle = ls4_proto_status();
+
+    if (!ls4_proto_status_ald(&busy)) {
+        puts("ald test: not in an SP0256 mode, nothing to test");
+        return;
+    }
+
+    /* Exactly what cpc_write_isr does, minus the FIFO work. */
+    sp0256_speak_note_ald();
+    sp0256_speak_push(0);                /* allophone 0, as the game writes */
+
+    busy_wait_us(4);
+    const uint8_t at4 = ls4_proto_status();
+    busy_wait_us(21);
+    const uint8_t at25 = ls4_proto_status();
+
+    printf("ald test, Roland in Space's three reads:\n");
+    printf("  idle      : %02x  AND C0 = %02x  want 80  %s\n",
+           idle, idle & 0xC0u, (idle  & 0xC0u) == 0x80u ? "ok" : "FAIL");
+    printf("  +4 us     : %02x  AND C0 = %02x  want 40  %s\n",
+           at4,  at4  & 0xC0u, (at4   & 0xC0u) == 0x40u ? "ok" : "FAIL");
+    printf("  +25 us    : %02x  AND C0 = %02x  want 00  %s\n",
+           at25, at25 & 0xC0u, (at25  & 0xC0u) == 0x00u ? "ok" : "FAIL");
 }
 
 uint32_t cpc_bus_writes(void) { return write_count; }
