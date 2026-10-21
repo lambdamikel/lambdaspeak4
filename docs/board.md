@@ -1961,6 +1961,39 @@ side to check against.
    `matched writes` the console had been counting were ROM selects, which
    share the same counter.
 5. LambdaDrum, after uploading a kit with `&FE`.
+
+   **Done on 2026-10-21, and the `&FE` upload was not needed to do it.** That
+   step as written tests the upload protocol, the flash store, the engine, the
+   mixer and the analog chain all at once, so a silence could be any of five
+   things. `firmware/drum_kit.c` generates the same five-voice kit the host
+   renderer uses -- kick, snare, hat, tom and a pitched tone -- directly into
+   the store from the USB console, which isolates everything except the
+   protocol. `k` builds it, `t` plays a pattern, `y` plays a scale in note
+   mode. The `&FE` wire format is now a separate question, which is how every
+   other step here is staged.
+
+   The flash store ran on hardware for the first time and is right: page 1
+   reads back `7f 85 8b`, silence then rising, which is the opening of the
+   45 Hz kick at full envelope. So `ld_store_write`, the erase and program,
+   and parking core 1 through `multicore_lockout` all work -- the last of
+   those being the one that would have hung the card outright had
+   `dectalk_speak.c` not already made core 1 a lockout victim.
+
+   Measured: `drum peak 32512` with DECtalk and the SP0256 both at zero, and
+   **0 underruns across 638 buffers** while the scale played. The 97 underruns
+   standing on the counter all predate it -- the boot greeting and the XIP
+   stalls of the kit build itself, which is exactly when they are expected.
+
+   **One bug, found by reading rather than by listening, and it would have
+   been easy to misdiagnose by ear.** `ld_init()` was never called from the
+   firmware at all. `out_rate` kept its file-scope default of 11025 while the
+   mixer consumes at 22050, and the voice increment is
+   `(rate << 16) / out_rate` -- so every sample would have played exactly an
+   octave sharp and half as long. Nothing on the host can catch it, because
+   `drum_demo` calls `ld_init()` with its own rate; and this file explains
+   that the mixer runs at 22050 *because* of LambdaDrum, which makes the
+   omission easy to read past. An octave is the kind of error that sounds
+   plausible on a synthesised kit.
 6. Serial, with an FTDI cable before an MP3 module.
 
    **Half done on 2026-10-16, and blocked on an SD card.** `firmware/smoke/`

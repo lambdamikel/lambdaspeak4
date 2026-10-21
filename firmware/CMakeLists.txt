@@ -38,6 +38,7 @@ add_executable(lambdaspeak4
     greet.c
     ls4_rtc_ds3231.c
     drum_store.c
+    drum_kit.c
     rom_hw.c
     serial_hw.c
     led_hw.c

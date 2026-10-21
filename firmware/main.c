@@ -16,6 +16,8 @@
 #include "cpc_bus.h"
 #include "dectalk_speak.h"
 #include "greet.h"
+#include "lambdadrum.h"
+#include "drum_kit.h"
 #include "ls4_rtc.h"
 #include "rom_emu.h"
 
@@ -79,8 +81,21 @@ int main(void)
     printf("LambdaSpeak 4: SP0256 + Amdrum + DECtalk + drum + ROM, %u MHz\n",
            (unsigned)(clock_get_hz(clk_sys) / 1000000));
 
+    /*  LambdaDrum's output rate, which nothing was setting.
+     *
+     *  ld_init() was never called from the firmware, so out_rate kept its
+     *  file-scope default of 11025 while the mixer consumes at 22050. The
+     *  voice increment is (rate << 16) / out_rate, so every sample would have
+     *  played exactly an octave sharp and half as long. The host renderer
+     *  cannot catch this -- drum_demo calls ld_init() with its own rate -- and
+     *  docs/stage5-lambdadrum.md explains that the mixer runs at 22050
+     *  *because* of LambdaDrum, which makes the omission easy to miss and
+     *  worth a comment rather than a silent one-liner.  */
+    ld_init(AUDIO_MIX_RATE);
+
     greet_start();          /* plays out through the loop below */
-    puts("console: 'd' bus dump, 'a' audio, 'n' ROMs, 'h' handshake, 'c' re-arm trace, 'BL' bootsel");
+    puts("console: 'd' bus dump  'a' audio  'n' ROMs  'h' handshake  'c' trace");
+    puts("         'k' build drum kit  't' beat  'y' scale  'BL' bootsel");
 
     uint32_t loops = 0, loop_t0 = to_ms_since_boot(get_absolute_time());
     for (;;) {
@@ -98,6 +113,9 @@ int main(void)
             if (c == 'd') cpc_bus_debug();
             if (c == 'a') audio_mix_probe();
             if (c == 'h') cpc_bus_ald_test();
+            if (c == 'k') drum_kit_build();
+            if (c == 't') drum_kit_play(0);
+            if (c == 'y') drum_kit_play(1);
             if (c == 'c') { cpc_bus_trace_clear(); puts("trace re-armed"); }
             /* Reboot into BOOTSEL so a new build can be flashed without
                reaching behind the CPC to power-cycle the card. Spelled out
@@ -201,6 +219,7 @@ int main(void)
         cpc_bus_poll();
         cpc_bus_act_tick();     /* D4/D5 on GP45: blips on any matched cycle */
         greet_tick();           /* the boot announcement, a slice at a time */
+        drum_kit_tick();        /* and the stage-5 drum patterns, likewise */
 #ifndef NO_ROM_EMU
         rom_hw_poll();          /* no-op unless the bring-up responder is in */
 #endif
