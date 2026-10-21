@@ -116,8 +116,8 @@ void drum_kit_build(void)
  *  Not with sleep_ms: the main loop is what refills the audio buffers, so a
  *  console command that blocks for a beat starves the thing it is testing.
  *  Same reason greet.c is a state machine.  */
-static enum { D_IDLE, D_BEAT, D_SCALE } st;
-static uint32_t step, next_ms;
+static enum { D_IDLE, D_BEAT, D_SCALE, D_TIME } st;
+static uint32_t step, next_ms, t_start;
 
 static const uint8_t scale[] = { 60,62,64,65,67,69,71,72 };
 
@@ -133,11 +133,45 @@ void drum_kit_play(int which)
                : "kit: four bars -- kick, snare, hat, tom");
 }
 
+/*  How long does a sample actually take to play?
+ *
+ *  The one thing about this engine that cannot be judged by ear. The tone
+ *  voice is 13 pages, 6656 bytes, recorded at 16 kHz, so triggered at its own
+ *  root note it must last 6656/16000 = 416 ms. Were the output rate wrong by
+ *  the factor that ld_init() not being called would have caused -- 11025
+ *  against the mixer's 22050 -- it would finish in 208 ms and sound an octave
+ *  sharp, which on a synthesised tone is entirely plausible. So measure it. */
+void drum_kit_timecheck(void)
+{
+    if (!n_tone) { puts("kit: build it first with 'k'"); return; }
+    ld_set_voices(8);
+    ld_stop_all();
+    ld_trigger_note(0, 0, 60, 200);      /* sample 1, its own root note */
+    st      = D_TIME;
+    t_start = to_ms_since_boot(get_absolute_time());
+    printf("kit: timing the tone at its root note -- %u pages at %u Hz "
+           "should be %u ms\n", n_tone, KIT_RATE,
+           (unsigned)((uint32_t)n_tone * LD_PAGE_BYTES * 1000u / KIT_RATE));
+}
+
 void drum_kit_tick(void)
 {
     uint32_t now;
 
     if (st == D_IDLE) return;
+
+    if (st == D_TIME) {
+        if (ld_active_voices()) return;
+        { const uint32_t ms  = to_ms_since_boot(get_absolute_time()) - t_start;
+          const uint32_t exp = (uint32_t)n_tone * LD_PAGE_BYTES * 1000u / KIT_RATE;
+          printf("kit: played for %u ms, expected %u -- %s\n", ms, exp,
+                 (ms + 25u >= exp && ms <= exp + 25u) ? "ok"
+                 : (ms * 2u + 40u >= exp && ms * 2u <= exp + 40u)
+                     ? "HALF: the output rate is wrong, an octave sharp"
+                     : "off"); }
+        st = D_IDLE;
+        return;
+    }
     now = to_ms_since_boot(get_absolute_time());
     if ((int32_t)(now - next_ms) < 0) return;
 

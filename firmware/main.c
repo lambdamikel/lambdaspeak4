@@ -116,6 +116,7 @@ int main(void)
             if (c == 'k') drum_kit_build();
             if (c == 't') drum_kit_play(0);
             if (c == 'y') drum_kit_play(1);
+            if (c == 'u') drum_kit_timecheck();
             if (c == 'c') { cpc_bus_trace_clear(); puts("trace re-armed"); }
             /* Reboot into BOOTSEL so a new build can be flashed without
                reaching behind the CPC to power-cycle the card. Spelled out

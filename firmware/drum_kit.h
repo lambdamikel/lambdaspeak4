@@ -3,5 +3,6 @@
 #define LS4_DRUM_KIT_H
 void drum_kit_build(void);        /* generate the kit into the flash store */
 void drum_kit_play(int which);    /* 0 = a beat, 1 = a scale in note mode  */
+void drum_kit_timecheck(void);    /* time one note against its own length  */
 void drum_kit_tick(void);         /* call from the main loop               */
 #endif
