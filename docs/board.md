@@ -2542,3 +2542,74 @@ to request, DMA supplies, pull, drive. That needs two instructions pio0 does
 not have -- it is full, 32 of 32 -- so it means moving the read responders to
 pio1, which is free. Worth doing before trusting this on games that poll
 harder than Roland does.
+
+## Disk emulation: how feasible?
+
+Asked 2026-10-21. The verdict is that it is very feasible, and that the
+difficulty is *breadth*, not timing -- which is the opposite of everything
+that made the SSA-1 work hard.
+
+### Why the timing is the easy part
+
+On a CPC the uPD765 is **polled**. Its `INT` and `DRQ` lines are not
+connected, so AMSDOS reads the Main Status Register, waits for `RQM`, and only
+then touches the data register. **The controller sets the pace, and we would be
+the controller.** Nothing is on a four-microsecond deadline the way the SSA-1
+status byte was; if we are not ready we report not ready and the CPC waits.
+That single fact is what makes this a tractable job rather than a repeat of the
+last one.
+
+Better still, the execution phase is a natural fit for the hardware. A sector
+read is 512 sequential bytes out of a buffer, which is a DMA channel with an
+incrementing read address feeding the state machine's TX FIFO on its own DREQ
+-- no CPU in the byte loop at all, and no chance of the starvation described
+above. It is the same shape as the ROM responder, which already works.
+
+### Two tiers, and they are very different jobs
+
+**Tier 1 -- our own disk ROM, no controller emulation.** Put a ROM of our own
+in a slot that implements the AMSDOS jump block, and have it move sectors
+through a private port of our choosing with whatever protocol suits us. No
+uPD765 at all. This works for anything that goes through AMSDOS or BIOS calls,
+which is most BASIC software and a good share of games. Days of work, not
+weeks, and almost all of the pieces exist: ROM slots, port decode, USB upload.
+
+**Tier 2 -- real uPD765 emulation** at `&FB7E`/`&FB7F` with motor control at
+`&FA7E`, and the user's own AMSDOS or Parados in a ROM slot. This is what makes
+software that drives the controller directly work. The command set AMSDOS
+actually uses is small -- SPECIFY, RECALIBRATE, SEEK, SENSE INTERRUPT STATUS,
+SENSE DRIVE STATUS, READ ID, READ DATA, WRITE DATA, FORMAT TRACK -- so perhaps
+nine commands, each with a command, execution and result phase.
+
+### What it costs us, concretely
+
+- **pio0 is full**, 32 of 32 instructions, and its four state machines are
+  spoken for. Disk emulation goes in **pio1**, which is entirely free: four
+  state machines and 32 instructions, enough for the two or three extra port
+  matchers this needs.
+- **Flash.** A standard 180 KB CPC disk is 40 tracks x 9 sectors x 512 bytes =
+  184,320 bytes, so images fit comfortably beside the four 16 KB ROM slots.
+- **Writes are the awkward part**, because a flash erase stalls XIP for
+  milliseconds. It matters much less than it would have a week ago, now that
+  the bus handlers are RAM-resident -- but the sane plan is still to buffer
+  writes in RAM and commit them on an explicit command, or to ship read-only
+  first.
+- **The ROM is not ours to ship.** AMSDOS and Parados both arrive over USB,
+  exactly as ROMs already do, so the licensing question never arises. Same rule
+  as `LICENSE-NOTE.md`.
+- **It cannot coexist with a real DDI-3**, which answers the same ports. That
+  is a mode switch, not a problem.
+
+### The real risk
+
+Copy protection. Standard DATA and SYSTEM format images are straightforward;
+Speedlock and its relatives use out-of-order sector IDs, 8192-byte sectors,
+missing sectors and weak bits, which need the Extended DSK format and a
+faithful READ ID. Expect plain software to work early and protected originals
+to be a long tail -- and do not promise the long tail.
+
+Worth checking the prior art before starting. Gotek and HxC emulate at the
+*drive* level, down the 34-way cable to a real controller, which is a different
+problem from ours; whether anyone has done controller-level emulation on the
+CPC expansion bus is a question to answer with a search rather than an
+assumption.
