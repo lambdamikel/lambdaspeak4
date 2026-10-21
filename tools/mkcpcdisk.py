@@ -41,6 +41,18 @@ def build_filesystem(files):
         stem = (stem + ' ' * 8)[:8]
         ext  = (ext  + ' ' * 3)[:3]
 
+        # ASCII BASIC wants CRLF. Locomotive BASIC reads a LOADed .BAS line by
+        # line through the same buffer the keyboard uses, and a bare LF is not
+        # a line ending to it -- so an LF-only file arrives as one enormous
+        # line and the CPC answers "Line too long", with nothing to suggest
+        # that the cause is invisible bytes. Normalise here rather than trust
+        # every source file to have been written correctly: the ones from an
+        # editor were CRLF, the ones written from a shell heredoc were not,
+        # and the disk went out silently half broken.
+        if ext.strip() in ('BAS', 'TXT') and b'\x00' not in raw[:128]:
+            raw = raw.replace(b'\r\n', b'\n').replace(b'\r', b'\n')
+            raw = raw.replace(b'\n', b'\r\n')
+
         # CP/M counts 128-byte records; each extent holds up to 16 blocks.
         blocks = []
         for off in range(0, len(raw), BLOCK):
