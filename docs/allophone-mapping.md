@@ -152,3 +152,79 @@ cd sp0256/host && make
 
 `allo2dec` prints a complete DECtalk line, which a native DECtalk build will
 speak directly.
+
+## A halted SP0256-AL2 does not go silent
+
+Measured, not inferred. `disk/src/REALCHIP.BAS` speaks EH, IH, AA and OW three
+times each, two seconds apart with nothing written in between, and the line
+output of a LambdaSpeak 3 with a real SP0256-AL2 fitted was recorded against
+the same program running on LambdaSpeak AI.
+
+The real part **keeps sounding for as long as it is left alone**:
+
+```
+  t=15.0s  rms  7388   lag 405 (108.9 Hz) ncc +0.96
+  t=18.0s  rms 12848   lag 405 (108.9 Hz) ncc +0.99
+  t=25.0s  rms 12188   lag 405 (108.9 Hz) ncc +0.99
+```
+
+Thirty-five seconds of recording, continuously loud from the first allophone to
+the end, voiced at 108.9 Hz and correlating 0.99 against itself a period later.
+Not hum -- 50 Hz would be lag 882 -- and not a noise floor, at an RMS of 7000
+to 12800 against a peak of 29981.
+
+And the sustain carries each allophone's own formants, which is what identifies
+the mechanism. Energy per band, sampled 1.5 s into each gap, over three passes:
+
+| | 200-600 | 600-1200 | 1200-2400 | 2400-4000 Hz |
+| --- | ---: | ---: | ---: | ---: |
+| EH | 1-3% | 34-36% | 46-49% | 13% |
+| IH | 7-8% | 1-2% | 62-63% | 26% |
+| AA | 0-1% | 9-10% | 84-85% | 3-4% |
+| OW | 53-57% | 35-39% | 1% | 5-6% |
+
+A distinct fingerprint each time. The sequencer stops fetching, but the filter
+goes on being clocked with the last frame's coefficients and the pitch
+excitation continues -- so the chip holds the sound it was making.
+
+This firmware had it wrong, and said so in comments: the vendor core is
+MAME-derived and returns zero whenever `halted` is set, and `docs/` previously
+argued from that model that the gaps between allophones in Amstrad's SSA-1
+demo were the CPC's feeding rate and nothing else. The gaps are the CPC's; the
+silence in them was ours. **`sp0256_set_sustain()` now lets the filter run on,
+which is all that was needed** -- `sp0256_micro()`'s HALT branch already parks
+`filt.rpt` at 1, so the filter is re-entered continuously with the
+coefficients it has, and a pending ALD is still picked up ahead of it.
+
+Four attempts at faking this by looping recorded samples preceded the
+measurement and are all deleted. They were worth the trouble only as a lesson:
+every one of them failed on a property of the real envelope that nobody had
+measured, and the fourth was still being tuned by ear when a two-minute
+recording settled it.
+
+### Still open
+
+Our sustain is not yet demonstrably the chip's. Comparing each sustain against
+its *own* allophone body, the real part holds its timbre and ours moves:
+
+```
+            ours body -> ours sustain      real body -> real sustain
+  OW     36/49/ 1/12 -> 93/ 2/ 0/ 2       61/33/ 1/ 4 -> 53/39/ 1/ 5
+  AA      0/56/31/11 ->  1/86/ 9/ 2        1/42/52/ 3 ->  0/ 9/85/ 3
+```
+
+Freezing `lpc12_update()`'s interpolation registers while halted was the
+obvious candidate -- they add a per-frame delta to amplitude, period and the
+reflection coefficients once per pitch period, which should not go on forever
+once frames have stopped -- and it changed the output by not one byte, so the
+final frame evidently has interpolation disabled already. That change was
+reverted rather than left in looking useful.
+
+What has to be separated before any of this can be called faithful: **our
+allophone bodies already differ from the chip's**, before any sustain is
+involved -- EH carries 41% of its energy above 2.4 kHz where the recording has
+16%. Some of that is certainly the LambdaSpeak 3's own analog path, which has
+two filter poles and the `SW2` switches in it, so absolute spectra across the
+two recordings are not comparable. How much is the filter and how much is the
+emulation is the next thing to measure, and it wants the SP0256's raw output
+rather than a recording through an op-amp.

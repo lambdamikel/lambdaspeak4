@@ -95,321 +95,76 @@ int sp0256_speak_idle(void)
  *  allophone arrives, so continuously-fed speech never reaches it.
  *
  *  Tune it by ear: sp0256_speak_set_hold_ms(). Zero restores the chip.  */
-/*  Holding a vowel: repeat one pitch period, taken from the body of the
- *  sound, and start the moment the sound stops rather than when the chip does.
+/*  How long the chip is left sustaining after an allophone.
  *
- *  Three wrong versions came first and each was wrong about something
- *  different, which is worth recording because the envelope of these
- *  allophones is not what it looks like. Measured on the host renderer at the
- *  chip's own 10 kHz:
+ *  All of the sample-looping that used to be here is gone, and so are the four
+ *  failed attempts at it, because the premise was wrong. The real SP0256-AL2
+ *  does not fall silent when its sequencer halts: recorded off a LambdaSpeak 3
+ *  it keeps sounding at near full level, voiced at 108.9 Hz, for as long as it
+ *  is left alone -- thirty seconds, measured, with no decay -- and the sustain
+ *  carries each allophone's own formants. So there is nothing to invent. The
+ *  filter only had to be allowed to keep running, which is sp0256_set_sustain()
+ *  in the vendor core.
  *
- *      EH   full amplitude for 0-50 ms, 1536 at 50 ms, then ZERO to the end
- *      IY   rising to a peak over 50-90 ms, 28672 until 120 ms, then a real
- *           tail at about a fifth of that to 170 ms, then ZERO
- *
- *  So: the sound stops abruptly, and the core then emits silence for a while
- *  before it halts.
- *
- *    - Repeating the last 96 ms before the halt repeats mostly that silence,
- *      which is why a held vowel came out thin and hissy.
- *    - Repeating the loudest 96 ms instead replays the vowel's onset once a
- *      loop: an "e" became "e-e-e-e" rather than "eeee". No window longer
- *      than a pitch period avoids that.
- *    - Repeating one period fixed the re-attack, but starting at the halt
- *      meant starting after the silence had already been heard, so the hold
- *      jumped up in volume out of nowhere.
- *
- *  Hence: watch the level, not the halt flag. When it falls well below the
- *  peak the sound has just reached, the sound is over -- take the last period
- *  from while it was still near that peak, and begin immediately, so there is
- *  no silence in between to jump out of.  */
-#define HOLD_HIST   3072u            /* ~307 ms kept                       */
-/*  The search range, narrowed to what the part actually does.
- *
- *  40 to 200 samples -- 250 Hz down to 50 Hz -- was a guess, and it cost the
- *  shortest vowels entirely: the search needs window plus maximum lag before
- *  it can say anything, which came to 520 samples, and IH is 46 ms, or 460.
- *  So IH held nothing at all.
- *
- *  Measured, the SP0256-AL2 speaks at a fixed pitch: 91 samples at 10 kHz,
- *  110 Hz, the same for every vowel. 60 to 140 covers 167 Hz down to 71 Hz,
- *  which is ample either side of that, and brings the requirement low enough
- *  for a 46 ms allophone to be held.  */
-#define PER_MIN       60u            /* 167 Hz                             */
-#define PER_MAX      140u            /* 71 Hz                              */
-#define PER_WIN      192u            /* samples the period search looks at */
-/*  "Over" = the envelope has fallen below this fraction of the peak.
- *
- *  At 7/10 the hold joined a third of the way down and sounded faint. It can
- *  be much closer to the top without losing the seam: the envelope follower
- *  rises instantly, so during the attack mag, env and peak move together and
- *  nothing triggers, and these allophones hold full amplitude and then simply
- *  stop -- EH is flat at 24576 for 50 ms and zero thereafter. So the earlier
- *  the hold takes over, the louder it is and the less of the chip's own fall
- *  is heard.  */
-#define END_NUM       88u             /* of 100                              */
-#define END_DEN      100u
-#define LOUD_NUM       6u             /* loop from where it was 6/10 of it   */
-#define LOUD_DEN      10u
+ *  What remains here is a limit, because authentic means it hums until the next
+ *  allophone and that is not always wanted on a card whose mixer is shared with
+ *  DECtalk, an Amdrum and a drum machine. 0 is MAME's behaviour, silence at the
+ *  halt; SP0256_SUSTAIN_FOREVER is the part's own.  */
+#define SP0256_SUSTAIN_FOREVER 0xFFFFFFFFu
+#define FADE_SAMPLES  (SP0256_SAMPLE_RATE / 100u)   /* 10 ms, so a bounded
+                                                       sustain cannot click */
 
-static int16_t  hist[HOLD_HIST];
-static uint32_t hist_w;              /* samples recorded, ever              */
-static uint32_t hold_max;            /* release length in samples; 0 = off  */
-static uint32_t hold_n;              /* how far into the release we are     */
-static uint32_t loop_at, loop_len;   /* the one period being repeated       */
-static int32_t  loop_g;              /* scale, so it starts at the level
-                                        the sound actually left off at      */
-static int32_t  peak;                /* the loudest the envelope ever got   */
-static int32_t  env;                 /* a peak follower, not a raw sample   */
-/*  Where the allophone being held began.
- *
- *  Without this the search could reach back into the previous sound, and did:
- *  an "e" held on its own came out re-attacking, because the window chosen
- *  was the onset of whatever had been spoken before it. The history is only
- *  meaningful back to the last ALD write.  */
-static uint32_t hist_base;
-/*  Where the history stood when the hold began.
- *
- *  The loop has to be addressed from a fixed point. It was addressed relative
- *  to hist_w, which keeps advancing -- the samples after a sound stops are
- *  still recorded, because the core has not halted yet -- so the "loop" crept
- *  backwards through the history a sample at a time instead of repeating. The
- *  window chosen was loud (88% of the vowel's peak, measured) and what came
- *  out was a fifth of that, which is what sent three versions of this chasing
- *  the wrong thing.  */
-static uint32_t hold_ref;
-/*  And how much of it the period search needs before it can say anything. */
-#define HOLD_MIN   (PER_WIN + PER_MAX + 64u)
+static uint32_t hold_max = SP0256_SUSTAIN_FOREVER;  /* in samples */
+static uint32_t hold_n;
 
 void sp0256_speak_set_hold_ms(unsigned ms)
 {
-    hold_max = (uint32_t)ms * SP0256_SAMPLE_RATE / 1000u;
+    hold_max = (ms == 0xFFFFu) ? SP0256_SUSTAIN_FOREVER
+                               : (uint32_t)ms * SP0256_SAMPLE_RATE / 1000u;
     hold_n   = 0;
 }
 
 unsigned sp0256_speak_hold_ms(void)
 {
-    return (unsigned)(hold_max * 1000u / SP0256_SAMPLE_RATE);
-}
-
-static inline int16_t at(uint32_t back)      /* `back` samples ago */
-{
-    return hist[(hist_w - back) % HOLD_HIST];
-}
-
-/*  Subsampled deliberately -- every second lag, every fourth sample. This
-    runs inside the audio callback, once per gap, and a full search would cost
-    several sample periods. Being a sample or two out moves the held note by a
-    few cents, which is not worth the time.  */
-static void choose_loop(uint32_t avail)
-{
-    const int32_t want = peak * (int32_t)LOUD_NUM / (int32_t)LOUD_DEN;
-    const uint32_t limit = avail - PER_WIN - PER_MAX;
-    uint32_t lag, best_lag = PER_MIN, back;
-    int64_t  best_score = -1;
-
-    /*  Walk back to where the sound was still near its peak, so the hold is
-        as loud as the vowel was. IY's own tail is a fifth of its body: loop
-        that and the hold is a murmur; skip past it and the hold carries. */
-    for (back = 1u; back < limit; back++) {
-        const int32_t v = at(back);
-        if ((v < 0 ? -v : v) >= want) break;
-    }
-
-    /*  Normalised autocorrelation, and getting the normalisation right took
-     *  two tries in opposite directions.
-     *
-     *  Dividing the score by the lag -- to stop a long lag winning merely by
-     *  overlapping more signal -- biases the search towards short lags, so it
-     *  locked onto a sub-multiple of the real period and the held note came
-     *  out sharp. The classic octave error.
-     *
-     *  Dividing by the energy of the lagged window instead went the other
-     *  way: that rewards a lag whose window happens to be *quiet*, because a
-     *  small denominator makes a small correlation look excellent. Every
-     *  vowel then chose 182 samples, the top of the range, which at 10 kHz is
-     *  55 Hz and is nobody's pitch.
-     *
-     *  So: compare against both energies, which is what makes the measure
-     *  scale-free, and require the lagged window to carry a comparable amount
-     *  of signal before its score is believed at all.  */
-    {
-        static int64_t scores[PER_MAX - PER_MIN];
-        int64_t e0 = 1;
-        uint32_t i;
-        for (i = 0; i < PER_MAX - PER_MIN; i++) scores[i] = 0;
-        for (i = 0; i < PER_WIN; i += 4u) {
-            const int32_t a = at(back + i);
-            e0 += (int64_t)a * a;
-        }
-
-        /*  Every lag, not every second one.
-         *
-         *  This stepped by two, on the reasoning that being a sample out
-         *  moves the held note by a few cents. The SP0256-AL2 speaks at a
-         *  fixed pitch and its period is 91 samples at 10 kHz -- 110 Hz,
-         *  measured, the same for every vowel. 91 is odd, so the true period
-         *  was never tested: only 90 and 92 were, correlating at about 0.40,
-         *  and 182 -- exactly twice 91 -- won at 0.58. The search was
-         *  choosing the octave below because it could not see the fundamental.
-         *
-         *  Subsampling the window is harmless. Subsampling the lag is not. */
-        for (lag = PER_MIN; lag <= PER_MAX; lag++) {
-            int64_t acc = 0, e1 = 1, score;
-            for (i = 0; i < PER_WIN; i += 4u) {
-                const int32_t a = at(back + i);
-                const int32_t b = at(back + i + lag);
-                acc += (int64_t)a * b;
-                e1  += (int64_t)b * b;
-            }
-            if (acc <= 0 || e1 * 4 < e0) continue;   /* too quiet to trust */
-            /* acc^2 / (e0*e1) is the squared correlation coefficient, scaled
-               to keep it in range; e0 is constant but kept in for clarity. */
-            score = (acc / 1024) * (acc / 1024)
-                  / ((e0 / 1024) * (e1 / 1024) / 1024 + 1);
-            if (score > best_score) { best_score = score; best_lag = lag; }
-            if (lag < PER_MAX) scores[lag - PER_MIN] = score;
-        }
-
-        /*  And prefer the fundamental over a multiple of it. A true period's
-            multiples correlate almost as well -- 182 scored 0.58 against 91's
-            0.82 -- so take the shortest lag that is nearly as good as the
-            best, which is the fundamental by definition. */
-        for (lag = PER_MIN; lag < PER_MAX; lag++)
-            if (scores[lag - PER_MIN] * 100 >= best_score * 72) {
-                best_lag = lag;
-                break;
-            }
-    }
-    loop_len = best_lag;
-    loop_at  = back + loop_len;      /* the last whole period before there */
-    if (loop_at + loop_len > avail) loop_at = avail - loop_len;
-
-    /*  Match the level the sound left off at.
-     *
-     *  The loop comes from the body of the vowel, at full amplitude, but the
-     *  hold begins once the envelope has fallen below a fraction of the peak
-     *  -- so playing the loop as recorded steps the volume up at exactly the
-     *  moment it should be continuous. Scaling it to the envelope at that
-     *  instant makes the join seamless whatever the threshold is, and the
-     *  release envelope then takes it down from there.  */
-    {
-        uint32_t i, lp = 1;
-        for (i = 0; i < loop_len; i++) {
-            const int32_t q = at(loop_at + i);
-            const uint32_t m = (uint32_t)(q < 0 ? -q : q);
-            if (m > lp) lp = m;
-        }
-        loop_g = (int32_t)(((uint32_t)env << 15) / lp);
-        if (loop_g > 32768) loop_g = 32768;
-    }
-#ifdef SP0256_HOLD_DEBUG
-    {   uint32_t i, lp = 0;
-        for (i = 0; i < loop_len; i++) {
-            const int32_t q = at(loop_at + i);
-            if ((uint32_t)(q < 0 ? -q : q) > lp) lp = (uint32_t)(q < 0 ? -q : q);
-        }
-        fprintf(stderr, "hold: avail=%u peak=%d want=%d back=%u "
-                        "len=%u at=%u looppeak=%u\n",
-                (unsigned)avail, (int)peak, (int)want, (unsigned)back,
-                (unsigned)loop_len, (unsigned)loop_at, (unsigned)lp);
-    }
-#endif
+    return hold_max == SP0256_SUSTAIN_FOREVER
+         ? 0xFFFFu : (unsigned)(hold_max * 1000u / SP0256_SAMPLE_RATE);
 }
 
 int16_t sp0256_speak_next_sample(void)
 {
-    int16_t v = 0;
-
     /* Load the next allophone exactly when the chip raises LRQ, which is what
        the real SSA-1 and DK'tronics driver code does. */
     if (head != tail && (sp0256_getStatus() & LRQ_READY)) {
         sp0256_sendCommand(queue[tail]);
         tail = (tail + 1u) % SP0256_QUEUE_LEN;
-        hist_base = hist_w;          /* a new sound; forget the last one */
-        peak      = 0;
-        env       = 0;
+        hold_n = 0;                      /* a new sound; the limit restarts */
     }
 
     if (!sp0256_halted()) {
-        int32_t mag;
-        v = (int16_t)sp0256_getNextSample();
-        hist[hist_w % HOLD_HIST] = v;
-        hist_w++;
-
-        /*  An envelope, not the sample itself.
-         *
-         *  Comparing the raw sample against a threshold cannot work: a
-         *  periodic waveform crosses zero every half period, so the test
-         *  fired within the first period of the vowel and the hold began in
-         *  the middle of its body. The follower rises instantly and falls
-         *  about a quarter-folding per 25 ms -- slower than the longest pitch
-         *  period here, so a zero crossing cannot trip it, and fast enough
-         *  that the end of a sound is noticed in about 30 ms.
-         *
-         *  `peak` is then a true maximum of that envelope over this
-         *  allophone. It used to decay, and over IY's 175 ms that let it fall
-         *  by nearly half, sliding the "still loud" threshold down into the
-         *  allophone's own quiet tail so the hold sustained that at a fifth
-         *  of the level. Nothing needs the decay now that both are cleared at
-         *  each ALD write.  */
-        mag = v < 0 ? -v : v;
-        env -= (env >> 8) + 1;
-        if (mag > env)  env  = mag;
-        if (env > peak) peak = env;
-        mag = env;
-
-        /* Still sounding? Then nothing to hold, and the hold restarts next
-           time. A level test, not sp0256_halted(): the core goes quiet well
-           before it halts, and waiting for the flag means the silence has
-           already been heard. */
-        if (mag * (int32_t)END_DEN > peak * (int32_t)END_NUM) {
-            hold_n = 0;
-            return v;
-        }
-    } else {
-        (void)sp0256_getNextSample();        /* keep the core's own timing */
+        sp0256_set_sustain(1);
+        hold_n = 0;
+        return (int16_t)sp0256_getNextSample();
     }
 
-    {
-        /*  Only what this allophone produced, and only if there is enough of
-            it to find a period in. A short allophone is barely 550 samples,
-            where an earlier version of this wanted the whole 3072-sample
-            history to be full before it would do anything -- so holding a
-            single vowel did nothing at all, and holding one after several
-            others looped the wrong sound. */
-        const uint32_t avail = (hist_w - hist_base) < HOLD_HIST
-                             ? (hist_w - hist_base) : HOLD_HIST;
-
-        if (!hold_max || avail < HOLD_MIN || hold_n >= hold_max) return v;
-
-        if (hold_n == 0) {
-            if (peak < 512) return v;        /* nothing worth holding */
-            hold_ref = hist_w;
-            choose_loop(avail);
-        }
+    /*  Halted, and the filter is still ringing with the last frame. Let it,
+        for as long as this card is configured to. */
+    if (hold_max == SP0256_SUSTAIN_FOREVER) {
+        sp0256_set_sustain(1);
+        return (int16_t)sp0256_getNextSample();
+    }
+    if (hold_n >= hold_max) {
+        sp0256_set_sustain(0);
+        return (int16_t)sp0256_getNextSample();      /* zero, by the guard */
     }
 
+    sp0256_set_sustain(1);
     {
-        const uint32_t back = loop_at + (loop_len - 1u)
-                                      - (hold_n % loop_len);
-        const int32_t  smp  = hist[(hold_ref - back) % HOLD_HIST];
-        int32_t g;
-
-        /*  Loud, then fading: flat for the first third so it is held rather
-            than immediately dying, then falling as the square of the time
-            left, which reaches exactly zero and cannot click. */
-        if (hold_n * 3u < hold_max) {
-            g = 32768;
-        } else {
-            const uint32_t span = hold_max - hold_max / 3u;
-            const uint32_t left = hold_max - hold_n;
-            g = (int32_t)((left * left * 32768u) / (span * span));
-            if (g > 32768) g = 32768;
-        }
-
+        int32_t v = (int16_t)sp0256_getNextSample();
+        const uint32_t left = hold_max - hold_n;
         hold_n++;
-        return (int16_t)(((smp * loop_g) >> 15) * g >> 15);
+        if (left < FADE_SAMPLES)         /* ease out, so the cut is silent */
+            v = v * (int32_t)left / (int32_t)FADE_SAMPLES;
+        return (int16_t)v;
     }
 }
 

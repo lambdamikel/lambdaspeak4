@@ -1246,6 +1246,7 @@ void ivoice_wr(uint32_t addr, uint32_t data)
 
             memset(&ivoice->filt, 0, sizeof(ivoice->filt));
             ivoice->halted   = 1;
+    ivoice->sustain  = 1;            /* what the real part does; see above */
             ivoice->filt.rpt = -1;
             ivoice->filt.rng = 1;
             ivoice->lrq      = 0x8000;
@@ -1337,6 +1338,11 @@ uint32_t sp0256_getStatus()
     return ivoice_rd( 0 );
 }
 
+void sp0256_set_sustain(int on)
+{
+	intellivoice.sustain = on ? 1 : 0;
+}
+
 int sp0256_halted()
 {
 	return intellivoice.halted;
@@ -1365,7 +1371,28 @@ int sp0256_getNextSample()
 	if (ivoice->filt.rpt <= 0 && ivoice->filt.cnt <= 0)
         sp0256_micro(ivoice);
 
-	if  (	ivoice->halted
+	/*  A halted SP0256 does not go silent, and this used to assume it did.
+	 *
+	 *  Measured on a real SP0256-AL2 fitted to a LambdaSpeak 3, recorded from
+	 *  its line output: given one allophone and then left alone, the part
+	 *  keeps sounding at near full level, voiced at 108.9 Hz, correlating 0.99
+	 *  against itself a period later -- and it does not stop. Thirty seconds
+	 *  of recording, no decay. The sustain also carries the allophone's own
+	 *  formants, a distinct spectrum per allophone reproduced across three
+	 *  passes, which is what identifies the mechanism: the sequencer stops
+	 *  fetching but the filter keeps being clocked with the last frame's
+	 *  coefficients and the pitch excitation continues.
+	 *
+	 *  So `halted` is not a reason to output zero. Letting the filter run is
+	 *  all that is needed to reproduce it: sp0256_micro()'s HALT branch parks
+	 *  filt.rpt at 1, so the filter is re-entered continuously with the
+	 *  coefficients it already has. A pending ALD is still picked up first, by
+	 *  the branch above that one, so starting the next allophone is unaffected.
+	 *
+	 *  Guarded because it runs forever by nature, which a desktop renderer
+	 *  and a card sharing a mixer both need a say in; sp0256_set_sustain(0)
+	 *  restores the old behaviour exactly.  */
+	if  (	( ivoice->halted && !ivoice->sustain )
 		||	( ivoice->silent && ivoice->filt.rpt <= 0 && ivoice->filt.cnt <= 0 )
 		)
 	{

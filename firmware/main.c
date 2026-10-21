@@ -125,12 +125,20 @@ int main(void)
             if (c == 'y') drum_kit_play(1);
             if (c == 'u') drum_kit_timecheck();
             if (c == 'o') {   /* cycle the SP0256 release tail */
-                static const unsigned step[] = { 0, 300, 600, 900, 1200 };
+                /* 0xFFFF is the part's own behaviour: it sustains
+                   until the next allophone, measured on real
+                   silicon. The others bound it, for a card whose
+                   mixer is shared with three other sources. */
+                static const unsigned step[] = { 0xFFFFu, 0, 300, 900 };
                 static unsigned at;
-                at = (at + 1u) % 5u;
+                at = (at + 1u) % 4u;
                 sp0256_speak_set_hold_ms(step[at]);
-                printf("sp0256 hold: %u ms%s\n", step[at],
-                       step[at] ? "" : "  (the real chip)");
+                if (step[at] == 0xFFFFu)
+                    puts("sp0256 sustain: until the next allophone"
+                         "  (what the real chip does)");
+                else
+                    printf("sp0256 sustain: %u ms%s\n", step[at],
+                           step[at] ? "" : "  (silence at the halt)");
             }
             if (c == 'K') drum_kit_receive();
             if (c >= '0' && c <= '9') drum_kit_hit((unsigned)(c - '0'));
