@@ -2521,6 +2521,12 @@ The working sequence, first attempt:
   +1017 W  fbee  001a                 a real allophone: detected
 ```
 
+**Verified 2026-10-21:** four cold resets with the USB cable pulled, so the
+card ran on CPC power alone, and three warm resets. Roland in Space spoke on
+every one, on the first attempt, and `SSA1_DEMO.DSK` still passes. The cold
+runs matter more than the warm ones: with USB out and power cycled there is no
+warm XIP cache to borrow, which is the condition that used to lose.
+
 ### Still open: the read FIFOs do run dry
 
 `pull noblock` on an empty TX FIFO is `MOV OSR, X`, and X holds the sampled
