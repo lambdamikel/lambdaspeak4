@@ -115,7 +115,8 @@ static unsigned up_fill;
  *                       vector head needs this one: it drives the mouth
  *                       shapes off the allophones, not off the sound.  */
 static uint8_t  nrl_pending;       /* 0 none, 1 speak it, 2 hand it back */
-static uint8_t  nrl_out[1 + 255];  /* count, then the allophones          */
+#define NRL_SYNC 0xAAu             /* no status byte can be this          */
+static uint8_t  nrl_out[2 + 255];  /* sync, count, then the allophones    */
 
 static uint32_t dl_off, dl_end;    /* download in progress, read back at &FBEE */
 /*  Where that download streams from. It used to be the drum store and nothing
@@ -410,16 +411,32 @@ void ls4_proto_write(uint8_t b)
         if (b == 13 || b == 10) {
             size_t n;
             text_buf[text_len] = 0;
-            n = nrl_text_to_al2(text_buf, nrl_out + 1, sizeof nrl_out - 1);
+            n = nrl_text_to_al2(text_buf, nrl_out + 2, sizeof nrl_out - 2);
             if (n > 255) n = 255;
             if (nrl_pending == 1) {
                 size_t i;
-                for (i = 0; i < n; i++) sp0256_speak_push(nrl_out[1 + i]);
+                for (i = 0; i < n; i++) sp0256_speak_push(nrl_out[2 + i]);
             } else {
-                nrl_out[0] = (uint8_t)n;      /* the count comes first */
+                /*  A sync byte, then the count, then the allophones.
+                 *
+                 *  The sync is what makes this usable without timing. The
+                 *  rules run in the main loop, but the Z80's next IN is three
+                 *  to six microseconds after its OUT of the carriage return,
+                 *  so a caller reading immediately gets a status byte. It
+                 *  polls for &AA instead, which no status can be: the SP0256
+                 *  modes answer 3F, 7F, BF or FF and the emulation modes 00,
+                 *  40 or 80. Reads before the reply is ready return the
+                 *  status and do not advance anything, so polling costs
+                 *  nothing.
+                 *
+                 *  LambdaSpeak 3 used bit 5 as a ready flag -- WAIT &FBEE,32
+                 *  -- which cannot work here, because SP0_FLOAT has bit 5 set
+                 *  in every SP0256 status byte.  */
+                nrl_out[0] = NRL_SYNC;
+                nrl_out[1] = (uint8_t)n;
                 dl_src = nrl_out;
                 dl_off = 0;
-                dl_end = n + 1u;
+                dl_end = n + 2u;
             }
             text_len    = 0;
             nrl_pending = 0;

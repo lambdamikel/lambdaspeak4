@@ -219,21 +219,31 @@ repository exists for exactly that, and costs 6 KB in any program that carries
 the result. A card that already holds a clean implementation can just be asked.
 
 **`&E9` is where the read-triggered handshake earns its keep.** The reply is a
-count followed by that many allophones, and nothing times anything: each read
+sync byte, a count, and then that many allophones, and nothing times anything: each read
 of `&FBEE` advances the card by one byte through `ls4_proto_read_event()`,
 which is the same machinery an EEPROM download uses. The source of that stream
 used to be the drum store and nothing else; it is a pointer now, so the
 allophones travel the same path.
 
-On LambdaSpeak 3 this would have needed delays, because its CPLD held a byte
-and the ATmega could not learn that it had been taken.
+The sync byte is what removes the last piece of timing. The rules run in the
+main loop, but the Z80's next `IN` is three to six microseconds after its `OUT`
+of the carriage return, so a caller reading immediately gets a status byte. It
+polls for `&AA` instead, which no status can be: the SP0256 modes answer `3F`,
+`7F`, `BF` or `FF`, the emulation modes `00`, `40` or `80`. Reads before the
+reply is ready return the status and advance nothing, so polling is free.
+
+LambdaSpeak 3 used bit 5 as a ready flag -- `WAIT &FBEE,32` -- which cannot
+work here, because `SP0_FLOAT` sets bit 5 in every SP0256 status byte. And a
+getter on LambdaSpeak 3 needed delays anyway, because its CPLD held a byte the
+ATmega could not learn had been taken.
 
 ```basic
 10 OUT &FBEE,&E9
 20 a$="HELLO MICHAEL":FOR i=1 TO LEN(a$):OUT &FBEE,ASC(MID$(a$,i,1)):NEXT
 30 OUT &FBEE,13
-40 n=INP(&FBEE)
-50 FOR i=1 TO n:PRINT INP(&FBEE);:NEXT
+40 IF INP(&FBEE)<>&AA THEN 40 : REM poll for the sync
+50 n=INP(&FBEE)
+60 FOR i=1 TO n:PRINT INP(&FBEE);:NEXT
 ```
 
 Verified on the host by `sp0256/host/sayspo_test.c`, which drives the protocol

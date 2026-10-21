@@ -27,8 +27,15 @@ int main(int argc, char **argv)
     ls4_proto_write(LS4_CB_GETSPO);
     send(text);
 
-    /* The count comes first, and every read advances the card by one byte --
-       the read-triggered handshake, so no timing is involved anywhere. */
+    /*  Poll for the sync byte, then the count. Every read advances the card
+        by one byte once the reply is ready, and returns the status without
+        advancing anything before then -- so this needs no timing at all. */
+    {
+        int guard = 0;
+        while (ls4_proto_status() != 0xAA && ++guard < 100) ls4_proto_read_event();
+        if (guard >= 100) { puts("no sync -- the card never answered"); return 1; }
+    }
+    ls4_proto_read_event();              /* consume the sync */
     n = ls4_proto_status();
     ls4_proto_read_event();
     printf("\"%s\"\n  %u allophones:", text, n);
