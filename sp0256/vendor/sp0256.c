@@ -1246,7 +1246,7 @@ void ivoice_wr(uint32_t addr, uint32_t data)
 
             memset(&ivoice->filt, 0, sizeof(ivoice->filt));
             ivoice->halted   = 1;
-    ivoice->sustain  = 1;            /* what the real part does; see above */
+            ivoice->sustain  = 1;    /* the real part's behaviour; see above */
             ivoice->filt.rpt = -1;
             ivoice->filt.rng = 1;
             ivoice->lrq      = 0x8000;
@@ -1319,6 +1319,7 @@ int ivoice_init
     /*  Set up the microsequencer's initial state.                          */
     /* -------------------------------------------------------------------- */
     ivoice->halted   = 1;
+    ivoice->sustain  = 1;            /* the real part's behaviour; see above */
     ivoice->filt.rpt = -1;
     ivoice->lrq      = 0x8000;
     ivoice->page     = 0x1000 << 3;
