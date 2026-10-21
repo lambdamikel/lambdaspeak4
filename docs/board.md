@@ -1994,6 +1994,22 @@ side to check against.
    that the mixer runs at 22050 *because* of LambdaDrum, which makes the
    omission easy to read past. An octave is the kind of error that sounds
    plausible on a synthesised kit.
+
+   So it was not accepted by ear. `u` on the console triggers the tone voice
+   at its own root note and times how long the voice stays active: 13 pages at
+   16 kHz is 6656 bytes, which must last 416 ms, and would have lasted 208 had
+   the rate been wrong. Measured **415, 418 and 410 ms** over three runs. That
+   confirms the output rate, the pitch arithmetic and the 16.16 accumulator at
+   once, and the check is cheap enough to keep.
+
+   **Two things still open on this stage.** The `&FE` upload has not been
+   exercised on hardware -- the kit now reaches flash without it, so the wire
+   format is untested rather than broken. And the sample table that note mode
+   needs is RAM-only: `drum_kit.c` repopulates it with `ld_set_sample()`, but a
+   power cycle leaves the sample *data* in flash with nothing describing it, so
+   `y` and `u` answer "build it first" after a reset even though the kit is
+   still there. `docs/stage5-lambdadrum.md` always said that table belongs in
+   flash, uploaded once; it is simply not there yet.
 6. Serial, with an FTDI cable before an MP3 module.
 
    **Half done on 2026-10-16, and blocked on an SD card.** `firmware/smoke/`
