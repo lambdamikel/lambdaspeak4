@@ -462,8 +462,10 @@ void cpc_bus_debug(void)
        They differed for the whole of the SSA-1 detection hunt: the FIFOs held
        copies of the busy byte left over from the boot greeting. Printing both
        is how that is seen rather than inferred. */
-    printf("uptime: %u ms   latch alarm: %d\n",
-           (unsigned)(time_us_32() / 1000u), ald_alarm);
+    printf("uptime: %u ms   latch alarm: %d   mode: %u%s\n",
+           (unsigned)(time_us_32() / 1000u), ald_alarm,
+           (unsigned)ls4_proto_mode(),
+           sp0256_ald_outstanding() ? "   ALD WRITE STILL OUTSTANDING" : "");
     if (pri_n)
         printf("write -> busy byte in FIFO  : last %u us, min %u, max %u"
                "   (%u primed, %u took 4 us or more -- the SSA-1 budget)\n",
@@ -708,6 +710,20 @@ void cpc_bus_poll(void)
             if (addr == ports[i]) {
                 plog_put((uint16_t)(0x100u | data));
                 ls4_proto_write(data); write_count++; act_blip(true);
+                /*  The write has been dealt with, whatever it turned out to
+                 *  be, so it is no longer outstanding.
+                 *
+                 *  This is the authoritative place to say so, and it has to
+                 *  be here rather than in the paths that consume a byte. The
+                 *  interrupt sets that flag on *any* matched write, because at
+                 *  interrupt time it cannot know an allophone from a control
+                 *  byte -- but only the allophone paths cleared it. So typing
+                 *  OUT &FBEE,&E2 to pick a mode left it set for good: SBY then
+                 *  reported busy forever, an idle SSA-1 read &3F instead of
+                 *  &BF, and the demo disk said "SSA1 not operational" again.
+                 *  The emulation modes failed the same way, which is what gave
+                 *  it away -- one stuck flag, two modes, one cause.  */
+                sp0256_ald_pending = 0u;
                 /* The status just changed, and up to four bytes of the OLD
                    one are sitting in each responder's TX FIFO waiting to be
                    handed out. They are pre-loaded so a read can be answered
