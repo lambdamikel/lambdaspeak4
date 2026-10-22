@@ -46,5 +46,10 @@ int  audio_mix_dectalk_space(void);     /* room now; ask before pushing
 /* Amdrum bypasses the mixer: the CPC's write is the sample, so the level goes
    straight to the PWM and the sample clock stops. */
 void audio_mix_direct(bool on);
+
+/*  Our channel's half of the PWM compare register, published so the bus
+    write ISR can set the Amdrum duty without a cross-unit call. Null until
+    audio_mix_init() has run. */
+extern volatile uint16_t *audio_mix_cc16;
 void audio_mix_write(uint8_t level);
 #endif

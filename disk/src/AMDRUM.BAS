@@ -19,6 +19,11 @@
 190 REM the second &FF resets from a speech mode. The
 200 REM machine code sends &E3 itself.
 210 OUT &FBEE,255:OUT &FBEE,20:OUT &FBEE,255
+211 REM &DF stops any speech. Without it the 20 above
+212 REM -- an allophone, outside serial mode -- is left
+213 REM sustaining for ever, the speech core runs on,
+214 REM and the main loop has less time for everything.
+215 OUT &FBEE,&DF
 220 MEMORY &2800-1
 230 LOAD"AMDRUM.BIN"
 240 INPUT "Delay, 1 slowest 60 (18 is a good start)";d

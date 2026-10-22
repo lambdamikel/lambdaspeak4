@@ -41,6 +41,9 @@ static volatile bool     status_primed;
    knows the queued copies are spent even if the next byte happens to equal
    the one just read. */
 static volatile bool     midi_read_seen;
+/* True while Amdrum owns the audio path, so the write ISR can set the duty
+   without calling into ls4_proto to ask. Kept current by cpc_bus_poll(). */
+static volatile bool     amdrum_live;
 /* Bumped whenever the write ISR primes the FIFOs, so the main loop can tell
    that it did and not undo it with a byte computed before the write. */
 static volatile uint32_t ald_gen;
@@ -352,6 +355,30 @@ static void __isr __not_in_flash_func(cpc_write_isr)(void)
                 gpio_set_irq_enabled(ROM_ROMEN_PIN, GPIO_IRQ_EDGE_FALL, true);
             }
             continue;
+        }
+
+        /*  Amdrum, and it cannot wait either.
+         *
+         *  One write is one PCM sample and the duty must change at that
+         *  instant, because the duty IS the output -- there is no buffer for
+         *  it to be late into. This used to be applied from the main loop,
+         *  which drains the queue the ISR fills, so the CPC's evenly spaced
+         *  writes reached the DAC in clumps whenever the loop came round:
+         *  the waveform with its timing taken away.
+         *
+         *  Mike heard it plainly. Clean after a reset, much worse on a second
+         *  run -- because the second run left an allophone sustaining from
+         *  the mode-change preamble, the speech core then ran continuously,
+         *  the main loop slowed, and the jitter grew with it. Nothing about
+         *  that reaches the duty any more.
+         *
+         *  Stored straight through the published pointer rather than through
+         *  pwm_set_chan_level(), for the usual reason: a cross-unit call from
+         *  here goes to a veneer in flash. */
+        if (!iorq && !wr && (addr >> 8) == 0xFFu) {
+            if (amdrum_live && audio_mix_cc16) *audio_mix_cc16 = (uint16_t)(w & 0xFFu);
+            /* and fall through, so the queue still feeds the counter and the
+               level meter at their own, human, rate */
         }
 
         /* The other thing that cannot wait. A write of an allophone changes
@@ -901,6 +928,7 @@ void cpc_bus_poll(void)
      * would hand the CPC the same MIDI byte twice. So the clear path drains
      * first, and recomputes the status if the drain turned anything up.
      */
+    amdrum_live = ls4_proto_wants_direct_audio() != 0;
     {   /* Keep the interrupts' copies current; they must not call out. */
         uint8_t b, t;
         if (ls4_proto_status_ald(&b, &t)) { ald_busy_byte = b; ald_taken_byte = t; }

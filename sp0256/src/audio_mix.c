@@ -101,6 +101,15 @@ void audio_mix_init(unsigned gpio)
         ? (volatile void *)&pwm_hw->slice[audio_slice].cc
         : (volatile void *)((uint8_t *)&pwm_hw->slice[audio_slice].cc + 2);
 
+    /*  The same address, for the bus write ISR to use directly.
+     *
+     *  Amdrum has to set the duty at the instant of the CPC's write, and the
+     *  ISR cannot make a cross-unit call to do it -- that goes through a
+     *  veneer in flash, which is what this card spends its time avoiding.
+     *  So the pointer is published instead and the ISR stores through it,
+     *  exactly as the DMA does. */
+    audio_mix_cc16 = (volatile uint16_t *)dest;
+
     for (int i = 0; i < 2; i++) {
         int ch    = i ? dma_b : dma_a;
         int other = i ? dma_a : dma_b;
@@ -257,26 +266,74 @@ void audio_mix_fill(void)
     ls4_leds_level((int16_t)(fill_peak > 32767 ? 32767 : fill_peak));
 }
 
+/*  Point a channel's chain at `target`; pointing it at itself disables
+    chaining, which is the only safe state to abort it in. al1_ctrl is the
+    CTRL alias without the trigger side effect. */
+static void chain_to(uint ch, uint target)
+{
+    io_rw_32 *ctrl = &dma_hw->ch[ch].al1_ctrl;
+    *ctrl = (*ctrl & ~DMA_CH0_CTRL_TRIG_CHAIN_TO_BITS)
+          | (target << DMA_CH0_CTRL_TRIG_CHAIN_TO_LSB);
+}
+
 void audio_mix_direct(bool on)
 {
     if (on == direct) return;
     direct = on;
     if (on) {
+        /*  Break the ping-pong BEFORE aborting, and this is the whole bug.
+         *
+         *  dma_a chains to dma_b and dma_b back to dma_a. Aborting a channel
+         *  that chains triggers the one it chains to, so aborting dma_a
+         *  started dma_b, and aborting dma_b could start dma_a again. One of
+         *  them was left running, writing mixer samples to the same PWM
+         *  compare register that Amdrum writes -- so the CPC's samples were
+         *  being overwritten 22050 times a second.
+         *
+         *  Mike heard it as Amdrum sounding clean after a card reset and
+         *  degrading on every subsequent run, because each off-and-on cycle
+         *  through this function could leave another trigger pending. */
+        chain_to(dma_a, dma_a);
+        chain_to(dma_b, dma_b);
         dma_channel_abort(dma_a);
         dma_channel_abort(dma_b);
+        while (dma_channel_is_busy(dma_a) || dma_channel_is_busy(dma_b))
+            tight_loop_contents();
+        dma_hw->ints0 = (1u << dma_a) | (1u << dma_b);   /* drop stale IRQs */
         pwm_set_chan_level(audio_slice, audio_chan, 128);
     } else {
+        /*  Put it back exactly as audio_mix_init() left it. An abort leaves
+         *  the transfer count partway through and the fill state pointing at
+         *  a buffer nobody is going to finish, so neither can be inherited. */
+        fill_buf = -1;
+        fill_pos = 0;
+        free_buf = -1;
+        for (int i = 0; i < 2; i++)
+            for (int j = 0; j < BUF_SAMPLES; j++) buf[i][j] = 128;
         dma_channel_set_read_addr(dma_a, buf[0], false);
         dma_channel_set_read_addr(dma_b, buf[1], false);
+        dma_channel_set_trans_count(dma_a, BUF_SAMPLES, false);
+        dma_channel_set_trans_count(dma_b, BUF_SAMPLES, false);
+        chain_to(dma_a, dma_b);
+        chain_to(dma_b, dma_a);
         dma_channel_start(dma_a);
     }
 }
 
+/*  Published for the bus write ISR; see audio_mix_init(). */
+volatile uint16_t *audio_mix_cc16;
+
 void audio_mix_write(uint8_t level)
 {
-    pwm_set_chan_level(audio_slice, audio_chan, level);
-    /* Amdrum bypasses the mixer, so the meter is fed from here instead.
-       Unsigned 8-bit around 128, scaled to the same range as a mixed
-       sample. */
+    /*  The duty is NOT set here any more. This runs from the main loop,
+     *  draining a queue the ISR filled, so it arrives late and in clumps --
+     *  the CPC writes one sample every 66 us or so and this applied them
+     *  several at a time whenever the loop came round, which is the CPC's
+     *  waveform with its timing taken away. Worse, a stale sample could land
+     *  after the ISR had already applied a newer one.
+     *
+     *  cpc_write_isr() sets the duty at the moment of the write now. What is
+     *  left here is the level meter, which wants a human rate anyway: Amdrum
+     *  bypasses the mixer, so this is the only thing that feeds it. */
     ls4_leds_level((int16_t)(((int)level - 128) << 8));
 }
