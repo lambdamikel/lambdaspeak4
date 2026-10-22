@@ -342,6 +342,28 @@ int main(void)
     check("&F7 reads the same page back", ok, 1);
     check("  and stops at the end", ls4_proto_read_pending(), 0);
 
+    {   /*  DRUMUP.BAS's sequence exactly, on the top page: 7 is coprime with
+            256, so (i*7+13) covers every value twice over -- &FF and &EE
+            included, which is what would catch an escape or a starved read.
+            Page 255 is the one the disc program uses, because a kit loads
+            from page 0 up and the top page is the safe one to disturb. */
+        ls4_proto_write(0xF9); ls4_proto_write(255); ls4_proto_write(1);
+        for (unsigned i = 0; i < LD_PAGE_BYTES; i++)
+            ls4_proto_write((uint8_t)((i * 7u + 13u) & 0xFFu));
+        ls4_proto_write(0xF7); ls4_proto_write(255); ls4_proto_write(1);
+        long rt = 1;
+        for (unsigned i = 0; i < LD_PAGE_BYTES; i++) {
+            if (ls4_proto_status() != (uint8_t)((i * 7u + 13u) & 0xFFu)) { rt = 0; break; }
+            ls4_proto_read_event();
+        }
+        check("page 255 round-trips DRUMUP.BAS's pattern", rt, 1);
+        check("  and the stream closed", ls4_proto_read_pending(), 0);
+        /* The top page is the last one the protocol can name: one byte of
+           page number, 512 bytes a page, 128 KB of store. */
+        check("  page 255 is the end of the store",
+              (long)((255u + 1u) * LD_PAGE_BYTES), (long)LD_STORE_BYTES);
+    }
+
     ls4_proto_write(0xF8);
     check("&F8 erase leaves 0xFF", ld_store()[3*LD_PAGE_BYTES + 10], 255);
 
