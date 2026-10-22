@@ -60,6 +60,7 @@ int         ld_table_load(void);      /* entries restored, 0 if none stored */
 
 void ld_init(uint32_t output_rate);
 void ld_set_voices(unsigned n);          /* 1..LD_MAX_VOICES */
+unsigned ld_voices(void);                /* how many are live right now */
 void ld_set_sample(unsigned i, const ld_sample_t *s);
 void ld_stop_all(void);
 

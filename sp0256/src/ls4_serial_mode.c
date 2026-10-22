@@ -82,7 +82,21 @@ static void store_rx(uint8_t b)
 
 static uint8_t midi_drum, midi_status, midi_data[2], midi_n, midi_rr;
 
-void ls4_midi_to_drum(int on) { midi_drum = on ? 1u : 0u; midi_n = 0; }
+void ls4_midi_to_drum(int on)
+{
+    midi_drum = on ? 1u : 0u;
+    midi_n = 0;
+    midi_rr = 0;
+    /*  Open every voice. Nothing else configures the count in monitor mode
+        -- the drum command groups do it and this is not one of them -- so it
+        kept lambdadrum.c's file-scope default of four, while the round robin
+        below counted to LD_MAX_VOICES. Notes landing on voices 4 to 7 were
+        rejected by trigger()'s `v >= n_voices` and vanished without a sound:
+        four notes played, four were dropped, and it repeated, independent of
+        how fast they arrived. Four was LambdaSpeak 3's EEPROM-bandwidth
+        limit, not a musical one, and this card has eight. */
+    if (on) ld_set_voices(LD_MAX_VOICES);
+}
 
 static void midi_byte(uint8_t b)
 {
@@ -103,7 +117,13 @@ static void midi_byte(uint8_t b)
     if ((midi_status & 0xF0u) == 0x90u && midi_data[1]) {
         ld_trigger_note(midi_rr, (unsigned)(midi_status & 0x0Fu),
                         midi_data[0], midi_data[1] << 1);
-        midi_rr = (uint8_t)((midi_rr + 1u) % LD_MAX_VOICES);
+        /* Modulo the voices that are actually live, not the maximum: a
+           round robin that runs past the allocator's limit drops notes
+           silently, which is what it did. */
+        {
+            const unsigned nv = ld_voices() ? ld_voices() : 1u;
+            midi_rr = (uint8_t)((midi_rr + 1u) % nv);
+        }
     }
 }
 

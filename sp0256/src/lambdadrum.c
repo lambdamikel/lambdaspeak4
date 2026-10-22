@@ -141,6 +141,8 @@ void ld_trigger_hz(unsigned voice, uint8_t start_page, uint8_t n_pages,
     trigger(voice, start_page, n_pages, (uint32_t)rate_div125 * LD_HZ_STEP, 255);
 }
 
+unsigned ld_voices(void) { return n_voices; }
+
 void ld_trigger_note(unsigned voice, uint8_t sample, uint8_t note,
                      uint8_t velocity)
 {
