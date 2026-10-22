@@ -1,6 +1,6 @@
 10 REM LambdaDrum note mode: eight voices, and no page arithmetic
 20 REM LambdaSpeak AI, 2026
-30 MODE 1
+30 MODE 2
 40 PRINT "LambdaDrum - Note Mode":PRINT
 50 PRINT "Eight channels, and the card knows what each"
 60 PRINT "sample is: its rate and the pitch it sounds."
