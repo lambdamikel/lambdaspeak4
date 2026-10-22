@@ -330,11 +330,30 @@ static void speak_allophones(void)
     n += snprintf(line + n, sizeof line - (size_t)n, "[:phone arpa speak on][");
     if (ls4_allo_to_dectalk(allo_buf, (size_t)allo_len,
                             line + n, sizeof line - (size_t)n - 2,
-                            allo_timing) < sizeof line - (size_t)n - 2) {
-        strcat(line, "]");
-        ls4_speak_line(line);
+                            allo_timing) >= sizeof line - (size_t)n - 2) {
+        allo_len = 0;            /* cannot be rendered at all; drop it */
+        return;
     }
-    allo_len = 0;
+    strcat(line, "]");
+
+    /*  Keep the allophones if DECtalk would not take the line.
+     *
+     *  ls4_speak_line() returns 0 when the speaker is busy, and that result
+     *  was being ignored while allo_len was cleared regardless -- so a
+     *  refused utterance was discarded along with everything in the buffer.
+     *
+     *  That is invisible for one phrase into an idle card, which is why
+     *  DKSPEECH.ROM's |SAY always worked in &EC. It is fatal for a game:
+     *  Roland in Space speaks over and over, so DECtalk is still busy with
+     *  the previous batch, every line is refused, and 76 allophones went
+     *  into the bin without a sound. Detection, the ports, the handshake and
+     *  the priming were all correct and measurably so -- 76 writes, all
+     *  primed inside 4 us -- which is what made this the last place to look.
+     *
+     *  Holding the buffer makes the next tick try again, and it also applies
+     *  the right back-pressure: allo_len stays up, so the status reports
+     *  "cannot accept" and the CPC waits instead of overrunning us. */
+    if (ls4_speak_line(line)) allo_len = 0;
 }
 
 static void speak_buffered(void)
