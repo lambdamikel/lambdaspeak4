@@ -13,6 +13,7 @@
 #include "sp0256_rom.h"
 #include "audio_mix.h"
 #include "ls4_proto.h"
+#include "ls4_serial.h"
 #include "cpc_bus.h"
 #include "dectalk_speak.h"
 #include "greet.h"
@@ -243,6 +244,7 @@ int main(void)
             }
         }
         cpc_bus_poll();
+        ls4_serial_poll();      /* MIDI and MP3 bytes out, without blocking */
         cpc_bus_act_tick();     /* D4/D5 on GP45: blips on any matched cycle */
         greet_tick();           /* the boot announcement, a slice at a time */
         drum_kit_tick();        /* and the stage-5 drum patterns, likewise */

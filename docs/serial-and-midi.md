@@ -237,3 +237,87 @@ the CPC was polling -- and it takes whatever it finds, with no sentinel to
 wait for. So `cpc_bus_poll()` now throws the deep copies away the moment a
 sequence starts, rather than only topping up what is empty. The getters never
 noticed this because they watch for a 255 that cannot be a stale value.
+
+## Where the bytes actually go, and the Waveblaster question
+
+There is one UART, `uart0` on GP30/GP31, and **GP30 is the only MIDI out this
+card has.** That single pin feeds three places at once:
+
+| | |
+| --- | --- |
+| `J7` pin 5, through `R15` 220R | the 5-pin DIN MIDI OUT socket |
+| `J2` | the FTDI header, at logic level |
+| `J4` | the MP3 module header, at logic level |
+
+So **a Waveblaster works the same way it does on LambdaSpeak FS, and needs no
+firmware at all**: wire its pin 4 (MIDI TTL) to GP30, its +5 V pins to the
+card's 5 V and its ground to ground, and it sees exactly the bytes the DIN
+socket sees, at the same 31250 baud. Nothing in the protocol, the mode or the
+song data changes between a keyboard on the socket and an S2 on Dupont leads
+-- which is why `ALFEA.BAS` and `ALFSER.BAS` on the demo disc differ only in
+*mode*, not in destination. `docs/rev2.md` has the socket pinout and the
+costing for putting a proper 2x13 header on a later board; the only real
+blocker there is 33 x 6 mm of contiguous space.
+
+### Two bugs that meant none of this could ever have worked
+
+**The wrong UART and the wrong function select.** `firmware/serial_hw.c` had
+`uart1` and `GPIO_FUNC_UART`. On RP2350 GP30/GP31 carry **UART0** on
+`GPIO_FUNC_UART_AUX`, funcsel 11; funcsel 2 -- what `GPIO_FUNC_UART` asks for
+-- is `UART0 CTS`/`RTS` on these pins. Either mistake alone sends nothing,
+with no error anywhere, and the file had both. `docs/board.md` records the
+funcsel trap and `firmware/smoke/` has always done it right, which is the
+catch: **everything serial-shaped ever seen working on this card was the smoke
+build** -- the YX5300 obeying its transport, MIDI against a microKORG. The
+real firmware's serial path had never emitted a byte. Same family as the I2C
+pins: high GPIOs whose function map is not the one GP0-GP29 teaches.
+
+**`uart_putc_raw` blocks.** It waits for room in the hardware FIFO, and it was
+being called from the main loop by way of a CPC write -- the loop that
+services the bus, against a write watcher whose RX FIFO is four deep with
+`push noblock`. Stall it for the 320 us a MIDI byte takes and the CPC's next
+writes are discarded silently. `ls4_serial_write()` now queues into a 512-byte
+ring and `ls4_serial_poll()` drains it from the loop.
+
+To be accurate about why that ring exists, because it is easy to overstate:
+**song playback cannot saturate the wire.** Measured in MAME with a tap on
+`&FBEE`, `MPLAY.BIN` streaming `ALF.BIN` emits its 121-byte opening burst --
+a GS reset and sixteen channels of setup, all at zero time delta -- at 661 us
+per byte, and its busiest single frame at 500 us, against 320 us on the wire.
+Only the bytes that must sound together are bursted, so the zero-delta runs
+are chords and drum hits, and the whole song is 7958 bytes over 67 seconds,
+about 4% of the cable. The queue is there for **TRACKER**, which sent bytes
+98 us apart in its first CPC version -- three times the wire rate, 88% of them
+too fast, and the losses were program changes. A writer at that rate fills a
+32-byte FIFO in 3 ms and then blocks on every byte.
+
+### Playing a song on the demo disc
+
+`ALFEA.BAS` plays through `&EA`, `ALFSER.BAS` through `&F1` serial mode; both
+load `MPLAY.BIN` and `ALF.BIN`. The song format is the Ultimate MIDI Card's
+own, from `PLAYBACK.BAS` on `PLAYBCK1.DSK`: pairs of `[delta][MIDI byte]`,
+the delta in 1/300 s ticks since the previous byte, zero meaning "with the one
+before it".
+
+`PLAYBCK1` is the unbanked set, whole songs in one file -- the later discs
+split a song into 16512-byte banks, one per 16K RAM bank, and those do need a
+RAM expansion. `ALF.BIN` is 15916 bytes and loads at `&2900` in base memory,
+so it needs none.
+
+Two things about the format are worth knowing before adding another song:
+
+  * **`ALF.BIN` contains no `&FF` byte at all**, which is what lets the same
+    file stream through serial mode unaltered -- there `&FF` introduces a
+    command and would eat the byte after it. `&EA` has no escape, since every
+    value 0-255 is legal MIDI, so anything plays there. Check a new song for
+    `&FF` before trusting it in `&F1`.
+
+  * **It has no end marker either.** The original player stops on a delta of
+    255 and `ALF.BIN` simply ends, so it ran off into whatever followed.
+    `MPLAY.BIN` takes the end address at `&2803` instead, which BASIC pokes
+    in, and that works for any song.
+
+`tools/run_midiplay.sh` boots the disc in MAME, taps `&FBEE` and checks every
+byte the CPC wrote against the song data. The pacing figures above come from
+it. MAME does not emulate the card, and does not need to -- what is under
+test is the player and the format.

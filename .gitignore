@@ -41,3 +41,7 @@ __pycache__/
 # ROM images are never ours to ship
 *.ROM
 *.rom
+
+# rasm leaves these beside disk/asm/mplay.asm
+disk/asm/MPLAY.bin
+disk/asm/rasmoutput.sym

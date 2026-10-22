@@ -15,19 +15,73 @@
 #include "hardware/uart.h"
 #include "ls4_serial.h"
 
-#define SER_UART   uart1
+/*  uart0, not uart1, and funcsel 11 rather than the obvious one.
+ *
+ *  On RP2350 GP30/GP31 carry **UART0** on `GPIO_FUNC_UART_AUX` (funcsel 11).
+ *  Funcsel 2 -- what `GPIO_FUNC_UART` asks for -- is `UART0 CTS`/`RTS` on
+ *  these pins, which sends nothing and reports no error anywhere.
+ *  `docs/board.md` records the trap and `firmware/smoke/` has always done it
+ *  right, which is how the MP3 module and MIDI were proved on the bench.
+ *
+ *  This file had `uart1` and `GPIO_FUNC_UART`, so the serial path in the
+ *  *real* firmware could never have emitted a byte -- wrong instance and
+ *  wrong function, each enough on its own. Everything serial-shaped that
+ *  has ever been seen working on this card was the smoke build. Same family
+ *  of trap as the I2C pins: high GPIOs whose function map is not the one
+ *  GP0-GP29 teaches. */
+#define SER_UART   uart0
 #define SER_TX_PIN 30
 #define SER_RX_PIN 31
 
 static int ser_open = 0;
 
+/*  Transmit ring.
+ *
+ *  `uart_putc_raw` blocks until the hardware FIFO has room, and that is the
+ *  wrong thing to do here: this is called from the main loop, by way of a CPC
+ *  write, and the write watcher's RX FIFO is four deep with `push noblock`.
+ *  Stall the loop for 320 us -- one MIDI byte on the wire -- and the CPC's
+ *  next writes are discarded silently. That is the documented TRACKER
+ *  failure, where program changes went missing and a channel stayed on
+ *  Acoustic Grand Piano.
+ *
+ *  So a write enqueues and returns, and the loop drains.
+ *
+ *  **Overflow is not what this is for, and song playback does not even come
+ *  close.** Measured in MAME, `MPLAY.BIN` streaming ALF.BIN emits its
+ *  121-byte opening burst -- a GS reset and sixteen channels of setup, all
+ *  at zero time delta -- at 661 us per byte, and its busiest single frame at
+ *  500 us. Both are slower than the 320 us a byte takes on the wire, so the
+ *  CPC cannot saturate the cable even flat out; the hardware FIFO alone
+ *  would do. Only the bytes that must sound together are bursted, which is
+ *  why the zero-delta runs are chords and drum hits, and a whole song is
+ *  7958 bytes over 67 seconds -- about 4% of the cable.
+ *
+ *  **TRACKER is what needs the queue.** Its first CPC version sent MIDI
+ *  bytes 98 us apart, three times the wire rate, and 88% of them were too
+ *  fast; the ones lost were program changes, so a channel stayed on
+ *  Acoustic Grand Piano. See `docs/serial-and-midi.md`. A writer at that
+ *  rate fills a 32-byte FIFO in 3 ms and then every `uart_putc_raw` blocks
+ *  for up to 320 us -- in the main loop, which is what services the bus.
+ *  512 bytes absorbs 50 ms of that.
+ *
+ *  So: never block here, whatever the queue depth. The card's only duty is
+ *  not to drop anything. */
+#define SER_TX_RING 512
+static uint8_t  tx_ring[SER_TX_RING];
+static volatile unsigned tx_w, tx_r;
+static volatile uint32_t tx_drops;
+
 void ls4_serial_open(uint32_t baud, uint8_t bits, char parity, uint8_t stop)
 {
     if (ser_open) uart_deinit(SER_UART);
 
+    /* A rate change abandons whatever was queued at the old one. */
+    tx_w = tx_r = 0;
+
     uart_init(SER_UART, baud);
-    gpio_set_function(SER_TX_PIN, GPIO_FUNC_UART);
-    gpio_set_function(SER_RX_PIN, GPIO_FUNC_UART);
+    gpio_set_function(SER_TX_PIN, GPIO_FUNC_UART_AUX);
+    gpio_set_function(SER_RX_PIN, GPIO_FUNC_UART_AUX);
     uart_set_format(SER_UART, bits, stop,
                     parity == 'O' ? UART_PARITY_ODD :
                     parity == 'E' ? UART_PARITY_EVEN : UART_PARITY_NONE);
@@ -44,8 +98,35 @@ void ls4_serial_close(void)
 
 void ls4_serial_write(uint8_t b)
 {
-    if (ser_open) uart_putc_raw(SER_UART, (char)b);
+    if (!ser_open) return;
+
+    /* Straight to the hardware while the ring is empty, so a lone byte --
+       an MP3 command, a mode announcement -- costs nothing extra and
+       nothing can be reordered behind it. */
+    if (tx_w == tx_r && uart_is_writable(SER_UART)) {
+        uart_get_hw(SER_UART)->dr = b;
+        return;
+    }
+    const unsigned n = (tx_w + 1u) % SER_TX_RING;
+    if (n == tx_r) { tx_drops++; return; }   /* 512 bytes behind: give up */
+    tx_ring[tx_w] = b;
+    tx_w = n;
 }
+
+void ls4_serial_poll(void)
+{
+    while (tx_w != tx_r && uart_is_writable(SER_UART)) {
+        uart_get_hw(SER_UART)->dr = tx_ring[tx_r];
+        tx_r = (tx_r + 1u) % SER_TX_RING;
+    }
+}
+
+unsigned ls4_serial_tx_queued(void)
+{
+    return (tx_w - tx_r) % SER_TX_RING;
+}
+
+uint32_t ls4_serial_tx_drops(void) { return tx_drops; }
 
 int ls4_serial_read(uint8_t *b)
 {

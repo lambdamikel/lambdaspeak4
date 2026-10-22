@@ -14,8 +14,16 @@ extern "C" {
 
 void ls4_serial_open(uint32_t baud, uint8_t bits, char parity, uint8_t stop);
 void ls4_serial_close(void);
-void ls4_serial_write(uint8_t b);
+void ls4_serial_write(uint8_t b);     /* queues; never blocks the main loop */
 int  ls4_serial_read(uint8_t *b);     /* 0 when nothing is waiting */
+
+/*  Drains the transmit queue into the UART. Must be called from the main
+    loop: a write only enqueues, because blocking there for the 320 us a MIDI
+    byte takes on the wire is long enough for the write watcher's four-deep
+    FIFO to discard the CPC's next writes. */
+void     ls4_serial_poll(void);
+unsigned ls4_serial_tx_queued(void);  /* how far behind the wire we are */
+uint32_t ls4_serial_tx_drops(void);   /* bytes lost to a full queue */
 
 #ifdef __cplusplus
 }
