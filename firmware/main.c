@@ -256,8 +256,13 @@ int main(void)
                             sum8  = (uint8_t)(sum8 + img[k]);
                         }
                         const uint8_t last = img[ROM_SIZE - 1u];
-                        printf("  sum32 %08x  self %s\n", (unsigned)sum32,
-                               (uint8_t)(sum8 - last) == last ? "ok" : "BAD");
+                        /*  "no" is not a fault. Only LS3.ROM carries the
+                            byte that makes this arithmetic work; VHLSAI.ROM
+                            and DKSPEECH.ROM never self-check and read "no"
+                            when they are perfectly intact. It matters only
+                            for an image that is supposed to pass. */
+                        printf("  sum32 %08x  ls3-selfsum %s\n", (unsigned)sum32,
+                               (uint8_t)(sum8 - last) == last ? "ok" : "no");
                     }
                 }
                 printf("  active slot: %d\n", ld_rom_active_slot());
