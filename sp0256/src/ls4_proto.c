@@ -611,8 +611,22 @@ void ls4_proto_write(uint8_t b)
         param_want = 0;
         switch (param_for) {
         case 0xDB: ls4_rtc_set_time(param_buf[0], param_buf[1], param_buf[2]); break;
-        case 0xDA: ls4_rtc_set_date(param_buf[0], param_buf[1],
-                                    param_buf[2], param_buf[3]);              break;
+        /*  &DA takes YEAR, MONTH, DATE, WEEKDAY -- in that order, which is
+            the reverse of this function's argument list.
+
+            LambdaSpeak 3's README contradicts itself here: the prose says
+            "send the year, month, date, and weekday" and the command table
+            two hundred lines later says "Send day, date, month, year". Its
+            own RTC.BAS settles it -- `OUT &FBEE,&DA` then y, m, dt, d -- so
+            the prose is right and the table is wrong.
+
+            This card had the table's order, so LambdaSpeak 3's own clock
+            program, and anything else written for it, would have set the
+            date completely wrong. &DB is unaffected: hours, minutes,
+            seconds, which is what both documents and the code already
+            agree on. */
+        case 0xDA: ls4_rtc_set_date(param_buf[3], param_buf[2],
+                                    param_buf[1], param_buf[0]);              break;
         case 0xD0: ld_rom_set_number(param_buf[0], param_buf[1]);             break;
         }
         return;
