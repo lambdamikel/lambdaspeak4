@@ -59,8 +59,23 @@ static void tx(uint8_t b)
 
 static void store_rx(uint8_t b)
 {
-    if (in_cur < LS4_SER_BUF) buf[in_cur++] = b;
-    else                      in_cur = 0;          /* overflows by design */
+    /*  Overflow restarts the buffer, as LambdaSpeak 3's did -- but it has to
+     *  take the read cursor with it.
+     *
+     *  This moved in_cur back to 0 and left read_cur where it was, so
+     *  `read_cur < in_cur` became false and stayed false: the status reported
+     *  "nothing waiting" for ever and a monitor stopped dead. At 31250 baud
+     *  that is 3125 bytes a second against a BASIC loop reading perhaps
+     *  fifty, so 524 bytes last about a sixth of a second and the reader is
+     *  stranded almost at once. Mike saw MIDIIN.BAS print a burst of bytes,
+     *  stop, and never recover -- while the LambdaDrum samples kept
+     *  triggering, because midi_byte() reads the UART directly and never
+     *  touches this buffer.
+     *
+     *  Bytes are still lost when a monitor cannot keep up; that is arithmetic,
+     *  not a bug. Losing the *stream* is the bug. */
+    if (in_cur >= LS4_SER_BUF) in_cur = read_cur = 0;
+    buf[in_cur++] = b;
 }
 
 /* --- MIDI to LambdaDrum ------------------------------------------------- */

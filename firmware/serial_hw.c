@@ -158,6 +158,20 @@ void ls4_serial_report(void)
            ls4_serial_tx_queued(), (unsigned)tx_drops);
     if (!ser_open) return;
     printf("  rx waiting: %s\n", uart_is_readable(SER_UART) ? "yes" : "no");
+
+    /*  Receive errors, which is the number that matters for MIDI IN.
+     *
+     *  The FIFO is 32 bytes and 31250 baud fills it in 10 ms, so any stall
+     *  past that loses bytes -- and losing one MIDI status byte makes the
+     *  parser ignore every note until the next one arrives. That looks from
+     *  the outside like "sometimes it does not trigger the drum", which is
+     *  easy to put down to the CPC being slow; the trigger never involves
+     *  the CPC at all. OE is the one to watch. RSR is write-to-clear. */
+    const uint32_t rsr = uart_get_hw(SER_UART)->rsr & 0xFu;
+    printf("  rx errors: overrun %u  break %u  parity %u  framing %u%s\n",
+           (rsr >> 3) & 1u, (rsr >> 2) & 1u, (rsr >> 1) & 1u, rsr & 1u,
+           rsr ? "   <-- bytes were lost" : "");
+    uart_get_hw(SER_UART)->rsr = 0xFu;
 }
 
 /*  Send one YX5300 frame, so the MP3 module can be made to answer without

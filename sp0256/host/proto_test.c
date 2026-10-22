@@ -39,7 +39,7 @@ void ls4_serial_write(uint8_t b) { if (ser_n < (int)sizeof ser) ser[ser_n++] = b
 /* Bytes arriving on the MIDI cable. The real ls4_serial_read is weak, so this
    stands in for the UART and the tick drains it exactly as the firmware's
    main loop does. */
-static uint8_t rx[300]; static int rx_n, rx_i;
+static uint8_t rx[LS4_SER_BUF + 128]; static int rx_n, rx_i;
 int ls4_serial_read(uint8_t *b)
 {
     if (rx_i >= rx_n) return 0;
@@ -48,6 +48,7 @@ int ls4_serial_read(uint8_t *b)
 }
 static void midi_arrive(const uint8_t *p, int n)
 {
+    if (n > (int)sizeof rx) n = (int)sizeof rx;
     rx_n = n; rx_i = 0;
     memcpy(rx, p, (size_t)n);
     ls4_proto_tick(1);                    /* the drain lives in the tick */
@@ -201,6 +202,26 @@ int main(void)
         ser_n = 0;
         ls4_proto_write(0x55);
         check("  and the fetch wrote nothing to the UART", (long)ser_n, 0);
+
+        /*  An overflow must not strand the reader. in_cur used to wrap to 0
+            while read_cur stayed put, so `read_cur < in_cur` was false for
+            ever and a monitor went silent permanently -- while the drum
+            trigger carried on, because it reads the UART directly. */
+        {
+            static uint8_t flood[LS4_SER_BUF + 64];
+            for (unsigned i = 0; i < sizeof flood; i++)
+                flood[i] = (uint8_t)(0x30u + (i % 16u));
+            midi_arrive(flood, (int)sizeof flood);
+            /* the 0x55 fetch above left a reply in flight; walk it out */
+            ls4_proto_read_event(); ls4_proto_read_event();
+            check("after an overflow a byte is still reported waiting",
+                  ls4_proto_status(), 1);
+            ls4_proto_write(0);
+            const long got = ls4_proto_status();
+            ls4_proto_read_event(); ls4_proto_read_event();
+            check("  and fetching one still works", got >= 0x30 && got <= 0x3F, 1);
+            check("  and the stream keeps flowing", ls4_proto_status(), 1);
+        }
     }
 
     /*  A bare &FF does NOT leave serial mode -- it is the command
@@ -212,8 +233,13 @@ int main(void)
     check("&FF &EA does not escape serial mode",
           ls4_proto_mode() == LS4_MODE_SERIAL, 1);
     ls4_proto_read_event(); ls4_proto_read_event();   /* drain any reply */
-    check("  and &FBEE answers READY, which looks like data",
-          ls4_proto_status(), 16);
+    /*  The point is that it answers something non-zero, which a caller
+        polling "is a byte waiting" reads as yes and then takes as the byte.
+        Which non-zero value depends on what serial mode is doing -- 16 for
+        the idle listener, 1 while a monitor has something buffered -- and
+        either is equally misleading. */
+    check("  and &FBEE answers non-zero, which looks like data",
+          ls4_proto_status() != 0, 1);
 
     ls4_proto_write(0xFF); ls4_proto_write(20);   /* the documented way out */
     check("&FF 20 leaves serial mode", ls4_proto_mode() != LS4_MODE_SERIAL, 1);
