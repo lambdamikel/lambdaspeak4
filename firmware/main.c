@@ -104,6 +104,7 @@ int main(void)
     greet_start();          /* plays out through the loop below */
     puts("console: 'd' bus dump  'a' audio  'n' ROMs  'h' handshake  'c' trace");
     puts("         'k' build drum kit  't' beat  'y' scale  'BL' bootsel");
+    puts("         's' serial/UART report  'S' MP3 reset and play track 1");
 
     uint32_t loops = 0, loop_t0 = to_ms_since_boot(get_absolute_time());
     for (;;) {
@@ -144,6 +145,18 @@ int main(void)
             if (c == 'K') drum_kit_receive();
             if (c >= '0' && c <= '9') drum_kit_hit((unsigned)(c - '0'));
             if (c == 'c') { cpc_bus_trace_clear(); puts("trace re-armed"); }
+            /* 's' proves the serial path with nothing plugged in: funcsel 11
+               or it was never going to send a byte. 'S' then makes the MP3
+               module reset and play track 1, so the whole path can be heard
+               without the CPC. */
+            if (c == 's') ls4_serial_report();
+            if (c == 'S') {
+                ls4_serial_mp3_cmd(0x0C, 0, 0);          /* reset        */
+                sleep_ms(1500);
+                ls4_serial_mp3_cmd(0x06, 0, 25);         /* volume       */
+                ls4_serial_mp3_cmd(0x0F, 1, 1);          /* 01/001.mp3   */
+                puts("mp3: if the module and a card are fitted, that plays.");
+            }
             /* Reboot into BOOTSEL so a new build can be flashed without
                reaching behind the CPC to power-cycle the card. Spelled out
                for the same reason as 'ROM' below: one stray byte on this

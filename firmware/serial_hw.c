@@ -11,8 +11,10 @@
  * resistors on the transmit side. That is the whole interface -- no breakout
  * board -- and it is why baud index 6 exists.
  */
+#include <stdio.h>
 #include "pico/stdlib.h"
 #include "hardware/uart.h"
+#include "hardware/gpio.h"
 #include "ls4_serial.h"
 
 /*  uart0, not uart1, and funcsel 11 rather than the obvious one.
@@ -127,6 +129,37 @@ unsigned ls4_serial_tx_queued(void)
 }
 
 uint32_t ls4_serial_tx_drops(void) { return tx_drops; }
+
+/*  Is the serial path actually wired up?
+ *
+ *  Worth having in the real firmware and not only in `smoke/`, because the
+ *  bug this exists to catch was precisely the difference between the two.
+ *  `gpio_get_function` reporting 11 is the whole proof, and it needs nothing
+ *  plugged in -- which makes it the first thing to check before blaming a
+ *  module, a cable or the CPC. */
+void ls4_serial_report(void)
+{
+    printf("serial: %s, uart0 on GP30/GP31\n",
+           ser_open ? "open" : "closed (no mode has asked for it yet)");
+    printf("  GP30 funcsel %d, GP31 funcsel %d  (want 11, UART_AUX --"
+           " 2 is CTS/RTS here and sends nothing)\n",
+           gpio_get_function(SER_TX_PIN), gpio_get_function(SER_RX_PIN));
+    printf("  tx queued %u, dropped %u\n",
+           ls4_serial_tx_queued(), (unsigned)tx_drops);
+    if (!ser_open) return;
+    printf("  rx waiting: %s\n", uart_is_readable(SER_UART) ? "yes" : "no");
+}
+
+/*  Send one YX5300 frame, so the MP3 module can be made to answer without
+ *  the CPC being involved at all. Same frame MP3.BAS builds. */
+void ls4_serial_mp3_cmd(uint8_t cmd, uint8_t hi, uint8_t lo)
+{
+    const uint8_t f[] = { 0x7E, 0xFF, 0x06, cmd, 0x00, hi, lo, 0xEF };
+    if (!ser_open) ls4_serial_open(9600u, 8u, 'N', 1u);
+    for (unsigned i = 0; i < sizeof f; i++) ls4_serial_write(f[i]);
+    ls4_serial_poll();
+    printf("mp3: sent %02x %02x %02x\n", cmd, hi, lo);
+}
 
 int ls4_serial_read(uint8_t *b)
 {

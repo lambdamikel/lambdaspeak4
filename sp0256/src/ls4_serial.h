@@ -25,6 +25,12 @@ void     ls4_serial_poll(void);
 unsigned ls4_serial_tx_queued(void);  /* how far behind the wire we are */
 uint32_t ls4_serial_tx_drops(void);   /* bytes lost to a full queue */
 
+/* Diagnostics, for the USB console. ls4_serial_report() prints the GPIO
+   function select, which is the one thing that proves the serial path is
+   wired to the right peripheral -- and it needs nothing plugged in. */
+void ls4_serial_report(void);
+void ls4_serial_mp3_cmd(uint8_t cmd, uint8_t hi, uint8_t lo);
+
 #ifdef __cplusplus
 }
 #endif
