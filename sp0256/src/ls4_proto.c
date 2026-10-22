@@ -36,12 +36,30 @@ static int     allo_len;
 static uint32_t last_write_ms;
 static int      allo_dirty;      /* a write happened since the last tick */
 
-/*  LambdaSpeak 3's behaviour, which is the one that sounds right: no
-    durations, every phoneme separated, every pause a plain space. PAUSES and
-    FULL carry the SP0256's own timings and are reachable with 'v' on the
-    console -- they are more faithful to the part's rhythm and less faithful
-    to how LS3 sounded, which is what people have in their ears. */
-static ls4_allo_timing_t allo_timing = LS4_ALLO_TIMING_NONE;
+/*  FULL: every allophone held to the length the chip would have held it.
+ *
+ *  Measured against the native engine on "ROLAND IN SPACE", fifteen
+ *  allophones:
+ *
+ *      NONE  0.98 s     DECtalk inventing its own durations
+ *      FULL  1.79 s     the chip's durations, supplied per phoneme
+ *      real  1.67 s     the SP0256's own tms values, summed
+ *
+ *  So NONE runs about 40% fast and FULL lands within 7% of the part. That is
+ *  what Mike heard as "proudly" and "Roland in Space" speeding up
+ *  ridiculously while "Amsoft and Jimsoft" sounded normal -- it is per-word,
+ *  because how wrong DECtalk's guess is depends on which allophones the word
+ *  is built from.
+ *
+ *  LambdaSpeak 3 supplied no durations and still sounded right, which is why
+ *  this started out copying it. Its DECtalk is the Epson S1V30120, whose
+ *  default phoneme durations evidently sit closer to the SP0256's; ours does
+ *  not, so it has to be told. Keeping LS3's *spacing* mattered and keeping
+ *  its lack of durations did not.
+ *
+ *  NONE and PAUSES are still on 'v'. NONE is LS3 byte for byte, for
+ *  comparing against a card that is sitting next to you. */
+static ls4_allo_timing_t allo_timing = LS4_ALLO_TIMING_FULL;
 
 /* --- LambdaSpeak 3's settable parameters, the &8x-&Bx groups -------------
    The low nibble is the value and 0 selects the documented default. */
@@ -332,7 +350,28 @@ static void speak_allophones(void)
 
     if (!allo_len) return;
     n  = settings_prefix(line, sizeof line);
-    n += snprintf(line + n, sizeof line - (size_t)n, "[:phone arpa speak on][");
+    /*  `[:dv pr 0]` sets the pitch range to zero, which is how this DECtalk
+     *  is told not to apply sentence intonation.
+     *
+     *  It needs saying because it is the opposite of a text-to-speech
+     *  default: a declarative sentence is supposed to fall at the end, and
+     *  DECtalk duly does it. Measured here with the native engine on
+     *  "r ow ll ae n d  ih n  s p ey sh": 120 119 117 116 117 115 114 107
+     *  111 112 111 Hz, a steady drift down, against 122 122 121 121 124 122
+     *  121 121 121 122 124 with the range zeroed. Mike heard it as a weird
+     *  falling "downer" voice.
+     *
+     *  Flat is the faithful answer: a real SP0256 has no intonation
+     *  whatever, measured at 108.9 Hz off his LambdaSpeak 3 with no
+     *  variation and no decay. LS3 did not need to ask for this because its
+     *  DECtalk is the Epson S1V30120, a different implementation with
+     *  different prosody defaults -- which is what makes this a version
+     *  difference rather than a regression.
+     *
+     *  Only the allophone path gets it. Text mode (&EE) wants its
+     *  intonation, because there it is speaking sentences. */
+    n += snprintf(line + n, sizeof line - (size_t)n,
+                  "[:dv pr 0][:phone arpa speak on][");
     if (ls4_allo_to_dectalk(allo_buf, (size_t)allo_len,
                             line + n, sizeof line - (size_t)n - 2,
                             allo_timing) >= sizeof line - (size_t)n - 2) {

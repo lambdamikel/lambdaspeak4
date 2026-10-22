@@ -161,7 +161,7 @@ int main(void)
                     "PAUSES -- keep the stream's pauses, free the rest",
                     "FULL   -- every allophone held to its native length"
                 };
-                static int at = 1;              /* PAUSES is the default */
+                static int at = 2;              /* FULL is the default */
                 at = (at + 1) % 3;
                 ls4_proto_set_allo_timing((ls4_allo_timing_t)at);
                 printf("allophone timing: %s\n", nm[at]);
