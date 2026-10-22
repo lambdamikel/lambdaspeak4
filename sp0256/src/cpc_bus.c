@@ -167,6 +167,9 @@ static unsigned seen_at, seen_total, seen_full;
 #define WQ_N 256                        /* power of two */
 static volatile uint32_t wq[WQ_N];
 static volatile uint32_t wq_head, wq_tail, wq_drops;
+/* I/O cycles the main loop would have ignored, filtered in the ISR rather
+   than queued. This is most of them: the watcher triggers on /IORQ. */
+static volatile uint32_t wq_foreign;
 
 /* How long the CPC leaves between selecting a ROM and reading it. This is
  * THE number for deciding whether an interrupt is fast enough or the compare
@@ -420,6 +423,33 @@ static void __isr __not_in_flash_func(cpc_write_isr)(void)
             }
         }
 
+        /*  Only what the main loop acts on earns a queue slot.
+         *
+         *  The watcher triggers on /IORQ, so almost everything arriving here
+         *  is the CPC talking to its own gate array, CRTC and PPI -- about
+         *  15,000 cycles a second by the counters' own arithmetic, which
+         *  fills 256 slots in 17 ms. The drain lives in cpc_bus_poll(),
+         *  which is in flash, and in the emulation modes every utterance
+         *  runs DECtalk on core 1, thrashing the XIP cache that drain has to
+         *  fetch through. So the drain stalls, the queue fills with traffic
+         *  that was never ours, and what goes over the side includes the
+         *  writes that were.
+         *
+         *  Measured 2026-10-21: 1785 drops in &ED against 0 in &E2, with
+         *  `matched writes` reading 3 while Roland in Space was writing
+         *  allophones steadily. A dropped entry is never matched, so the
+         *  game looked silent and looked as though it had never written.
+         *
+         *  The drain acts on exactly two things -- an Amdrum sample at
+         *  &FFxx, and a cycle aimed at one of our three ports. ROM selects
+         *  are handled above and never reach here. Everything else falls
+         *  through the drain doing nothing, so dropping it here costs
+         *  nothing and leaves the queue for what matters. */
+        bool wanted = ((addr >> 8) == 0xFFu);        /* &FFxx: Amdrum */
+        for (uint i = 0; i < N_PORTS && !wanted; i++)
+            if (addr == ports[i]) wanted = true;
+        if (!wanted) { wq_foreign++; continue; }
+
         const uint32_t next = (wq_head + 1u) & (WQ_N - 1u);
         if (next == wq_tail) { wq_drops++; continue; }   /* queue full */
         wq[wq_head] = w;
@@ -459,7 +489,10 @@ void cpc_bus_debug(void)
            gpio_get(CPC_DIR_PIN));
     printf("I/O cycles seen by the PIO   : %u\n", seen_total);
     printf("polls that found a FULL fifo : %u  (cycles were dropped)\n", seen_full);
-    printf("software queue drops         : %u\n", (unsigned)wq_drops);
+    printf("software queue drops         : %u  (OURS -- lost writes)\n",
+           (unsigned)wq_drops);
+    printf("foreign I/O filtered in the ISR: %u  (never queued)\n",
+           (unsigned)wq_foreign);
     if (gap_n)
         printf("select -> upper-ROM read     : last %u us, min %u, max %u"
                "   (%u measured)\n",
