@@ -228,9 +228,37 @@ int main(void)
                     else                   printf("answers to ROM %u", n);
                     /* A CPC ROM header: type, then the name-table address.
                        Type 1 is a background ROM, which is what an RSX is. */
-                    printf("   header %02x %02x %02x %02x  name table %04x\n",
+                    printf("   header %02x %02x %02x %02x  name table %04x",
                            img[0], img[1], img[2], img[3],
                            (unsigned)(img[4] | (img[5] << 8)));
+                    /*  Two checksums over the stored image, so "is what the
+                        card holds the file we meant to put there" is one
+                        keypress rather than an afternoon.
+                     *
+                     *  LS3.ROM's own init does the second one -- it sums all
+                     *  16 KB and requires the total less the last byte to
+                     *  equal the last byte -- and it is the only ROM we run
+                     *  that checks itself, which makes it the one that finds
+                     *  a bad byte. If `self` says BAD here, the image in
+                     *  flash is wrong and nothing about the bus is implicated;
+                     *  if it says ok and the CPC still reports a checksum
+                     *  error, the image is right and the reads are not.
+                     *
+                     *  sum32 is for comparing against a file on the host:
+                     *    python3 -c "d=open('X.ROM','rb').read();
+                     *               print(hex(sum(d)&0xFFFFFFFF))"
+                     */
+                    {
+                        uint32_t sum32 = 0;
+                        uint8_t  sum8  = 0;
+                        for (unsigned k = 0; k < ROM_SIZE; k++) {
+                            sum32 += img[k];
+                            sum8  = (uint8_t)(sum8 + img[k]);
+                        }
+                        const uint8_t last = img[ROM_SIZE - 1u];
+                        printf("  sum32 %08x  self %s\n", (unsigned)sum32,
+                               (uint8_t)(sum8 - last) == last ? "ok" : "BAD");
+                    }
                 }
                 printf("  active slot: %d\n", ld_rom_active_slot());
                 rom_hw_debug();
