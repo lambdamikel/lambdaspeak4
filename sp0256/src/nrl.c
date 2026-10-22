@@ -262,6 +262,18 @@ static const nrl_rule_t rules_d[] = {
 static const nrl_rule_t rules_e[] = {
     {"#:",   "E",    " ",    ""},
     {"':^",  "E",    " ",    ""},
+    /*  Silent E over a Y stem. The report's `#` is AEIOU, so the silent-E
+        rule above does not fire for TYPE: there is no vowel left of the E,
+        only the Y, and Y counts as a consonant. " :(E) " then catches it and
+        says /IY/, which is how "type" came out "type-ee", "typed" came out
+        "type-ed" and "dye" came out "dye-ee". The report has the same wart.
+        `Y:` cannot express this, because `:` is greedy and eats its own Y,
+        so the stem is matched as Y plus exactly one consonant, with the bare
+        Y case for BYE and DYE. */
+    {"Y^",   "E",    " ",    ""},
+    {"Y",    "E",    " ",    ""},
+    {"Y^",   "E",    "S ",   ""},
+    {"Y^",   "E",    "D ",   ""},
     {" :",   "E",    " ",    "IY"},
     {"#",    "ED",   " ",    "d"},
     {"#:",   "E",    "D ",   ""},
@@ -658,7 +670,42 @@ static const nrl_fix_t fixes[] = {
        both sounds the same way, and no respelling reaches the AW of "out"
        without splitting the word. */
     {"ABOUT","ERBOUT"},      {"YOUR","YOR"},         {"VERY","VEHRY"},
-    {"WANT","WAUNT"},        {"PROBLEM","PROBLUM"}
+    {"WANT","WAUNT"},        {"PROBLEM","PROBLUM"},
+
+    /*  Initialisms, which the rules cannot do anything sensible with.
+     *
+     *  The 1976 report's rules work letter by letter on ordinary spelling and
+     *  there is nothing in "CPC" to tell them it is three letter *names*: they
+     *  produce `k p k`, three stops with no vowel anywhere, which comes out as
+     *  a click rather than a word. Mike heard it and guessed the remedy
+     *  exactly -- "cee pee cee".
+     *
+     *  What he heard it in was not this entry's doing, though. The vector
+     *  head's line is spelled "I LIV IN THE C P C.", three one-letter words,
+     *  so a whole-word lookup for CPC never sees it; letter_names below is
+     *  what says that one. This entry is for CPC written as one word.
+     *
+     *  Spelled with the vowel each letter name actually carries, so they run
+     *  through the rules like any other word. The obvious generalisation --
+     *  spell out any word with no vowel in it -- is tempting and wrong: it
+     *  would also take HMM, SHH, NTH and TSK, which the rules handle better
+     *  than a letter-by-letter reading would.
+     *
+     *  Every respelling here was tried against say_rules, not guessed: EYE
+     *  comes out `IY IH`, which is "ee-ih" and not the letter I at all. IGH
+     *  is the one that gives AY. That is the same discipline the vector
+     *  head's exception table was built with. */
+    {"CPC","SEE PEE SEE"},   {"PCW","PEE SEE DUBBELYOO"},
+    {"ROM","ROHM"},          {"RAM","RAM"},
+    {"MIDI","MIDDEE"},       {"AI","AY IGH"},
+    {"IO","IGH OH"},         {"USB","YOO ESS BEE"},
+    {"LED","ELL EE DEE"},    {"PCM","PEE SEE EMM"},
+    {"DK","DEE KAY"},        {"SSA","ESS ESS AY"},
+
+    /*  Its own name. The rules read the second A of LAMBDASPEAK as the flat
+        AE of "lamb", giving "lam-DA-speak"; the syllable is unstressed and
+        wants the schwa. */
+    {"LAMBDASPEAK","LAMBDUHSPEAK"}
 };
 #define N_FIXES ((int)(sizeof fixes / sizeof fixes[0]))
 
@@ -667,6 +714,26 @@ void        nrl_set_exceptions(int on)     { fixes_enabled = on ? 1 : 0; }
 int         nrl_exception_count(void)      { return N_FIXES; }
 const char *nrl_exception_word(int i)      { return (i>=0 && i<N_FIXES) ? fixes[i].word : NULL; }
 const char *nrl_exception_said(int i)      { return (i>=0 && i<N_FIXES) ? fixes[i].said : NULL; }
+
+/*  A word of one letter is that letter's name, so the respelling is the name
+    spelled out -- the same trick as the initialisms above, one letter wide.
+    This is what reads "I LIV IN THE C P C." and anything else spelled apart.
+
+    A and I are left out on purpose: both are ordinary English words, and the
+    rules already say them. I is free either way, since the pronoun and the
+    letter name are both AY; A is not, and the article's schwa is what is
+    wanted far more often than the letter.
+
+    Checked one at a time against say_rules, which is how the three awkward
+    ones were settled: AYTCH earns a stop between the vowel and the CH and
+    AYCH does not, KYOO comes out "kigh-oo" where CUE gives KK2 YY1 UW2, and
+    ARR is "uh-r" where a bare AR is the single AR allophone. */
+static const char *const letter_names[26] = {
+    NULL,  "BEE", "SEE", "DEE", "EE",  "EFF", "JEE",
+    "AYCH", NULL, "JAY", "KAY", "ELL", "EMM", "ENN",
+    "OH",  "PEE", "CUE", "AR",  "ESS", "TEE", "YOO",
+    "VEE", "DUBBELYOO", "EX", "WIGH", "ZEE"
+};
 
 /* ----------------------------------------------------------------- stage 1 */
 
@@ -696,6 +763,10 @@ static void prepare(const char *text, char *w, size_t cap)
                 const char *said = NULL;
                 for (int f = 0; fixes_enabled && f < N_FIXES; ++f) {
                     if (!strcmp(word, fixes[f].word)) { said = fixes[f].said; break; }
+                }
+                if (said == NULL && fixes_enabled && n == 1u) {
+                    const int li = word[0] - 'A';
+                    if (li >= 0 && li < 26) said = letter_names[li];
                 }
                 if (said != NULL) {
                     for (size_t k = 0u; said[k] != '\0' && o + 1u < cap; ++k) w[o++] = said[k];
