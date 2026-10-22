@@ -12,8 +12,8 @@
 120 OUT &FBEE,255:OUT &FBEE,20:OUT &FBEE,255
 130 FOR t=1 TO 400:NEXT
 140 OUT &FBEE,&EE
-150 REM No &C7 handshake: the sentinel loop at 1400
-151 REM does not need it and is robust without it.
+150 OUT &FBEE,&C7
+151 REM &C7: one command, one read, one value. See 1400.
 160 PRINT "LambdaSpeak AI -- DS3231 clock"
 170 PRINT
 180 GOSUB 1000
@@ -63,12 +63,26 @@
 1140 IF hh=0 AND mm=0 AND ss=0 AND dd=0 THEN PRINT "ALL ZERO - not answering, or never set"
 1150 IF dd>31 OR mo>12 OR hh>23 THEN PRINT "OUT OF RANGE - compare with 'T' on the USB console"
 1160 RETURN
-1400 REM -- one getter, by the sentinel. x = command, g = value
-1410 WAIT &FBEE,32
-1420 g=0:r=0
-1430 OUT &FBEE,x
-1440 g=r:r=INP(&FBEE):IF r<>255 THEN 1440
-1450 RETURN
+1400 REM -- one getter. x = command in, g = value out
+1401 REM
+1402 REM &C7 handshake mode: one command, one read, one
+1403 REM value. No sentinel, no drain, no polling loop.
+1404 REM
+1405 REM The earlier version polled for a 255 sentinel,
+1406 REM and that cannot be made reliable from BASIC.
+1407 REM A read is served from a PIO FIFO the card's
+1408 REM main loop refills, and INP in a tight loop
+1409 REM outruns it -- a starved read then serves &EE,
+1410 REM 238. So values came back right, wrong, or with
+1411 REM no sentinel at all, depending on timing.
+1412 REM
+1413 REM A handshake value cannot change until it is
+1414 REM read, so the card now fills the whole FIFO
+1415 REM with copies of it. Starving is impossible and
+1416 REM one read always gets the right byte.
+1420 OUT &FBEE,x
+1430 g=INP(&FBEE)
+1460 RETURN
 2000 REM -- &DB takes hour, minute, second
 2001 REM Wait for READY between every byte, as LS3 does:
 2002 REM while a setter is collecting parameters the

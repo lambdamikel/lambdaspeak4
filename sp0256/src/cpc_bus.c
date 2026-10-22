@@ -884,9 +884,31 @@ void cpc_bus_poll(void)
                something at &FBEE and nothing at &FBFE would fail here. */
             plog_put((uint16_t)(0x200u | i));
             trc_put('R', served, (uint8_t)i);
-            if (served > 0xFFu) rd_starved++;
-            ls4_proto_read_event_at(ports[i]);
-            if (midi_mode) midi_read_seen = true;
+            /*  A starved read must not advance anything.
+             *
+             *  `pull noblock` on an empty TX FIFO copies X into OSR, and X
+             *  holds the sampled address -- so the CPC was handed &EE, not
+             *  our byte. Counting that as a step of a getter or a download
+             *  is how a sequence completes without the CPC ever seeing it.
+             *
+             *  BASIC makes this certain rather than unlikely. WAIT and a
+             *  polling loop read the port in tight machine code, many times
+             *  faster than this loop refills it, so most of their reads
+             *  starve. RTC.BAS span for ever in
+             *
+             *      g=r:r=INP(&FBEE):IF r<>255 THEN 1440
+             *
+             *  because the value, the 255 sentinel and the tail had all been
+             *  consumed by reads that returned &EE. The PIO already reports
+             *  what it served, which is what makes this knowable at all --
+             *  see the `mov isr, osr` in cpc_bus.pio, added so a trace could
+             *  tell a good answer from a starved one. */
+            if (served > 0xFFu) {
+                rd_starved++;
+            } else {
+                ls4_proto_read_event_at(ports[i]);
+                if (midi_mode) midi_read_seen = true;
+            }
             act_blip(false);
         }
     }
@@ -934,6 +956,11 @@ void cpc_bus_poll(void)
         if (ls4_proto_status_ald(&b, &t)) { ald_busy_byte = b; ald_taken_byte = t; }
         else                              { ald_busy_byte = 0; ald_taken_byte = 0; }
     }
+    /*  Whether a read-advanced sequence is in flight, and whether it was
+        last time round: the transition is what matters. */
+    static bool was_pending;
+    const bool pending = ls4_proto_read_pending();
+
     const uint32_t gen0 = ald_gen;
     uint8_t status[N_PORTS];
     for (uint i = 0; i < N_PORTS; i++) status[i] = ls4_proto_status_at(ports[i]);
@@ -941,23 +968,32 @@ void cpc_bus_poll(void)
         /* The write ISR primed the FIFOs while this was being computed, so
            `status` predates the write. Leave it; the next pass is 4.43 us
            away and the CPC's own follow-up read is 25 us away. */
-    } else if (ls4_proto_read_pending()) {
-        /*  A sequence has just started, and the deep FIFO is still holding
-            copies of whatever was being served before it. Those have to go.
-            Serial mode's monitor sub-mode is what makes it matter: the CPC
-            polls until the status is 1, writes to say "hand it over" and
-            reads *immediately*, taking whatever it finds -- so a leftover 1
-            is read as the MIDI byte. MIDIMON.BAS does exactly that. The
-            getters tolerated it only because they watch for a 255 sentinel
-            and ignore what comes before.
+    } else if (pending) {
+        /*  The deep FIFO is still holding copies of whatever was being
+            served before the sequence started, and they have to go.
+            
+            Every one of them would otherwise be read as a step of the
+            sequence: a read returns a stale byte AND advances the getter,
+            so four stale copies consume the value, the 255 sentinel and the
+            tail before the CPC has seen any of them. The clock getters did
+            exactly that -- INP() returned the mode's READY byte for ever
+            and RTC.BAS span in its sentinel loop.
+            
+            Keyed on the transition into a sequence, which is the only time
+            there is anything stale to drop. This was keyed on
+            `status_primed` and that is not the same thing: it is false
+            whenever the previous pass served a sequence, so the clear was
+            skipped exactly when a second getter followed a first.
 
             Drain before clearing, for the reason in the comment above. */
-        if (status_primed) {
+        if (!was_pending) {
             for (uint i = 0; i < N_PORTS; i++) {
                 uint sm = SM_READ0 + i;
                 while (!pio_sm_is_rx_fifo_empty(pio, sm)) {
-                    trc_put('R', (uint16_t)pio_sm_get(pio, sm), (uint8_t)i);
-                    ls4_proto_read_event_at(ports[i]);
+                    const uint16_t sv = (uint16_t)pio_sm_get(pio, sm);
+                    trc_put('R', sv, (uint8_t)i);
+                    if (sv > 0xFFu) rd_starved++;       /* served the address */
+                    else            ls4_proto_read_event_at(ports[i]);
                 }
                 pio_sm_clear_fifos(pio, sm);
             }
@@ -965,9 +1001,27 @@ void cpc_bus_poll(void)
                 status[i] = ls4_proto_status_at(ports[i]);
             status_primed = false;    /* the deep copies are gone; re-prime */
         }
+        /*  A handshake value is replicated, everything else is not.
+         *
+         *  &C7 means one command, one read, one value, and the value cannot
+         *  change until that read happens -- so filling the FIFO with copies
+         *  of it cannot serve anything stale, and it makes a starved read
+         *  impossible. That matters because the CPC can read far faster than
+         *  this loop refills: BASIC's INP in a tight loop, and WAIT, both
+         *  outrun it easily, and a starved read hands back &EE. One byte at
+         *  a time was a race the CPC usually lost.
+         *
+         *  The multi-step sequences still get one byte at a time, because
+         *  their value changes at every step and a copy would be stale the
+         *  moment it was taken. */
+        const bool hs = ls4_proto_handshake() != 0;
         for (uint i = 0; i < N_PORTS; i++) {
             uint sm = SM_READ0 + i;
-            if (pio_sm_is_tx_fifo_empty(pio, sm)) pio_sm_put(pio, sm, status[i]);
+            if (hs) {
+                while (!pio_sm_is_tx_fifo_full(pio, sm)) pio_sm_put(pio, sm, status[i]);
+            } else if (pio_sm_is_tx_fifo_empty(pio, sm)) {
+                pio_sm_put(pio, sm, status[i]);
+            }
         }
     } else {
         /*  MIDI IN is not in the read_pending branch above, deliberately.
@@ -989,7 +1043,9 @@ void cpc_bus_poll(void)
             for (uint i = 0; i < N_PORTS; i++) {
                 uint sm = SM_READ0 + i;
                 while (!pio_sm_is_rx_fifo_empty(pio, sm)) {
-                    trc_put('R', (uint16_t)pio_sm_get(pio, sm), (uint8_t)i);
+                    const uint16_t sv = (uint16_t)pio_sm_get(pio, sm);
+                    trc_put('R', sv, (uint8_t)i);
+                    if (sv > 0xFFu) { rd_starved++; continue; }
                     ls4_proto_read_event_at(ports[i]);
                     late = true;
                 }
@@ -1008,6 +1064,7 @@ void cpc_bus_poll(void)
         status_primed  = true;
         midi_read_seen = false;
     }
+    was_pending = pending;
 }
 
 /*  Replay Roland in Space's detection handshake against ourselves, in every

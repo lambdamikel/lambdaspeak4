@@ -129,6 +129,8 @@ int        ls4_proto_status_ald(uint8_t *busy, uint8_t *taken);
 void       ls4_proto_read_event_at(uint16_t addr);
 void       ls4_proto_read_event(void);   /* == _at(&FBEE)                   */
 int        ls4_proto_read_pending(void);
+/* True in &C7 handshake mode, where the value is static until read. */
+int        ls4_proto_handshake(void);
 ls4_mode_t ls4_proto_mode(void);
 uint8_t    ls4_proto_led(void);          /* last byte sent to the LED bar   */
 

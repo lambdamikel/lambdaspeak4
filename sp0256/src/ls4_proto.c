@@ -911,6 +911,12 @@ void ls4_proto_read_event_at(uint16_t addr)
 
 /* True while a read-advanced sequence is in flight, so the bus layer knows
    to queue one byte at a time instead of filling the FIFO. */
+/*  True while &C7 handshake mode is on: one command, one read, one value.
+    The bus layer needs to know because a handshake value is *static* until
+    the CPC reads it, which makes it safe to replicate across the whole read
+    FIFO -- and that is what makes a getter immune to a starved read. */
+int ls4_proto_handshake(void) { return handshake; }
+
 int ls4_proto_read_pending(void)
 {
     if (mode == LS4_MODE_SERIAL && ls4_serialmode_read_pending()) return 1;

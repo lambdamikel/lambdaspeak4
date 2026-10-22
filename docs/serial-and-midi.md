@@ -356,3 +356,64 @@ its TX pin is decorative. `docs/board.md` has the account. That verdict was
 reached with `firmware/smoke/`, which had the UART right all along, so it
 stands -- but now that the real firmware's UART is fixed, this program is the
 thing that would show otherwise.
+
+## Reading a getter from BASIC is not yet reliable, and why
+
+Confirmed broken on hardware 2026-10-21 and left that way deliberately,
+because the fix is architectural and the workarounds are not.
+
+`&DD`, `&DC` and `&D1` -- *speaking* the time, date and temperature -- work
+perfectly, so the clock is usable from the CPC today. `T` on the USB console
+reads the DS3231 correctly every time, BCD conversion and all. What does not
+work is reading a value back into a BASIC variable.
+
+### The cause
+
+A read of `&FBEE` is answered from a PIO TX FIFO that `cpc_bus_poll()` refills.
+The CPC can read faster than that loop comes round, and BASIC makes it certain
+rather than unlikely: `INP` in a polling loop and `WAIT` are both tight machine
+code. When the FIFO runs dry, `pull noblock` copies X into OSR and X holds the
+sampled address, so the CPC is handed `&EE` -- 238.
+
+That is the known weakness `docs/board.md` records, and the fix it names is the
+right one: **fetch the byte during the bus cycle, as the ROM responder does.**
+That needs pio1, because pio0 is full at 32 of 32 instructions.
+
+### What was tried, and what each attempt taught
+
+Five attempts in one evening, each plausible, each moving the failure rather
+than removing it. Recorded so nobody repeats them:
+
+1. **`&C7` handshake, one `INP` per value.** Returned the mode's READY byte
+   and starved reads: "time 32 : 238 : 238".
+2. **Clear the stale FIFO when a sequence starts, keyed on `status_primed`.**
+   Wrong key -- `status_primed` is false whenever the previous pass served a
+   sequence, so the clear was skipped exactly when a second getter followed a
+   first. Re-keyed on the pending transition, which is correct and kept.
+3. **Do not advance a sequence on a starved read.** Correct and kept: the PIO
+   reports what it served, so a read that returned `&EE` is knowable and must
+   not count as a step. Necessary, not sufficient.
+4. **LS3's sentinel loop** -- poll, keep the previous value, stop at 255.
+   This is the right shape and it is what LS3 does, but LS3 advances a getter
+   on a *timer* where this card advances it on each *read*. Values came back
+   right, wrong, or with no sentinel at all, depending on timing. It also
+   exposed two faults in the demo itself: `WAIT &FBEE,32` is a bitmask test,
+   so 255 and 238 both satisfy it and it waits for nothing; and a retry cap of
+   3000 is four seconds of BASIC, which looks like a hang.
+5. **Replicate a handshake value across the FIFO**, on the reasoning that a
+   value which cannot change until it is read cannot be served stale. It
+   removes the starvation and introduces staleness: the leftover copies are
+   read by the *next* getter, so values stop advancing.
+
+The principle from 5 is still right -- replicate what cannot change, never
+replicate what can -- but it needs the leftovers dropped at the moment the
+handshake completes, and the protocol layer cannot reach the FIFOs to do it.
+
+### Found on the way, and worth having regardless
+
+**`&DA` took its arguments in the reverse order.** It wants year, month, date,
+weekday. LambdaSpeak 3's README says that in its prose and the exact opposite
+in its command table; LS3's own `RTC.BAS` settles it. This card had the
+table's order, so LambdaSpeak 3's clock program -- and anything else written
+for it -- would have set the date completely wrong. Fixed. `&DB` was already
+right: hours, minutes, seconds.
