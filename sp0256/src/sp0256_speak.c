@@ -51,10 +51,14 @@ volatile uint8_t  sp0256_ald_pending;
 
 static uint8_t  queue[SP0256_QUEUE_LEN];
 static volatile uint32_t head, tail;
+/* The last allophone actually handed to the core, so a trailing pause can
+   end the sustain -- see the halted branch of sp0256_speak_next_sample(). */
+static uint8_t  last_allo = 0xFFu;
 
 void sp0256_speak_init(void)
 {
     head = tail = 0;
+    last_allo = 0xFFu;               /* nothing spoken yet, so nothing held */
     ivoice_init(sp0256_al2_rom());
 }
 
@@ -135,6 +139,7 @@ int16_t sp0256_speak_next_sample(void)
     /* Load the next allophone exactly when the chip raises LRQ, which is what
        the real SSA-1 and DK'tronics driver code does. */
     if (head != tail && (sp0256_getStatus() & LRQ_READY)) {
+        last_allo = queue[tail];
         sp0256_sendCommand(queue[tail]);
         tail = (tail + 1u) % SP0256_QUEUE_LEN;
         hold_n = 0;                      /* a new sound; the limit restarts */
@@ -144,6 +149,23 @@ int16_t sp0256_speak_next_sample(void)
         sp0256_set_sustain(1);
         hold_n = 0;
         return (int16_t)sp0256_getNextSample();
+    }
+
+    /*  A pause ends it, however the sustain is configured.
+     *
+     *  PA1-PA5 are silence, and the point of putting one last is to stop the
+     *  word. But the AL2 ROM's pauses do not reload the filter, so letting
+     *  the sustain run on after one re-excites whatever vowel came *before*
+     *  it -- "hello" ended with PA5 and the OW rang on indefinitely, which
+     *  is what Mike heard on the card.
+     *
+     *  Measured 2026-10-21 that a real part sustains a single allophone for
+     *  ever, and that is still right: what was never measured is a trailing
+     *  pause. A chip asked for silence and then left alone is silent, so a
+     *  pause is where the sustain has to stop. */
+    if (last_allo < 5u) {
+        sp0256_set_sustain(0);
+        return (int16_t)sp0256_getNextSample();      /* zero, by the guard */
     }
 
     /*  Halted, and the filter is still ringing with the last frame. Let it,
