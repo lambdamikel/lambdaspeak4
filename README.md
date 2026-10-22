@@ -264,6 +264,7 @@ on a loop that is also servicing the CPC bus.
 | `c` | re-arm the speech-port trace (`d` dumps it) |
 | `a` | audio probe: the mixer's sources and peak levels |
 | `o` | cycle the SP0256 release tail: sustain-until-next-allophone (what the real chip does), silence, 300 ms, 900 ms |
+| `v` | cycle the `&ED`/`&EC` allophone timing: `PAUSES` (default), `FULL` (native lengths), `NONE` (DECtalk chooses) |
 | `k` | build the five-voice kit into the sample store |
 | `t` | play a drum pattern |
 | `y` | play a scale in note mode |

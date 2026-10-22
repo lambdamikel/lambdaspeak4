@@ -14,6 +14,7 @@
 #include "audio_mix.h"
 #include "ls4_proto.h"
 #include "ls4_serial.h"
+#include "allophone_map.h"
 #include "cpc_bus.h"
 #include "dectalk_speak.h"
 #include "greet.h"
@@ -110,6 +111,7 @@ int main(void)
     puts("  serial 's' UART report (funcsel 11 or it sends nothing)");
     puts("         'S' MP3 reset and play track 1  'X' stop");
     puts("         'P' pause  'p' resume  '<' '>' previous and next");
+    puts("  speech 'v' cycle the &ED/&EC allophone timing");
     puts("  other  'n' ROM slots  'T' clock  'ROM' upload a ROM  'BL' bootsel");
 
     uint32_t loops = 0, loop_t0 = to_ms_since_boot(get_absolute_time());
@@ -147,6 +149,22 @@ int main(void)
                 else
                     printf("sp0256 sustain: %u ms%s\n", step[at],
                            step[at] ? "" : "  (silence at the halt)");
+            }
+            /*  The allophone timing in the &ED/&EC emulation modes. Three
+                modes existed and nothing ever called the setter, so it sat on
+                its default and the choice was unreachable from the CPC and
+                from here alike. It wants ears, not analysis -- which is
+                exactly why it needs to be on the console. */
+            if (c == 'v') {
+                static const char *nm[] = {
+                    "NONE   -- DECtalk chooses every duration",
+                    "PAUSES -- keep the stream's pauses, free the rest",
+                    "FULL   -- every allophone held to its native length"
+                };
+                static int at = 1;              /* PAUSES is the default */
+                at = (at + 1) % 3;
+                ls4_proto_set_allo_timing((ls4_allo_timing_t)at);
+                printf("allophone timing: %s\n", nm[at]);
             }
             if (c == 'K') drum_kit_receive();
             if (c >= '0' && c <= '9') drum_kit_hit((unsigned)(c - '0'));
