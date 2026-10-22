@@ -1,0 +1,115 @@
+# Test list, 2026-10-21
+
+Everything below is new or untouched-on-hardware as of this evening. It is
+ordered so that a failure early tells you something about everything later —
+run it in order, and stop at round 0 if that fails.
+
+Flash `firmware/build/lambdaspeak4.uf2` first. See
+`docs/lambdaspeak4-flashing` habits: 1200-baud touch, no picotool needed.
+
+## Round 0 — two minutes, nothing connected
+
+| | | expect |
+|---|---|---|
+| 1 | console `s` | **`funcsel 11`** on GP30 and GP31 |
+| 2 | console `h` | the three-read handshake, all four modes |
+| 3 | console `d` | read SMs alive, `status now` sane |
+
+**`s` is the gate.** `uart0`/`UART_AUX` was fixed today and six programs hang
+off it. If it reports 2, nothing serial will work and nothing in rounds 2 or 3
+is worth starting — say so and skip to round 4.
+
+**`h` is the regression that matters most.** Today's per-port status change
+rewrote the refill that the SSA-1 handshake depends on. `h` replays Roland in
+Space's three reads without the CPC, so it catches a break before a game does.
+
+## Round 1 — the emulation modes (no extra hardware)
+
+| | | expect |
+|---|---|---|
+| 4 | `EMU.BAS` | HELLO four times: two voices |
+| 5 | `SSA1_DEMO.DSK` | still detects and speaks |
+| 6 | Roland in Space | still speaks, in `&E2` |
+| 7 | `&ED` from BASIC, then Roland | speaks in DECtalk's voice |
+
+`&ED`/`&EC` have never run on hardware and nothing on the disc selected them
+until today. Idle status is `&BF`/`&3F` in the SP0 modes — unused bits float
+high on the real part — and `&80`/`&40` in the emulation modes. **The pause
+before `&ED` speaks is correct**: a write only marks the stream dirty and it is
+spoken once the CPC stops writing.
+
+5 and 6 are regressions, not features. They passed before today.
+
+## Round 2 — MIDI (needs the S2, or any MIDI device)
+
+A Waveblaster needs no firmware: wire pin 4 to **GP30**, +5 V and ground. That
+pin already feeds `J7` pin 5 through `R15` as well, so the DIN socket and an S2
+on Dupont leads see the same bytes.
+
+| | | expect |
+|---|---|---|
+| 8 | `MIDIU.BAS` | keys 1-8 play; incoming bytes print |
+| 9 | `MIDI.BAS` | **must not hang at line 50** |
+| 10 | `ALFEA.BAS` | the ALF theme |
+| 11 | RESET, then `ALFSER.BAS` | the same song, other mode |
+| 12 | `MIDIIN.BAS` | prints what arrives |
+
+**9 is the READY-byte fix.** `WAIT &FBEE,16` is what every LambdaSpeak 3 MIDI
+demo does and this card answered 32 until today. A hang there means it is
+still wrong.
+
+8 and 12 are MIDI **IN**, which has never run at all — it is what the per-port
+status was for.
+
+The RESET before 11 is not optional: nothing escapes `&EA` but the button.
+
+## Round 3 — MP3 (needs the module and a card)
+
+| | | expect |
+|---|---|---|
+| 13 | console `S` | track 1 plays, no CPC involved |
+| 14 | `MP3.BAS` | 1-9 tracks, `z`/`x`/`m`, SPACE |
+| 15 | `MP3ASK.BAS` | **nothing** — see below |
+
+If `s` said 11 and `S` is silent, it is the module or the card, not the
+firmware. `MP3ASK.BAS` is there to tell those apart, and it is expected to
+report 0 bytes: this module obeys everything and transmits nothing.
+
+## Round 4 — LambdaDrum
+
+| | | expect |
+|---|---|---|
+| 16 | `DRUMCHK.BAS`, page 1 | `7F 85 8B` if the built-in kit is there |
+| 17 | `DRUMUP.BAS` | PASS, about a minute |
+| 18 | `DRUMMER.BAS` | 12 pads |
+| 19 | `DRUM8.BAS` | eight voices, note mode |
+| 20 | `SEQ.BAS` | 16 steps, 11 tracks + an SP0256 track |
+
+**Run 16 first.** All three players are silent on an empty store, and that
+silence looks exactly like a broken engine, mixer or bus.
+
+17 is the `&FE`/`&F9` wire format, which step 5 deliberately left untested. It
+is non-destructive — page 255, saved and restored — so it cannot cost a loaded
+kit.
+
+## Round 5 — the ROM, and `&E9`
+
+| | | expect |
+|---|---|---|
+| 21 | `VHLSAI.ROM` in a slot, `|VH` | the head speaks typed text |
+| 22 | `&E8` from BASIC | `|SAYSPO` |
+
+`&E9` has never run on real hardware. It passes in MAME against a stub card
+(`tools/run_lsai.sh` in the vector head repo), so the ROM side is proved and
+the card side is not.
+
+## What I would expect to break, in order
+
+1. the UART funcsel — two lines, changed today, nothing downstream works without it
+2. `&EA` MIDI IN — never run, and the per-port status is new
+3. `&ED`/`&EC` — never run on hardware
+4. the `&FE` upload from the CPC — never run
+5. `&E9` on the card — never run
+
+Everything in round 0 and tests 5, 6, 18, 19, 20 are regressions: they worked
+before today and today's refill rewrite is the thing that could have cost them.
