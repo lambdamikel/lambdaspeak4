@@ -36,7 +36,12 @@ static int     allo_len;
 static uint32_t last_write_ms;
 static int      allo_dirty;      /* a write happened since the last tick */
 
-static ls4_allo_timing_t allo_timing = LS4_ALLO_TIMING_PAUSES;
+/*  LambdaSpeak 3's behaviour, which is the one that sounds right: no
+    durations, every phoneme separated, every pause a plain space. PAUSES and
+    FULL carry the SP0256's own timings and are reachable with 'v' on the
+    console -- they are more faithful to the part's rhythm and less faithful
+    to how LS3 sounded, which is what people have in their ears. */
+static ls4_allo_timing_t allo_timing = LS4_ALLO_TIMING_NONE;
 
 /* --- LambdaSpeak 3's settable parameters, the &8x-&Bx groups -------------
    The low nibble is the value and 0 selects the documented default. */

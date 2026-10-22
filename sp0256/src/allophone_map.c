@@ -156,23 +156,49 @@ size_t ls4_allo_to_dectalk(const uint8_t *allo, size_t n,
         ms = (unsigned)((a->tms + 5) / 10);
 
         if (a->cls == LS4_ALLO_PAUSE) {
-            int word = a->tms >= LS4_WORD_PAUSE_TMS;
-            if (word) sb_putc(&s, ' ');
+            /*  NONE is LambdaSpeak 3, exactly: every pause is a single
+             *  space and nothing else.
+             *
+             *  LS3's loop is three lines and worth quoting, because it is
+             *  the reference that sounds right:
+             *
+             *      if (byte < 5)  emit " ";
+             *      else         { emit allo; emit " "; }
+             *
+             *  No `_`, no durations, a space after everything. Emitting
+             *  `_<198>` instead gives DECtalk a phrase boundary, and it
+             *  applies a terminal falling contour to it -- the "downer"
+             *  voice Mike heard, where LS3 stayed monotone. A real SP0256
+             *  has no intonation at all: measured 108.9 Hz, flat. */
             if (timing == LS4_ALLO_TIMING_NONE) {
-                /* no duration to give, so a long pause is only a boundary */
-                if (!word) sb_putc(&s, '_');
-            } else {
+                sb_putc(&s, ' ');
+                continue;
+            }
+            {
+                const int word = a->tms >= LS4_WORD_PAUSE_TMS;
+                if (word) sb_putc(&s, ' ');
                 sb_putc(&s, '_');
                 sb_putdur(&s, ms);
+                if (word) sb_putc(&s, ' ');
             }
-            if (word) sb_putc(&s, ' ');
             continue;
         }
 
-        /* Phonemes are concatenated with no separator. LambdaSpeak 3 put a
-           space after every one, which made each allophone its own word:
-           it suppressed coarticulation and stretched the utterance by about
-           a fifth. Word breaks come from the pause codes instead. */
+        /*  Every phoneme is separated, as LambdaSpeak 3 separated them.
+         *
+         *  This file used to concatenate them, on the reasoning that making
+         *  each allophone its own token suppresses coarticulation and
+         *  stretches the utterance by about a fifth. Both of those are true
+         *  and neither matters, because concatenation is ambiguous to
+         *  DECtalk's phoneme parser and it does not fail safely: given
+         *  ROLAND as `rowllaend` it speaks "err" and discards the rest of
+         *  the word. Mike heard exactly that on the card, and that LS3
+         *  sounded better here -- which it did, for this reason.
+         *
+         *  A stretched word is a cosmetic cost. A truncated one is wrong.
+         *  FULL timing happened to be safe already, since the durations
+         *  separate the phonemes, but it is not the default and the
+         *  correctness of the output should not depend on a timing choice. */
         sb_puts(&s, a->dec);
 
         if (timing == LS4_ALLO_TIMING_FULL) {
@@ -182,6 +208,7 @@ size_t ls4_allo_to_dectalk(const uint8_t *allo, size_t n,
             if (ms < LS4_MIN_FORCED_MS) ms = LS4_MIN_FORCED_MS;
             sb_putdur(&s, ms);
         }
+        sb_putc(&s, ' ');
     }
 
     if (cap) s.p[s.len < cap ? s.len : cap - 1] = '\0';
