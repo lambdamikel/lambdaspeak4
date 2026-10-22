@@ -909,18 +909,36 @@ uint8_t ls4_proto_status_at(uint16_t addr)
         The latch state cannot come from DECtalk or from allo_buf, because the
         write reaches neither until the main loop has run. It comes from the
         interrupt that saw the write, the same source the SP0 modes use. */
+    /*  The float bits belong here too, added 2026-10-21.
+     *
+     *  LambdaSpeak 3 set no low bits at all in these modes, and this card
+     *  copied it. But the point of an emulation mode is to be
+     *  indistinguishable from the part at the port, and on a real SP0256 the
+     *  unused data lines float high -- which is why the SP0 modes above
+     *  carry SP0_FLOAT and read &BF/&7F/&3F where these read &80/&40/&00.
+     *
+     *  Masked with &C0 the two are identical, so anything that masks cannot
+     *  tell them apart; anything that looks at the whole byte can. Roland in
+     *  Space passed detection in &E2 and failed it in &ED with every other
+     *  explanation eliminated -- the ports now decode correctly, the write
+     *  queue no longer drops anything, and the card was answering &80 with
+     *  `AND C0 = 80` throughout while the game wrote three bytes and gave up.
+     *  The low bits are what was left.
+     *
+     *  LS3 never exercised this: it has a real SP0256 on board, so Roland
+     *  there ran on the chip, not through the emulation. */
     case LS4_MODE_SSA1_EMU: {
         const int latch = sp0256_ald_latch_active();
         const int idle  = !latch && !sp0256_ald_outstanding()
                           && ls4_speak_idle() && !allo_len;
-        return (uint8_t)((idle ? 0x80 : 0) |
+        return (uint8_t)(SP0_FLOAT | (idle ? 0x80 : 0) |
                          ((latch || allo_len >= ALLO_MAX) ? 0x40 : 0));
     }
     case LS4_MODE_DK_EMU: {
         const int latch = sp0256_ald_latch_active();
         const int idle  = !latch && !sp0256_ald_outstanding()
                           && ls4_speak_idle() && !allo_len;
-        return (uint8_t)((idle ? 0x40 : 0) |
+        return (uint8_t)(SP0_FLOAT | (idle ? 0x40 : 0) |
                          ((latch || allo_len >= ALLO_MAX) ? 0x80 : 0));
     }
     case LS4_MODE_DECTALK:
