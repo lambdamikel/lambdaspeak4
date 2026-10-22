@@ -119,9 +119,15 @@ alloff:
     jr nz,alloff
     ret
 
+;  Preserves BC, because the caller keeps the channel number in B and
+;  `out (c),a` needs BC for the port. Without the push/pop the first write
+;  destroyed the counter, the loop never reached 16, and the program ran
+;  away -- taking the note-offs it was in the middle of sending with it.
 putb:
+    push bc
     ld bc,PORT
     out (c),a
+    pop bc
     ret
 
 zerotime:
