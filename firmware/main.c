@@ -102,9 +102,14 @@ int main(void)
       if (n) printf("drum: sample table restored, %d entries\n", n); }
 
     greet_start();          /* plays out through the loop below */
-    puts("console: 'd' bus dump  'a' audio  'n' ROMs  'h' handshake  'c' trace");
-    puts("         'k' build drum kit  't' beat  'y' scale  'BL' bootsel");
-    puts("         's' serial/UART report  'S' MP3 reset and play track 1");
+    puts("console -- one key, no Enter. README.md has the full table.");
+    puts("  bus    'd' dump   'h' replay the handshake   'c' re-arm the trace");
+    puts("  audio  'a' probe  'o' cycle the SP0256 sustain");
+    puts("  drum   'k' build a kit  't' beat  'y' scale  'u' timing");
+    puts("         '0'-'9' hit that sample  'KIT' receive a kit over USB");
+    puts("  serial 's' UART report (funcsel 11 or it sends nothing)");
+    puts("         'S' MP3 reset and play track 1");
+    puts("  other  'n' ROM slots  'T' clock  'ROM' upload a ROM  'BL' bootsel");
 
     uint32_t loops = 0, loop_t0 = to_ms_since_boot(get_absolute_time());
     for (;;) {
@@ -243,7 +248,10 @@ int main(void)
                 }
             }
 #endif
-            if (c == 't') {
+            if (c == 'T') {
+                /* 'T', not 't' -- 't' plays a drum beat, and both were bound
+                   to it, so a single keypress did both. The clock was the
+                   undocumented one of the pair, so it moved. */
                 /* Reads the clock the same way the &DD-&D1 commands do, so
                    what this prints is exactly what the card would say. */
                 ls4_time_t tm;

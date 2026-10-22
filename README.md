@@ -182,6 +182,120 @@ the CPC's own memory and the firmware stays a speech engine.
 None of this touches DECtalk, which has letter-to-sound rules of its own and
 has always taken plain text.
 
+## Building and flashing
+
+The firmware needs a DECtalkMini checkout; it vendors none of it, because the
+DECtalk core is not ours to redistribute — see
+[`LICENSE-NOTE.md`](LICENSE-NOTE.md).
+
+```
+cmake -S firmware -B firmware/build -DDECTALKMINI_PATH=/path/to/DECtalkMini
+cmake --build firmware/build -j8          # -> firmware/build/lambdaspeak4.uf2
+```
+
+Flashing needs no button, no `sudo` and no `picotool`:
+
+```
+./tools/flash.sh                          # or: ./tools/flash.sh other.uf2
+```
+
+It opens the USB serial port at 1200 baud, which the Pico SDK treats as
+"reboot into BOOTSEL", waits for the mass-storage device and copies the UF2 in.
+That works whatever is already flashed, which is why it beats the firmware's
+own `BL` command. **`picotool` is not usable here** — it wants `sudo` for both
+the serial and the BOOTSEL device, and the mass-storage copy needs no
+privileges at all.
+
+It retries the copy, because the automounter sometimes has the volume up
+before it is writable and a single `cp` then fails with a confusing
+"permission denied". `PORT=`, `MOUNT=` and the UF2 path can all be overridden.
+
+**Never reflash while a diagnostic trace is being collected**: the reset
+clears it, because the trace lives in RAM.
+
+### The other things that run without hardware
+
+```
+make -C sp0256/host && sp0256/host/proto_test   # the protocol, end to end
+./tools/run_midiplay.sh                         # the song player, in MAME
+cd disk && python3 ../tools/mkcpcdisk.py lambdaspeak-ai     src/*.BAS asm/MPLAY.BIN asm/ALF.BIN         # rebuild the demo disc
+```
+
+`proto_test` is the one to run after touching anything in `sp0256/src`. It
+covers the modes, the getters, the sample store, the ROM slots, the LED bar,
+MIDI both ways and the serial command set. `tools/run_midiplay.sh` boots the
+demo disc in MAME and checks every MIDI byte the CPC writes against the song
+data; it needs `mame`, `xvfb-run` and a CPC ROM set in `$CPCROMS`.
+
+## The USB console
+
+The card carries a console on its USB serial port. It is the main way to see
+what the hardware is actually doing, and it costs the bus nothing — the read
+is non-blocking, polled from the same loop that services the CPC.
+
+### Connecting
+
+The card appears as a USB CDC device, normally `/dev/ttyACM0`. The baud rate
+is ignored (it is USB, not a real UART), **except for 1200, which reboots the
+card into BOOTSEL** — that is how it gets reflashed, so do not pick 1200 by
+accident.
+
+```
+picocom /dev/ttyACM0            # exit with ctrl-A ctrl-X
+minicom -D /dev/ttyACM0
+screen /dev/ttyACM0             # exit with ctrl-A k
+```
+
+To watch without typing, `cat /dev/ttyACM0` is enough. The card prints its
+help on boot.
+
+**Commands are single keys and need no Enter.** Three are spelled out —
+`BL`, `KIT` and `ROM` — and those want their letters within a second of each
+other. They are spelled out on purpose: a stray `R` on this port would
+otherwise start a 16 KB transfer and sit waiting for data nobody is sending,
+on a loop that is also servicing the CPC bus.
+
+### Commands
+
+| key | what it does |
+|---|---|
+| `d` | bus dump: the status byte, every read state machine's PC and FIFO levels, counters, and the `/IORQ`-`/RD`-`/WR` pull probe |
+| `h` | replay Roland in Space's three-read detection handshake, in all four speech modes, without the CPC |
+| `c` | re-arm the speech-port trace (`d` dumps it) |
+| `a` | audio probe: the mixer's sources and peak levels |
+| `o` | cycle the SP0256 release tail: sustain-until-next-allophone (what the real chip does), silence, 300 ms, 900 ms |
+| `k` | build the five-voice kit into the sample store |
+| `t` | play a drum pattern |
+| `y` | play a scale in note mode |
+| `u` | drum timing check |
+| `0`–`9` | trigger that sample |
+| `KIT` | receive a kit over USB — `tools/kitloader.py` drives this |
+| `s` | serial/UART report |
+| `S` | MP3: reset, set volume, play `01/001.mp3` |
+| `n` | expansion-ROM slots: numbers, headers, name tables, which is active, and the main loop's microseconds per pass |
+| `T` | read the DS3231 — the same path the `&DD`–`&D1` commands use |
+| `ROM` | upload a 16 KB ROM image — `tools/romloader.py` drives this |
+| `BL` | reboot into BOOTSEL |
+
+### Three worth knowing
+
+**`s` before blaming anything serial.** It prints the GPIO function select for
+GP30/GP31, and that single number is the whole proof: **11** is `UART_AUX` and
+works, **2** is `CTS`/`RTS` and silently sends nothing. It needs no module, no
+cable and no CPC. MIDI, the MP3 module and the FTDI path all hang off it.
+
+**`h` before blaming a game.** The handshake Roland polls is three reads
+inside 25 µs, which is too tight to judge from BASIC and too tight for the
+main loop to serve. `h` walks that timeline in firmware and prints what the
+CPC would have been handed, so a change to the read path can be checked
+without loading anything.
+
+**`d` reports what the CPC received, not what the firmware intended.** That
+distinction is the one that broke a two-day deadlock: the trace first logged
+what the firmware believed it had served, which agreed with the firmware at
+every step while the CPC was getting something else. One PIO instruction
+making the state machine report its own served byte is what settled it.
+
 ## Reading the PIO
 
 [`docs/pio-primer.md`](docs/pio-primer.md) explains what PIO is and how the
