@@ -6,7 +6,7 @@ OBJS = $(COMMON) render_wav.o
 OBJS2 = $(COMMON) ls4_proto.o allophone_map.o lambdadrum.o ls4_rtc.o ls4_serial.o ls4_serial_mode.o ls4_leds.o rom_emu.o nrl.o cpc_stream.o
 OBJS3 = $(COMMON) ls4_proto.o allophone_map.o lambdadrum.o ls4_rtc.o ls4_serial.o ls4_serial_mode.o ls4_leds.o rom_emu.o nrl.o drum_demo.o
 
-all: render_wav cpc_stream allo2dec drum_demo proto_test second_utterance say_rules sayspo_test
+all: render_wav cpc_stream allo2dec drum_demo proto_test second_utterance say_rules sayspo_test hold_test
 
 render_wav: $(OBJS)
 	$(CXX) -o $@ $(OBJS)
@@ -22,6 +22,10 @@ say_rules: say_rules.o nrl.o sp0256_rom.o sp0256_al2.o
 second_utterance.o: second_utterance.c ; $(CC) $(CFLAGS) -c -o $@ $<
 second_utterance: second_utterance.o $(COMMON)
 	$(CXX) -o $@ second_utterance.o $(COMMON)
+
+hold_test.o: hold_test.c ; $(CC) $(CFLAGS) -c -o $@ $<
+hold_test: hold_test.o $(COMMON)
+	$(CXX) -o $@ hold_test.o $(COMMON)
 
 sp0256.o: ../vendor/sp0256.c ; $(CC) $(CFLAGS) -c -o $@ $<
 sp0256_al2.o: ../vendor/sp0256_al2.cpp ; $(CXX) $(CXXFLAGS) -c -o $@ $<
@@ -55,4 +59,4 @@ allo2dec: allo2dec.o allophone_map.o
 	$(CC) -o $@ allo2dec.o allophone_map.o
 cpc_stream.o: cpc_stream.c ; $(CC) $(CFLAGS) -c -o $@ $<
 
-clean: ; rm -f say_rules say_rules.o nrl.o second_utterance second_utterance.o $(COMMON) render_wav.o cpc_stream.o ls4_proto.o allophone_map.o lambdadrum.o ls4_rtc.o ls4_serial.o ls4_serial_mode.o ls4_leds.o rom_emu.o allo2dec.o drum_demo.o render_wav cpc_stream allo2dec drum_demo drum_demo
+clean: ; rm -f say_rules say_rules.o nrl.o second_utterance second_utterance.o hold_test hold_test.o $(COMMON) render_wav.o cpc_stream.o ls4_proto.o allophone_map.o lambdadrum.o ls4_rtc.o ls4_serial.o ls4_serial_mode.o ls4_leds.o rom_emu.o allo2dec.o drum_demo.o render_wav cpc_stream allo2dec drum_demo drum_demo

@@ -118,7 +118,18 @@ int sp0256_speak_idle(void)
 #define FADE_SAMPLES  (SP0256_SAMPLE_RATE / 100u)   /* 10 ms, so a bounded
                                                        sustain cannot click */
 
-static uint32_t hold_max = SP0256_SUSTAIN_FOREVER;  /* in samples */
+/*  The default is a bounded hold, not the part's own behaviour.
+ *
+ *  SUSTAIN_FOREVER is authentic -- measured off a LambdaSpeak 3, thirty
+ *  seconds at full level -- but on this card the last allophone of every
+ *  utterance then hums until the next one, and Mike heard it as a drone each
+ *  time a flash restored the default. 150 ms lets a trailing vowel ring the
+ *  way the real part's tail does without reading as a drone while the head
+ *  waits for a key. 'o' on the console cycles back to the real behaviour. */
+#define SP0256_HOLD_DEFAULT_MS 150u
+
+static uint32_t hold_max = SP0256_HOLD_DEFAULT_MS
+                         * SP0256_SAMPLE_RATE / 1000u;  /* in samples */
 static uint32_t hold_n;
 
 void sp0256_speak_set_hold_ms(unsigned ms)
@@ -166,13 +177,18 @@ int16_t sp0256_speak_next_sample(void)
      *  one silenced the card for good.
      *
      *  The reason is that clearing sustain makes the vendor core's halt
-     *  branch return before it does anything else, and that is a latent trap
-     *  in the `hold_n >= hold_max` path below too -- which has simply never
-     *  been exercised, because the default hold is SUSTAIN_FOREVER.
+     *  branch return before it does anything else.
      *
-     *  Doing this properly means muting the *output* while leaving the core
-     *  running, not switching the core off. Not tonight, on a card Mike wants
-     *  working. `last_allo` is kept because it is the right thing to key it on.
+     *  That looked like a latent trap in the `hold_n >= hold_max` path below
+     *  too, which the default made unreachable -- so when the default became
+     *  a bounded hold, the path was tested rather than trusted, and the trap
+     *  is not there: host/hold_test speaks, waits four seconds past the hold
+     *  with the mixer still pulling, and speaks again at full level, on this
+     *  code and on the code before it alike. The difference is that the path
+     *  below still calls sp0256_getNextSample() after clearing sustain, which
+     *  advances the core, so it leaves halt when the next allophone lands.
+     *  The reverted experiment cleared sustain on a pause *mid*-utterance and
+     *  did not. `last_allo` is kept because it is the right thing to key on.
      */
     /*  Halted, and the filter is still ringing with the last frame. Let it,
         for as long as this card is configured to. */

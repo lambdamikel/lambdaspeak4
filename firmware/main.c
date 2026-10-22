@@ -148,9 +148,11 @@ int main(void)
                    until the next allophone, measured on real
                    silicon. The others bound it, for a card whose
                    mixer is shared with three other sources. */
-                static const unsigned step[] = { 0xFFFFu, 0, 300, 900 };
-                static unsigned at;
-                at = (at + 1u) % 4u;
+                static const unsigned step[] = { 0xFFFFu, 0, 150, 300, 900 };
+                static unsigned at = 2u;   /* where the boot default sits, so
+                                              one press steps off it and the
+                                              cycle can come back to it */
+                at = (at + 1u) % (sizeof step / sizeof step[0]);
                 sp0256_speak_set_hold_ms(step[at]);
                 if (step[at] == 0xFFFFu)
                     puts("sp0256 sustain: until the next allophone"
