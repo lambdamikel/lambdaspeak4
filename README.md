@@ -291,7 +291,89 @@ uploads and `KIT` from the console.
 
 So: let the card finish talking before writing its flash. `'a'` on the
 console reports `dectalk ring: 0 queued` and a zero peak when it is quiet,
-which is what a tool should wait for.
+which is what a tool should wait for. `tools/romloader.py` does: it polls
+`'a'` and refuses the upload, rather than chopping the speech, if the card is
+still busy.
+
+### The ROM loader
+
+```
+python3 tools/romloader.py [port]
+```
+
+Four slots, one pulldown each. Changing a pulldown changes the slot, there and
+then — there is no image to pick first, no slot to pick afterwards, and no
+upload button:
+
+```
+Slot 0   [head  v]  ROM [3 v]   vector head, |VH — answers to ROM 3
+Slot 1   [empty v]  ROM [1 v]   empty — silent, would be stored as ROM 1
+Slot 2   [      v]  ROM [5 v]   an image this tool does not recognise
+Slot 3   [empty v]  ROM [6 v]   empty — silent, would be stored as ROM 6
+```
+
+The image choices are `empty`, one per image found in the sibling repos —
+`head`, `ls3`, `dk` — and `file…`, which asks for any 16 KB CPC ROM on disk.
+An image that is not there is left out rather than offered and broken, so
+dropping `LSAI.ROM` into `roms/` makes an `lsai` choice appear with no code
+change. `roms/README.md` has the paths.
+
+Each pulldown comes up showing what is actually in its slot. A programmatic
+set does not fire the load, so reading the card back never uploads anything by
+itself.
+
+#### Recognising what is in a slot
+
+The card reports a header and a name-table address — six bytes — and never a
+filename. Everything the loader says about a slot's contents comes from
+matching those six bytes, strongest knowledge first:
+
+1. **a built-in**, matched by fingerprint — named outright
+2. **something this session stored**, re-checked against the file on disk
+3. **something an earlier run stored**, from `roms/known.json`, which the
+   loader appends to whenever it sends a file — marked `(from an earlier run)`
+4. **several known files sharing one fingerprint** — it says
+   `A.ROM or B.ROM — same header, so which one is unknown` and names neither
+
+Six bytes is not a strong identity: type 1, version 1.0, name table at `&C009`
+is a very ordinary thing for a CPC ROM to be. That is why case 4 exists and
+why the database stores a *list* per fingerprint. It is also why an unnamed
+slot has its ROM number locked — moving a number re-sends the image, and
+re-sending the wrong one would be worse than not offering the move.
+
+`roms/known.json` holds local paths, so it is gitignored; a file that has
+moved or changed since is ignored rather than believed.
+
+`empty` silences the slot — an empty image, armed to nothing. That is the
+gentle way out of a ROM that hangs the CPC at boot, and it is why the firmware
+has an "answer to nothing" number at all.
+
+#### ROM numbers
+
+**The four slots must answer to four different numbers**, or two ROMs reply to
+one select and the bus cannot arbitrate it. That is enforced by construction
+rather than checked: a slot's ROM pulldown only offers numbers no other slot
+holds, so a clash cannot be expressed. Reserving one takes it out of the other
+three lists at once.
+
+Three numbers are never *proposed*: 0 is BASIC, 4 is FutureOS, 7 is AMSDOS on
+a 464 with a DDI-1. The row says so when one is in use — `(FutureOS wants 4)`.
+All three can still be chosen deliberately, because a machine with no
+FutureOS has 4 going spare and that is not this tool's business to forbid.
+
+A slot keeps the number it already answers to, so re-loading an image never
+moves it. A silent slot takes the first free number that nothing else wants —
+1, 2, 3, 5 for four empty slots — and setting its number before choosing an
+image is how you decide where that image lands.
+
+Changing the number of a slot that already holds an image re-stores the image
+under the new number, because the console only ever stores the two together:
+`ROM <slot> <number> <16384 bytes>`. That needs the image, and the card does
+not hand one back, so it works when the slot holds a recognised built-in or
+one this session put there; otherwise the box is disabled rather than
+offering a move it cannot make.
+
+Reset the CPC after any slot change: it reads the ROM list only at boot.
 
 **Changing which ROM numbers the slots answer to crashes a running CPC, and
 that is not a fault.** The CPC walks the ROM list once at boot, initialises

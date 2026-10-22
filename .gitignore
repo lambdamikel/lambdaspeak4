@@ -46,3 +46,6 @@ __pycache__/
 # rasm leaves these beside disk/asm/mplay.asm
 disk/asm/MPLAY.bin
 disk/asm/rasmoutput.sym
+
+# Written by tools/romloader.py: local paths, so not shared
+roms/known.json
