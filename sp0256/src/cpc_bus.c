@@ -938,7 +938,7 @@ void cpc_bus_poll(void)
  *  the CPC would have been handed, for all four speech modes:
  *
  *      SSA-1 SP0    bf -> 7f -> 3f      masked  80 -> 40 -> 00
- *      DK SP0       bf -> bf -> 3f              80 -> 80 -> 00   (bits swap)
+ *      DK SP0       7f -> bf -> 3f              40 -> 80 -> 00   (bits swap)
  *      SSA-1 Emu    80 -> 40 -> 00
  *      DK Emu       40 -> 80 -> 00
  *

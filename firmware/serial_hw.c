@@ -141,9 +141,19 @@ void ls4_serial_report(void)
 {
     printf("serial: %s, uart0 on GP30/GP31\n",
            ser_open ? "open" : "closed (no mode has asked for it yet)");
-    printf("  GP30 funcsel %d, GP31 funcsel %d  (want 11, UART_AUX --"
-           " 2 is CTS/RTS here and sends nothing)\n",
-           gpio_get_function(SER_TX_PIN), gpio_get_function(SER_RX_PIN));
+    /*  31 is GPIO_FUNC_NULL -- the pins have not been assigned to anything
+        yet, which is the normal state until a mode opens the UART. Saying
+        "want 11" next to a 31 reads like a failure and is not one, so the
+        closed case says what to do instead. */
+    const int fx = gpio_get_function(SER_TX_PIN);
+    const int fr = gpio_get_function(SER_RX_PIN);
+    printf("  GP30 funcsel %d, GP31 funcsel %d  -- %s\n", fx, fr,
+           !ser_open      ? "unassigned until the UART is opened; press 'S',"
+                            " or select &F1 or &EA from the CPC, then 's' again"
+           : (fx == 11 && fr == 11)
+                          ? "11 is UART_AUX: correct"
+                          : "WRONG -- 11 is UART_AUX; 2 is CTS/RTS here and"
+                            " sends nothing at all");
     printf("  tx queued %u, dropped %u\n",
            ls4_serial_tx_queued(), (unsigned)tx_drops);
     if (!ser_open) return;
