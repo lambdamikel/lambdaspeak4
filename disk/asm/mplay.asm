@@ -53,9 +53,9 @@ loop:
     call KM_READ_CHAR       ; carry set means a key was waiting
     jr nc,notkey
     cp 'q'
-    ret z
+    jp z,done               ; quitting must silence it too, not just ret
     cp 'Q'
-    ret z
+    jp z,done
 notkey:
     call KL_TIME_PLEASE     ; DEHL; HL is the part that moves
     ld a,(cnt)
@@ -85,7 +85,43 @@ notkey:
     call zerotime
     jr loop
 
+;  The song is over -- but ALF.BIN ends with notes still sounding, and it has
+;  no end marker of any kind, so there is nothing in the data that could have
+;  turned them off. The original player ran past the end into whatever
+;  followed memory, which is one way to find a note-off and not a good one.
+;
+;  So send All Notes Off (controller 123) on all sixteen channels, then All
+;  Sound Off (controller 120) to cut anything still in its release. Both are
+;  standard MIDI and cost 96 bytes, about 30 ms of wire time.
+;
+;  No byte here is &FF, which matters: in serial mode &FF introduces a
+;  command and would eat the byte after it.
 done:
+    ld b,0
+alloff:
+    ld a,#B0
+    or b
+    call putb                   ; control change, channel b
+    ld a,#7B
+    call putb                   ; 123 = all notes off
+    xor a
+    call putb
+    ld a,#B0
+    or b
+    call putb
+    ld a,#78
+    call putb                   ; 120 = all sound off
+    xor a
+    call putb
+    inc b
+    ld a,b
+    cp 16
+    jr nz,alloff
+    ret
+
+putb:
+    ld bc,PORT
+    out (c),a
     ret
 
 zerotime:
