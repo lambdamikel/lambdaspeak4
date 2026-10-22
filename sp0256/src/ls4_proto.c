@@ -863,8 +863,21 @@ int ls4_proto_status_ald(uint8_t *busy, uint8_t *taken)
         *busy = (uint8_t)(SP0_FLOAT | 0x80u); *taken = SP0_FLOAT; return 1;
     /* The emulation modes answer the same handshake, with no floating bits:
        LambdaSpeak 3 drove these from a port it held at zero. */
-    case LS4_MODE_SSA1_EMU: *busy = 0x40u; *taken = 0x00u; return 1;
-    case LS4_MODE_DK_EMU:   *busy = 0x80u; *taken = 0x00u; return 1;
+    /*  These carry SP0_FLOAT for the same reason the two above do, and
+     *  they must: this function is what the *write ISR* puts into the read
+     *  FIFOs at the 4 us mark, while ls4_proto_status_at() is what the main
+     *  loop serves the rest of the time. If the two disagree about the low
+     *  bits, a game sees the byte change shape under it mid-handshake.
+     *
+     *  They did disagree, for an hour on 2026-10-21: the float bits were
+     *  added to status_at() and not here, so &ED served &BF idle and then
+     *  &40 busy. `h` did not catch it, because `h` walks the main-loop
+     *  status and not the ISR priming -- the same gap that once had a trace
+     *  agreeing with the firmware while the CPC got something else. */
+    case LS4_MODE_SSA1_EMU:
+        *busy = (uint8_t)(SP0_FLOAT | 0x40u); *taken = SP0_FLOAT; return 1;
+    case LS4_MODE_DK_EMU:
+        *busy = (uint8_t)(SP0_FLOAT | 0x80u); *taken = SP0_FLOAT; return 1;
     default:
         return 0;
     }
