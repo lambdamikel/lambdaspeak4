@@ -12,8 +12,9 @@
 120 OUT &FBEE,255:OUT &FBEE,20:OUT &FBEE,255
 130 FOR t=1 TO 400:NEXT
 140 OUT &FBEE,&EE
-150 OUT &FBEE,&C7
-151 REM &C7: one command, one read, one value. See 1400.
+150 OUT &FBEE,&E4
+151 REM &E4 selects the five-step getter protocol, the
+152 REM one with the 255 sentinel. NOT &C7: see 1400.
 160 PRINT "LambdaSpeak AI -- DS3231 clock"
 170 PRINT
 180 GOSUB 1000
@@ -65,23 +66,40 @@
 1160 RETURN
 1400 REM -- one getter. x = command in, g = value out
 1401 REM
-1402 REM &C7 handshake mode: one command, one read, one
-1403 REM value. No sentinel, no drain, no polling loop.
-1404 REM
-1405 REM The earlier version polled for a 255 sentinel,
-1406 REM and that cannot be made reliable from BASIC.
-1407 REM A read is served from a PIO FIFO the card's
-1408 REM main loop refills, and INP in a tight loop
-1409 REM outruns it -- a starved read then serves &EE,
-1410 REM 238. So values came back right, wrong, or with
-1411 REM no sentinel at all, depending on timing.
-1412 REM
-1413 REM A handshake value cannot change until it is
-1414 REM read, so the card now fills the whole FIFO
-1415 REM with copies of it. Starving is impossible and
-1416 REM one read always gets the right byte.
-1420 OUT &FBEE,x
-1430 g=INP(&FBEE)
+1402 REM A getter answers with a SEQUENCE: 0 while the
+1403 REM card works, the value, 255 as a sentinel, then
+1404 REM one more 0. So poll, keep the previous byte,
+1405 REM and stop when 255 arrives -- the byte before
+1406 REM it is the answer. Self-synchronising: it does
+1407 REM not matter how many 0s come first, or how
+1408 REM fast we read, or where we came in.
+1409 REM
+1410 REM This is LS3's routine, and it needed the CARD
+1411 REM fixed rather than the program. The card used
+1412 REM to step the sequence one byte per read out of
+1413 REM its main loop, and INP in a tight loop outruns
+1414 REM that: a starved read serves the port address,
+1415 REM &EE, which prints as 238. The whole reply is
+1416 REM queued ahead of the reader now, so there is
+1417 REM nothing left to outrun.
+1418 REM
+1419 REM &C7 handshake mode is deliberately NOT used.
+1420 REM One read per value cannot starve either, but
+1421 REM the card fills the FIFO with copies and the
+1422 REM leftovers are read by the NEXT getter -- so
+1423 REM the values stop advancing, which looks exactly
+1424 REM like a stopped clock.
+1425 REM
+1426 REM Line 1445 reads the trailing 0 as well, which
+1427 REM finishes the sequence and leaves the card
+1428 REM showing READY again.
+1430 OUT &FBEE,x
+1435 p=0:n=0
+1440 g=INP(&FBEE)
+1445 IF g=255 THEN g=p:z=INP(&FBEE):RETURN
+1450 p=g:n=n+1:IF n<200 THEN 1440
+1455 PRINT "getter &";HEX$(x,2);" sent no sentinel"
+1456 g=-1
 1460 RETURN
 2000 REM -- &DB takes hour, minute, second
 2001 REM Wait for READY between every byte, as LS3 does:
