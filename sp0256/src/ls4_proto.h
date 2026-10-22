@@ -93,6 +93,10 @@ void       ls4_proto_tick(uint32_t now_ms);
    modes. Defaults to LS4_ALLO_TIMING_PAUSES. */
 void       ls4_proto_set_allo_timing(ls4_allo_timing_t t);
 
+/* Every DECtalk line the allophone modes build, for the console to print.
+   Weak and empty by default. */
+void       ls4_proto_trace_line(const char *line);
+
 /* Drives the LambdaDrum sample clock: one mixed sample at the output rate.
    Returns 0 when nothing is playing. */
 int16_t    ls4_proto_drum_sample(void);

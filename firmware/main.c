@@ -44,6 +44,14 @@ int  ls4_speak_line(const char *text) { return dectalk_say(text) ? 1 : 0; }
 void ls4_speak_stop(void)             { dectalk_stop(); }
 int  ls4_speak_idle(void)             { return dectalk_idle() ? 1 : 0; }
 
+/*  What the allophone modes actually hand to DECtalk. Off by default: it is
+    one printf per utterance on the loop that services the bus. */
+bool ls4_line_trace;
+void ls4_proto_trace_line(const char *line)
+{
+    if (ls4_line_trace) printf("dectalk: %s\n", line);
+}
+
 int main(void)
 {
     /* No clock clamp any more. pico_audio_pwm forced 96 MHz because its PIO
@@ -112,6 +120,7 @@ int main(void)
     puts("         'S' MP3 reset and play track 1  'X' stop");
     puts("         'P' pause  'p' resume  '<' '>' previous and next");
     puts("  speech 'v' cycle the &ED/&EC allophone timing");
+    puts("         'l' print every DECtalk line the card builds");
     puts("  other  'n' ROM slots  'T' clock  'ROM' upload a ROM  'BL' bootsel");
 
     uint32_t loops = 0, loop_t0 = to_ms_since_boot(get_absolute_time());
@@ -155,6 +164,10 @@ int main(void)
                 its default and the choice was unreachable from the CPC and
                 from here alike. It wants ears, not analysis -- which is
                 exactly why it needs to be on the console. */
+            if (c == 'l') {
+                ls4_line_trace = !ls4_line_trace;
+                printf("line trace: %s\n", ls4_line_trace ? "on" : "off");
+            }
             if (c == 'v') {
                 static const char *nm[] = {
                     "NONE   -- DECtalk chooses every duration",

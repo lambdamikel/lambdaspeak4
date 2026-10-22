@@ -379,6 +379,12 @@ static void speak_allophones(void)
         return;
     }
     strcat(line, "]");
+    /*  Print the exact line, when asked. Guessing what the card built from
+        what it sounds like does not converge -- four hypotheses were
+        eliminated against the host engine before this existed, and none of
+        them was it. ls4_proto_trace_line() is a no-op unless the console
+        turns it on. */
+    ls4_proto_trace_line(line);
 
     /*  Keep the allophones if DECtalk would not take the line.
      *
@@ -458,6 +464,9 @@ void ls4_proto_reset(void)
 }
 
 void ls4_proto_set_allo_timing(ls4_allo_timing_t t) { allo_timing = t; }
+
+/* Overridden by the firmware; the host harness does not need it. */
+__attribute__((weak)) void ls4_proto_trace_line(const char *line) { (void)line; }
 
 /* The flush timer for &ED / &EC. This layer has no clock of its own, so the
    caller supplies one: a write only marks the buffer dirty, and the next

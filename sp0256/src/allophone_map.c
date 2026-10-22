@@ -175,11 +175,22 @@ size_t ls4_allo_to_dectalk(const uint8_t *allo, size_t n,
                 continue;
             }
             {
+                /*  The trailing space is not optional. Without it a short
+                 *  pause runs straight into the phoneme after it --
+                 *  `m<182> _<45>s<64>` -- and DECtalk reports a command
+                 *  error in the phoneme and gives up on the rest.
+                 *
+                 *  That is the `m _ s` of "jim|soft": AMSOFT and JIMSOFT
+                 *  are each two allophone groups with a PA3 between, so the
+                 *  very first thing Roland in Space says lands on it. The
+                 *  separator went onto the phoneme branch when the
+                 *  concatenation bug was fixed and this branch was missed,
+                 *  because it `continue`s before reaching it. */
                 const int word = a->tms >= LS4_WORD_PAUSE_TMS;
                 if (word) sb_putc(&s, ' ');
                 sb_putc(&s, '_');
                 sb_putdur(&s, ms);
-                if (word) sb_putc(&s, ' ');
+                sb_putc(&s, ' ');
             }
             continue;
         }

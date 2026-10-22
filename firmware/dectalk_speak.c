@@ -13,8 +13,21 @@
 #include "pico/util/queue.h"
 #include "audio_mix.h"
 
-#define MAX_LINE_LEN        256u
-#define LINE_QUEUE_DEPTH      8u
+/*  Long enough for a full allophone batch.
+ *
+ *  This was 256, and dectalk_say() truncates rather than splits, so anything
+ *  longer was cut mid-token: a 500-byte "AMSOFT AND JIMSOFT SOFTWARE PROUDLY
+ *  PRESENT ROLAND IN SPACE" lost everything past `w<146> er<180>  _` and
+ *  DECtalk said "command error in phoneme" where the `<198>` should have
+ *  been. The limit had never been reached before, because the allophone
+ *  modes emitted bare phonemes at about three characters each; supplying the
+ *  chip's durations costs nine, and 200 allophones is the protocol's buffer.
+ *
+ *  2048 covers ALLO_MAX with the settings prefix and room over. The queue is
+ *  shallower to pay for it: 4 x 2048 is 8 KB against the old 8 x 256 of 2 KB,
+ *  and four utterances of this length is already 25 seconds of speech. */
+#define MAX_LINE_LEN       2048u
+#define LINE_QUEUE_DEPTH      4u
 #define AUDIO_SAMPLE_RATE 11025u   /* must match AUDIO_MIX_RATE */
 
 typedef struct { char text[MAX_LINE_LEN]; } tts_line_t;
@@ -76,7 +89,16 @@ bool dectalk_say(const char *text)
 {
     tts_line_t line;
     size_t n = strlen(text);
-    if (n > MAX_LINE_LEN - 2u) n = MAX_LINE_LEN - 2u;
+    if (n > MAX_LINE_LEN - 2u) {
+        /*  Back up to a space so a cut never lands inside a token. DECtalk
+         *  does not ignore a malformed one -- it announces it and abandons
+         *  the rest of the line -- so a silent truncation here is worse than
+         *  a short utterance. Nothing should reach this now, which is the
+         *  point: if it does, it should still be speakable. */
+        n = MAX_LINE_LEN - 2u;
+        while (n && text[n] != ' ') n--;
+        if (!n) n = MAX_LINE_LEN - 2u;      /* no space at all; take what fits */
+    }
     memcpy(line.text, text, n);
     line.text[n]     = '\x0b';              /* DECtalk's flush */
     line.text[n + 1] = '\0';
