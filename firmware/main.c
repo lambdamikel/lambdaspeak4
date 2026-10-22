@@ -108,7 +108,8 @@ int main(void)
     puts("  drum   'k' build a kit  't' beat  'y' scale  'u' timing");
     puts("         '0'-'9' hit that sample  'KIT' receive a kit over USB");
     puts("  serial 's' UART report (funcsel 11 or it sends nothing)");
-    puts("         'S' MP3 reset and play track 1");
+    puts("         'S' MP3 reset and play track 1  'X' stop");
+    puts("         'P' pause  'p' resume  '<' '>' previous and next");
     puts("  other  'n' ROM slots  'T' clock  'ROM' upload a ROM  'BL' bootsel");
 
     uint32_t loops = 0, loop_t0 = to_ms_since_boot(get_absolute_time());
@@ -162,6 +163,15 @@ int main(void)
                 ls4_serial_mp3_cmd(0x0F, 1, 1);          /* 01/001.mp3   */
                 puts("mp3: if the module and a card are fitted, that plays.");
             }
+            /*  A transport, because 'S' resets and plays and so cannot stop
+                anything -- and the module keeps playing on its own once told
+                to, whatever this card does afterwards. YX5300: 0x16 stop,
+                0x0E pause, 0x0D resume, 0x01/0x02 previous and next. */
+            if (c == 'X') ls4_serial_mp3_cmd(0x16, 0, 0);
+            if (c == 'P') ls4_serial_mp3_cmd(0x0E, 0, 0);
+            if (c == 'p') ls4_serial_mp3_cmd(0x0D, 0, 0);
+            if (c == '>') ls4_serial_mp3_cmd(0x01, 0, 0);
+            if (c == '<') ls4_serial_mp3_cmd(0x02, 0, 0);
             /* Reboot into BOOTSEL so a new build can be flashed without
                reaching behind the CPC to power-cycle the card. Spelled out
                for the same reason as 'ROM' below: one stray byte on this

@@ -272,6 +272,9 @@ on a loop that is also servicing the CPC bus.
 | `KIT` | receive a kit over USB — `tools/kitloader.py` drives this |
 | `s` | serial/UART report |
 | `S` | MP3: reset, set volume, play `01/001.mp3` |
+| `X` | MP3 stop — `S` resets and plays, so it cannot stop anything |
+| `P` / `p` | MP3 pause / resume |
+| `<` / `>` | MP3 previous / next track |
 | `n` | expansion-ROM slots: numbers, headers, name tables, which is active, and the main loop's microseconds per pass |
 | `T` | read the DS3231 — the same path the `&DD`–`&D1` commands use |
 | `ROM` | upload a 16 KB ROM image — `tools/romloader.py` drives this |
