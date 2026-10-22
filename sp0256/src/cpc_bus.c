@@ -774,8 +774,16 @@ void cpc_bus_poll(void)
         const uint8_t m = ls4_proto_mode();
         if (m != last_mode) {
             last_mode = m;
-            const bool ssa1 = (m == LS4_MODE_SSA1_SP0);
-            const bool dk   = (m == LS4_MODE_DK_SP0);
+            /*  The emulation modes belong here too, and did not until
+             *  2026-10-21. &ED is an SSA-1 as far as the CPC is concerned,
+             *  so it must own exactly what an SSA-1 owns -- &FBEE and its
+             *  &FAEE mirror, and nothing at &FBFE. Answering all three put
+             *  a card at both addresses at once, which is the same fault
+             *  that made Amstrad's own demo say "SSA1 not operational", and
+             *  it is why Roland in Space played silently in &ED while
+             *  working perfectly in &E2. */
+            const bool ssa1 = (m == LS4_MODE_SSA1_SP0 || m == LS4_MODE_SSA1_EMU);
+            const bool dk   = (m == LS4_MODE_DK_SP0   || m == LS4_MODE_DK_EMU);
             /* DK'tronics ran their SP0256 from a 4 MHz crystal, not the
                usual 3.12 -- 28% faster, and audibly so. */
             audio_mix_set_sp0256_hz(dk ? 12820u : 10000u);
