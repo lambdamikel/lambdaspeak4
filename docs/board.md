@@ -1970,7 +1970,28 @@ side to check against.
    the store from the USB console, which isolates everything except the
    protocol. `k` builds it, `t` plays a pattern, `y` plays a scale in note
    mode. The `&FE` wire format is now a separate question, which is how every
-   other step here is staged.
+   other step here is staged. **`DRUMUP.BAS` on the demo disc is that
+   question**, and only that one -- it never plays a note. It uploads a
+   512-byte pattern with `&F9` (the quiet upload; `&FE` is the same but plays
+   the page back), reads it back with `&F7` and compares. The pattern is
+   `(i * 7 + 13) MOD 256`, and 7 being coprime with 256 it covers every value
+   twice over, `&FF` and `&EE` included -- the two that an escape slip or a
+   starved read would turn up as. It uses page 255 and puts the original
+   contents back afterwards, so it cannot cost you a loaded kit: a page write
+   is a read-modify-write of its whole 4 KB sector, so the fifteen neighbours
+   survive it too.
+
+   **`DRUMCHK.BAS` is the one to run first**, because it answers the question
+   this step kept running into. `DRUMMER`, `DRUM8` and `SEQ` all play silence
+   when the store is empty, and that silence looks exactly like a broken
+   engine, mixer or bus. `DRUMCHK` reads a page back over the bus and says
+   whether there is anything in it, touching nothing. Page 1 of the built-in
+   kit starts `7F 85 8B`, which is the signature recorded below.
+
+   One thing to know before writing either from BASIC: a page is 512 bytes
+   and **every one of them has to be read**. The card keeps serving store
+   bytes in place of the status byte until the count runs out, so stopping
+   early leaves it mid-stream.
 
    The flash store ran on hardware for the first time and is right: page 1
    reads back `7f 85 8b`, silence then rising, which is the opening of the
