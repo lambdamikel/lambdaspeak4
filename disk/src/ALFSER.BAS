@@ -19,8 +19,15 @@
 190 PRINT "If &EA was used since the last reset,"
 200 PRINT "press the card's RESET button, then a key."
 210 a$=INKEY$:IF a$="" THEN 210
-215 OUT &FBEE,255:OUT &FBEE,20:FOR t=1 TO 300:NEXT
-220 OUT &FBEE,&F1:WAIT &FBEE,16
+215 REM No serial escape needed here, and sending one
+216 REM is worse than useless: after the RESET above the
+217 REM card is in a speech mode, where the 20 of &FF 20
+218 REM is not a command but allophone EY -- so the demo
+219 REM opened by saying "ehy". &F1 reaches serial mode
+220 REM from a speech mode directly, and from serial mode
+221 REM it is a harmless data byte with the status already
+222 REM reading 16, so this line works from either.
+223 OUT &FBEE,&F1:WAIT &FBEE,16
 230 OUT &FBEE,255:OUT &FBEE,30:WAIT &FBEE,16
 240 OUT &FBEE,6:WAIT &FBEE,16
 250 OUT &FBEE,255:OUT &FBEE,16:WAIT &FBEE,16
