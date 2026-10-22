@@ -33,5 +33,6 @@
 330 FOR t=1 TO 100:CALL &BD19:NEXT
 340 NEXT
 350 NEXT
+355 OUT &FBEE,4 : REM PA5, or the last allophone rings on
 360 PRINT:PRINT "done - stop the recording"
 370 END
