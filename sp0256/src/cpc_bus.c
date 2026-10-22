@@ -520,6 +520,13 @@ void cpc_bus_debug(void)
            (unsigned)wq_drops);
     printf("foreign I/O filtered in the ISR: %u  (never queued)\n",
            (unsigned)wq_foreign);
+    /*  The number that matters whenever a read came back wrong, and it was
+        counted but never printed -- so every starvation diagnosis so far has
+        been an inference from symptoms. A starved read is one the CPC made
+        when our TX FIFO was empty: `pull noblock` served the sampled address
+        instead, so it was handed &EE rather than a byte of ours. */
+    printf("reads that starved (served &EE) : %u%s\n", (unsigned)rd_starved,
+           rd_starved ? "   <-- the CPC read faster than we refilled" : "");
     if (gap_n)
         printf("select -> upper-ROM read     : last %u us, min %u, max %u"
                "   (%u measured)\n",
@@ -1017,6 +1024,27 @@ void cpc_bus_poll(void)
         const bool hs = ls4_proto_handshake() != 0;
         for (uint i = 0; i < N_PORTS; i++) {
             uint sm = SM_READ0 + i;
+            uint8_t b;
+            /*  A download is a stream of bytes that are already known, so
+                keep the FIFO full of them in order. The FIFO's level is how
+                many have been queued but not yet taken, so `dl_off + level`
+                is the next one to load -- and every read advances dl_off by
+                one, which keeps that true.
+
+                This is what a fast reader needs. The &E9 reply is read back
+                by a ROM in tight machine code, far quicker than this loop
+                comes round, so one byte at a time meant it read the port
+                dry and got &EE: the vector head stalled mid-word and its
+                last allophone rang on. Starving cannot happen while the
+                FIFO is kept ahead of the reader. */
+            uint32_t lvl = pio_sm_get_tx_fifo_level(pio, sm);
+            while (!pio_sm_is_tx_fifo_full(pio, sm) &&
+                   ls4_proto_dl_peek(lvl, &b)) {
+                pio_sm_put(pio, sm, b);
+                lvl++;
+            }
+            if (lvl) continue;              /* a stream is being served */
+
             if (hs) {
                 while (!pio_sm_is_tx_fifo_full(pio, sm)) pio_sm_put(pio, sm, status[i]);
             } else if (pio_sm_is_tx_fifo_empty(pio, sm)) {

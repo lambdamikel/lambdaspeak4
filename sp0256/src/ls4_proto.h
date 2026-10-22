@@ -131,6 +131,12 @@ void       ls4_proto_read_event(void);   /* == _at(&FBEE)                   */
 int        ls4_proto_read_pending(void);
 /* True in &C7 handshake mode, where the value is static until read. */
 int        ls4_proto_handshake(void);
+
+/*  A download's byte `ahead` places past the next one the CPC will read, or
+    0 if the stream ends before that. Lets the bus layer keep the read FIFO
+    full of a stream rather than one byte at a time, which is what stops a
+    fast reader starving. */
+int        ls4_proto_dl_peek(uint32_t ahead, uint8_t *out);
 ls4_mode_t ls4_proto_mode(void);
 uint8_t    ls4_proto_led(void);          /* last byte sent to the LED bar   */
 

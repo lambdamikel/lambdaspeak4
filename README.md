@@ -280,6 +280,19 @@ on a loop that is also servicing the CPC bus.
 | `T` | read the DS3231 — the same path the `&DD`–`&D1` commands use |
 | `ROM` | upload a 16 KB ROM image — `tools/romloader.py` drives this |
 
+**Any flash write stops the card speaking, and it is loud enough to be
+mistaken for a bug.** `ld_rom_write()` and `ld_store_write()` call
+`multicore_lockout_start_blocking()`, and core 1 is DECtalk — so each erase
+and program parks the speech core for tens of milliseconds. A 16 KB ROM is
+four of those. Uploading one during the boot greeting chops it audibly, which
+once got diagnosed as a firmware regression and cost half an hour of
+bisecting a change that was innocent. The same applies to `&FE`/`&F9` sample
+uploads and `KIT` from the console.
+
+So: let the card finish talking before writing its flash. `'a'` on the
+console reports `dectalk ring: 0 queued` and a zero peak when it is quiet,
+which is what a tool should wait for.
+
 **Changing which ROM numbers the slots answer to crashes a running CPC, and
 that is not a fault.** The CPC walks the ROM list once at boot, initialises
 each background ROM it finds and keeps pointers into them. Assigning or

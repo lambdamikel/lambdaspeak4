@@ -380,6 +380,31 @@ int main(void)
     check("&F7 reads the same page back", ok, 1);
     check("  and stops at the end", ls4_proto_read_pending(), 0);
 
+    {   /*  The look-ahead the bus layer fills the read FIFO from. The FIFO's
+            level says how many bytes are queued but not taken, so
+            dl_peek(level) must be the next one to load -- and that has to
+            stay true as reads advance the stream, or the CPC gets the wrong
+            byte at full bus speed instead of a starved one. */
+        ls4_proto_write(0xF7); ls4_proto_write(3); ls4_proto_write(1);
+        uint8_t b;
+        long lk = 1;
+        for (unsigned a = 0; a < 4; a++)
+            if (!ls4_proto_dl_peek(a, &b) || b != (uint8_t)(a & 0xFF)) lk = 0;
+        check("dl_peek sees the next four bytes", lk, 1);
+
+        /* Take two, as a CPC reading twice would, then look again. */
+        ls4_proto_read_event(); ls4_proto_read_event();
+        lk = 1;
+        for (unsigned a = 0; a < 4; a++)
+            if (!ls4_proto_dl_peek(a, &b) || b != (uint8_t)((a + 2) & 0xFF)) lk = 0;
+        check("  and follows the stream as reads advance it", lk, 1);
+
+        /* Walk to the end and check the look-ahead stops rather than wraps. */
+        for (unsigned i = 2; i < LD_PAGE_BYTES; i++) ls4_proto_read_event();
+        check("  nothing left to look ahead at", ls4_proto_dl_peek(0, &b), 0);
+        check("  and the stream is closed", ls4_proto_read_pending(), 0);
+    }
+
     {   /*  DRUMUP.BAS's sequence exactly, on the top page: 7 is coprime with
             256, so (i*7+13) covers every value twice over -- &FF and &EE
             included, which is what would catch an escape or a starved read.

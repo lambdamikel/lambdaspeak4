@@ -911,6 +911,25 @@ void ls4_proto_read_event_at(uint16_t addr)
 
 /* True while a read-advanced sequence is in flight, so the bus layer knows
    to queue one byte at a time instead of filling the FIFO. */
+/*  A download's byte `ahead` places past the one the CPC will read next,
+    or 0 if the stream does not reach that far.
+
+    This exists so the bus layer can keep the read FIFO *full* of a stream
+    instead of holding one byte at a time. A stream's bytes are known in
+    advance, which is what makes it safe: the FIFO's own level says how many
+    have been handed over but not yet taken, so `dl_off + level` is exactly
+    the next byte to load, and the invariant survives every read. One byte at
+    a time was a race the CPC lost whenever it read faster than the main loop
+    refills -- which a ROM reading an &E9 reply in tight machine code does
+    easily, and that is why the vector head stalled mid-word. */
+int ls4_proto_dl_peek(uint32_t ahead, uint8_t *out)
+{
+    const uint32_t at = dl_off + ahead;
+    if (at >= dl_end) return 0;
+    *out = dl_src[at];
+    return 1;
+}
+
 /*  True while &C7 handshake mode is on: one command, one read, one value.
     The bus layer needs to know because a handshake value is *static* until
     the CPC reads it, which makes it safe to replicate across the whole read
