@@ -35,7 +35,10 @@
 340 PRINT
 350 IF e=512 THEN PRINT "ERASED -- all 512 bytes are &FF.":PRINT "No kit here. Load one with tools/kitloader.py.":GOTO 420
 360 PRINT "DATA -- ";512-e;"bytes of 512 are not &FF"
-370 PRINT "range";lo;"to";hi;" (128 is silence)"
+370 PRINT "range";lo;"to";hi;" (127 is silence)"
+375 PRINT "&FF means erased; 127 means silent audio."
+376 PRINT "Page 0 can never hold a sample: 0 is the"
+377 PRINT "protocol's parameter separator."
 380 PRINT "first 16 bytes:";
 390 FOR i=0 TO 15:PRINT " ";HEX$(f(i),2);:NEXT
 400 PRINT

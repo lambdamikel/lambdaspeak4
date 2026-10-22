@@ -10,19 +10,29 @@
 100 PRINT "2 Snare  6 HiHat op  0 Ride"
 110 PRINT "3 Clap   7 Lotom     c Crash"
 120 PRINT "4 Finger 8 Lolotom   y Cymbal"
-130 PRINT:PRINT "+ / - shift the pitch a semitone,"
-140 PRINT "SPACE returns it to the recorded pitch."
-145 PRINT "x = QUIT":PRINT
+130 PRINT:PRINT "Pitch: + / - a semitone, > / < an"
+132 PRINT "octave, SPACE back to the recorded pitch."
+134 PRINT "Each of those REPLAYS the last sample, so"
+136 PRINT "you can hear the change. A semitone on a"
+138 PRINT "kick drum is very subtle; try > and <."
+140 PRINT
+142 PRINT "x quits AND silences the voices. If you"
+144 PRINT "ESC out instead they keep sounding until"
+146 PRINT "they end -- the card is its own device, and"
+148 PRINT "a crash is nearly two seconds long."
+149 PRINT
 150 OUT &FBEE,255
 160 FOR i=1 TO 100:NEXT:WAIT &FBEE,255
 170 REM &C1 is note mode; the next byte is how many channels
 180 OUT &FBEE,&C1:OUT &FBEE,8
-190 ch=0:n=60
+190 ch=0:n=60:ls=1
 200 a$=INKEY$:IF a$="" THEN 200
 210 IF a$="x" THEN 400
-215 IF a$="+" THEN n=n+1:GOTO 445
-217 IF a$="-" THEN n=n-1:GOTO 445
-219 IF a$=" " THEN n=60:GOTO 445
+215 IF a$="+" THEN n=n+1:sm=ls:GOTO 320
+216 IF a$=">" THEN n=n+12:sm=ls:GOTO 320
+217 IF a$="-" THEN n=n-1:sm=ls:GOTO 320
+218 IF a$="<" THEN n=n-12:sm=ls:GOTO 320
+219 IF a$=" " THEN n=60:sm=ls:GOTO 320
 220 sm=-1
 230 IF a$>="1" AND a$<="9" THEN sm=ASC(a$)-48
 240 IF a$="0" THEN sm=10
@@ -30,6 +40,9 @@
 260 IF a$="y" THEN sm=12
 310 IF sm<1 THEN 200
 320 REM round robin, so a long voice is never cut off by the next hit
+325 IF n<0 THEN n=0
+326 IF n>127 THEN n=127
+327 ls=sm:PRINT "sample";sm;"note";n;"(root 60)"
 330 ch=(ch+1) MOD 8
 340 REM 0,channel 0,sample 0,note 0,velocity - sample is 1-based on the wire
 350 OUT &FBEE,0:OUT &FBEE,ch+1
@@ -37,7 +50,10 @@
 370 OUT &FBEE,0:OUT &FBEE,n
 380 OUT &FBEE,0:OUT &FBEE,200
 390 GOTO 200
-445 PRINT "note";n;"- root is 60":GOTO 200
-400 OUT &FBEE,0:OUT &FBEE,255
-410 PRINT "Bye."
+400 REM A reset stops every voice; the quintuple
+405 REM terminator alone would leave them ringing.
+406 OUT &FBEE,0:OUT &FBEE,255
+407 FOR i=1 TO 50:NEXT
+408 OUT &FBEE,255
+410 PRINT "Bye - voices stopped."
 420 END
