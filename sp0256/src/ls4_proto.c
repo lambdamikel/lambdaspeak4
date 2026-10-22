@@ -220,7 +220,42 @@ static uint32_t    get_delay_ms = 20;
 static uint8_t     handshake;             /* &C7: one read, one value      */
 static uint32_t    now_ms;                /* latched by ls4_proto_tick      */
 
-static void getter(uint8_t v) { get_value = v; get_state = GET_BUSY; }
+static uint8_t get_buf[4];
+
+/*  Start a getter.
+ *
+ *  The whole reply is known the instant this is called -- 0, the value, 255,
+ *  0, which is what the handshake above specifies -- so there is no reason to
+ *  serve it a byte at a time out of the main loop, and every reason not to.
+ *  Stepping it per read made each byte depend on the loop coming round again
+ *  before the CPC's next IN, and the CPC wins that: a starved read serves the
+ *  address, &EE, which is 238. That is exactly what Mike saw --
+ *  "time: 32 : 238 : 238", "date is 20 238 - 238 - 238", a value sometimes
+ *  right and sometimes not, and sometimes no 255 at all because the sentinel
+ *  itself was the byte that got eaten.
+ *
+ *  So it goes to the stream instead, the same one the &E9 reply uses: the
+ *  bytes are queued ahead of the reader in a FIFO four deep, fed by DMA, and
+ *  a read cannot starve while there is anything left to serve. Five attempts
+ *  went into making the stepped version keep up before it was clear that
+ *  keeping up was the wrong goal.
+ *
+ *  &C7 keeps the old mechanism. It answers one read with one value and has no
+ *  sequence to lose, and the FIFO is filled with copies of that value, so it
+ *  cannot starve either.  */
+static void getter(uint8_t v)
+{
+    get_value = v;
+    if (handshake) { get_state = GET_BUSY; return; }
+    get_buf[0] = 0u;
+    get_buf[1] = v;
+    get_buf[2] = 255u;
+    get_buf[3] = 0u;
+    dl_src    = get_buf;
+    dl_off    = 0u;
+    dl_end    = sizeof get_buf;
+    get_state = GET_IDLE;
+}
 
 /* Speaks a sentence the device generated itself -- a clock reading, a mode
    announcement -- rather than text the CPC sent. */
@@ -928,6 +963,26 @@ int ls4_proto_dl_peek(uint32_t ahead, uint8_t *out)
     if (at >= dl_end) return 0;
     *out = dl_src[at];
     return 1;
+}
+
+/*  Where a download has got to, and how much of it is left, so the bus
+    layer can hand the rest to a DMA channel instead of feeding it by hand.
+
+    A stream is the one thing on this card that a DMA can serve better than
+    the main loop can: the bytes are contiguous and already known, and the
+    PIO state machine raises a DREQ every time its TX FIFO has room. The main
+    loop cannot win that race -- the FIFO is four deep, it refills once every
+    nine microseconds or so, and a ROM reading in tight machine code empties
+    it in twelve. Measured on the vector head's &E9 reply: 13 of 42 reads
+    starved even with the FIFO kept full in software. */
+const uint8_t *ls4_proto_dl_ptr(void)
+{
+    return (dl_off < dl_end) ? &dl_src[dl_off] : NULL;
+}
+
+uint32_t ls4_proto_dl_left(void)
+{
+    return (dl_off < dl_end) ? (dl_end - dl_off) : 0u;
 }
 
 /*  True while &C7 handshake mode is on: one command, one read, one value.

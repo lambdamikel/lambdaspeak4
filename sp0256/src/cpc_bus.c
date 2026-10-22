@@ -23,6 +23,7 @@
 #include "hardware/timer.h"
 #include "hardware/sync.h"
 #include "audio_mix.h"
+#include "hardware/dma.h"
 #include "sp0256_speak.h"
 
 /* The three addresses LambdaSpeak answers on: &FBEE and its &FAEE mirror for
@@ -44,6 +45,29 @@ static volatile bool     midi_read_seen;
 /* True while Amdrum owns the audio path, so the write ISR can set the duty
    without calling into ls4_proto to ask. Kept current by cpc_bus_poll(). */
 static volatile bool     amdrum_live;
+
+/*  A DMA channel that feeds &FBEE's read FIFO straight from a download.
+ *
+ *  The main loop cannot keep that FIFO fed against a fast reader and it is
+ *  not close: the FIFO is four deep, the loop comes round about every nine
+ *  microseconds, and a ROM reading in tight machine code empties four bytes
+ *  in twelve. Measured on the vector head's &E9 reply, with the FIFO kept
+ *  full in software, 13 of 42 reads still starved.
+ *
+ *  A stream is the one thing here a DMA serves better, because its bytes are
+ *  contiguous and known in advance and the state machine raises a DREQ the
+ *  moment it has room. So the loop hands the rest of the stream over and
+ *  stops participating.
+ *
+ *  Only SM_READ0 (&FBEE) gets this. A download streams through one port and
+ *  that is the one every driver uses; the mirror and the DK port keep being
+ *  topped up by hand, which is ample for anything that polls them.
+ *
+ *  It is armed only while a download is in flight and disarmed the moment
+ *  one ends, so the status path -- which is what Roland in Space and every
+ *  speech driver read -- is never owned by a DMA. */
+static int               dl_dma = -1;
+static bool              dl_dma_live;
 /* Bumped whenever the write ISR primes the FIFOs, so the main loop can tell
    that it did and not undo it with a byte computed before the write. */
 static volatile uint32_t ald_gen;
@@ -62,6 +86,8 @@ static volatile uint32_t pri_last, pri_min = 0xFFFFFFFFu, pri_max, pri_n, pri_la
    the status byte. The PIO reports what it served, and anything above 0xFF
    could only have come from `pull noblock` falling back to X. */
 static volatile uint32_t rd_starved;
+static volatile uint32_t rd_predated;   /* reads that beat the sequence they
+                                           would otherwise have advanced */
 /* Reads of a port the current mode does not answer on -- a foreign ROM
    polling its own hardware. Counted, not traced. */
 static volatile uint32_t rd_foreign;
@@ -587,6 +613,9 @@ void cpc_bus_debug(void)
         if (rd_foreign)
         printf("reads of ports this mode ignores: %u  (a foreign ROM polling "
                "its own port)\n", (unsigned)rd_foreign);
+    if (rd_predated)
+        printf("reads that beat their sequence : %u  (discarded, not advanced)\n",
+               (unsigned)rd_predated);
     if (rd_starved)
         printf("reads answered from an EMPTY fifo: %u  (served the address, "
                "not the status)\n", (unsigned)rd_starved);
@@ -638,6 +667,10 @@ void cpc_bus_debug(void)
 
 void cpc_bus_init(void)
 {
+    /*  One channel for feeding a download into &FBEE's read FIFO. Claimed
+        once, armed only while a stream is in flight. */
+    dl_dma = dma_claim_unused_channel(true);
+
     /* Inputs from the CPC. The control lines get pull-ups for the same reason
      * LambdaSpeak 3 needs R1/R2: with no CPC driving them -- on the bench, or
      * with the machine switched off -- three floating CMOS inputs would settle
@@ -752,6 +785,40 @@ void cpc_bus_init(void)
         pio_sm_set_pindirs_with_mask(pio, sm, 1u << CPC_DIR_PIN, 1u << CPC_DIR_PIN);
         pio_sm_set_enabled(pio, sm, true);
     }
+}
+
+/*  Hand the rest of a download to the DMA, and take it back again.
+ *
+ *  Disarming waits for the channel to be genuinely idle before the caller
+ *  touches the FIFO, for the same reason the audio path has to: a channel
+ *  that is still mid-transfer will write one more byte after you think you
+ *  have stopped it. This one has no chaining, so there is no second channel
+ *  to be triggered by the abort -- which is the trap the mixer's ping-pong
+ *  fell into. */
+static void dl_dma_stop(void)
+{
+    if (!dl_dma_live) return;
+    dl_dma_live = false;
+    dma_channel_abort(dl_dma);
+    while (dma_channel_is_busy(dl_dma)) tight_loop_contents();
+}
+
+static void dl_dma_arm(void)
+{
+    const uint8_t *src = ls4_proto_dl_ptr();
+    const uint32_t n   = ls4_proto_dl_left();
+    if (!src || !n || dl_dma < 0) return;
+
+    dma_channel_config c = dma_channel_get_default_config(dl_dma);
+    channel_config_set_transfer_data_size(&c, DMA_SIZE_8);
+    channel_config_set_read_increment(&c, true);
+    channel_config_set_write_increment(&c, false);
+    /*  Paced by the state machine itself: one byte per slot that frees up in
+        its TX FIFO, so the FIFO is as full as the reader allows and never
+        waits on us. */
+    channel_config_set_dreq(&c, pio_get_dreq(pio, SM_READ0, true));
+    dma_channel_configure(dl_dma, &c, &pio->txf[SM_READ0], src, n, true);
+    dl_dma_live = true;
 }
 
 void cpc_bus_poll(void)
@@ -910,7 +977,38 @@ void cpc_bus_poll(void)
              *  what it served, which is what makes this knowable at all --
              *  see the `mov isr, osr` in cpc_bus.pio, added so a trace could
              *  tell a good answer from a starved one. */
-            if (served > 0xFFu) {
+            /*  The served-word test only applies to bytes this loop put
+                there. The DMA writes 8 bits at a time into a 32-bit FIFO
+                register and does NOT leave the upper bits clear, so a
+                perfectly good streamed byte comes back above 0xFF and looks
+                starved -- and rejecting it blocked the read event, so the
+                stream froze on its first byte with 262002 "starved" reads
+                counted.
+
+                The answer to that was "while the DMA owns the FIFO a read
+                cannot starve by construction, so trust it", and that was
+                wrong. The card's own trace said so: reads came back as the
+                sampled port address, `fbee`, with the DMA live. Trusting one
+                advances the stream without handing the CPC a byte, so it ends
+                one read early -- and the teardown below then clears a FIFO
+                that still holds the last byte and refills it with status.
+                The vector head read that status as its final allophone, and
+                its sayhook masks with #3F, which turns every SP0256-mode
+                status byte (3F, 7F, BF, FF) into allophone 63, BB2: a voiced
+                plosive left sustaining at the end of every sentence. "THERE.!"
+                said "there" and then hummed.
+
+                The two cases are distinguishable, and the PIO hands over
+                exactly what is needed. A starved read serves X, the address
+                it sampled, so it comes back equal to the port. A byte the DMA
+                put there comes back duplicated into both halves -- aa -> aaaa,
+                04 -> 0404 -- which can never equal the port, whose halves
+                differ. So compare against the port rather than against
+                0xFF. */
+            const bool dma_fed = dl_dma_live && i == 0;
+            const bool starved = dma_fed ? (served == (uint32_t)ports[i])
+                                         : (served > 0xFFu);
+            if (starved) {
                 rd_starved++;
             } else {
                 ls4_proto_read_event_at(ports[i]);
@@ -994,18 +1092,34 @@ void cpc_bus_poll(void)
 
             Drain before clearing, for the reason in the comment above. */
         if (!was_pending) {
+            /*  Drain them, and do NOT advance anything with them.
+             *
+             *  Every read in this RX FIFO happened while the previous pass's
+             *  four status copies were the only thing loaded -- the sequence
+             *  did not exist yet -- so each was served a status byte, and
+             *  feeding it to ls4_proto_read_event_at() would step a sequence
+             *  that byte was never part of. Clearing the stale copies was
+             *  only half of it; this is the other half.
+             *
+             *  Written for the BB2 at the end of the vector head's intro, and
+             *  it was NOT the cause of that: the counter below has never left
+             *  zero on the card, because the window is one 4.43 us pass and
+             *  the head's poll does not often land inside it. The cause was
+             *  the starvation gate above. This stays because the reasoning
+             *  holds on its own -- a read answered with a status byte is not
+             *  a step of anything -- and because the counter says when it
+             *  ever does happen. */
             for (uint i = 0; i < N_PORTS; i++) {
                 uint sm = SM_READ0 + i;
                 while (!pio_sm_is_rx_fifo_empty(pio, sm)) {
                     const uint16_t sv = (uint16_t)pio_sm_get(pio, sm);
                     trc_put('R', sv, (uint8_t)i);
                     if (sv > 0xFFu) rd_starved++;       /* served the address */
-                    else            ls4_proto_read_event_at(ports[i]);
+                    else            rd_predated++;
                 }
                 pio_sm_clear_fifos(pio, sm);
             }
-            for (uint i = 0; i < N_PORTS; i++)
-                status[i] = ls4_proto_status_at(ports[i]);
+            /* No read event was applied, so `status` cannot have gone stale. */
             status_primed = false;    /* the deep copies are gone; re-prime */
         }
         /*  A handshake value is replicated, everything else is not.
@@ -1021,10 +1135,14 @@ void cpc_bus_poll(void)
          *  The multi-step sequences still get one byte at a time, because
          *  their value changes at every step and a copy would be stale the
          *  moment it was taken. */
+        /*  A stream goes to the DMA; everything else the loop still serves. */
+        if (!dl_dma_live && ls4_proto_dl_left()) dl_dma_arm();
+
         const bool hs = ls4_proto_handshake() != 0;
         for (uint i = 0; i < N_PORTS; i++) {
             uint sm = SM_READ0 + i;
             uint8_t b;
+            if (dl_dma_live && sm == SM_READ0) continue;   /* the DMA owns it */
             /*  A download is a stream of bytes that are already known, so
                 keep the FIFO full of them in order. The FIFO's level is how
                 many have been queued but not yet taken, so `dl_off + level`
@@ -1052,6 +1170,10 @@ void cpc_bus_poll(void)
             }
         }
     } else {
+        /*  The sequence is over: take &FBEE's FIFO back before anything else
+            touches it, or the DMA writes one more byte over the status. */
+        dl_dma_stop();
+
         /*  MIDI IN is not in the read_pending branch above, deliberately.
             A sequence served one byte at a time can starve, and a starved
             read serves the low byte of the port address -- &FE for &FBFE,
@@ -1073,7 +1195,12 @@ void cpc_bus_poll(void)
                 while (!pio_sm_is_rx_fifo_empty(pio, sm)) {
                     const uint16_t sv = (uint16_t)pio_sm_get(pio, sm);
                     trc_put('R', sv, (uint8_t)i);
-                    if (sv > 0xFFu) { rd_starved++; continue; }
+                    /* Same test as the ISR's: only the port's own address
+                       is a starved read. A byte the DMA left behind must
+                       still advance the stream, or it ends late and never
+                       closes. */
+                    if (sv > 0xFFu && sv == ports[i]) { rd_starved++; continue; }
+                    if (sv > 0xFFu && !dl_dma_live)   { rd_starved++; continue; }
                     ls4_proto_read_event_at(ports[i]);
                     late = true;
                 }

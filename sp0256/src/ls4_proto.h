@@ -137,6 +137,11 @@ int        ls4_proto_handshake(void);
     full of a stream rather than one byte at a time, which is what stops a
     fast reader starving. */
 int        ls4_proto_dl_peek(uint32_t ahead, uint8_t *out);
+
+/*  The rest of a download as a contiguous run, for the bus layer to hand to
+    a DMA channel. NULL/0 when no download is in flight. */
+const uint8_t *ls4_proto_dl_ptr(void);
+uint32_t       ls4_proto_dl_left(void);
 ls4_mode_t ls4_proto_mode(void);
 uint8_t    ls4_proto_led(void);          /* last byte sent to the LED bar   */
 

@@ -357,10 +357,13 @@ reached with `firmware/smoke/`, which had the UART right all along, so it
 stands -- but now that the real firmware's UART is fixed, this program is the
 thing that would show otherwise.
 
-## Reading a getter from BASIC is not yet reliable, and why
+## Reading a getter from BASIC, and the five attempts it took
 
-Confirmed broken on hardware 2026-10-21 and left that way deliberately,
-because the fix is architectural and the workarounds are not.
+Confirmed broken on hardware 2026-10-21, left that way overnight because the
+fix looked architectural, and fixed on 2026-10-22 by a route that needs no
+architecture at all. **The fix is untested on hardware** -- the card was
+unplugged when it was written -- but `host/proto_test` checks the sequence
+byte for byte and the clock getters with it.
 
 `&DD`, `&DC` and `&D1` -- *speaking* the time, date and temperature -- work
 perfectly, so the clock is usable from the CPC today. `T` on the USB console
@@ -408,6 +411,42 @@ than removing it. Recorded so nobody repeats them:
 The principle from 5 is still right -- replicate what cannot change, never
 replicate what can -- but it needs the leftovers dropped at the moment the
 handshake completes, and the protocol layer cannot reach the FIFOs to do it.
+
+### 6. Queue the whole reply, because it is already known
+
+All five attempts were trying to make a per-read sequence keep up with the
+CPC. It never needed to be a per-read sequence.
+
+A getter's entire reply exists the moment the getter is called: `0`, the
+value, `255`, `0`. Nothing in it depends on when the CPC reads, or on how
+fast. So it is handed to the download stream -- the same `dl_src`/`dl_off`
+path the `&E9` allophone reply uses -- which queues bytes ahead of the reader
+in a FIFO four deep, fed by DMA. A read cannot starve while there is anything
+left to serve, so there is nothing for the main loop to keep up with and the
+`&EE` can no longer happen.
+
+`&C7` keeps the stepped mechanism, because one read answered with one value
+has no sequence to lose, and its FIFO is filled with copies of a value that
+cannot change until it is read -- attempt 5's principle, applied where it
+actually holds.
+
+What this does *not* need is pio1. The weakness `docs/board.md` records is
+real and still there -- the responder pre-loads a byte rather than fetching
+it during the bus cycle -- but it only bites when the byte to serve is not
+yet known. For a getter it always is.
+
+Two days of symptoms collapse into one sentence: 238 is `&EE` is the sampled
+address is a starved read. "time: 32 : 238 : 238", "date is 20 238 - 238 -
+238", a value right one run and wrong the next, and sometimes no sentinel at
+all because the `255` was the byte that got eaten -- all one cause.
+
+One caveat, and it is why this is worth re-testing rather than assuming:
+getters now travel the same path as the `&E9` reply, so they inherit its bugs.
+That path had one, found the same morning -- the starvation gate could not
+tell a DMA-served byte from a genuine underrun, and ended streams one read
+early. Fixed; see `docs/board.md`. Had the getters been moved here a day
+earlier, they would have failed in a new way and the five attempts would have
+become six.
 
 ### Found on the way, and worth having regardless
 

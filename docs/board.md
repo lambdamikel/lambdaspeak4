@@ -2645,6 +2645,48 @@ not have -- it is full, 32 of 32 -- so it means moving the read responders to
 pio1, which is free. Worth doing before trusting this on games that poll
 harder than Roland does.
 
+### And it stopped being harmless -- 22 Oct 2026
+
+It was luck, and the luck ran out on a stream. The underrun itself is still
+there; what it cost was a byte of the `&E9` reply.
+
+The download DMA writes 8 bits at a time into a 32-bit FIFO register and does
+not clear the upper bits, so a perfectly good streamed byte reads back above
+`0xFF` and looks exactly like an underrun. Rejecting it blocked the read
+event and froze the stream on its first byte, 262002 "starved" reads deep --
+and the fix for that was to trust every word above `0xFF` while the DMA owned
+the FIFO, on the grounds that a read could not starve by construction while
+it did.
+
+It can. The trace showed reads coming back as `fbee`, the sampled address,
+with the DMA live. Each one advanced `dl_off` without handing the CPC a byte,
+so the stream closed one read early; the teardown then cleared a TX FIFO that
+still held the last byte and refilled it with status copies. The vector head
+read that status as its final allophone. Its `sayhook` masks with `#3F`, and
+every SP0256-mode status byte -- 3F, 7F, BF, FF -- has the same low six bits,
+so all four become allophone 63, BB2: a voiced plosive, left sustaining at
+the end of the sentence. Mike heard it as a drone, then as an "EH", and his
+own test case -- typing `THERE.!` -- turned an intermittent fault into one
+that fired every time.
+
+The two cases were distinguishable all along, and the PIO was already handing
+over what was needed. An underrun serves X, so the word equals the port. A
+byte the DMA put there comes back duplicated into both halves -- `aa` ->
+`aaaa`, `04` -> `0404` -- and the port's halves differ, so the two can never
+collide. The gate compares against the port now, not against `0xFF`.
+
+Three things worth keeping from it:
+
+  - "It cannot happen by construction" is a claim about code, and there was a
+    counter sitting next to it that disagreed. Read the counter.
+  - A guard written for the wrong reason can still be right. The pre-sequence
+    read guard added the same morning never fired once, and the comment on it
+    says so rather than taking credit.
+  - The flaky clock getters were the same bug all along: one lost byte out of
+    a short reply is exactly "sometimes right, sometimes wrong, sometimes no
+    sentinel". A fault that reads as unreliable is usually one race, not
+    several bugs.
+
 ## Disk emulation: how feasible?
 
 Asked 2026-10-21. The verdict is that it is very feasible, and that the
