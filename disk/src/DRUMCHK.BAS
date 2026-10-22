@@ -18,7 +18,7 @@
 180 PRINT "If the card is in a MIDI mode, press its"
 190 PRINT "RESET button first."
 200 PRINT
-210 OUT &FBEE,&FF:FOR t=1 TO 400:NEXT
+210 OUT &FBEE,255:OUT &FBEE,20:OUT &FBEE,255:FOR t=1 TO 400:NEXT
 220 INPUT "Page (0-255, 1 is the first sample)";p
 230 IF p<0 OR p>255 THEN 220
 240 PRINT "reading page";p;"..."

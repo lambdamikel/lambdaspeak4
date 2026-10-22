@@ -14,7 +14,7 @@
 140 REM MIDI. So reset first, and do NOT wait on the
 150 REM status afterwards -- &FBEE then answers MIDI IN
 160 REM and a WAIT for bit 7 would never return.
-170 OUT &FBEE,&FF:FOR t=1 TO 500:NEXT
+170 OUT &FBEE,255:OUT &FBEE,20:OUT &FBEE,255:FOR t=1 TO 500:NEXT
 180 OUT &FBEE,&EA:FOR t=1 TO 100:NEXT
 190 PRINT "Keys 1-8 play a scale."
 200 PRINT "Incoming MIDI prints below."

@@ -203,6 +203,18 @@ int main(void)
         check("  and the fetch wrote nothing to the UART", (long)ser_n, 0);
     }
 
+    /*  A bare &FF does NOT leave serial mode -- it is the command
+        introducer there, so it swallows whatever follows. That is how a
+        demo that resets with &FF and then selects &EA ends up still in
+        serial mode, answering 16 to every read: Mike saw "10" printed
+        forever by MIDIU.BAS after running MIDI.BAS first. */
+    ls4_proto_write(0xFF); ls4_proto_write(0xEA);
+    check("&FF &EA does not escape serial mode",
+          ls4_proto_mode() == LS4_MODE_SERIAL, 1);
+    ls4_proto_read_event(); ls4_proto_read_event();   /* drain any reply */
+    check("  and &FBEE answers READY, which looks like data",
+          ls4_proto_status(), 16);
+
     ls4_proto_write(0xFF); ls4_proto_write(20);   /* the documented way out */
     check("&FF 20 leaves serial mode", ls4_proto_mode() != LS4_MODE_SERIAL, 1);
 

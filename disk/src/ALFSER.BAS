@@ -19,6 +19,7 @@
 190 PRINT "If &EA was used since the last reset,"
 200 PRINT "press the card's RESET button, then a key."
 210 a$=INKEY$:IF a$="" THEN 210
+215 OUT &FBEE,255:OUT &FBEE,20:FOR t=1 TO 300:NEXT
 220 OUT &FBEE,&F1:WAIT &FBEE,16
 230 OUT &FBEE,255:OUT &FBEE,30:WAIT &FBEE,16
 240 OUT &FBEE,6:WAIT &FBEE,16

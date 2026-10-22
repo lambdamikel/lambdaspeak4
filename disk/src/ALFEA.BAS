@@ -15,11 +15,15 @@
 150 PRINT "ALF -- LambdaSpeak AI, &EA MIDI mode"
 160 PRINT "Ultimate MIDI Card compatible"
 170 PRINT
-180 REM No byte escapes &EA -- every value 0-255 is
-190 REM legal MIDI -- so do not WAIT on the status
-200 REM afterwards: &FBEE then answers MIDI IN, and
-210 REM a WAIT for bit 7 would never return.
-220 OUT &FBEE,&FF
+180 REM Getting to a known mode takes three bytes, not
+190 REM one. A bare &FF does NOT escape serial mode:
+200 REM there &FF introduces a command and swallows
+210 REM whatever follows, so &FF then &EA leaves the
+212 REM card in serial mode answering 16 to every read.
+214 REM &FF 20 is the documented way out, and the
+216 REM second &FF then resets from a speech mode.
+218 REM (Nothing escapes &EA itself but the button.)
+220 OUT &FBEE,255:OUT &FBEE,20:OUT &FBEE,255
 230 FOR t=1 TO 400:NEXT
 240 OUT &FBEE,&EA
 250 FOR t=1 TO 100:NEXT
