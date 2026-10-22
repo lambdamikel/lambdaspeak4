@@ -821,6 +821,38 @@ mute: the PWM is initialised to mid-scale before the DMA starts, and `C3`
 blocks the DC step. That is what freed GP45, which now carries the
 DS3231's `SQW`.
 
+## A worn edge connector looks exactly like a firmware regression
+
+Found the hard way on 2026-10-21. Amstrad's SSA-1 demo spoke and Roland in
+Space would not, through three rounds of firmware changes; then Roland worked
+with **nothing reflashed in between**, and the socket on the LambdaBoard is
+suspected worn.
+
+**The tell is in `d`, and it is `matched writes to our ports`.** A game that
+polls for the card and gives up writes nothing, so that counter sits at
+almost zero while `I/O cycles seen by the PIO` climbs into the millions. When
+Roland was failing it read 17 -- all of them the SSA-1 demo's -- and when it
+worked, 96. Reads failing while writes land is the signature: detection is
+all reads, so the game never gets as far as handing over an allophone.
+
+Everything else looks *right* while this is happening, which is what makes it
+expensive: `status now` is the correct byte, `AND C0` is the value the SSA-1
+wants, the read FIFOs are full at `tx=4`, and `polls that found a FULL fifo`
+and the software queue drops are both zero. The card is answering properly
+into a bus that is not carrying it.
+
+**The pull-probe cannot settle it on a live machine.** It reported `/RD` as
+FLOATING both while Roland was failing and while it was working, with opposite
+pull-up and pull-down readings each time, because `/RD` toggles continuously
+while the CPC runs. It is a quiet-bus instrument -- which is the state it was
+in when it found `U4`'s unsoldered pins 15-18. Power the CPC down before
+believing it.
+
+**So the first question for any intermittent speech fault is not a code
+question.** Reseat the card and run the same test twice. If a failing run and
+a working run share a firmware image, the firmware is not the variable, and
+three commits of speculation is what the alternative costs.
+
 ## MIDI, and what shares the UART
 
 There is **one UART**, on GP30/GP31, and three things want it: the MP3
