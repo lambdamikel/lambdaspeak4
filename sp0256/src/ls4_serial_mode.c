@@ -2,6 +2,7 @@
 #include "ls4_serial_mode.h"
 #include "ls4_serial.h"
 #include "lambdadrum.h"
+#include "ls4_leds.h"
 #include <string.h>
 
 /* The rates LambdaSpeak 3 offers, by index. 6 is MIDI, which is why MIDI
@@ -53,6 +54,7 @@ int ls4_serialmode_left(void) { return left; }
 
 static void tx(uint8_t b)
 {
+    if (cfg_baud == 6u) ls4_midi_meter(b, 0);   /* MIDI baud: light the bar */
     if (direct_mode || monitor_tx) { ls4_serial_write(b); return; }
     if (in_cur < LS4_SER_BUF) buf[in_cur++] = b;   /* shared send/receive */
 }
@@ -125,6 +127,37 @@ static void midi_byte(uint8_t b)
             midi_rr = (uint8_t)((midi_rr + 1u) % nv);
         }
     }
+}
+
+/*  The LED bar during MIDI.
+ *
+ *  Nothing audible passes through the card in the MIDI modes -- the bytes go
+ *  straight out of the UART -- so the level meter, which is fed from the
+ *  mixer, sits dark through an entire song. Watching note-ons go past and
+ *  pulsing the meter from the velocity gives the bar back, and the decay in
+ *  ls4_leds_tick() turns a series of pulses into the rhythm.
+ *
+ *  Separate parser state per direction, because out and in interleave and
+ *  MIDI running status is per stream: sharing one would let an incoming
+ *  status byte change how an outgoing data byte is read.
+ *
+ *  Velocity shifted up by 8 spans the meter's thresholds (600 to 26000), so
+ *  a soft note lights two or three segments and a hard one lights all five.
+ */
+void ls4_midi_meter(uint8_t b, int incoming)
+{
+    static uint8_t st[2], n[2];
+    const unsigned d = incoming ? 1u : 0u;
+
+    if (b & 0x80u) {                    /* status */
+        if (b < 0xF8u) { st[d] = b; n[d] = 0; }
+        return;                         /* realtime does not disturb a stream */
+    }
+    if (!st[d]) return;                 /* data with no status yet */
+    if (n[d] == 0u) { n[d] = 1u; return; }      /* the note number */
+    n[d] = 0u;                                   /* this is the velocity */
+    if ((st[d] & 0xF0u) == 0x90u && b)
+        ls4_leds_level((int16_t)((unsigned)b << 8));
 }
 
 /* --- the CPC side ------------------------------------------------------- */
@@ -245,6 +278,7 @@ void ls4_serialmode_poll(void)
 {
     uint8_t b;
     while (ls4_serial_read(&b)) {
+        if (cfg_baud == 6u) ls4_midi_meter(b, 1);
         if (midi_drum) midi_byte(b);
         /* In monitor mode received bytes are the point, so they are still
            buffered for the CPC to read; the mode only means the CPC is not

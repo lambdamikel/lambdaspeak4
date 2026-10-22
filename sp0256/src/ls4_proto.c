@@ -479,7 +479,7 @@ void ls4_proto_tick(uint32_t ms)
         /* The UART's own FIFO is 32 deep and a MIDI byte takes 320 us, so a
            tick per millisecond has ten times the headroom it needs. */
         uint8_t b;
-        while (ls4_serial_read(&b)) midi_in_store(b);
+        while (ls4_serial_read(&b)) { ls4_midi_meter(b, 1); midi_in_store(b); }
     }
     if (allo_dirty) { last_write_ms = now_ms; allo_dirty = 0; return; }
     if (!mode_is_allo_emu(mode) || !allo_len) return;
@@ -513,6 +513,7 @@ void ls4_proto_write(uint8_t b)
      *  -- &FF is System Reset. Leaving it means resetting the card, which is
      *  what the original needs too. */
     if (mode == LS4_MODE_MIDI) {
+        ls4_midi_meter(b, 0);           /* and light the bar as it goes */
         ls4_serial_write(b);
         return;
     }

@@ -58,6 +58,12 @@ uint32_t ls4_serial_baud(uint8_t index);
    without the CPC being involved at all. */
 void ls4_midi_to_drum(int on);
 
+/*  Pulses the LED level meter from MIDI note velocities, in either
+    direction. The MIDI modes put no audio through the card, so the meter --
+    which the mixer feeds -- would otherwise stay dark for a whole song.
+    `incoming` picks which stream's running status to use. */
+void ls4_midi_meter(uint8_t b, int incoming);
+
 #ifdef __cplusplus
 }
 #endif
