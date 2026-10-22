@@ -321,3 +321,38 @@ Two things about the format are worth knowing before adding another song:
 byte the CPC wrote against the song data. The pacing figures above come from
 it. MAME does not emulate the card, and does not need to -- what is under
 test is the player and the format.
+
+## The MP3 module on the demo disc
+
+`MP3.BAS` is a port of LambdaSpeak 3's own, and `MP3ASK.BAS` is the query
+half. There is no MP3 command group because the YX5300 is a UART device, so
+both go through serial mode and build the module's frames by hand:
+
+```
+7E FF 06 <cmd> <feedback> <paramH> <paramL> EF
+```
+
+Three things about writing those from the CPC are easy to get wrong.
+
+**A literal 255 is sent as `&FF &FF`.** The frame's second byte is `&FF`, and
+`&FF` is the command introducer in serial mode, so it has to be doubled.
+LambdaSpeak 3's `MP3.BAS` does this and it reads like a typo until you know
+why. `proto_test` checks that nine bytes in become the right eight on the
+wire.
+
+**Set the baud rate; do not inherit it.** The module wants 9600, which is
+index 2 and the documented default -- but entering serial mode does *not*
+reset the rate, so a program that ran `ALFSER.BAS` first leaves it at 31250
+and the module hears nothing intelligible. Both programs send `&FF 30 2`.
+
+**A reply is a sequence, and the read is what advances it.** `&FF 3` (how
+many bytes are waiting) and `&FF 9` (the byte at the cursor) each answer with
+the value, then 0, then READY -- one `INP(&FBEE)` per step, none skipped.
+
+`MP3ASK.BAS` exists to tell a dead card from a dead module, and it is worth
+saying what it will print: **nothing**. This module obeys every command and
+transmits not one byte, to queries and to feedback-enabled commands alike;
+its TX pin is decorative. `docs/board.md` has the account. That verdict was
+reached with `firmware/smoke/`, which had the UART right all along, so it
+stands -- but now that the real firmware's UART is fixed, this program is the
+thing that would show otherwise.

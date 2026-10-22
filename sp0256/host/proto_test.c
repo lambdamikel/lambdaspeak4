@@ -206,6 +206,50 @@ int main(void)
     ls4_proto_write(0xFF); ls4_proto_write(20);   /* the documented way out */
     check("&FF 20 leaves serial mode", ls4_proto_mode() != LS4_MODE_SERIAL, 1);
 
+    printf("\nMP3 (the YX5300, through serial mode) -- MP3.BAS's frames:\n");
+    {   /*  Exactly the bytes MP3.BAS writes to &FBEE for a module reset,
+            including the doubled &FF that is how a literal 255 gets past the
+            command introducer, and the &FF 2 that flushes the buffer. What
+            should reach the UART is the plain 8-byte YX5300 frame. */
+        static const uint8_t frame[] = {
+            0x7E, 0xFF, 0xFF, 0x06, 0x0C, 0x00, 0x00, 0x00, 0xEF
+        };
+        static const uint8_t want[] = {
+            0x7E, 0xFF, 0x06, 0x0C, 0x00, 0x00, 0x00, 0xEF
+        };
+        ls4_proto_reset();
+        ls4_proto_write(0xF1);
+        check("&F1 enters serial mode", ls4_proto_mode() == LS4_MODE_SERIAL, 1);
+        ser_n = 0;
+        for (unsigned i = 0; i < sizeof frame; i++) ls4_proto_write(frame[i]);
+        check("buffered: nothing on the wire yet", (long)ser_n, 0);
+        ls4_proto_write(0xFF); ls4_proto_write(2);        /* flush */
+        check("&FF 2 sent the frame", (long)ser_n, (long)sizeof want);
+        check("  and it is the 8-byte YX5300 frame",
+              memcmp(ser, want, sizeof want) == 0, 1);
+        check("  &FF &FF became one 255", ser[1], 0xFF);
+        check("  then the length byte, not a second 255", ser[2], 0x06);
+
+        /*  MP3ASK.BAS's side: &FF 3 says how many bytes came back and &FF 9
+            hands them over. Both answer with a sequence the reads advance. */
+        static const uint8_t reply[] = { 0x7E, 0xFF, 0x3F };
+        midi_arrive(reply, 3);
+        ls4_proto_write(0xFF); ls4_proto_write(3);
+        check("&FF 3 counts 3 bytes received", ls4_proto_status(), 3);
+        ls4_proto_read_event(); ls4_proto_read_event();
+        check("  and the sequence returns to READY", ls4_proto_status(), 16);
+        ls4_proto_write(0xFF); ls4_proto_write(9);
+        check("&FF 9 gives the first byte", ls4_proto_status(), 0x7E);
+        ls4_proto_read_event(); ls4_proto_read_event();
+        ls4_proto_write(0xFF); ls4_proto_write(9);
+        check("  then the second", ls4_proto_status(), 0xFF);
+        ls4_proto_read_event(); ls4_proto_read_event();
+        ls4_proto_write(0xFF); ls4_proto_write(9);
+        check("  then the third", ls4_proto_status(), 0x3F);
+        ls4_proto_read_event(); ls4_proto_read_event();
+        ls4_proto_write(0xFF); ls4_proto_write(20);      /* and out again */
+    }
+
     printf("\nMIDI (&EA) -- the Ultimate MIDI Card's two ports:\n");
     ls4_proto_reset();
     ser_n = 0;
