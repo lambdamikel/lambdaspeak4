@@ -140,17 +140,100 @@ to drop anything.
 is System Reset -- so nothing can mean "leave the mode". The original needs a
 reset too, so this one does as well.
 
-### MIDI IN is not offered yet, and why
+### MIDI IN, and the per-port status it needed
 
 The Ultimate card answers its two addresses differently: `&FBFE` says whether
-a byte is waiting, `&FBEE` hands it over. This card cannot do that yet. One
-status byte is computed and filled into **every** read responder, so `&FBEE`
-and `&FBFE` always answer alike -- see the refill in `cpc_bus_poll()`.
+a byte is waiting, `&FBEE` hands it over and drops it. This card could not do
+that, because one status byte was computed and filled into **every** read
+responder, so `&FBEE` and `&FBFE` always answered alike.
 
-Supporting it means a status per port, which is a change to the code that the
-SSA-1 handshake depends on, so it is not something to do blind. Until then
-`&EA` reports "nothing waiting", which is at least true rather than
-misleading.
+They no longer do. `ls4_proto_status_at()` takes the address and
+`cpc_bus_poll()` computes one byte per port. Every mode but `&EA` returns the
+same value for all three, which is checked in `proto_test` -- the SSA-1
+handshake depends on it and nothing about it changed.
 
-MIDI **out** is the half the existing software needs: the tablature composer
-declares `MSTAT equ #FBFE` and never reads it.
+Consuming the byte is the read-triggered handshake again: a read of `&FBEE`
+calls `ls4_proto_read_event_at()`, which advances the cursor, and a read of
+`&FBFE` deliberately does not, so a caller may poll the flag as hard as it
+likes. The buffer holds 128 bytes -- 41 ms of a saturated cable -- and drops
+the newest when full, as the original does; MIDI has no flow control, and
+overwriting the oldest would scramble a note stream rather than shorten it.
+
+**Two things fell out of this that are worth knowing.**
+
+The FIFOs are kept deep rather than one byte at a time, which is how a
+download streams. A sequence served one byte at a time can starve, and a
+starved read serves the low byte of the port address: `&FE` for `&FBFE`,
+which a caller polling "is a byte waiting" reads as *yes*, and `&EE` for
+`&FBEE`, which is a Channel Pressure status byte in the middle of someone's
+note stream. The deep FIFO cannot starve. What it can do is hand over one
+stale copy in the 4.43 us before the loop comes round, and the CPC cannot get
+back there that fast -- `IN A,(C)` alone is 3 us on a gate-array-stretched
+464, and a poll-then-fetch pair is twice that.
+
+And clearing a TX FIFO takes the RX FIFO with it, which used to be free:
+`read_event()` was a no-op outside `read_pending()` by definition, so the most
+a clear could cost was an activity blip. MIDI broke that -- a read of `&FBEE`
+*is* what drops the byte, and it arrives outside `read_pending()`. A clear
+that swallowed one would hand the CPC the same MIDI byte twice. So the clear
+path now drains first and recomputes the status if the drain turned anything
+up.
+
+## Carrying MIDI the LambdaSpeak 3 way (`&F1`, baud index 6)
+
+Both paths work, and they are not the same path. `&EA` is for software written
+for the Ultimate card. LambdaSpeak 3's own demos use serial mode:
+
+```basic
+40 OUT &FBEE,&F1        : REM serial mode
+50 WAIT &FBEE,16        : REM ...and wait for READY
+60 OUT &FBEE,255 : OUT &FBEE,30 : OUT &FBEE,6   : REM baud index 6 = 31250
+120 OUT &FBEE,255 : OUT &FBEE,16                : REM direct mode: no buffering
+200 OUT &FBEE,&90+i : OUT &FBEE,pitch : OUT &FBEE,vol
+```
+
+That is `MIDI.BAS`, `MIDIOUT.BAS` and `MIDISYN.BAS` from `LS300.DSK`, and
+getting them to run turned up two faults.
+
+**The READY byte is 16, not 32.** LambdaSpeak 3's README says both: 32 in the
+prose under "Serial Mode", 16 in the table of ready indicators and in the
+sentence about the listener loop. The demos settle it -- `WAIT &FBEE,16` waits
+for a bit to be *set*, and `32 AND 16` is 0, so a card answering 32 hangs
+those programs at line 50 forever. `MIDIMON.BAS`'s assembler says `cp 16`
+outright. This card answered 32 until that was checked. The native modes
+(DECtalk, EPSON) do use 32, and still do.
+
+**A reply was advanced by the status call, not by the read.** Inside serial
+mode a getter answers with a sequence -- the value, then 0, then READY -- and
+`ls4_serialmode_status()` stepped it on each call. The main loop calls that
+every pass, so the whole sequence went by in about 9 us whether the CPC had
+read anything or not, and after the per-port change it would have gone three
+times as fast again. LambdaSpeak 3 holds each step for 20 ms on slow getters.
+Nothing the CPC did could reliably catch the value. The status is now a pure
+report and `ls4_serialmode_read_event()` does the stepping, like every other
+sequence on this card. This affects every serial getter, the MP3 ones
+included, not only MIDI.
+
+### MIDI IN the LambdaSpeak 3 way: monitor mode (`&FF 10`)
+
+`MIDIMON.BAS` is the only specification of this that exists, and its inner
+loop is:
+
+```
+.innerloop  call ina / cp 1 / jr nz,innerloop   ; poll until the status is 1
+            call outa                           ; any write means "hand it over"
+            call ina                            ; and here is the byte
+```
+
+So in receive-only monitor mode the status is **1** while a byte is waiting,
+and a *write* is the fetch -- the CPC has nothing to send, so the write is
+free to mean something else. `&FF 50` monitors both directions, where a write
+has to reach the wire, so there the CPC fetches with `&FF 9` instead.
+LambdaSpeak 3 draws the line in the same place.
+
+That "reads immediately" is the sharp edge. The read responders are kept
+deep, so when the write starts a reply the FIFOs still hold copies of the `1`
+the CPC was polling -- and it takes whatever it finds, with no sentinel to
+wait for. So `cpc_bus_poll()` now throws the deep copies away the moment a
+sequence starts, rather than only topping up what is empty. The getters never
+noticed this because they watch for a 255 that cannot be a stale value.

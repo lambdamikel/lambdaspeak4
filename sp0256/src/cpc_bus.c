@@ -27,13 +27,20 @@
 
 /* The three addresses LambdaSpeak answers on: &FBEE and its &FAEE mirror for
  * the SSA-1, and &FBFE for the DK'tronics. One read state machine each. */
-static const uint16_t ports[] = { 0xFBEE, 0xFAEE, 0xFBFE };
+static const uint16_t ports[] = { LS4_ADDR_SSA1, LS4_ADDR_MIRROR, LS4_ADDR_DK };
 #define N_PORTS (sizeof ports / sizeof ports[0])
 
-/* The status byte currently sitting in every read FIFO, so a change can be
-   noticed and the stale copies dropped. See the refill in cpc_bus_poll(). */
-static volatile uint8_t  status_held;
+/* The status byte currently sitting in each read FIFO, so a change can be
+   noticed and the stale copies dropped. See the refill in cpc_bus_poll().
+   One per port, because MIDI mode answers &FBEE and &FBFE differently --
+   the byte and whether there is one. Every other mode fills all three
+   alike, and the interrupts that prime the FIFOs always do. */
+static volatile uint8_t  status_held[N_PORTS];
 static volatile bool     status_primed;
+/* Set by the read drain when the CPC has taken a MIDI IN byte, so the refill
+   knows the queued copies are spent even if the next byte happens to equal
+   the one just read. */
+static volatile bool     midi_read_seen;
 /* Bumped whenever the write ISR primes the FIFOs, so the main loop can tell
    that it did and not undo it with a byte computed before the write. */
 static volatile uint32_t ald_gen;
@@ -271,7 +278,7 @@ static void __not_in_flash_func(prime_rest)(uint skip_sm, uint8_t byte)
         }
         while (!pio_sm_is_tx_fifo_full(pio, sm)) pio_sm_put(pio, sm, byte);
     }
-    status_held   = byte;
+    for (uint k = 0; k < N_PORTS; k++) status_held[k] = byte;
     status_primed = true;
     ald_gen++;
 }
@@ -287,7 +294,7 @@ static void __not_in_flash_func(prime_reads)(uint8_t byte)
         pio_sm_clear_fifos(pio, sm);
         while (!pio_sm_is_tx_fifo_full(pio, sm)) pio_sm_put(pio, sm, byte);
     }
-    status_held   = byte;
+    for (uint k = 0; k < N_PORTS; k++) status_held[k] = byte;
     status_primed = true;
     ald_gen++;
 }
@@ -481,7 +488,7 @@ void cpc_bus_debug(void)
         const uint8_t now = ls4_proto_status();
         printf("status now: %02x (AND C0 = %02x, SSA-1 wants 80)   "
                "queued in FIFOs: %02x%s\n",
-               now, now & 0xC0u, status_held,
+               now, now & 0xC0u, status_held[0],
                status_primed ? "" : " (not primed)");
     }
     for (uint i = 0; i < N_PORTS; i++) {
@@ -787,6 +794,7 @@ void cpc_bus_poll(void)
     /* Each read responder pushes a word when the CPC has taken a byte. That
      * is what advances a getter or a download -- the bus cycle itself,
      * rather than a timer on either side. */
+    const bool midi_mode = ls4_proto_mode() == LS4_MODE_MIDI;
     for (uint i = 0; i < N_PORTS; i++) {
         uint sm = SM_READ0 + i;
         while (!pio_sm_is_rx_fifo_empty(pio, sm)) {
@@ -797,7 +805,8 @@ void cpc_bus_poll(void)
             plog_put((uint16_t)(0x200u | i));
             trc_put('R', served, (uint8_t)i);
             if (served > 0xFFu) rd_starved++;
-            ls4_proto_read_event();
+            ls4_proto_read_event_at(ports[i]);
+            if (midi_mode) midi_read_seen = true;
             act_blip(false);
         }
     }
@@ -830,11 +839,14 @@ void cpc_bus_poll(void)
      * itself, and looks only at the busy bit in any case.
      *
      * So: keep the deep FIFO, but throw it away the moment the value changes.
-     * Clearing takes the RX FIFO with it, which is harmless here -- in this
-     * branch ls4_proto_read_event() is a no-op by definition, since
-     * !read_pending() is exactly the condition under which it returns
-     * immediately. The RX drain above has already run, so at worst one
-     * cosmetic activity blip is lost.
+     * Clearing takes the RX FIFO with it, and that is not free. It was once:
+     * read_event() was a no-op in this branch by definition, because
+     * !read_pending() was exactly the condition under which it returned
+     * immediately, so the most a clear could cost was an activity blip. MIDI
+     * mode broke that -- a read of &FBEE is what drops the byte just taken,
+     * and it arrives here, outside read_pending(). A clear that swallowed one
+     * would hand the CPC the same MIDI byte twice. So the clear path drains
+     * first, and recomputes the status if the drain turned anything up.
      */
     {   /* Keep the interrupts' copies current; they must not call out. */
         uint8_t b, t;
@@ -842,27 +854,78 @@ void cpc_bus_poll(void)
         else                              { ald_busy_byte = 0; ald_taken_byte = 0; }
     }
     const uint32_t gen0 = ald_gen;
-    uint8_t status = ls4_proto_status();
+    uint8_t status[N_PORTS];
+    for (uint i = 0; i < N_PORTS; i++) status[i] = ls4_proto_status_at(ports[i]);
     if (ald_gen != gen0) {
         /* The write ISR primed the FIFOs while this was being computed, so
            `status` predates the write. Leave it; the next pass is 4.43 us
            away and the CPC's own follow-up read is 25 us away. */
     } else if (ls4_proto_read_pending()) {
+        /*  A sequence has just started, and the deep FIFO is still holding
+            copies of whatever was being served before it. Those have to go.
+            Serial mode's monitor sub-mode is what makes it matter: the CPC
+            polls until the status is 1, writes to say "hand it over" and
+            reads *immediately*, taking whatever it finds -- so a leftover 1
+            is read as the MIDI byte. MIDIMON.BAS does exactly that. The
+            getters tolerated it only because they watch for a 255 sentinel
+            and ignore what comes before.
+
+            Drain before clearing, for the reason in the comment above. */
+        if (status_primed) {
+            for (uint i = 0; i < N_PORTS; i++) {
+                uint sm = SM_READ0 + i;
+                while (!pio_sm_is_rx_fifo_empty(pio, sm)) {
+                    trc_put('R', (uint16_t)pio_sm_get(pio, sm), (uint8_t)i);
+                    ls4_proto_read_event_at(ports[i]);
+                }
+                pio_sm_clear_fifos(pio, sm);
+            }
+            for (uint i = 0; i < N_PORTS; i++)
+                status[i] = ls4_proto_status_at(ports[i]);
+            status_primed = false;    /* the deep copies are gone; re-prime */
+        }
         for (uint i = 0; i < N_PORTS; i++) {
             uint sm = SM_READ0 + i;
-            if (pio_sm_is_tx_fifo_empty(pio, sm)) pio_sm_put(pio, sm, status);
+            if (pio_sm_is_tx_fifo_empty(pio, sm)) pio_sm_put(pio, sm, status[i]);
         }
-        status_primed = false;        /* the deep copies are gone; re-prime */
     } else {
-        const bool changed = !status_primed || status != status_held;
-        if (changed) trc_put('M', status, 0);   /* main loop reloaded them */
+        /*  MIDI IN is not in the read_pending branch above, deliberately.
+            A sequence served one byte at a time can starve, and a starved
+            read serves the low byte of the port address -- &FE for &FBFE,
+            which a caller polling for "is a byte waiting" reads as yes, and
+            &EE for &FBEE, which is a Channel Pressure status byte in the
+            middle of someone's note stream. The deep FIFO cannot starve.
+            What it can do is hand over one stale copy in the 4.43 us before
+            this loop comes round again, and the CPC cannot get back here
+            that fast: IN A,(C) alone is 3 us on a gate-array-stretched
+            464, and a poll-then-fetch pair is twice that. */
+        bool changed = !status_primed || midi_read_seen;
+        for (uint i = 0; i < N_PORTS; i++)
+            if (status[i] != status_held[i]) changed = true;
+        if (changed) {
+            /* Drain, recompute, then clear -- in that order; see above. */
+            bool late = false;
+            for (uint i = 0; i < N_PORTS; i++) {
+                uint sm = SM_READ0 + i;
+                while (!pio_sm_is_rx_fifo_empty(pio, sm)) {
+                    trc_put('R', (uint16_t)pio_sm_get(pio, sm), (uint8_t)i);
+                    ls4_proto_read_event_at(ports[i]);
+                    late = true;
+                }
+            }
+            if (late)
+                for (uint i = 0; i < N_PORTS; i++)
+                    status[i] = ls4_proto_status_at(ports[i]);
+            trc_put('M', status[0], 0);            /* main loop reloaded them */
+            for (uint i = 0; i < N_PORTS; i++) pio_sm_clear_fifos(pio, SM_READ0 + i);
+        }
         for (uint i = 0; i < N_PORTS; i++) {
             uint sm = SM_READ0 + i;
-            if (changed) pio_sm_clear_fifos(pio, sm);
-            while (!pio_sm_is_tx_fifo_full(pio, sm)) pio_sm_put(pio, sm, status);
+            while (!pio_sm_is_tx_fifo_full(pio, sm)) pio_sm_put(pio, sm, status[i]);
+            status_held[i] = status[i];
         }
-        status_held   = status;
-        status_primed = true;
+        status_primed  = true;
+        midi_read_seen = false;
     }
 }
 

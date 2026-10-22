@@ -21,11 +21,34 @@ extern "C" {
 /* 256 + 268, as LambdaSpeak 3 sizes it, and it overflows by design. */
 #define LS4_SER_BUF 524
 
+/*  The READY byte the listener loop shows: 16, not the 32 of the native
+    modes. LambdaSpeak 3's own README says both -- 32 in the prose under
+    "Serial Mode", 16 in the table of ready indicators and in the sentence
+    about the listener loop. The demos settle it: MIDI.BAS, MIDIOUT.BAS and
+    MIDISYN.BAS on LS300.DSK all say
+
+        WAIT &FBEE,16
+
+    after every command byte, and WAIT waits for a bit to be *set*, so a card
+    answering 32 never satisfies it -- 32 AND 16 is 0 and the program hangs
+    forever. MIDIMON.BAS's assembler says `cp 16` outright. This card
+    returned 32 until that was checked. */
+#define LS4_SER_READY 16
+
 void    ls4_serialmode_enter(void);
 void    ls4_serialmode_write(uint8_t b);
 uint8_t ls4_serialmode_status(void);
 void    ls4_serialmode_poll(void);      /* drain the UART into the buffer */
 int     ls4_serialmode_left(void);      /* non-zero once &FF 20 has been seen */
+
+/*  A reply inside serial mode is a sequence -- the value, then 0, then READY
+    -- and like every other sequence on this card it is the CPC's read that
+    advances it, not a delay here. It used to be advanced by the status call
+    itself, which meant the main loop walked the whole sequence in two passes
+    whether the CPC had read anything or not: about 9 us for a value LS3 holds
+    for 20 ms on slow getters. Nothing the CPC did could reliably catch it. */
+void    ls4_serialmode_read_event(void);
+int     ls4_serialmode_read_pending(void);
 
 /* Baud index 0..15; 6 is MIDI. Exposed so the mode announcement and the
    tests can name the rate. */

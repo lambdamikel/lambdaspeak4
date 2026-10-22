@@ -119,6 +119,38 @@ static uint8_t  nrl_pending;       /* 0 none, 1 speak it, 2 hand it back */
 static uint8_t  nrl_out[2 + 255];  /* sync, count, then the allophones    */
 
 static uint32_t dl_off, dl_end;    /* download in progress, read back at &FBEE */
+
+/*  MIDI IN. The Ultimate MIDI Card buffers incoming bytes and offers them
+    through the port pair: &FBFE answers 1 while a byte is waiting and 0 when
+    none is, and a read of &FBEE hands the oldest byte over and drops it.
+    That is the same read-triggered handshake a download uses -- the bus cycle
+    advances the cursor, not a timer on either side -- so it is kept here
+    beside it rather than in the serial layer, which has a protocol of its own
+    wrapped around the UART and none of it applies to MIDI.
+
+    128 bytes is 41 ms of a saturated MIDI cable, against a main loop that
+    comes round every few microseconds. A full buffer drops the byte, as the
+    original does: MIDI has no flow control to push back with. */
+#define MIDI_IN_BUF 128
+static uint8_t  midi_in_buf[MIDI_IN_BUF];
+static unsigned midi_in_w, midi_in_r;
+
+static int     midi_in_avail(void) { return midi_in_w != midi_in_r; }
+static uint8_t midi_in_peek(void)
+{
+    return midi_in_avail() ? midi_in_buf[midi_in_r] : 0u;
+}
+static void midi_in_advance(void)
+{
+    if (midi_in_avail()) midi_in_r = (midi_in_r + 1u) % MIDI_IN_BUF;
+}
+static void midi_in_store(uint8_t b)
+{
+    const unsigned n = (midi_in_w + 1u) % MIDI_IN_BUF;
+    if (n == midi_in_r) return;                 /* full: drop it */
+    midi_in_buf[midi_in_w] = b;
+    midi_in_w = n;
+}
 /*  Where that download streams from. It used to be the drum store and nothing
     else; |SAYSPO hands back a list of allophones the same way, through the
     same read-triggered handshake, so the source became a pointer. */
@@ -350,6 +382,7 @@ void ls4_proto_reset(void)
     handshake = 0;
     dl_off = dl_end = 0;
     dl_src = ld_store();
+    midi_in_w = midi_in_r = 0;
     nrl_pending = 0;
     get_state = GET_IDLE;
     /* Deliberately not ld_rom_init(): the slot-to-ROM-number map is
@@ -370,6 +403,12 @@ void ls4_proto_tick(uint32_t ms)
 {
     now_ms = ms;
     if (mode == LS4_MODE_SERIAL) ls4_serialmode_poll();
+    if (mode == LS4_MODE_MIDI) {
+        /* The UART's own FIFO is 32 deep and a MIDI byte takes 320 us, so a
+           tick per millisecond has ten times the headroom it needs. */
+        uint8_t b;
+        while (ls4_serial_read(&b)) midi_in_store(b);
+    }
     if (allo_dirty) { last_write_ms = now_ms; allo_dirty = 0; return; }
     if (!mode_is_allo_emu(mode) || !allo_len) return;
     if ((uint32_t)(now_ms - last_write_ms) >= flush_delay_ms()) speak_allophones();
@@ -752,9 +791,25 @@ void ls4_proto_write(uint8_t b)
    sequence is in flight, so neither side has to count time. On LambdaSpeak 3
    the CPLD held a byte and the ATmega could not learn in time that it had
    been taken; here the PIO state machine *is* the read and says so. */
-void ls4_proto_read_event(void)
+void ls4_proto_read_event(void) { ls4_proto_read_event_at(LS4_ADDR_SSA1); }
+
+void ls4_proto_read_event_at(uint16_t addr)
 {
     if (dl_off < dl_end) { dl_off++; return; }
+
+    /*  MIDI IN is consumed by a read of the data port and only of the data
+        port: &FBFE is a flag that may be polled as hard as the caller likes
+        without a byte going missing. This is why the event carries the
+        address -- a download streams through one port, but MIDI uses both,
+        for different things. */
+    if (mode == LS4_MODE_MIDI) {
+        if (addr != LS4_ADDR_DK) midi_in_advance();
+        return;
+    }
+
+    /* Serial mode runs its own reply sequence -- value, 0, READY -- and it
+       is advanced here for the same reason the getters are. */
+    if (mode == LS4_MODE_SERIAL) { ls4_serialmode_read_event(); return; }
 
     if (get_state == GET_IDLE) return;
 
@@ -771,6 +826,7 @@ void ls4_proto_read_event(void)
    to queue one byte at a time instead of filling the FIFO. */
 int ls4_proto_read_pending(void)
 {
+    if (mode == LS4_MODE_SERIAL && ls4_serialmode_read_pending()) return 1;
     return dl_off < dl_end || get_state != GET_IDLE;
 }
 
@@ -814,7 +870,9 @@ int ls4_proto_status_ald(uint8_t *busy, uint8_t *taken)
     }
 }
 
-uint8_t ls4_proto_status(void)
+uint8_t ls4_proto_status(void) { return ls4_proto_status_at(LS4_ADDR_SSA1); }
+
+uint8_t ls4_proto_status_at(uint16_t addr)
 {
     /* A download streams a byte per read, until the requested pages run out. */
     if (dl_off < dl_end) return dl_src[dl_off];
@@ -872,12 +930,16 @@ uint8_t ls4_proto_status(void)
     case LS4_MODE_SERIAL:
         return ls4_serialmode_status();
     /*  The Ultimate MIDI Card answers &FBFE with "is an incoming byte
-        waiting" and &FBEE with the byte itself. This card cannot yet tell the
-        two ports apart -- one status byte is filled into every responder --
-        so MIDI IN is not offered, and the status says "nothing waiting" so a
-        caller that polls is told the truth rather than being misled. */
+        waiting" and &FBEE with the byte itself, and so does this. The two
+        ports give different answers at the same instant, which is the only
+        place in the protocol where that happens and the reason this function
+        takes an address at all.
+
+        A read of &FBEE drops the byte -- see ls4_proto_read_event_at() --
+        so this one must not. It peeks. */
     case LS4_MODE_MIDI:
-        return 0;
+        return addr == LS4_ADDR_DK ? (uint8_t)(midi_in_avail() ? 1u : 0u)
+                                   : midi_in_peek();
     case LS4_MODE_LAMBDADRUM:
         /* The parser always has room for the next byte, so this is only ever
            a "still playing" indication for software that wants one. */

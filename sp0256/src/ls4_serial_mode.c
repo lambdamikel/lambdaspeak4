@@ -165,15 +165,46 @@ void ls4_serialmode_write(uint8_t b)
         return;
     }
     if (b == 0xFFu) { esc = 1; return; }
+
+    /*  &FF 10 is receive-only monitor mode, so the CPC has nothing to send
+        and a write means "hand me the next byte you took". &FF 50 monitors
+        both directions, where a write has to reach the wire, so there the
+        CPC fetches with &FF 9 instead. LambdaSpeak 3 draws the line in the
+        same place -- MIDIMON.BAS uses &FF 10 and writes to fetch. */
+    if (monitor && !monitor_tx) {
+        reply(read_cur < in_cur ? buf[read_cur++] : 0u);
+        return;
+    }
+
     tx(b);
 }
 
 uint8_t ls4_serialmode_status(void)
 {
-    if (reply_stage == 1) { reply_stage = 2; return reply_val; }
-    if (reply_stage == 2) { reply_stage = 0; return 0; }
-    return 32;                                   /* the standard READY byte */
+    if (reply_stage == 1) return reply_val;
+    if (reply_stage == 2) return 0;
+
+    /*  Monitor mode answers 1 while a received byte is waiting, which is
+        what MIDIMON.BAS polls for:
+
+            .innerloop  call ina / cp 1 / jr nz,innerloop
+                        call outa          ; any write means "hand it over"
+                        call ina           ; and here it is
+
+        The write is the fetch, so this has to stay a pure report -- see
+        ls4_serialmode_read_event(). */
+    if (monitor && read_cur < in_cur) return 1;
+
+    return LS4_SER_READY;
 }
+
+void ls4_serialmode_read_event(void)
+{
+    if      (reply_stage == 1) reply_stage = 2;
+    else if (reply_stage == 2) reply_stage = 0;
+}
+
+int ls4_serialmode_read_pending(void) { return reply_stage != 0; }
 
 void ls4_serialmode_poll(void)
 {

@@ -15,6 +15,7 @@ drum_demo
 proto_test
 render_wav
 say_rules
+sayspo_test
 second_utterance
 
 # Rendered audio

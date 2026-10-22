@@ -36,6 +36,23 @@ int ls4_speak_idle(void) { return 1; }
 static uint8_t ser[64]; static int ser_n;
 void ls4_serial_write(uint8_t b) { if (ser_n < (int)sizeof ser) ser[ser_n++] = b; }
 
+/* Bytes arriving on the MIDI cable. The real ls4_serial_read is weak, so this
+   stands in for the UART and the tick drains it exactly as the firmware's
+   main loop does. */
+static uint8_t rx[300]; static int rx_n, rx_i;
+int ls4_serial_read(uint8_t *b)
+{
+    if (rx_i >= rx_n) return 0;
+    *b = rx[rx_i++];
+    return 1;
+}
+static void midi_arrive(const uint8_t *p, int n)
+{
+    rx_n = n; rx_i = 0;
+    memcpy(rx, p, (size_t)n);
+    ls4_proto_tick(1);                    /* the drain lives in the tick */
+}
+
 /* The documented getter handshake: 0, then the value, then 255, then 0. The
    value is whatever was on the bus immediately before the 255. */
 /* The documented poll: watch for 255 and take the byte seen just before it.
@@ -150,13 +167,115 @@ int main(void)
     check("index 6 is MIDI baud", (long)ls4_serial_baud(6), 31250);
 
     ls4_proto_write(0xFF); ls4_proto_write(30); ls4_proto_write(6);  /* MIDI */
+    /*  A reply is a sequence the CPC's reads walk through, so the reads have
+        to happen here too -- the status call no longer advances it. And READY
+        in serial mode is 16: see LS4_SER_READY, and WAIT &FBEE,16 in every
+        one of LambdaSpeak 3's own MIDI demos. */
     ls4_proto_write(0xFF); ls4_proto_write(14);
     check("&FF 14 reports direct mode", ls4_proto_status(), 1);
-    check("  then 0", ls4_proto_status(), 0);
-    check("  then ready", ls4_proto_status(), 32);
+    check("  and polling again does not lose it", ls4_proto_status(), 1);
+    ls4_proto_read_event();
+    check("  the read moved it to 0", ls4_proto_status(), 0);
+    ls4_proto_read_event();
+    check("  then READY, which is 16 not 32", ls4_proto_status(), 16);
+    ls4_proto_read_event();
+    check("  and it stays there", ls4_proto_status(), 16);
+
+    {   /*  Monitor mode (&FF 10): poll for 1, write anything, read the byte.
+            This is MIDIMON.BAS's loop, and the only specification of it. */
+        static const uint8_t in2[] = { 0x90, 64 };
+        ls4_proto_write(0xFF); ls4_proto_write(10);        /* RX monitor    */
+        check("&FF 10 with nothing in yet is READY", ls4_proto_status(), 16);
+        midi_arrive(in2, 2);
+        check("a received byte shows as 1", ls4_proto_status(), 1);
+        check("  and polling does not consume it", ls4_proto_status(), 1);
+        ls4_proto_write(0);                                /* "hand it over" */
+        check("  a write fetches &90", ls4_proto_status(), 0x90);
+        ls4_proto_read_event(); ls4_proto_read_event();
+        check("  then the second is waiting", ls4_proto_status(), 1);
+        ls4_proto_write(0);
+        check("  and it is 64", ls4_proto_status(), 64);
+        ls4_proto_read_event(); ls4_proto_read_event();
+        check("  buffer drained, back to READY", ls4_proto_status(), 16);
+        /* A write in monitor mode must not reach the wire -- it is a fetch. */
+        ser_n = 0;
+        ls4_proto_write(0x55);
+        check("  and the fetch wrote nothing to the UART", (long)ser_n, 0);
+    }
 
     ls4_proto_write(0xFF); ls4_proto_write(20);   /* the documented way out */
     check("&FF 20 leaves serial mode", ls4_proto_mode() != LS4_MODE_SERIAL, 1);
+
+    printf("\nMIDI (&EA) -- the Ultimate MIDI Card's two ports:\n");
+    ls4_proto_reset();
+    ser_n = 0;
+    ls4_proto_write(0xEA);
+    check("&EA enters MIDI mode", ls4_proto_mode() == LS4_MODE_MIDI, 1);
+
+    {   /* OUT: every byte reaches the wire, and nothing is a command. */
+        static const uint8_t note[] = { 0x90, 60, 100, 0x80, 60, 0 };
+        for (unsigned i = 0; i < sizeof note; i++) ls4_proto_write(note[i]);
+        check("a note on and off went out whole",
+              memcmp(ser, note, sizeof note) == 0, 1);
+        check("  all six bytes, none eaten", (long)ser_n, (long)sizeof note);
+        ls4_proto_write(0xFF);
+        check("&FF is System Reset on the wire, not a card reset",
+              ser[ser_n-1], 0xFF);
+        check("  and the mode survived it", ls4_proto_mode() == LS4_MODE_MIDI, 1);
+    }
+
+    /* IN: &FBFE says whether a byte is waiting, &FBEE says what it is, and
+       only a read of &FBEE drops it. This is the one place in the protocol
+       where the two ports do not answer alike. */
+    check("nothing waiting yet",      ls4_proto_status_at(LS4_ADDR_DK),   0);
+    check("  and the data port is 0", ls4_proto_status_at(LS4_ADDR_SSA1), 0);
+    {
+        static const uint8_t cc[] = { 0xB0, 7, 99 };
+        midi_arrive(cc, 3);
+    }
+    check("a byte is waiting",        ls4_proto_status_at(LS4_ADDR_DK),   1);
+    check("  it is &B0",              ls4_proto_status_at(LS4_ADDR_SSA1), 0xB0);
+    for (int i = 0; i < 5; i++) ls4_proto_read_event_at(LS4_ADDR_DK);
+    check("  polling &FBFE five times consumed nothing",
+                                      ls4_proto_status_at(LS4_ADDR_SSA1), 0xB0);
+    ls4_proto_read_event_at(LS4_ADDR_SSA1);
+    check("  a read of &FBEE moved on to 7",
+                                      ls4_proto_status_at(LS4_ADDR_SSA1), 7);
+    ls4_proto_read_event_at(LS4_ADDR_MIRROR);
+    check("  and &FAEE mirrors it, to 99",
+                                      ls4_proto_status_at(LS4_ADDR_SSA1), 99);
+    check("  still waiting",          ls4_proto_status_at(LS4_ADDR_DK),   1);
+    ls4_proto_read_event_at(LS4_ADDR_SSA1);
+    check("  buffer empty",           ls4_proto_status_at(LS4_ADDR_DK),   0);
+    check("  the data port reads 0",  ls4_proto_status_at(LS4_ADDR_SSA1), 0);
+    ls4_proto_read_event_at(LS4_ADDR_SSA1);
+    check("  reading an empty buffer is harmless",
+                                      ls4_proto_status_at(LS4_ADDR_SSA1), 0);
+
+    {   /* Overflow drops the newest, as the original does: MIDI has no flow
+           control, and overwriting the oldest would scramble a note stream
+           rather than merely shorten it. */
+        static uint8_t flood[300];
+        for (unsigned i = 0; i < sizeof flood; i++) flood[i] = (uint8_t)(i + 1);
+        midi_arrive(flood, (int)sizeof flood);
+        int got = 0;
+        while (ls4_proto_status_at(LS4_ADDR_DK)) {
+            if (ls4_proto_status_at(LS4_ADDR_SSA1) != (uint8_t)(got + 1)) break;
+            ls4_proto_read_event_at(LS4_ADDR_SSA1);
+            got++;
+        }
+        check("a flood kept the oldest 127 in order", (long)got, 127);
+        check("  and left the buffer empty",
+              ls4_proto_status_at(LS4_ADDR_DK), 0);
+    }
+
+    /* Nothing else reports per-port, and the SSA-1 handshake depends on it. */
+    ls4_proto_reset();
+    check("SSA-1 SP0: &FBFE answers like &FBEE",
+          ls4_proto_status_at(LS4_ADDR_DK),
+          ls4_proto_status_at(LS4_ADDR_SSA1));
+    check("  and that is what the no-argument form gives",
+          ls4_proto_status(), ls4_proto_status_at(LS4_ADDR_SSA1));
 
     printf("\nsample store (&FE upload, &F7 download, &F8 erase):\n");
     ls4_proto_write(0xF9);                       /* upload, no test playback */
@@ -228,7 +347,9 @@ int main(void)
 
     printf("\nLED bar -- ten segments: meter on 0-4, mode on 5-9:\n");
     ls4_proto_reset();
-    check("reset: SSA1 emu on the top five", ls4_leds_get() >> 5, 0x11);
+    /* Reset comes up in SSA1_SP0, not SSA1_EMU -- the card's power-up voice
+       is the 1985 part now, and 01001 is its pattern. */
+    check("reset: SSA1 SP0 on the top five", ls4_leds_get() >> 5, 0x09);
     ls4_proto_write(0xEE);
     check("&EE: DECtalk", ls4_leds_get() >> 5, 0x10);
     ls4_proto_write(0xE3);

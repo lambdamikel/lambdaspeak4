@@ -97,7 +97,22 @@ void       ls4_proto_set_allo_timing(ls4_allo_timing_t t);
    Returns 0 when nothing is playing. */
 int16_t    ls4_proto_drum_sample(void);
 void       ls4_proto_write(uint8_t b);   /* a CPC write to &FBEE            */
-uint8_t    ls4_proto_status(void);       /* what a CPC read of &FBEE gives  */
+/*  The addresses the card answers reads on. &FAEE is the SSA-1's documented
+    mirror of &FBEE, so the two are the same port; &FBFE is the DK'tronics
+    one. They are named here because the protocol layer has to tell them
+    apart: see ls4_proto_status_at(). */
+#define LS4_ADDR_SSA1   0xFBEEu
+#define LS4_ADDR_MIRROR 0xFAEEu
+#define LS4_ADDR_DK     0xFBFEu
+
+/*  What a CPC read of `addr` gives.
+
+    Every mode but one answers all three ports alike, which is why this used
+    to take no argument. MIDI mode does not: it imitates the Ultimate MIDI
+    Card, where &FBFE says whether an incoming byte is waiting and &FBEE
+    hands the byte over -- two different values, live at the same time. */
+uint8_t    ls4_proto_status_at(uint16_t addr);
+uint8_t    ls4_proto_status(void);       /* == ls4_proto_status_at(&FBEE)   */
 /* The status byte for "an allophone was just written", for the bus write ISR
    to put straight into the read FIFOs -- the CPC can read 4 us after its OUT,
    which is inside one pass of the main loop. 0 means there is no such byte and
@@ -107,7 +122,8 @@ int        ls4_proto_status_ald(uint8_t *busy, uint8_t *taken);
 /* Called when the CPC has actually completed a read. The read cycle is what
    advances a getter or a download, rather than a timer -- see
    docs/read-triggered-handshake.md. */
-void       ls4_proto_read_event(void);
+void       ls4_proto_read_event_at(uint16_t addr);
+void       ls4_proto_read_event(void);   /* == _at(&FBEE)                   */
 int        ls4_proto_read_pending(void);
 ls4_mode_t ls4_proto_mode(void);
 uint8_t    ls4_proto_led(void);          /* last byte sent to the LED bar   */
