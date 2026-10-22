@@ -151,23 +151,29 @@ int16_t sp0256_speak_next_sample(void)
         return (int16_t)sp0256_getNextSample();
     }
 
-    /*  A pause ends it, however the sustain is configured.
+    /*  REVERTED 2026-10-21, and worth keeping the account.
      *
-     *  PA1-PA5 are silence, and the point of putting one last is to stop the
-     *  word. But the AL2 ROM's pauses do not reload the filter, so letting
-     *  the sustain run on after one re-excites whatever vowel came *before*
-     *  it -- "hello" ended with PA5 and the OW rang on indefinitely, which
-     *  is what Mike heard on the card.
+     *  "hello" left its OW ringing because HELLO.BAS sent no trailing pause,
+     *  and a real part given an allophone and left alone sustains it for
+     *  ever -- so the ring was correct. The program wanted a PA5, and it has
+     *  one now.
      *
-     *  Measured 2026-10-21 that a real part sustains a single allophone for
-     *  ever, and that is still right: what was never measured is a trailing
-     *  pause. A chip asked for silence and then left alone is silent, so a
-     *  pause is where the sustain has to stop. */
-    if (last_allo < 5u) {
-        sp0256_set_sustain(0);
-        return (int16_t)sp0256_getNextSample();      /* zero, by the guard */
-    }
-
+     *  The attempt here was also to make a trailing pause silence the filter,
+     *  with `if (last_allo < 5) sp0256_set_sustain(0)`. On the card that
+     *  killed speech outright: Amstrad's SSA-1 demo and Roland in Space blinked
+     *  their activity LEDs -- so the writes arrived and detection passed --
+     *  and said nothing at all. Both use pauses between words, so the first
+     *  one silenced the card for good.
+     *
+     *  The reason is that clearing sustain makes the vendor core's halt
+     *  branch return before it does anything else, and that is a latent trap
+     *  in the `hold_n >= hold_max` path below too -- which has simply never
+     *  been exercised, because the default hold is SUSTAIN_FOREVER.
+     *
+     *  Doing this properly means muting the *output* while leaving the core
+     *  running, not switching the core off. Not tonight, on a card Mike wants
+     *  working. `last_allo` is kept because it is the right thing to key it on.
+     */
     /*  Halted, and the filter is still ringing with the last frame. Let it,
         for as long as this card is configured to. */
     if (hold_max == SP0256_SUSTAIN_FOREVER) {
