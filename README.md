@@ -279,6 +279,19 @@ on a loop that is also servicing the CPC bus.
 | `n` | expansion-ROM slots: numbers, headers, name tables, which is active, and the main loop's microseconds per pass |
 | `T` | read the DS3231 — the same path the `&DD`–`&D1` commands use |
 | `ROM` | upload a 16 KB ROM image — `tools/romloader.py` drives this |
+
+**Changing which ROM numbers the slots answer to crashes a running CPC, and
+that is not a fault.** The CPC walks the ROM list once at boot, initialises
+each background ROM it finds and keeps pointers into them. Assigning or
+clearing a number with `&D0` takes effect immediately, so the next ROM call —
+and BASIC makes them constantly — jumps into a ROM that has either appeared or
+vanished since the machine last looked. **Reset the CPC after any `&D0`.** It
+is the same as pulling a ROM card out of a live machine, and the slot-to-number
+map lives in flash precisely so it survives that reset.
+
+Worth checking before blaming anything else, too: a slot left assigned from an
+earlier session is a card claiming a ROM number that unrelated software may
+expect to be empty. `n` lists them.
 | `BL` | reboot into BOOTSEL |
 
 ### Three worth knowing
