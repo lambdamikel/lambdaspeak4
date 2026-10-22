@@ -2325,13 +2325,48 @@ side to check against.
    the port sixty-odd times, writes allophone `00` (`PA1`, a pause), reads
    twice more and gives up, which the protocol log shows outright.
 
-   **`LS3.ROM` still hangs in its init**, which is now known to be a
-   protocol question rather than a bus one -- the bus demonstrably works.
-   It is TFM's driver for LambdaSpeak **III**, its init will probe `&FBEE`,
-   and this card answers `LS4_FIRMWARE_VERSION` 40 to `&C9`. The firmware
-   now logs the protocol conversation -- every byte written to our ports and
-   every read, in order -- so the command it stops on can simply be read
-   off `d`.
+   **`LS3.ROM` still hangs in its init.** That was written up as a protocol
+   question rather than a bus one. Disassembling the init on 2026-10-22 says
+   the opposite, and rules the protocol out entirely.
+
+   Its init is thirty-odd instructions and does two things. First it
+   checksums itself: `ld hl,#C000`, then `add a,(hl)` eight times per pass
+   until HL wraps, so **16384 consecutive reads of our ROM emulation**, and
+   the sum less the last byte must equal the last byte. Our copy of the
+   image satisfies that -- sum `6E`, last byte `B7` -- so a failure is ours,
+   and it prints "LambdaSpeak III-ROM: Checksum error!" and returns with
+   carry clear rather than hanging.
+
+   Then it reads `&FBEE` exactly once:
+
+       C346  in a,(c)          ; BC = &FBEE
+       C348  inc a             ; zero if it read &FF
+       C349  jr z,#C354        ; accepted
+       C34B  cp #79            ; i.e. it read &78
+       C34D  jr z,#C354        ; accepted
+       C34F  ld hl,#C3BA       ; neither: a different message
+       C352  jr #C357
+       C354  ld hl,#C3E7
+       C357  call #CB0A        ; print whichever
+       C35A  scf               ; initialised, EITHER WAY
+       C35D  ret
+
+   `&FF` is an absent card and `&78` is a real LambdaSpeak III. We answer
+   `&BF`, which is neither -- and it does not matter: both paths reach the
+   same `scf`, and the only difference is which line it prints. There is no
+   loop here, no poll, and nothing to disagree about. The status byte is not
+   the blocker, and neither is `&C9` returning 40.
+
+   So the hang is not in this code, which means it is our ROM emulation
+   mis-serving a byte the Z80 was fetching as an instruction -- a bus
+   question after all. And that checksum is the reason this ROM finds it
+   when `DKSPEECH.ROM` does not: its init reserves memory and returns, while
+   this one pulls 16 KB through the emulation back to back, which nothing
+   else we run does. One wrong byte in sixteen thousand is enough.
+
+   Worth testing in that order: read `d` after the attempt for the
+   upper-ROM counters, and compare the card's stored image against the file
+   byte for byte before anything else.
 
    ### What a working project does differently
 
