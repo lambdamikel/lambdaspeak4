@@ -2357,16 +2357,41 @@ side to check against.
    loop here, no poll, and nothing to disagree about. The status byte is not
    the blocker, and neither is `&C9` returning 40.
 
-   So the hang is not in this code, which means it is our ROM emulation
-   mis-serving a byte the Z80 was fetching as an instruction -- a bus
-   question after all. And that checksum is the reason this ROM finds it
-   when `DKSPEECH.ROM` does not: its init reserves memory and returns, while
-   this one pulls 16 KB through the emulation back to back, which nothing
-   else we run does. One wrong byte in sixteen thousand is enough.
+   So the hang is not in this code, which left our ROM emulation
+   mis-serving a byte -- or simply a bad image in flash, since that checksum
+   is the reason this ROM finds a bad byte where `DKSPEECH.ROM` cannot: its
+   init reserves memory and returns, while this one pulls 16 KB through the
+   emulation back to back. One wrong byte in sixteen thousand is enough.
 
-   Worth testing in that order: read `d` after the attempt for the
-   upper-ROM counters, and compare the card's stored image against the file
-   byte for byte before anything else.
+   ### It works -- 22 Oct 2026, 18:30
+
+   `LS3.ROM` initialises and `|LSHELP` answers. The card's own report:
+
+       slot 1: answers to ROM 1  header 01 01 03 01  name table c0f6
+                                 sum32 002c966e  ls3-selfsum ok
+       the file:                 sum32 002c966e
+
+   So the image in flash is byte-identical to the file, its own checksum
+   arithmetic passes on it, and the CPC got all 16384 reads it needed. The
+   emulation is good for a back-to-back 16 KB pull, which is the hardest
+   thing anything has asked of it.
+
+   **What fixed it is not established, and the honest answer is that it was
+   probably never the bus.** What changed is that the image was uploaded
+   again, through the rewritten loader, which waits for the card to go quiet
+   before writing flash -- `multicore_lockout_start_blocking()` parks core 1,
+   and the previous uploader did not wait. That is a hypothesis and not a
+   measurement: the checksum report is from the same afternoon, so the
+   checksum of whatever was in that slot before was never recorded, and it
+   cannot be now. The one thing worth taking from it is that `ls3-selfsum`
+   exists precisely so the question is answerable next time.
+
+   Today's starvation-gate fix is the other candidate and is the weaker one:
+   it is in the speech-port read path, while ROM reads are served by their
+   own state machine and DMA chain. `LS3.ROM`'s single `in a,(c)` on `&FBEE`
+   does go through the fixed path, but a starved read there returns `&EE`,
+   which `inc a` and `cp #79` both decline -- and both branches reach the
+   same `scf`, so even that could not have stopped it initialising.
 
    ### What a working project does differently
 
