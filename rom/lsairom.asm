@@ -40,6 +40,7 @@ TXT_SET_CURSOR  equ #BB75       ; H = column, L = row
 TXT_CLEAR_WINDOW equ #BB6C
 SCR_SET_MODE    equ #BC0E
 KM_READ_CHAR    equ #BB09       ; carry set and A = the key, if one is waiting
+MC_WAIT_FLYBACK equ #BD19       ; returns at the start of the next frame flyback
 CLKROW          equ 8           ; the top row of the big digits
 
 ;; ---------------------------------------------------------------- header
@@ -233,11 +234,82 @@ puts:
     pop hl
     jr puts
 
-;; A = a control byte. Sends it and returns.
+;; A pause between writes, and nothing else.
+;;
+;; |SAY spoke on every SECOND call and reset the card in between. The ROM
+;; writes a mode byte, five characters and a carriage return in about thirty
+;; microseconds out of `out (c),e` in a loop, where DECTALK.BAS -- which has
+;; always worked -- dribbles the same bytes out of BASIC. Speed was the only
+;; difference any test could find: the card's DECtalk path is fine when driven
+;; over USB, the bytes on the bus are correct in MAME, and a host replay of the
+;; sequence is clean under ASan. Mike's suggestion was to slow the writes down.
+;;
+;; The first attempt polled the card's READY bit instead. That was worse -- it
+;; crashed hard rather than every other time -- and obvious afterwards: in the
+;; DECtalk mode READY means "finished speaking", so it never came ready inside
+;; the loop's patience and simply read &FBEE two thousand times per byte.
+;; Thousands of read events into the one part of this card where every fault
+;; today has lived. A pause touches the bus not at all.
+;;
+;; About 0.8 ms a byte at 4 MHz, which is roughly BASIC's own pace. A
+;; forty-character line costs 32 ms, which nobody will notice and the card
+;; evidently needs.
+;;
+;; This is a WORKAROUND. A burst of writes thirty microseconds apart must not
+;; be able to reset the card, and that it does is a firmware bug -- in the
+;; write ISR, the PIO, or their dealings with core 1 -- which this only stops
+;; provoking.
+pace:
+    push bc
+    ld b,0                      ; 256 turns of djnz
+pace_loop:
+    djnz pace_loop
+    pop bc
+    ret
+
+;; Wait until the card has finished speaking -- and do the waiting INSIDE THE
+;; CPC'S OWN FIRMWARE, which is the point.
+;;
+;; |SAY spoke on the first call and reset the CPC on the second. The card does
+;; not reset: its uptime runs on through. What dies is the CPC, because it is
+;; executing this ROM out of the card's emulated upper ROM while the card is
+;; busy speaking -- core 1 on DECtalk, thrashing the flash cache -- and one
+;; mis-served instruction fetch is enough to send the Z80 into nonsense. That
+;; is the screen garbage. It explains why DECTALK.BAS has always worked: BASIC
+;; runs from RAM and fetches nothing from the card while it speaks.
+;;
+;; A delay loop in this ROM is no good, because the loop itself is fetched from
+;; the card -- Mike's own objection to the idea. The way out is his too: spend
+;; the wait in the CPC's LOWER ROM, which is real silicon. MC WAIT FLYBACK
+;; returns at the next frame flyback, so twenty milliseconds pass with nothing
+;; fetched from the card at all, and the loop costs about five fetches a frame
+;; instead of a tight loop's hundreds of thousands.
+;;
+;; Reading &FBEE is I/O, not a ROM read, so the status poll never troubles the
+;; ROM responder either.
+;;
+;; Bounded at a hundred frames, two seconds, so a card that never goes ready
+;; costs a pause and not the machine. 32 is READY in the DECtalk and Epson
+;; modes; in the SP0256 modes bit 5 is always set, so this returns at once.
+waitidle:
+    ld e,100
+wi_loop:
+    push de
+    call MC_WAIT_FLYBACK        ; twenty milliseconds in the lower ROM
+    ld bc,SSA1
+    in a,(c)
+    pop de
+    and 32
+    ret nz
+    dec e
+    jr nz,wi_loop
+    ret
+
+;; A = a control byte. Sends it, once the card will take it.
 send:
     ld bc,SSA1
     out (c),a
-    ret
+    jp pace                     ; let the card breathe before the next byte
 
 ;; Complain and abandon the command. The RSX's own return address is dropped,
 ;; so the caller returns to BASIC rather than running on with bad parameters.
@@ -314,11 +386,16 @@ sendstr:
     inc hl
     ld d,(hl)
     ex de,hl                    ; HL = the text
-    ld bc,SSA1
 str_loop:
+    ld bc,SSA1
     ld e,(hl)
     out (c),e
     inc hl
+    push af
+    push hl
+    call pace
+    pop hl
+    pop af
     dec a
     jr nz,str_loop
     ret
@@ -331,7 +408,8 @@ r_say:
     call needc
     call sendstr
     ld a,13
-    jp send
+    call send
+    jp waitidle                 ; so the NEXT |SAY finds the card idle
 
 ;; |SPO,"text"  -- &E8: the card's own letter-to-sound, through the SP0256.
 r_spo:
@@ -341,7 +419,8 @@ r_spo:
     call send
     call sendstr
     ld a,13
-    jp send
+    call send
+    jp waitidle
 
 ;; |PHON,"text" -- &E9: the allophones come back rather than being spoken.
 ;; Printed, because a BASIC program that wants them can read them with |PHON

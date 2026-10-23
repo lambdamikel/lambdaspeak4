@@ -199,3 +199,48 @@ it finds first -- so with both armed, `|SSA1` may well run LS3's, which sends
 
 Not a bug in either ROM, but worth knowing before concluding that one of them
 is misbehaving.
+
+### The card cannot serve its own ROM while it speaks
+
+That is the finding, and it is the firmware's, not the ROM's.
+
+`|SAY` worked on the first call and reset the **CPC** on the second. The card
+did not reset -- its uptime ran straight through at 382 seconds. What died was
+the CPC, because it executes the RSX out of the card's emulated upper ROM
+while the card is busy speaking: core 1 on DECtalk, thrashing the flash cache.
+One mis-served instruction fetch sends the Z80 into nonsense, which is the
+screen garbage.
+
+Everything fits that and nothing else:
+
+* `DECTALK.BAS` has always worked -- BASIC runs from RAM and fetches nothing
+  from the card while it speaks
+* driving `ls4_speak_line()` over USB: six calls, six utterances, no reset
+* the bytes on the bus are correct in MAME, where the ROM is real silicon
+* a host replay of the sequence is clean under ASan and UBSan
+* the FIRST call always works, because the card is idle when the RSX is fetched
+
+Three workarounds were tried, in Mike's own order of ideas, and each bought a
+factor without fixing anything:
+
+| attempt | result |
+| --- | --- |
+| pace the writes 0.8 ms apart, no polling | no change -- the contention is with speech, not the writes |
+| poll the card's READY bit between bytes | **worse**: in DECtalk mode READY means "finished speaking", so it never came ready and simply read `&FBEE` 2000 times a byte |
+| wait in the CPC's own firmware (`MC WAIT FLYBACK`) until idle | survives two calls, resets on the third |
+
+The last one is the right shape -- the wait runs in the CPC's lower ROM, real
+silicon, and the status poll is I/O rather than a ROM read -- but the loop
+*around* it is still fetched from the card, five to seven instructions a frame
+while it speaks. Fifty exposed fetches an utterance instead of hundreds of
+thousands. A factor, not a fix.
+
+Zero exposure needs the vector head's trick: a stub copied to RAM with the
+upper ROM switched off, which an RSX ROM can only do by reserving RAM down to
+a fixed address at init -- a cost paid by every program whether it speaks or
+not.
+
+The real fix is the one `docs/board.md` already names: get ROM serving off the
+main loop, which also runs the audio mixer, the way `mattcallow/CPC_PICOROM`
+does with a core that does nothing else. Until then, anything executing from
+this card's ROM while it speaks is on thin ice -- the vector head included.

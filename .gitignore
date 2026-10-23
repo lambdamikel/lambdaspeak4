@@ -43,6 +43,12 @@ __pycache__/
 *.ROM
 *.rom
 
+# ...except this one, which is. roms/LSAI.ROM is built from rom/lsairom.asm
+# in this repository and carries nothing of Amstrad's or TFM's, so it is
+# tracked as a built artefact anyone can use -- the same reasoning that keeps
+# VHLSAI.ROM in the vector head repo while VH.ROM stays out of it.
+!roms/LSAI.ROM
+
 # rasm leaves these beside disk/asm/mplay.asm
 disk/asm/MPLAY.bin
 disk/asm/rasmoutput.sym
