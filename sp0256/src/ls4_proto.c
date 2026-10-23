@@ -604,7 +604,26 @@ void ls4_proto_write(uint8_t b)
             if (n > 255) n = 255;
             if (nrl_pending == 1) {
                 size_t i;
-                for (i = 0; i < n; i++) sp0256_speak_push(nrl_out[2 + i]);
+                /*  &E8 means "say this through the allophone path", and WHICH
+                    voice renders allophones is the mode's business, not this
+                    function's. In &ED and &EC they are DECtalk's -- that is
+                    the whole point of those modes -- so the rules' output has
+                    to go the same way allophones written to the port do.
+                    It did not: it went straight into sp0256_speak_push(), so
+                    |SPO spoke in the SP0256-AL2 voice while the mode said
+                    otherwise, in both emulation modes. Mike found it with
+                    |SSA1EMU and |SPO,"hello". */
+                if (mode_is_allo_emu(mode)) {
+                    for (i = 0; i < n; i++) {
+                        if (allo_len >= ALLO_MAX) speak_allophones();
+                        if (allo_len < ALLO_MAX)
+                            allo_buf[allo_len++] =
+                                (uint8_t)(nrl_out[2 + i] & 0x3Fu);
+                    }
+                    speak_allophones();
+                } else {
+                    for (i = 0; i < n; i++) sp0256_speak_push(nrl_out[2 + i]);
+                }
             } else {
                 /*  A sync byte, then the count, then the allophones.
                  *
