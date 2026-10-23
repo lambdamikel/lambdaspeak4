@@ -906,6 +906,7 @@ bclk_chr:
 ;; ------------------------------------------------------------------ LSINFO
 
 r_lsinfo:
+    call page                   ; both of these are wide and long
     ld hl,infotext
     jp puts
 
@@ -938,8 +939,17 @@ r_echo:
     jp send
 
 r_help:
+    call page
     ld hl,helptext
     jp puts
+
+;; MODE 2 and a clean screen, for the two text pages. SCR SET MODE clears on
+;; its own, but calling it when the machine is already in MODE 2 is not a
+;; promise either way, so the window is cleared as well.
+page:
+    ld a,2
+    call SCR_SET_MODE
+    jp TXT_CLEAR_WINDOW
 
 helptext:
     db "LambdaSpeak AI ROM 1.0",13,10,13,10
