@@ -156,3 +156,46 @@ for it.
 | `|LED` | `#F0` | LED |
 | `|BIGWATCH` | `#F2` | -- |
 | `|GETMED` | `#E0` | (handled) |
+
+## Our own ROM, and the one bug blocking it
+
+`rom/lsairom.asm` -> `roms/LSAI.ROM`, 52 RSXs. First tried on hardware
+2026-10-22 evening: `|LSAIHELP`, `|LSINFO` and the mode switches work;
+`|SAY` speaks **every second call** and resets the card in between.
+
+Because the CPC executes out of this card's emulated ROM, a card reset takes
+the CPC with it: it stops answering upper-ROM reads for a few hundred
+milliseconds, so the Z80 fetches garbage mid-instruction. The screen garbage
+Mike saw is the card rebooting, not a separate fault.
+
+### What it is not
+
+Three tests, each eliminating a suspect, none of which needed the CPC:
+
+| test | result |
+| --- | --- |
+| console `'w'`, calling `ls4_speak_line()` six times over USB | all six spoke, uptime monotonic -- no reset |
+| `emu/romtest.lua`, watching the bus in MAME | `\|SAY` writes `&EE`, `h e l l o`, `&0D` -- correct |
+| `host/saytest` under ASan and UBSan, 40 rounds of that sequence | no memory error |
+
+So it is not DECtalk, not the ROM, and not memory corruption in the protocol
+layer. What is left is the part none of those three can reach: the card's own
+bus machinery -- the write ISR, the PIO, or their interaction with core 1.
+
+The distinguishing feature is **speed**. `DECTALK.BAS` has always worked, and
+it dribbles bytes out of BASIC; the ROM writes `&EE` and five characters and a
+carriage return in about thirty microseconds, from `out (c),e` in a loop. That
+is the one thing the CPC does here that nothing else has.
+
+### Name collisions, if both ROMs are armed
+
+19 of our 52 names are also LS3.ROM's, and the CPC dispatches to whichever ROM
+it finds first -- so with both armed, `|SSA1` may well run LS3's, which sends
+`&ED` where ours sends `&E2`:
+
+    |AMDRUM |DECTALK |DKTRONICS |LED |LSHELP |MP3STOP |MP3VOL |PCMPLAY
+    |PCMTEST |PCMUP |RESET |SAYDATE |SAYTEMP |SAYTIME |SERIAL |SETDATE
+    |SETTIME |SSA1 |STOP
+
+Not a bug in either ROM, but worth knowing before concluding that one of them
+is misbehaving.

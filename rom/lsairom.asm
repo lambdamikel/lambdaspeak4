@@ -833,7 +833,6 @@ daynames:  db "Mon",0,"Tue",0,"Wed",0,"Thu",0,"Fri",0,"Sat",0,"Sun",0
 
 ;; A = 0..99, C = the column of its first digit.
 bclk_pair:
-    push bc
     ld b,0
 bclk_tens:
     cp 10
@@ -842,19 +841,23 @@ bclk_tens:
     inc b
     jr bclk_tens
 bclk_tens_done:
-    pop de                      ; E = the column we were given
-    push af                     ; the units
+    ;; B = tens, A = units, C = the column.
+    ;;
+    ;; The column has to come off the STACK after drawing the tens, not out
+    ;; of a register: bclk_glyph uses E for its row counter, so an earlier
+    ;; version that stashed the column there read it back as 10 and drew
+    ;; every units digit on top of column 10. Only the first digit ever
+    ;; looked right.
+    push af                     ; the units digit
+    push bc                     ; and the column
     ld a,b
-    ld c,e
-    call bclk_glyph             ; tens
-    pop af
-    ld c,e
-    ld e,a
+    call bclk_glyph             ; tens, where we were told
+    pop bc                      ; C = the column again
     ld a,c
     add a,BIGW+1
-    ld c,a
-    ld a,e
-    jr bclk_glyph               ; units, one glyph to the right
+    ld c,a                      ; one glyph to the right
+    pop af                      ; the units digit
+    jp bclk_glyph
 
 ;; A = a glyph 0..10, C = its column. IX walks the glyph; the firmware is not
 ;; asked to preserve anything, so everything is pushed around its calls.

@@ -137,6 +137,18 @@ int main(void)
                guessing. Non-blocking, so it costs the bus nothing. */
             const int c = getchar_timeout_us(0);
             if (c == 'd') cpc_bus_debug();
+            /*  Speak one line, so the DECtalk path can be driven from here
+                instead of from a CPC. |SAY speaks on alternate calls and
+                resets the card in between -- and because the CPC executes
+                out of this card's emulated ROM, a reset takes the CPC down
+                with it, screen and all. That made the fault impossible to
+                watch from the CPC side. This reproduces it over USB. */
+            if (c == 'w') {
+                static unsigned n;
+                char line[64];
+                snprintf(line, sizeof line, "This is line %u.", ++n);
+                printf("speak: %s -> %d\n", line, ls4_speak_line(line));
+            }
             if (c == 'a') audio_mix_probe();
             if (c == 'h') cpc_bus_ald_test();
             if (c == 'k') drum_kit_build();
