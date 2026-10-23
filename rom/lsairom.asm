@@ -41,7 +41,17 @@ TXT_CLEAR_WINDOW equ #BB6C
 SCR_SET_MODE    equ #BC0E
 KM_READ_CHAR    equ #BB09       ; carry set and A = the key, if one is waiting
 MC_WAIT_FLYBACK equ #BD19       ; returns at the start of the next frame flyback
-CLKROW          equ 8           ; the top row of the big digits
+KM_WAIT_CHAR    equ #BB06       ; blocks in the firmware until a key is pressed
+CLKROW          equ 7           ; the top row of the big digits
+;; Eight glyphs, seven wide, eight apart: the first at CLKCOL and the last
+;; ending at CLKCOL+62, so 63 columns of it. Centred in MODE 2's eighty puts
+;; the first at (80-63)/2+1 = 9. It was 12, which left it sitting to the right.
+CLKCOL          equ 7
+;; 7, not the 9 that arithmetic alone suggests. The digits are not
+;; symmetrical in their cells: "1" is `     12`, ink only in the right two
+;; columns, and "2" starts two in -- so with 21:xx on screen the visible left
+;; edge sits further right than the glyph does, and it reads as off-centre.
+;; Shifted two columns left to make it look right rather than measure right.
 
 ;; ---------------------------------------------------------------- header
 ;; Type 1 is a background ROM. The jump block and the name table are
@@ -65,6 +75,7 @@ CLKROW          equ 8           ; the top row of the big digits
 
     jp r_say
     jp r_spo
+    jp r_sayk
     jp r_phon
     jp r_flush
     jp r_stop
@@ -133,6 +144,7 @@ names:
 
     db "SA","Y"+#80
     db "SP","O"+#80
+    db "SAY","K"+#80
     db "PHO","N"+#80
     db "FLUS","H"+#80
     db "STO","P"+#80
@@ -407,9 +419,26 @@ r_say:
     ld c,1
     call needc
     call sendstr
+    ;; The carriage return is written LAST, and the very next instruction is
+    ;; the RET -- deliberately, and this is the whole point of the routine.
+    ;;
+    ;; ls4_proto_write runs in the card's write ISR, and the CR is the byte
+    ;; that makes it do the work: build the DECtalk line and hand it to core 1.
+    ;; That is a long ISR, and whatever the Z80 fetches immediately afterwards
+    ;; comes from this ROM, which the card must serve while it is in there. One
+    ;; mis-served fetch and the CPC is executing nonsense.
+    ;;
+    ;; So there is exactly one fetch of ours in that window -- the RET -- and
+    ;; then execution is back in BASIC, in RAM, where the card cannot hurt it.
+    ;; Three things were tried before this and all of them widened the window
+    ;; rather than closing it: pacing the writes, polling READY, and waiting on
+    ;; frame flyback. |SAYK, which blocks in the firmware with NO fetches during
+    ;; the speech itself, still crashed -- which is what finally pointed at the
+    ;; moment of the CR rather than the duration of the speech.
+    ld bc,SSA1
     ld a,13
-    call send
-    jp waitidle                 ; so the NEXT |SAY finds the card idle
+    out (c),a
+    ret
 
 ;; |SPO,"text"  -- &E8: the card's own letter-to-sound, through the SP0256.
 r_spo:
@@ -421,6 +450,29 @@ r_spo:
     ld a,13
     call send
     jp waitidle
+
+;; |SAYK,"text" -- say it, then wait for a key INSIDE the firmware.
+;;
+;; A test, and a sharp one. |SAY resets the CPC after a few calls because the
+;; CPC fetches this ROM from the card while the card is busy speaking, and the
+;; flyback wait only reduced the number of exposed fetches -- five to seven a
+;; frame -- rather than removing them.
+;;
+;; KM WAIT CHAR blocks in the CPC's own lower ROM until a key is pressed. One
+;; call, no loop, so while the card speaks NOTHING is fetched from it at all.
+;; If |SAYK can be used over and over without the CPC dying, the diagnosis is
+;; settled: it is the fetches during speech and nothing else.
+;;
+;; Mike's suggestion. Not a usable |SAY -- it wants a keypress -- but it
+;; answers the question a workaround cannot.
+r_sayk:
+    ld c,1
+    call needc
+    call sendstr
+    ld a,13
+    call send
+    call KM_WAIT_CHAR           ; the firmware waits; the card is left alone
+    ret
 
 ;; |PHON,"text" -- &E9: the allophones come back rather than being spoken.
 ;; Printed, because a BASIC program that wants them can read them with |PHON
@@ -809,11 +861,11 @@ bclk_loop:                      ; pass always draws
     jr z,bclk_key
     ld b,a
     push bc
-    ld a,#D3 : call getter : ld c,12 : call bclk_pair
-    ld a,10  :               ld c,28 : call bclk_glyph
-    ld a,#D4 : call getter : ld c,36 : call bclk_pair
-    ld a,10  :               ld c,52 : call bclk_glyph
-    ld a,#D5 : call getter : ld c,60 : call bclk_pair
+    ld a,#D3 : call getter : ld c,CLKCOL      : call bclk_pair
+    ld a,10  :               ld c,CLKCOL+16   : call bclk_glyph
+    ld a,#D4 : call getter : ld c,CLKCOL+24   : call bclk_pair
+    ld a,10  :               ld c,CLKCOL+40   : call bclk_glyph
+    ld a,#D5 : call getter : ld c,CLKCOL+48   : call bclk_pair
     call bclk_extra
     pop bc
 bclk_key:
@@ -842,7 +894,7 @@ bclk_done:
 
 ;; The date, the temperature and the two keys, under the digits.
 bclk_extra:
-    ld h,24 : ld l,20
+    ld h,33 : ld l,19      ; "20yy-mm-dd  Ddd" is 15 wide
     call TXT_SET_CURSOR
     ld a,#D6 : call getter      ; year
     push af
@@ -874,13 +926,13 @@ bclk_extra:
     add hl,de
     call puts
 bclk_temp:
-    ld h,24 : ld l,22
+    ld h,35 : ld l,21      ; "nn degrees C" is 12
     call TXT_SET_CURSOR
     ld a,#D2 : call getter
     call putdec2
     ld hl,msg_degc
     call puts
-    ld h,24 : ld l,24
+    ld h,14 : ld l,24      ; the key line is 54
     call TXT_SET_CURSOR
     ld hl,msg_keys
     jp puts
@@ -1035,7 +1087,7 @@ page:
 
 helptext:
     db "LambdaSpeak AI ROM 1.0",13,10,13,10
-    db "speech   |SAY,s  |SPO,s  |PHON,s  |FLUSH  |STOP",13,10
+    db "speech   |SAY,s  |SPO,s  |SAYK,s  |PHON,s  |FLUSH  |STOP",13,10
     db "modes    |DECTALK |SSA1 |DKTRONICS |EMUSSA1 |EMUDK",13,10
     db "set      |VOLUME,n |VOICE,n |RATE,n |FLUSHDELAY,n",13,10
     db "read     |VERSION,@v% |MODE,@m% |TEMP,@t%",13,10

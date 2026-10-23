@@ -200,9 +200,10 @@ it finds first -- so with both armed, `|SSA1` may well run LS3's, which sends
 Not a bug in either ROM, but worth knowing before concluding that one of them
 is misbehaving.
 
-### The card cannot serve its own ROM while it speaks
+### |SAY resets the CPC on the second call -- four wrong theories and where it actually points
 
-That is the finding, and it is the firmware's, not the ROM's.
+Not settled. What follows is what has been eliminated and the one suspect
+left, so none of it has to be rediscovered.
 
 `|SAY` worked on the first call and reset the **CPC** on the second. The card
 did not reset -- its uptime ran straight through at 382 seconds. What died was
@@ -244,3 +245,59 @@ The real fix is the one `docs/board.md` already names: get ROM serving off the
 main loop, which also runs the audio mixer, the way `mattcallow/CPC_PICOROM`
 does with a core that does nothing else. Until then, anything executing from
 this card's ROM while it speaks is on thin ice -- the vector head included.
+
+#### The theory that looked right, and was not
+
+The story was: the CPC executes the RSX out of the card's emulated upper ROM
+while the card is busy speaking -- core 1 on DECtalk, thrashing the flash
+cache -- and one mis-served instruction fetch sends the Z80 into nonsense.
+
+It fitted everything until it was tested properly. `|SAYK` blocks in
+`KM WAIT CHAR`, inside the CPC's own lower ROM: **no fetches from the card at
+all** while it speaks. It still reset on the second call. And `|BIGCLOCK`
+speaks with `&DD`/`&DC`/`&D1` and redraws the screen continuously from the
+same ROM, for minutes, without trouble.
+
+So fetch contention during speech is not the cause. Three workarounds were
+built on that theory and each only moved the failure from the second call to
+the third: pacing the writes 0.8 ms apart, polling the card's READY bit
+(which made it worse -- in the DECtalk mode READY means "finished speaking",
+so it never came ready and read `&FBEE` two thousand times a byte), and
+waiting on frame flyback.
+
+#### Eliminated, with the test that did it
+
+| ruled out | by |
+| --- | --- |
+| DECtalk itself | console `'w'`, six utterances over USB, uptime monotonic |
+| the bytes the ROM sends | MAME stub: four consecutive `\|SAY`s, including one from a string variable, all exact |
+| `sendstr` / string descriptors | the same -- it is correct, repeatedly |
+| memory corruption in the protocol layer | 40 rounds of `&EE` + text + CR under ASan and UBSan |
+| the card resetting | its uptime runs straight through; the CPC dies, the card does not |
+| fetch contention during speech | `\|SAYK`, zero fetches, still crashes |
+| speech from a card-served ROM as such | `\|BIGCLOCK` speaks and draws from the ROM indefinitely |
+| the RSX path in general | `\|VOLUME` and `\|STOP` repeat happily |
+
+#### What is left
+
+Everything that fails goes through the card's **text collector**; nothing that
+works does.
+
+`|BIGCLOCK` speaks with a single byte and the card composes the sentence
+itself. `|SAY` sends `&EE`, the text, and a carriage return -- so the collector
+runs, and it runs **in the write ISR**, while `ls4_proto_tick()` in the main
+loop can call `speak_buffered()` on the flush timer. Two contexts touching
+`text_buf` and `text_len` with nothing between them.
+
+That would explain the rest of it:
+
+* `DECTALK.BAS` is safe because BASIC dribbles bytes out slowly, so the flush
+  timer and the ISR rarely meet in the middle of a line
+* driving `ls4_speak_line()` over USB is safe because no collector is involved
+* the host ASan run proves nothing either way: single-threaded, no ISR, so a
+  race between the two is invisible there
+
+The fix belongs in `ls4_proto.c` -- either guard the collector, or let the ISR
+only set a flag and have the main loop do the speaking, which is what the
+rules already do for `&E9`. It is the next job, and it wants a clear head
+rather than the end of a long evening.
