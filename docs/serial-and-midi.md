@@ -361,9 +361,15 @@ thing that would show otherwise.
 
 Confirmed broken on hardware 2026-10-21, left that way overnight because the
 fix looked architectural, and fixed on 2026-10-22 by a route that needs no
-architecture at all. **The fix is untested on hardware** -- the card was
-unplugged when it was written -- but `host/proto_test` checks the sequence
-byte for byte and the clock getters with it.
+architecture at all.
+
+**Working on hardware, 2026-10-22 18:20.** The protocol trace reads
+
+    fbee*4 Wd8  fbee*4 Wd7  fbee*4 Wd6  fbee*4 Wd2  fbee*4 Wd3 ...
+
+-- exactly four reads per getter, which is the whole stream, with zero
+starved reads where there had been 21. `RTC.BAS` shows the time, advances
+its seconds on `r`, and has stopped saying OUT OF RANGE.
 
 `&DD`, `&DC` and `&D1` -- *speaking* the time, date and temperature -- work
 perfectly, so the clock is usable from the CPC today. `T` on the USB console
@@ -439,6 +445,32 @@ Two days of symptoms collapse into one sentence: 238 is `&EE` is the sampled
 address is a starved read. "time: 32 : 238 : 238", "date is 20 238 - 238 -
 238", a value right one run and wrong the next, and sometimes no sentinel at
 all because the `255` was the byte that got eaten -- all one cause.
+
+### Three rounds of "still wrong" that were not the card
+
+Worth recording, because the time went here and not into the bug.
+
+The card was right after the first flash. What the CPC kept running was the
+old `RTC.BAS`, and the trace said so in the first dump: `Wff W14 Wff Wee
+**Wc7**`. `&C7` is the handshake mode the old program selects, and its
+staleness -- attempt 5 above, leftover FIFO copies read by the next getter --
+produces a rotation by exactly one position. Mike read it off the screen
+before the trace did: "weekday is counting seconds", and a first field
+holding 21 when the clock said 18:13 and the room was 21 degrees. The
+temperature is the last getter of the previous pass.
+
+It took three attempts to deliver the new program. The disc image was
+rebuilt, but the stick was never updated; then the stick was updated under
+the name the build uses, `lambdaspeak-ai.dsk`, while the Gotek boots
+`LSAI_DSK`; and a Gotek keeps serving the file it already opened unless the
+image is re-selected.
+
+Two lessons, and the second cost more than the first. **`Wc7` in the trace
+answers "which program is running", and it was in the first dump taken** --
+read for the writes only, so the one byte that mattered went past. And a
+firmware fix was written and flashed for a one-behind pipeline in the card
+on the strength of the rotation alone; it is in the tree because the
+reasoning holds on its own, but it fixed nothing anyone had reported.
 
 One caveat, and it is why this is worth re-testing rather than assuming:
 getters now travel the same path as the `&E9` reply, so they inherit its bugs.

@@ -142,6 +142,9 @@ int        ls4_proto_dl_peek(uint32_t ahead, uint8_t *out);
     a DMA channel. NULL/0 when no download is in flight. */
 const uint8_t *ls4_proto_dl_ptr(void);
 uint32_t       ls4_proto_dl_left(void);
+/* Changes when a different stream starts, so the bus layer knows to throw
+   away whatever the last one left queued. */
+uint32_t       ls4_proto_dl_gen(void);
 ls4_mode_t ls4_proto_mode(void);
 uint8_t    ls4_proto_led(void);          /* last byte sent to the LED bar   */
 

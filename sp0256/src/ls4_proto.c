@@ -143,6 +143,26 @@ static uint8_t  nrl_out[2 + 255];  /* sync, count, then the allophones    */
 
 static uint32_t dl_off, dl_end;    /* download in progress, read back at &FBEE */
 
+/*  Bumped every time a stream is started, so the bus layer can tell "more of
+ *  the same stream" from "a different stream starting".
+ *
+ *  It has to, because a stream's bytes are queued AHEAD of the reader -- four
+ *  deep in the PIO's TX FIFO, which is the whole reason a read cannot starve.
+ *  If a caller stops reading one byte early, that byte stays queued, and the
+ *  next stream's bytes line up behind it: every read then hands back the
+ *  previous stream's data. One byte of slack turns into a permanent
+ *  one-behind pipeline.
+ *
+ *  Which is what RTC.BAS showed. Its eight getters came back rotated by one,
+ *  so the time read as temperature:hours:minutes -- 21:18:12 with the clock
+ *  at 18:13 and the room at 21 degrees. Each getter was being served the
+ *  stream built for the command before it.
+ *
+ *  Clearing the FIFO on a transition into a sequence was not enough: that
+ *  fires only when nothing was pending, and here the previous stream never
+ *  finished, so it was pending the whole time.  */
+static uint32_t dl_gen;
+
 /*  MIDI IN. The Ultimate MIDI Card buffers incoming bytes and offers them
     through the port pair: &FBFE answers 1 while a byte is waiting and 0 when
     none is, and a read of &FBEE hands the oldest byte over and drops it.
@@ -254,6 +274,7 @@ static void getter(uint8_t v)
     dl_src    = get_buf;
     dl_off    = 0u;
     dl_end    = sizeof get_buf;
+    dl_gen++;
     get_state = GET_IDLE;
 }
 
@@ -601,6 +622,7 @@ void ls4_proto_write(uint8_t b)
                 dl_src = nrl_out;
                 dl_off = 0;
                 dl_end = n + 2u;
+                dl_gen++;
             }
             text_len    = 0;
             nrl_pending = 0;
@@ -628,6 +650,7 @@ void ls4_proto_write(uint8_t b)
             up_fill  = 0;
             if (up_test == 2) {          /* &F7: read back, not write */
                 dl_src = ld_store(); dl_off = up_off; dl_end = up_end;
+                dl_gen++;
                 up_stage = 0;
             } else {
                 up_stage = 3;
@@ -984,6 +1007,8 @@ uint32_t ls4_proto_dl_left(void)
 {
     return (dl_off < dl_end) ? (dl_end - dl_off) : 0u;
 }
+
+uint32_t ls4_proto_dl_gen(void) { return dl_gen; }
 
 /*  True while &C7 handshake mode is on: one command, one read, one value.
     The bus layer needs to know because a handshake value is *static* until

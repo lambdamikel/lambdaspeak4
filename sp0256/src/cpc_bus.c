@@ -1135,6 +1135,37 @@ void cpc_bus_poll(void)
          *  The multi-step sequences still get one byte at a time, because
          *  their value changes at every step and a copy would be stale the
          *  moment it was taken. */
+        /*  A different stream from last pass? Then whatever the last one left
+            queued has to go, and that is not the same test as "a sequence has
+            just started".
+            
+            A stream's bytes sit in the TX FIFO ahead of the reader, so a
+            caller that stops one byte early leaves one queued, and the next
+            stream lines up behind it -- after which every read hands back the
+            previous stream's data, for ever. RTC.BAS read temperature, hours,
+            minutes where it wanted hours, minutes, seconds. The generation
+            counter is the only thing that distinguishes the two cases, since
+            the old stream never finished and so `pending` never went false. */
+        static uint32_t dl_gen_seen;
+        const uint32_t gen = ls4_proto_dl_gen();
+        if (gen != dl_gen_seen) {
+            dl_gen_seen = gen;
+            dl_dma_stop();
+            for (uint i = 0; i < N_PORTS; i++) {
+                uint sm = SM_READ0 + i;
+                /* Reads already taken belong to the stream that is going, not
+                   to the one arriving, so they are dropped rather than applied
+                   -- the same reasoning as the transition drain below. */
+                while (!pio_sm_is_rx_fifo_empty(pio, sm)) {
+                    const uint16_t sv = (uint16_t)pio_sm_get(pio, sm);
+                    trc_put('R', sv, (uint8_t)i);
+                    rd_predated++;
+                }
+                pio_sm_clear_fifos(pio, sm);
+            }
+            status_primed = false;
+        }
+
         /*  A stream goes to the DMA; everything else the loop still serves. */
         if (!dl_dma_live && ls4_proto_dl_left()) dl_dma_arm();
 
