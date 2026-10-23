@@ -1,12 +1,25 @@
 # Host build of the SP0256-AL2 emulation, for rendering WAVs without hardware.
 CFLAGS   = -O2 -std=gnu11 -I../vendor -I../src -Wall
 CXXFLAGS = -O2 -std=gnu++11 -I../vendor -I../src -Wall
+#  Every object depends on every header. Crude, and right: without this,
+#  changing LS4_FIRMWARE_VERSION from 40 to 100 left proto_test reporting 40
+#  and passing, because nothing said proto_test.o depends on ls4_proto.h. A
+#  test that cannot see a change is worse than no test.
+HDRS = $(wildcard ../src/*.h) $(wildcard ../vendor/*.h)
+
 COMMON = sp0256.o sp0256_al2.o sp0256_rom.o sp0256_speak.o
 OBJS = $(COMMON) render_wav.o
 OBJS2 = $(COMMON) ls4_proto.o allophone_map.o lambdadrum.o ls4_rtc.o ls4_serial.o ls4_serial_mode.o ls4_leds.o rom_emu.o nrl.o cpc_stream.o
 OBJS3 = $(COMMON) ls4_proto.o allophone_map.o lambdadrum.o ls4_rtc.o ls4_serial.o ls4_serial_mode.o ls4_leds.o rom_emu.o nrl.o drum_demo.o
 
 all: render_wav cpc_stream allo2dec drum_demo proto_test second_utterance say_rules sayspo_test hold_test
+
+#  An explicit extra prerequisite. A pattern rule with no recipe does NOT
+#  add prerequisites to existing explicit rules, which is why the first
+#  attempt at this still reported the old version.
+$(sort $(COMMON) $(OBJS) $(OBJS2) $(OBJS3) say_rules.o second_utterance.o \
+       proto_test.o sayspo_test.o hold_test.o allo2dec.o): $(HDRS)
+
 
 render_wav: $(OBJS)
 	$(CXX) -o $@ $(OBJS)
@@ -59,4 +72,4 @@ allo2dec: allo2dec.o allophone_map.o
 	$(CC) -o $@ allo2dec.o allophone_map.o
 cpc_stream.o: cpc_stream.c ; $(CC) $(CFLAGS) -c -o $@ $<
 
-clean: ; rm -f say_rules say_rules.o nrl.o second_utterance second_utterance.o hold_test hold_test.o $(COMMON) render_wav.o cpc_stream.o ls4_proto.o allophone_map.o lambdadrum.o ls4_rtc.o ls4_serial.o ls4_serial_mode.o ls4_leds.o rom_emu.o allo2dec.o drum_demo.o render_wav cpc_stream allo2dec drum_demo drum_demo
+clean: ; rm -f proto_test proto_test.o sayspo_test sayspo_test.o say_rules say_rules.o nrl.o second_utterance second_utterance.o hold_test hold_test.o $(COMMON) render_wav.o cpc_stream.o ls4_proto.o allophone_map.o lambdadrum.o ls4_rtc.o ls4_serial.o ls4_serial_mode.o ls4_leds.o rom_emu.o allo2dec.o drum_demo.o render_wav cpc_stream allo2dec drum_demo drum_demo

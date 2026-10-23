@@ -4,4 +4,5 @@
 void greet_start(void);   /* arms it; nothing is spoken from here */
 void greet_tick(void);    /* call from the main loop until greet_busy() is 0 */
 int  greet_busy(void);
+void greet_chime(void);  /* the chime alone -- |PCMTEST, &C2 */
 #endif

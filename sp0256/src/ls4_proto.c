@@ -263,6 +263,10 @@ static uint8_t get_buf[4];
  *  &C7 keeps the old mechanism. It answers one read with one value and has no
  *  sequence to lose, and the FIFO is filled with copies of that value, so it
  *  cannot starve either.  */
+/*  Weak, because only the firmware has PCM hardware; the host builds link
+    against this empty one. */
+__attribute__((weak)) void ls4_pcm_test(void) { }
+
 static void getter(uint8_t v)
 {
     get_value = v;
@@ -764,6 +768,12 @@ void ls4_proto_write(uint8_t b)
         case 0xC9: getter(LS4_FIRMWARE_VERSION);   return;
 
         /* Clock. The getters answer through the same 255-sync handshake. */
+        /*  &C2: play the card's own synthesised chime, which exercises the
+            PCM path with no DECtalk in it and nothing in the sample store.
+            LS3.ROM's |PCMTEST sends this byte, and this card had no case for
+            it -- so implementing it gives our |PCMTEST something to call and
+            stops theirs doing nothing or resetting the card. */
+        case 0xC2: ls4_pcm_test(); return;
         case 0xDD: speak_buffered(); say_rtc(ls4_rtc_say_time); return;
         case 0xDC: speak_buffered(); say_rtc(ls4_rtc_say_date); return;
         case 0xD1: speak_buffered(); say_rtc(ls4_rtc_say_temp); return;

@@ -81,7 +81,7 @@ static int   st = G_IDLE;
 static int   line;
 static uint32_t gong_n;
 
-void greet_start(void)
+static void prepare(void)
 {
     for (int i = 0; i < 256; i++)
         sine[i] = (int16_t)(32767.0f * sinf(2.0f * (float)M_PI * (i + 0.5f) / 256.0f));
@@ -89,8 +89,30 @@ void greet_start(void)
         phase[k] = 0;
         inc[k] = (uint32_t)((double)GONG_F0 * par_f[k] * 4294967296.0 / RATE);
     }
-    st = G_SAY; line = 0; gong_n = 0;
+    gong_n = 0;
 }
+
+void greet_start(void)
+{
+    prepare();
+    st = G_SAY; line = 0;
+}
+
+/*  The chime on its own, which is what |PCMTEST wants: the PCM path end to
+    end, with no DECtalk in it and nothing uploaded to the sample store.
+    LambdaSpeak 3 played a recorded clip here -- 13191 samples of PROGMEM on
+    a 64 KB part -- and those are TFM's, so this card synthesises instead. */
+void greet_chime(void)
+{
+    prepare();
+    st = G_GONG;
+}
+
+/*  &C2. The firmware side of |PCMTEST, and of LS3.ROM's |PCMTEST, which sent
+    this byte to a card that had no case for it -- the "does nothing or
+    resets" Mike found. ls4_proto declares it weak so the host build, which
+    has no PCM hardware, links without it. */
+void ls4_pcm_test(void) { greet_chime(); }
 
 /* One DECtalk line per call, and only when the queue will take it, so a
  * full queue costs a tick rather than a stall. */

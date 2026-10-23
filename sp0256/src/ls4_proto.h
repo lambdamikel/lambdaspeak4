@@ -79,8 +79,20 @@ typedef enum {
 #define LS4_CB_VOLUME       0xA0   /* &Ax  14 levels, default 13         */
 #define LS4_CB_VOICE        0xB0   /* &Bx  8 voices, default Perfect Paul*/
 
-/* Reported by &C9. */
-#define LS4_FIRMWARE_VERSION 40
+/*  Reported by &C9.
+ *
+ *  100, and deliberately not 40. LambdaSpeak 3's firmware reports 54 -- a
+ *  revision counter, 54 revisions of it (lambdaspeak.c:100) -- while 40 was
+ *  meant to read as "4.0", the generation. Two different schemes, and ours
+ *  was the SMALLER number, so any program testing `version >= 54` rejected
+ *  this card. 100 sits clear of anything that counter will reach and is
+ *  obviously not an LS3 revision; |LSINFO prints "firmware 4.0" for people,
+ *  so the byte does not have to carry the meaning as well. */
+#define LS4_FIRMWARE_VERSION 100
+
+/* &C2: play the card's synthesised chime. Weak in ls4_proto.c, so the host
+   builds link; the firmware provides the real one in greet.c. */
+void       ls4_pcm_test(void);
 
 void       ls4_proto_reset(void);
 
