@@ -298,6 +298,7 @@ still busy.
 ### The ROM loader
 
 ```
+tools/romloader.sh [port]        # checks tkinter and pyserial first, then starts it
 python3 tools/romloader.py [port]
 ```
 
