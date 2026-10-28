@@ -83,17 +83,9 @@ end)
 
 -- Typed in, one line per step, with room between them for the ROM to run.
 STEPS = {
-  { 300, '|DECTALK{ENTER}' },
-  -- |SAY three times over. Only the FIRST was ever tested here, and on real
-  -- hardware the second one kills the CPC -- while |BIGCLOCK speaks and draws
-  -- from the same ROM with no trouble. Everything that fails goes through
-  -- sendstr; everything that works does not.
-  { 360, '|SAY,"ONE"{ENTER}' },
-  { 430, '|SAY,"TWO"{ENTER}' },
-  { 500, '|SAY,"THREE"{ENTER}' },
-  { 570, 'a$="FOUR"{ENTER}' },
-  { 640, '|SAY,a${ENTER}' },
-  { 710, '|SPO,"FIVE"{ENTER}' },
+  -- NO v%=0 first: does @ on a never-used variable fail?
+  { 320, '|VERSION,@zz%{ENTER}' },
+  { 420, 'OUT &FBEE,&F0:OUT &FBEE,zz%{ENTER}' },
 }
 
 F = 0
@@ -102,7 +94,7 @@ NOTIFY = emu.add_machine_frame_notifier(function()
   for _, s in ipairs(STEPS) do
     if F == s[1] then NK:post_coded(s[2]) end
   end
-  if F == 820 then
+  if F == 760 then
     io.write("=== what the ROM put on the bus\n")
     for _, l in ipairs(log) do io.write("===   " .. l .. "\n") end
     if #log == 0 then io.write("===   NOTHING -- no write to &FBEE at all\n") end

@@ -25,5 +25,5 @@ need MAME mame
 
 exec env -u WAYLAND_DISPLAY GDK_BACKEND=x11 xvfb-run -a \
   "$MAME" -rompath "$CPCROMS" -video none -sound none \
-  cpc6128 -exp rom -rom1 roms/LSAI.ROM \
+  ${MACH:-cpc6128} -exp rom -rom1 roms/LSAI.ROM \
   -autoboot_script emu/romtest.lua

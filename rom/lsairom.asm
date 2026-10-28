@@ -114,6 +114,7 @@ CLKCOL          equ 7
     jp r_midiser
     jp r_midioff
 
+    jp r_hit
     jp r_drum
     jp r_drumhz
     jp r_drumold
@@ -151,7 +152,7 @@ names:
 
     db "DECTAL","K"+#80
     db "SSA","1"+#80
-    db "DKTRONIC","S"+#80
+    db "D","K"+#80
     db "EMUSSA","1"+#80
     db "EMUD","K"+#80
 
@@ -183,6 +184,7 @@ names:
     db "MIDISE","R"+#80
     db "MIDIOF","F"+#80
 
+    db "HI","T"+#80
     db "DRU","M"+#80
     db "DRUMH","Z"+#80
     db "DRUMOL","D"+#80
@@ -524,8 +526,15 @@ r_voice:      ld e,#B0 : jp oneval
 r_rate:       ld e,#90 : jp oneval
 r_flushdelay: ld e,#80 : jp oneval
 
-;; One getter into one @var%.
+;; One getter, E = the command byte.
+;;
+;; With a parameter it stores into that @var%. With NO parameter it prints the
+;; value instead, which is what makes these testable from the keyboard -- and
+;; is how most people will want to use them anyway. |VERSION on its own used
+;; to answer "Bad parameter count."
 onegetter:
+    or a                        ; A = how many parameters we were given
+    jr z,get_show
     ld c,1
     call needc
     push de
@@ -537,10 +546,166 @@ onegetter:
     ld a,e
     call getter
     jp storea
+get_show:
+    ld a,e
+    call getter
+    call putdec
+    ld a,13 : call TXT_OUTPUT
+    ld a,10 : jp  TXT_OUTPUT
+
+;; A = 0..255, printed without leading zeros.
+putdec:
+    ld h,0
+    ld l,a
+    ld e,100
+    call pd_digit
+    ld e,10
+    call pd_digit
+    ld a,l
+    add a,'0'
+    jp TXT_OUTPUT
+;; L = what is left, E = the place value. Prints the digit if it is not a
+;; leading zero.
+pd_digit:
+    ld d,0
+    ld a,l
+    ld c,0
+pd_sub:
+    cp e
+    jr c,pd_done
+    sub e
+    inc c
+    jr pd_sub
+pd_done:
+    ld l,a
+    ld a,c
+    or a
+    jr nz,pd_print
+    ld a,h                      ; still leading? then print nothing
+    or a
+    ret z
+    xor a
+pd_print:
+    ld h,1                      ; a digit has been printed
+    add a,'0'
+    jp TXT_OUTPUT
 
 r_version: ld e,#C9 : jp onegetter
-r_mode:    ld e,#CF : jp onegetter
 r_temp:    ld e,#D2 : jp onegetter
+
+;; |MODE -- with @var% it stores the number, with nothing it says which mode
+;; the card is in and what the LED bar is showing for it.
+;;
+;; The bar is five lights, "EPS SPO AM DK SSA1", tabulated the same way on
+;; LambdaSpeak 3 so it reads identically on both boards. Worth printing,
+;; because the bar is the only thing the card says about itself without being
+;; asked, and nothing until now told you how to read it.
+r_mode:
+    or a
+    jr nz,mode_var
+    ld a,#CF
+    call getter
+    and #0F
+    cp 13
+    jr c,mode_known
+    ld a,12
+mode_known:
+    ld e,a
+    push de
+    ld hl,modetext
+    call puts
+    pop de
+    ld a,e
+    push de
+    call putdec
+    ld hl,modesep
+    call puts
+    pop de
+    ;; HL = the name, which is twelve bytes a row with the LED code behind it
+    ld h,0
+    ld l,e
+    add hl,hl                   ; x2
+    add hl,hl                   ; x4
+    ld d,h : ld e,l             ; keep x4
+    add hl,hl                   ; x8
+    add hl,de                   ; x12
+    ld de,modenames
+    add hl,de
+    call puts                   ; the name is zero-terminated inside its row
+    ld hl,ledsep
+    call puts
+    ;; and the five LED bits, which sit at the end of the same row
+    jp mode_leds_show
+mode_var:
+    ld e,#CF
+    jp onegetter
+
+;; The row for the mode is 12 bytes: up to 11 characters, a zero, and the LED
+;; pattern in the twelfth. Recompute the row rather than keep it in a register
+;; across the firmware calls above.
+mode_leds_show:
+    ld a,#CF
+    call getter
+    and #0F
+    cp 13
+    jr c,mls_ok
+    ld a,12
+mls_ok:
+    ld h,0
+    ld l,a
+    add hl,hl
+    add hl,hl
+    ld d,h : ld e,l
+    add hl,hl
+    add hl,de
+    ld de,modenames + 11
+    add hl,de
+    ld a,(hl)
+    ld b,5                      ; five lights, high bit first
+    ld c,a
+mls_bit:
+    ld a,c
+    and #10
+    jr z,mls_zero
+    ld a,'1'
+    jr mls_put
+mls_zero:
+    ld a,'0'
+mls_put:
+    push bc
+    call TXT_OUTPUT
+    pop bc
+    sla c
+    dec b
+    jr nz,mls_bit
+    ld hl,ledtail
+    jp puts
+
+modetext:  db "mode ",0
+modesep:   db ": ",0
+;; Two lines, because MODE 1 is forty columns and
+;;     mode 11: DECtalk   LED bar 10000  (EPS SPO AM DK SSA1)
+;; is fifty-four. The first line is at most 31 -- "mode " plus two digits,
+;; the longest name at eleven, and " LED " plus five bits.
+ledsep:    db "  LED ",0
+ledtail:   db 13,10,"(EPS SPO AM DK SSA1)",13,10,0
+
+;; Twelve bytes a row: the name, a zero, and the bar pattern. The order is the
+;; order &CF reports, which is the order of the firmware's own mode enum.
+modenames:
+    db "SSA-1 SP0",0,0,     #09
+    db "DK SP0",0,0,0,0,0,  #0A
+    db "SSA-1 emu",0,0,     #11
+    db "DK emu",0,0,0,0,0,  #12
+    db "Amdrum",0,0,0,0,0,  #04
+    db "LambdaDrum",0,      #0F
+    db "MIDI",0,0,0,0,0,0,0,#10
+    db "drum arm",0,0,0,     #10   ; 11 characters left no room for the zero
+    db "serial",0,0,0,0,0,  #00
+    db "echo",0,0,0,0,0,0,0,#10
+    db "LED",0,0,0,0,0,0,0,0,#10
+    db "DECtalk",0,0,0,0,   #10
+    db "Epson",0,0,0,0,0,0, #13
 
 ;; ------------------------------------------------------------------- clock
 
@@ -616,45 +781,91 @@ r_setdate:
 ;; The MP3 module hangs off the UART, so these all go through serial mode and
 ;; its own command escape.
 
-;; Enter serial mode, send &FF then the command byte in A, and stay there.
-sercmd:
-    push af
-    ld a,#F1
-    call send
-    ld a,#FF
-    call send
-    pop af
+;; The MP3 module hangs off the UART and speaks the DFPlayer protocol, so a
+;; command is an eight-byte frame and not a byte. The first version of these
+;; was written from memory of that protocol and was wrong twice over: it sent
+;; bare command bytes, and it sent them after &FF, which inside serial mode
+;; introduces a SERIAL-MODE command. `&FF 11` sets the receive cursor. Nothing
+;; ever reached the module, which is why |MP3 did not play.
+;;
+;; The frame is the one the firmware's own ls4_serial_mp3_cmd() sends, which
+;; works: 7E FF 06 cmd 00 hi lo EF, no checksum, at 9600 8N1. And the byte for
+;; setting the rate is 30, not the 10 used before -- 10 is monitor mode.
+
+;; Enter serial mode and put the line at 9600, which is the module's rate.
+;; Done every time, because |MIDISER leaves it at 31250.
+mp3open:
+    ld a,#F1 : call send        ; serial mode
+    ld a,#FF : call send
+    ld a,16  : call send        ; DIRECT mode. Without this the bytes only
+                                ; accumulate in the card's buffer and never
+                                ; reach the UART -- buffered is the default,
+                                ; and it is why the frame was silent even once
+                                ; it was the right frame.
+    ld a,#FF : call send
+    ld a,30  : call send        ; set baud...
+    ld a,2   : jp send          ; ...index 2 is 9600
+
+;; A = the DFPlayer command, E = its parameter. Plain bytes, so they go out of
+;; the UART rather than being read as serial-mode commands.
+mp3frame:
+    ld d,a
+    ld a,#7E : call mp3byte
+    ld a,#FF : call mp3byte     ; this one needs doubling -- see below
+    ld a,#06 : call mp3byte
+    ld a,d   : call mp3byte     ; the command
+    ld a,#00 : call mp3byte     ; no feedback
+    ld a,#00 : call mp3byte     ; parameter, high
+    ld a,e   : call mp3byte     ; parameter, low
+    ld a,#EF : jp  mp3byte
+
+;; One byte of payload inside serial mode.
+;;
+;; &FF is the ESCAPE in there, so a literal 255 has to be written twice. The
+;; DFPlayer frame's second byte is &FF, so sending it once meant the card read
+;; it as an escape and then obeyed the &06 behind it as serial-mode command 6,
+;; "clear the buffer". The module got &7E and a mangled remnant, and |MP3 was
+;; silent with a frame that looked perfectly right on the bus.
+mp3byte:
+    cp #FF
+    jr nz,mp3b_one
+    call send                   ; the escape; A survives an OUT
+mp3b_one:
     jp send
 
+;; |MP3,track
 r_mp3:
     ld c,1
     call needc
-    ld a,#F1 : call send
-    ld a,#FF : call send
-    ld a,#11 : call send        ; play a track
-    ld a,(ix+0) : jp send
+    ld e,(ix+0)
+    call mp3open
+    ld a,3                      ; DFPlayer 03: play this track
+    jp mp3frame
 
-r_mp3stop:  ld a,#16 : jp sercmd
-r_mp3pause: ld a,#0E : jp sercmd
-r_mp3next:  ld a,#01 : jp sercmd
-r_mp3prev:  ld a,#02 : jp sercmd
+r_mp3stop:  call mp3open : ld e,0 : ld a,#16 : jp mp3frame
+r_mp3pause: call mp3open : ld e,0 : ld a,#0E : jp mp3frame
+r_mp3next:  call mp3open : ld e,0 : ld a,#01 : jp mp3frame
+r_mp3prev:  call mp3open : ld e,0 : ld a,#02 : jp mp3frame
 
+;; |MP3VOL,n -- 0 to 30.
 r_mp3vol:
     ld c,1
     call needc
-    ld a,#F1 : call send
-    ld a,#FF : call send
-    ld a,#06 : call send        ; set volume
-    ld a,(ix+0) : jp send
+    ld e,(ix+0)
+    call mp3open
+    ld a,6                      ; DFPlayer 06: volume
+    jp mp3frame
 
-;; |SERIAL,baudindex -- raw passthrough at the given rate. 6 is 31250.
+;; |SERIAL,baudindex -- the line at one of the sixteen rates. 2 is 9600,
+;; 6 is 31250. Command 30 sets it; 10 would have been monitor mode.
 r_serial:
     ld c,1
     call needc
+    ld e,(ix+0)
     ld a,#F1 : call send
     ld a,#FF : call send
-    ld a,#10 : call send        ; set the line
-    ld a,(ix+0) : jp send
+    ld a,30  : call send
+    ld a,e   : jp send
 
 ;; -------------------------------------------------------------------- MIDI
 
@@ -666,10 +877,12 @@ r_midi:
 
 ;; |MIDISER -- LS3's serial MIDI: serial mode at baud index 6, 31250.
 r_midiser:
-    ld a,#F1 : call send
+    ld a,#F1 : call send        ; serial mode
     ld a,#FF : call send
-    ld a,#10 : call send
-    ld a,6   : jp send
+    ld a,16  : call send        ; direct, so notes go out as they are written
+    ld a,#FF : call send
+    ld a,30  : call send        ; set baud -- 30, not the 10 of monitor mode
+    ld a,6   : jp send          ; index 6 is 31250, MIDI
 
 ;; |MIDIOFF -- the only way out of either. A bare &FF goes OUT OF THE WIRE as
 ;; MIDI System Reset rather than resetting the card, so it has to be &FF 20 --
@@ -680,6 +893,38 @@ r_midioff:
     ld a,#20 : jp send
 
 ;; ------------------------------------------------------------------ rhythm
+
+;; |HIT,channel,a,b,c -- fire one drum.
+;;
+;; A hit is FOUR parameters and every one is preceded by a 0. That separator
+;; is what lets a parameter hold any value 1..255 without colliding with the
+;; control bytes, and it is why no parameter may be 0 -- reproduced from
+;; LambdaSpeak 3 exactly, so the same kits and the same programs work.
+;;
+;; What the three after the channel mean depends on the mode the card is in:
+;;
+;;   |DRUMOLD / |DRUMHZ   start page, number of pages, speed
+;;   |DRUM (note mode)    sample (1-based), note, velocity (1..255)
+;;
+;; Channel 8 is special in the four-channel modes: it fires an SP0256
+;; allophone instead of a voice, the allophone being the second parameter.
+;; Note mode has eight real voices, so there 8 is just voice 8.
+;;
+;; Channel 255 is NOT offered. On the wire it means "leave the mode", and the
+;; card implements that by calling its own reset -- which deselects the ROM
+;; this code is running from. Use |RESET instead, which goes back to the
+;; power-up mode without pulling the rug out.
+r_hit:
+    ld c,4
+    call needc
+    ld a,0      : call send     ; the separator before every parameter
+    ld a,(ix+6) : call send     ; channel        (the first parameter)
+    ld a,0      : call send
+    ld a,(ix+4) : call send
+    ld a,0      : call send
+    ld a,(ix+2) : call send
+    ld a,0      : call send
+    ld a,(ix+0) : jp  send      ; the fourth completes it and it fires
 
 ;; |DRUM,voices   -- &C1 + a voice count, note and velocity.
 r_drum:
@@ -700,7 +945,12 @@ r_drumold:
     ld c,1
     call needc
     ld a,(ix+0)
-    and 3
+    or a
+    jr nz,dro_ok
+    inc a                       ; 0 channels is not a thing; treat it as 1
+dro_ok:
+    dec a                       ; &FA is ONE channel, so 1..4 -> &FA..&FD.
+    and 3                       ; It read 2 as &FC, which is three channels.
     add a,#FA
     jp send
 
@@ -1058,9 +1308,35 @@ infotext:
 
 ;; -------------------------------------------------------------------- card
 
+;; |RESET -- back to the power-up mode, and NOT a &FF.
+;;
+;; A real &FF cannot be issued from this ROM at all. ls4_proto_reset() ends
+;; with ld_rom_select(ROM_NUM_NONE), so the card stops serving the very ROM
+;; the Z80 is executing from, and the next instruction fetch gets nothing.
+;; After that the card will not answer for that ROM number again until the
+;; CPC's next boot ROM walk, so there is nowhere safe to return to either.
+;; That is what made |RESET behave differently every time: garbage, a crash a
+;; moment later, or a BASIC error like "Operand missing" when the corruption
+;; landed in BASIC's state rather than in the code.
+;;
+;; So this sends &E2 -- the authentic SSA-1, which is the card's power-up mode
+;; -- which is what anyone typing |RESET actually wants: put it back how it
+;; started. It resets the mode, the text buffer and the allophone buffer,
+;; because entering a mode does all three. It does not touch the ROM slots,
+;; the sample store or the settings.
+;;
+;; The one thing it cannot do is escape serial mode, because the way out is
+;; &FF 20 and a bare &FF outside serial mode is the reset that unplugs us.
+;; |MIDIOFF is the command for that, and it says so below.
 r_reset:
-    ld a,#FF
-    jp send
+    ld a,#E2
+    call send
+    ld hl,msg_reset
+    jp puts
+
+msg_reset:
+    db "Back to SSA-1 SP0, the power-up mode.",13,10
+    db "In serial mode use |MIDIOFF first.",13,10,0
 
 r_led:
     ld c,1
@@ -1088,9 +1364,11 @@ page:
 helptext:
     db "LambdaSpeak AI ROM 1.0",13,10,13,10
     db "speech   |SAY,s  |SPO,s  |SAYK,s  |PHON,s  |FLUSH  |STOP",13,10
-    db "modes    |DECTALK |SSA1 |DKTRONICS |EMUSSA1 |EMUDK",13,10
+    db "modes    |DECTALK |SSA1 |DK |EMUSSA1 |EMUDK",13,10
     db "set      |VOLUME,n |VOICE,n |RATE,n |FLUSHDELAY,n",13,10
     db "read     |VERSION,@v% |MODE,@m% |TEMP,@t%",13,10
+    db "         (@ needs the variable to exist: v%=0 first;",13,10
+    db "          or call them bare and they print)",13,10
     db "clock    |SAYTIME |SAYDATE |SAYTEMP",13,10
     db "         |TIME,@h%,@m%,@s%   |DATE,@y%,@m%,@d%,@w%",13,10
     db "         |SETTIME,h,m,s      |SETDATE,y,m,d,w",13,10
@@ -1098,11 +1376,13 @@ helptext:
     db "         |MP3VOL,n |SERIAL,baud",13,10
     db "midi     |MIDI  |MIDISER  |MIDIOFF",13,10
     db "rhythm   |DRUM,v |DRUMHZ,v |DRUMOLD,c |AMDRUM",13,10
+    db "         |HIT,ch,a,b,c  fires one drum",13,10
     db "pcm      |PCMUP,p,n,a |PCMPLAY,p,n,a |PCMGET,p,n,a",13,10
     db "         |PCMERASE |PCMTEST",13,10
     db "rom      |ROMUP,slot,addr |ROMNUM,slot,number",13,10
     db "clock+   |BIGCLOCK   info |LSINFO",13,10
-    db "other    |RESET |LED,n |ECHO |LSAIHELP (or |LSHELP)",13,10,0
+    db "other    |RESET (to power-up mode) |LED,n |ECHO",13,10
+    db "         |LSAIHELP (or |LSHELP)  |LSINFO",13,10,0
 
     include "bigfont.inc"
 
