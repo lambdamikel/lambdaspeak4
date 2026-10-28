@@ -374,7 +374,30 @@ static void drum_fire(void)
 static int drum_write(uint8_t b)
 {
     if (b == 0) { drum_last_was_zero = 1; return 1; }
-    if (!drum_last_was_zero) return 1;            /* stray byte, as LS3 does */
+    if (!drum_last_was_zero) {
+        /*  A byte with no 0 in front of it cannot be a parameter, so LS3
+            discarded it. Here the mode selectors are let through instead,
+            because otherwise there is no way to change drum mode at all:
+            every byte is a parameter, &C0 and &C1 included, and the one
+            documented escape -- channel 255 -- calls ls4_proto_reset(),
+            which deselects a card-served ROM and takes the CPC with it.
+            
+            That is why HIT.BAS could only ever use one drum mode per CPC
+            reset: the first selector worked and every later one vanished, so
+            |DRUMHZ's page/pages/rate kept being read as note mode's
+            sample/note/velocity -- note 6 against root 60, four and a half
+            octaves down, which is the faint rumble Mike heard.
+            
+            Discarding these was never useful: well-behaved software does not
+            send a stray byte, so nothing that worked before can notice. */
+        if (b == LS4_CB_DRUM_HZ || b == LS4_CB_DRUM_NOTE ||
+            (b >= LS4_CB_DRUM_LEGACY && b <= LS4_CB_DRUM_LEGACY + 3) ||
+            b == LS4_CB_SSA1_SP0 || b == LS4_CB_DK_SP0 ||
+            b == LS4_CB_SSA1_EMU || b == LS4_CB_DK_EMU ||
+            b == LS4_CB_DECTALK)
+            return 0;                             /* let the dispatch have it */
+        return 1;                                 /* stray byte, as LS3 does */
+    }
 
     if (drum_n == 0) {
         /* Only a real channel, the SP0256 escape or the exit code is taken;
@@ -548,6 +571,28 @@ void ls4_proto_tick(uint32_t ms)
 
 static void enter(ls4_mode_t m)
 {
+    /*  Selecting a speech mode has to GIVE you a working one.
+     *
+     *  This used to set the mode and the LED pattern and nothing else. So a
+     *  card whose speech path had been left wedged -- by an Amdrum session, a
+     *  drum kit, an aborted utterance -- stayed silent through |SSA1 and
+     *  through |RESET, and only a power cycle brought it back. Mike hit that
+     *  repeatedly with the vector head and with |SPO: "switching back to SSA1
+     *  or RESET does not always bring back speech".
+     *
+     *  ls4_proto_reset() has always done this much. The trouble is that it
+     *  also calls ld_rom_select(ROM_NUM_NONE), which unplugs the ROM a
+     *  card-served RSX is executing from -- so a ROM cannot ask for it, and
+     *  |RESET sends &E2 instead. That made the one path a ROM can take the
+     *  one path that did not recover anything.
+     *
+     *  Stopping the drum voices matters as much as the core: a voice left
+     *  running holds the mixer busy, and `mode` alone says nothing about it. */
+    if (m == LS4_MODE_SSA1_SP0 || m == LS4_MODE_DK_SP0 ||
+        m == LS4_MODE_SSA1_EMU || m == LS4_MODE_DK_EMU) {
+        ld_stop_all();
+        sp0256_speak_init();
+    }
     mode = m;
     ls4_leds_mode(mode_leds(m));
 }
