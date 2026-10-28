@@ -131,6 +131,7 @@ CLKCOL          equ 7
 
     jp r_reset
     jp r_led
+    jp r_busled
     jp r_echo
     jp r_bigclock
     jp r_lsinfo
@@ -201,6 +202,7 @@ names:
 
     db "RESE","T"+#80
     db "LE","D"+#80
+    db "BUSLE","D"+#80
     db "ECH","O"+#80
     db "BIGCLOC","K"+#80
     db "LSINF","O"+#80
@@ -1388,6 +1390,18 @@ r_led:
     ld a,#F0 : call send
     ld a,(ix+0) : jp send
 
+;; |BUSLED,n -- the card's two bus activity LEDs. 0 off, anything else on.
+;;
+;; D4 and D5 blink on every bus cycle the card matches, and a running CPC
+;; matches constantly, so they flicker the whole time the machine is on. Handy
+;; while bringing the bus up, a distraction on video. |RESET does not bring
+;; them back -- only a power cycle does -- which is deliberate: see cpc_bus.c.
+r_busled:
+    ld c,1
+    call needc
+    ld a,#C5 : call send
+    ld a,(ix+0) : jp send
+
 r_echo:
     ld a,#C4
     jp send
@@ -1426,6 +1440,7 @@ helptext:
     db "rom      |ROMUP,slot,addr |ROMNUM,slot,number",13,10
     db "clock+   |BIGCLOCK   info |LSINFO",13,10
     db "other    |RESET (to power-up mode) |LED,n |ECHO",13,10
+    db "         |BUSLED,n turns the bus activity LEDs off (0) and on",13,10
     db "         |LSAIHELP (or |LSHELP)  |LSINFO",13,10,0
 
     include "bigfont.inc"

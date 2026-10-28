@@ -142,6 +142,20 @@ static uint32_t write_count;
 
 static uint32_t act_until;
 
+/*  Whether those two get driven at all.
+ *
+ *  Blinking on every matched cycle is the right default while the bus is
+ *  being brought up, and the wrong one everywhere else: a running CPC touches
+ *  &FBEE constantly -- the firmware's own status reads included -- so D4 and
+ *  D5 flicker continuously, which is a distraction on video and a nuisance on
+ *  a desk at night. &C5 00 turns them off, &C5 01 brings them back.
+ *
+ *  Deliberately NOT restored by |RESET. This is a preference about the card's
+ *  own indicators rather than protocol state, and a demo that resets the card
+ *  between pieces should not have the flicker come back each time. A power
+ *  cycle is what restores the default. */
+static bool act_enabled = true;
+
 /* Idle is the pin as an INPUT, not a low output. D4 and D5 sit anti-parallel
  * across GP45 -- +3V3 through R35 into D4's cathode on one side, D5's anode
  * out through R36 to ground on the other -- so low lights READ, high lights
@@ -157,9 +171,20 @@ static void act_off(void)
 
 static void act_blip(bool write)
 {
+    if (!act_enabled) return;
     gpio_put(CPC_ACT_PIN, write);
     gpio_set_dir(CPC_ACT_PIN, GPIO_OUT);
     act_until = to_ms_since_boot(get_absolute_time()) + ACT_MS;
+}
+
+/*  The strong half of ls4_proto.c's weak hook; see there. Turning them off
+    drives the pin back to hi-Z at once, because a blip that was in flight
+    would otherwise leave whichever LED it had lit on until it timed out --
+    or for good, if the timeout is what we just stopped running. */
+void ls4_act_leds(int on)
+{
+    act_enabled = on != 0;
+    if (!act_enabled) act_off();
 }
 
 void cpc_bus_act_tick(void)

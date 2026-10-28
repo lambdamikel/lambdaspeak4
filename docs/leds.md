@@ -81,6 +81,22 @@ later one. For an activity light that is invisible.
 that has never met real silicon, and "is the card seeing anything at all?" is
 the first question these answer.
 
+### Turning them off
+
+`&C5` + one byte, `0` off and anything else on; `|BUSLED,0` from the ROM.
+
+Worth having because the answer they give is the same one all the time once
+the bus works. A running CPC touches `&FBEE` continuously — detection polls,
+status reads, the firmware's own handshakes — so the pair flickers for as long
+as the machine is on, which is a distraction on video and a nuisance on a desk
+at night. The LED bar still shows the mode, so nothing is lost by it.
+
+Off means the pin is left as an input, so both are genuinely dark rather than
+dim. **`|RESET` does not bring them back** — this is a preference about the
+card's own indicators, not protocol state, and a demo that resets the card
+between pieces should not get the flicker back each time. A power cycle
+restores the default, which is on.
+
 ## The output port
 
 The bottom **eight** segments are also a general-purpose 8-bit output port.

@@ -7,7 +7,8 @@ and without guessing.
 
 Taken from `LambdaSpeak3/cpc/tfm/LS3.ROM`, 2026-10-22, with the vector head
 repo's `tools/dz80.py`. Our side is every `LS4_CB_*` in `ls4_proto.h` plus
-every literal `case 0x..:` in `ls4_proto.c`: 56 bytes in all.
+every literal `case 0x..:` in `ls4_proto.c`: 56 bytes at the time of writing,
+57 since `#C5`.
 
 ## The &E8-&EF block, where we diverge
 
@@ -58,6 +59,18 @@ unclaimed byte next to two parameter-taking ones would look like.
 
 `|LSINIT` and `|LSINIC` send `#01`, a single byte that in the SP0256 modes is
 allophone 1, not a command at all.
+
+### Since this snapshot
+
+The table above is as of 2026-10-22 and two entries have moved on:
+
+- `#C2` **is** a command here now. `|PCMTEST` was the one Mike missed from
+  LambdaSpeak 3, so it got implemented rather than left unclaimed: it plays
+  the greeting chime.
+- `#C5` is claimed too, and it is ours alone -- LS3 does not send it from any
+  of its 79 RSXs. One parameter byte, `0` off and anything else on, and it
+  turns the two bus activity LEDs off. `|BUSLED,n` in our ROM; see
+  [leds.md](leds.md).
 
 ## Why this argues for our own ROM
 

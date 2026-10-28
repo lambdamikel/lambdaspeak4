@@ -49,9 +49,10 @@ __pycache__/
 # VHLSAI.ROM in the vector head repo while VH.ROM stays out of it.
 !roms/LSAI.ROM
 
-# rasm leaves these beside disk/asm/mplay.asm
+# rasm leaves these beside whatever it assembles -- disk/asm/mplay.asm and
+# rom/lsairom.asm both -- so the symbol file is matched wherever it lands
 disk/asm/MPLAY.bin
-disk/asm/rasmoutput.sym
+rasmoutput.sym
 
 # Written by tools/romloader.py: local paths, so not shared
 roms/known.json

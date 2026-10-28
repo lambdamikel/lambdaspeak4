@@ -33,6 +33,7 @@ typedef enum {
    the clock, serial and EEPROM groups are still missing. */
 #define LS4_CB_RESET      0xFF
 #define LS4_CB_LED        0xF0   /* one byte to the LED bar                */
+#define LS4_CB_ACTLED     0xC5   /* + one byte: the bus activity LEDs      */
 #define LS4_CB_ECHO       0xC4   /* echo-byte mode, from LambdaSpeak FS     */
 #define LS4_CB_HANDSHAKE  0xC7   /* short getters: one command, one read    */
 #define LS4_CB_AMDRUM     0xE3
@@ -93,6 +94,7 @@ typedef enum {
 /* &C2: play the card's synthesised chime. Weak in ls4_proto.c, so the host
    builds link; the firmware provides the real one in greet.c. */
 void       ls4_pcm_test(void);
+void       ls4_act_leds(int on);
 
 void       ls4_proto_reset(void);
 

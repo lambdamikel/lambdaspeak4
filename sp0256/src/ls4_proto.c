@@ -267,6 +267,10 @@ static uint8_t get_buf[4];
     against this empty one. */
 __attribute__((weak)) void ls4_pcm_test(void) { }
 
+/*  Weak for the same reason: the activity LEDs hang off a pin the bus layer
+    owns, and the host tests link this file without it. */
+__attribute__((weak)) void ls4_act_leds(int on) { (void)on; }
+
 static void getter(uint8_t v)
 {
     get_value = v;
@@ -768,6 +772,7 @@ void ls4_proto_write(uint8_t b)
         case 0xDA: ls4_rtc_set_date(param_buf[3], param_buf[2],
                                     param_buf[1], param_buf[0]);              break;
         case 0xD0: ld_rom_set_number(param_buf[0], param_buf[1]);             break;
+        case LS4_CB_ACTLED: ls4_act_leds(param_buf[0] != 0);                 break;
         }
         return;
     }
@@ -912,6 +917,12 @@ void ls4_proto_write(uint8_t b)
             up_test  = 3;
             return;
         case 0xD0: param_want = 2; param_n = 0; param_for = 0xD0; return;
+
+        /*  The bus activity LEDs, on or off. One parameter byte rather than
+            two command bytes, so it reads the same way as |LED does and
+            there is room to grow it into a brightness or a mode later. */
+        case LS4_CB_ACTLED:
+            param_want = 1; param_n = 0; param_for = LS4_CB_ACTLED; return;
 
         /* Echo-byte mode, from LambdaSpeak FS: every byte from here on goes
            to the LED bar, which in a DIL socket is an eight-bit output port.
