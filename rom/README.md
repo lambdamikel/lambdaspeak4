@@ -66,3 +66,16 @@ start itself at every boot. The name has a space in it so it cannot be typed.
 `jr` to the helpers does not reach — the ROM is larger than ±127 bytes — so
 they are called with `jp`. And `OUT (C),A` uses all sixteen bits of BC, so a
 byte counter cannot live there; the block transfers count in DE.
+
+## Reset the CPC after every upload
+
+An uploaded ROM image does **not** take effect on a running CPC. Re-uploading
+`LSAI.ROM` and then typing the RSX again runs the OLD code, silently, with no
+sign that anything is stale.
+
+That cost a round of debugging on 2026-10-28: a getter fix was uploaded, tested
+without a reset, reported as still broken, and chased as a second bug in the
+store path. It was the same bug, in the image still running. The fix had worked.
+
+So: upload, reset, test. The card's `n` report shows the stored image's
+checksum, which tells you what is in flash -- not what the CPC is executing.
