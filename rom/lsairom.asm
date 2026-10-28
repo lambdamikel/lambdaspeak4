@@ -356,8 +356,52 @@ needc:
 getter:
     ld bc,SSA1
     out (c),a
-    ld d,0                      ; the previous byte
-    ld hl,2000                  ; a bound, not a timing loop
+    ;;  Which marker is safe depends on the mode, and getting this wrong is
+    ;;  what made |VERSION,@v% answer 0 from the power-up mode.
+    ;;
+    ;;  The reply is 0, the value, 255, 0 -- but reads before it is ready
+    ;;  return the STATUS, and in the SP0256 modes a status byte can be &FF.
+    ;;  Polling for 255 therefore matched the status on the very first read,
+    ;;  the loop stopped at once, and the "byte before the sentinel" was
+    ;;  still nothing. In the DECtalk mode the status is 32, so the same code
+    ;;  worked there -- which is why this looked fine until it was tried from
+    ;;  a freshly reset card.
+    ;;
+    ;;  So read the status once and choose:
+    ;;    status 0      -- an emulation mode, whose statuses are 00/40/80.
+    ;;                     255 cannot be one, so the sentinel is reliable.
+    ;;    anything else -- an SP0256 mode, 3F/7F/BF/FF. 0 cannot be one, so
+    ;;                     the reply's LEADING zero is reliable instead.
+    ;;  If the reply happens to be ready already, this first read takes its
+    ;;  leading zero and the first branch handles it correctly anyway.
+    in a,(c)
+    or a
+    jr z,get_sentinel
+
+    ;; An SP0256 mode: wait for the leading zero, then take the next byte.
+    ld hl,2000
+get_w0:
+    in a,(c)
+    or a
+    jr z,get_value
+    dec hl
+    ld a,h
+    or l
+    jr nz,get_w0
+    ld a,255                    ; it never started; say so rather than lie
+    ret
+get_value:
+    in a,(c)                    ; the value
+    ld d,a
+    in a,(c)                    ; the 255
+    in a,(c)                    ; and the trailing zero
+    ld a,d
+    ret
+
+    ;; An emulation mode: poll for the sentinel, keeping the byte before it.
+get_sentinel:
+    ld d,0
+    ld hl,2000
 get_poll:
     in a,(c)
     cp 255
@@ -367,7 +411,7 @@ get_poll:
     ld a,h
     or l
     jr nz,get_poll
-    ld a,255                    ; no sentinel: say so rather than lie
+    ld a,255
     ret
 get_done:
     in a,(c)                    ; the trailing zero

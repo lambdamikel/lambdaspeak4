@@ -35,6 +35,13 @@ CLOCK = { [0xD3] = 21, [0xD4] = 34, [0xD5] = 56,
 
 log, reply, text, collecting = {}, {}, {}, nil
 
+-- How many reads return the STATUS before a getter's reply starts. The real
+-- card serves its status until the main loop has the answer ready, and this
+-- stub answering instantly is why it never caught |VERSION returning 0 from
+-- the power-up mode: the ROM's loop was matching &FF, an SP0256-mode status
+-- byte, as the 255 sentinel. Three is enough to make that visible.
+notready = 0
+
 local function note(s) log[#log + 1] = s end
 
 TAPW = IO:install_write_tap(0xFBEE, 0xFBEE, "w", function(offset, data, mask)
@@ -55,6 +62,7 @@ TAPW = IO:install_write_tap(0xFBEE, 0xFBEE, "w", function(offset, data, mask)
     -- ahead of the reader, which is what the real card does now and why the
     -- ROM can read it in Z80 without polling for timing.
     reply = { 0, CLOCK[data], 255, 0 }
+    notready = 3
     note(string.format("getter &%02X -> %d", data, CLOCK[data]))
   elseif data == 0xE8 then collecting = "SPO (&E8) text:"
   elseif data == 0xE9 then collecting = "PHON (&E9) text:"
@@ -75,6 +83,7 @@ end)
 
 TAPR = IO:install_read_tap(0xFBEE, 0xFBEE, "r", function(offset, data, mask)
   if (offset % 256) == PORT then
+    if notready > 0 then notready = notready - 1; return IDLE end
     if #reply > 0 then return table.remove(reply, 1) end
     return IDLE
   end
@@ -83,9 +92,11 @@ end)
 
 -- Typed in, one line per step, with room between them for the ROM to run.
 STEPS = {
-  -- NO v%=0 first: does @ on a never-used variable fail?
-  { 320, '|VERSION,@zz%{ENTER}' },
-  { 420, 'OUT &FBEE,&F0:OUT &FBEE,zz%{ENTER}' },
+  { 300, 'v%=0:t%=0{ENTER}' },
+  { 380, '|VERSION,@v%{ENTER}' },
+  { 460, 'OUT &FBEE,&F0:OUT &FBEE,v%{ENTER}' },
+  { 560, '|TEMP,@t%{ENTER}' },
+  { 640, 'OUT &FBEE,&F0:OUT &FBEE,t%{ENTER}' },
 }
 
 F = 0
@@ -94,7 +105,7 @@ NOTIFY = emu.add_machine_frame_notifier(function()
   for _, s in ipairs(STEPS) do
     if F == s[1] then NK:post_coded(s[2]) end
   end
-  if F == 760 then
+  if F == 740 then
     io.write("=== what the ROM put on the bus\n")
     for _, l in ipairs(log) do io.write("===   " .. l .. "\n") end
     if #log == 0 then io.write("===   NOTHING -- no write to &FBEE at all\n") end
