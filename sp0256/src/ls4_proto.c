@@ -333,6 +333,10 @@ static int         drum_last_was_zero;
 static uint8_t     drum_p[4];      /* channel, startPage, nPages, speed  */
 static int         drum_n;         /* how many of those are filled       */
 
+/* Defined below, next to the other mode machinery; declared here because the
+   drum parser's escape has to be able to leave the mode. */
+static void enter(ls4_mode_t m);
+
 static void drum_enter(drum_kind_t k, unsigned channels)
 {
     drum_kind          = k;
@@ -404,7 +408,17 @@ static int drum_write(uint8_t b)
            anything else leaves the parser waiting, exactly as LS3 does. */
         int escape = (drum_kind != DRUM_NOTE) && (b == 8);
         if (!((b >= 1 && b <= drum_channels) || escape || b == 255)) return 1;
-        if (b == 255) { ld_stop_all(); ls4_proto_reset(); return 1; }
+        /*  Channel 255 means "leave the mode", which is LambdaDrum's escape
+            exactly as &FF 20 is serial mode's. It called the full reset,
+            and that ends with ld_rom_select(ROM_NUM_NONE) -- so the
+            documented way out of drum mode unplugged any card-served ROM
+            that used it, which is why the LSAI ROM could not offer it.
+            
+            Leaving a mode should leave a mode. Entering SSA-1 stops the
+            voices, re-initialises the speech core and restores the power-up
+            mode, which is everything the reset did here bar the one thing
+            that broke the caller. */
+        if (b == 255) { ld_stop_all(); enter(LS4_MODE_SSA1_SP0); return 1; }
     }
 
     drum_p[drum_n++]   = b;
