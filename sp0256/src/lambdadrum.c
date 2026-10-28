@@ -63,6 +63,29 @@ void ld_set_voices(unsigned n)
     n_voices = n;
 }
 
+/*  The persisted sample table. The firmware's store (firmware/drum_store.c)
+    overrides all of these and keeps them in their own flash sector; these
+    weak ones keep the entries in the engine's array and have nothing to save
+    them to, which is what the host harness needs to exercise note mode. */
+__attribute__((weak)) void ld_table_set(unsigned i, const ld_sample_t *s,
+                                        const char *name)
+{
+    (void)name;
+    ld_set_sample(i, s);
+}
+
+__attribute__((weak)) int ld_table_get(unsigned i, ld_sample_t *out)
+{
+    if (i >= LD_MAX_SAMPLES || !out) return 0;
+    *out = samples[i];
+    return samples[i].n_pages != 0;
+}
+
+__attribute__((weak)) const char *ld_table_name(unsigned i) { (void)i; return ""; }
+__attribute__((weak)) int         ld_table_count(void) { return (int)LD_MAX_SAMPLES; }
+__attribute__((weak)) void        ld_table_save(void) { }
+__attribute__((weak)) int         ld_table_load(void) { return 0; }
+
 void ld_set_sample(unsigned i, const ld_sample_t *s)
 {
     if (i < LD_MAX_SAMPLES && s) samples[i] = *s;

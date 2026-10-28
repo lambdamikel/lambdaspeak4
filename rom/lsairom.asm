@@ -125,6 +125,8 @@ CLKCOL          equ 7
     jp r_pcmget
     jp r_pcmerase
     jp r_pcmtest
+    jp r_pcmdef
+    jp r_piano
 
     jp r_romup
     jp r_romnum
@@ -196,6 +198,8 @@ names:
     db "PCMGE","T"+#80
     db "PCMERAS","E"+#80
     db "PCMTES","T"+#80
+    db "PCMDE","F"+#80
+    db "PIAN","O"+#80
 
     db "ROMU","P"+#80
     db "ROMNU","M"+#80
@@ -1013,17 +1017,29 @@ r_amdrum:
 pcmxfer:
     ld c,3
     call needc
+    ;; 127 pages is as many as one call can move. The byte counter has to be
+    ;; DE -- OUT (C),A needs all sixteen bits of BC for the port -- and
+    ;; pages*512 leaves 16 bits at 128, where `sla d` would drop the carry and
+    ;; hand the loop a count of 0: it would then send 65536 bytes while the
+    ;; card waited for 65024. Clamp instead, and a second call moves the rest.
+    ld a,(ix+2)
+    cp 128
+    jr c,px_ok
+    ld a,127
+px_ok:
+    push af                     ; `send` needs BC, so not B; and AF is cheap
     ld a,e
     call send
     ld a,(ix+4) : call send     ; start page   (first parameter)
-    ld a,(ix+2) : call send     ; page count
-    ;; HL = the address, DE = pages * 512. The count cannot live in BC,
-    ;; because OUT (C),A needs BC for the port -- 16 bits of it, B included.
-    ld l,(ix+0) : ld h,(ix+1)
-    ld a,(ix+2)
+    pop af
+    push af
+    call send                   ; page count, as clamped
+    pop af
+    ;; HL = the address, DE = the byte count.
     ld d,a
     ld e,0                      ; DE = pages * 256 ...
     sla d                       ; ... doubled is pages * 512
+    ld l,(ix+0) : ld h,(ix+1)
     ret
 
 ;; |PCMUP,page,pages,addr -- send the bytes.
@@ -1083,6 +1099,159 @@ r_pcmerase:
 r_pcmtest:
     ld a,#C2
     jp send
+
+;; |PCMDEF,sample,page,pages,rate,root -- tell note mode what a sample IS.
+;;
+;; |PCMUP puts bytes in the store and says nothing about them. Note mode needs
+;; more than that: to play a sample at a given note it has to know the rate it
+;; was recorded at and the note it sounds at when played at that rate. Without
+;; those two the card has the data and will not play it.
+;;
+;; Two hits on the wire, because a hit carries four parameters and this needs
+;; five -- channel 9 for where it lives, channel 10 for what it sounds like.
+;; Note mode is entered first, so this is also the one command you need before
+;; |HIT or |PIANO will do anything with a freshly uploaded sample.
+;;
+;;   rate   in Hz/125, as |DRUMHZ takes it: 128 is 16 kHz, 88 is 11 kHz
+;;   root   the MIDI note it sounds at when played at that rate; 60 is C4
+;;
+;; The card writes the definition to its own flash, so it survives a reset and
+;; a power cycle -- define a sample once and |PIANO will find it next time.
+r_pcmdef:
+    ld c,5
+    call needc
+    ld a,#C1 : call send        ; note mode ...
+    ld a,8   : call send        ; ... with all eight voices
+    ld a,0   : call send
+    ld a,9   : call send        ; channel 9: where it lives
+    ld a,0   : call send
+    ld a,(ix+8) : call send     ; sample      (the first parameter)
+    ld a,0   : call send
+    ld a,(ix+6) : call send     ; start page
+    ld a,0   : call send
+    ld a,(ix+4) : call send     ; page count
+    ld a,0   : call send
+    ld a,10  : call send        ; channel 10: what it sounds like
+    ld a,0   : call send
+    ld a,(ix+8) : call send     ; the same sample
+    ld a,0   : call send
+    ld a,(ix+2) : call send     ; native rate / 125
+    ld a,0   : call send
+    ld a,(ix+0) : jp send       ; root note -- and this one commits it
+
+;; |PIANO[,sample] -- a polyphonic PCM keyboard, played from the CPC's own
+;; keys. Defaults to sample 1.
+;;
+;; Note mode already is a polyphonic sampler: eight voices, each hit pitched
+;; to a MIDI note. All that was missing was something to play it, so this is a
+;; keyboard and nothing else -- no new protocol, no new control byte.
+;;
+;; Polyphony comes from the voices sustaining, not from reading several keys at
+;; once. KM READ CHAR hands over one character at a time, but a chord's keys
+;; arrive within a pass or two of this loop -- microseconds apart against a
+;; sample that lasts tenths of a second -- so the notes overlap and you hear
+;; the chord. Reading the key matrix instead would mean tracking which keys
+;; were down last time round, and a ROM has nowhere to keep that.
+;;
+;; The voice is the note modulo eight rather than a round robin, which is also
+;; why no state is needed: a chord's notes land on different voices, and
+;; repeating one note retriggers the voice it already had, which is what
+;; retriggering should do.
+;;
+;; The layout is a tracker's, two octaves:
+;;
+;;     lower octave  Z S X D C V G B H N J M     C4 up to B4
+;;     upper octave  Q 2 W 3 E R 5 T 6 Y 7 U     C5 up to B5
+;;
+;; SPACE leaves. That is why SPACE is not a key here and Q is -- quitting on Q
+;; would cost the upper octave its tonic.
+r_piano:
+    ld d,1                      ; the sample, if none is given
+    or a
+    jr z,pn_go
+    ld c,1
+    call needc
+    ld d,(ix+0)
+    ld a,d
+    or a
+    jr nz,pn_go
+    ld d,1                      ; sample 0 is not a thing: 1-based on the wire
+pn_go:
+    ld a,#C1 : call send        ; note mode ...
+    ld a,8   : call send        ; ... eight voices
+    push de
+    ld hl,pianotext
+    call puts
+    pop de
+pn_loop:
+    push de
+    call KM_READ_CHAR           ; carry set and A = the key, if one is waiting
+    pop de
+    jr nc,pn_loop
+    cp ' '
+    jr z,pn_quit
+    cp 252                      ; ESC, for anyone who expects it to work
+    jr z,pn_quit
+    ;; Letters come back lower case unless Shift is down, so accept both.
+    cp 'A'
+    jr c,pn_nocase
+    cp 'Z'+1
+    jr nc,pn_nocase
+    add a,32
+pn_nocase:
+    ld b,a
+    ld hl,pianokeys
+pn_scan:
+    ld a,(hl)
+    or a
+    jr z,pn_loop                ; not one of ours; ignore it
+    cp b
+    jr z,pn_found
+    inc hl
+    inc hl
+    jr pn_scan
+pn_found:
+    inc hl
+    ld e,(hl)                   ; E = the note, D = the sample
+    ;; 0, voice, 0, sample, 0, note, 0, velocity -- every parameter needs its
+    ;; separator, and none of the four may be 0.
+    ld a,e
+    and 7
+    inc a                       ; the voice, 1 to 8
+    push af
+    ld a,0 : call send
+    pop af
+    call send
+    ld a,0 : call send
+    ld a,d : call send
+    ld a,0 : call send
+    ld a,e : call send
+    ld a,0 : call send
+    ld a,100 : call send        ; velocity; 0 would stall the parser
+    jr pn_loop
+pn_quit:
+    ld a,0   : call send
+    ld a,255 : call send        ; the documented escape: leave the mode
+    ld hl,pianobye
+    jp puts
+
+pianotext:
+    db "LambdaSpeak AI PCM piano",13,10
+    db "  Z S X D C V G B H N J M   C4 to B4",13,10
+    db "  Q 2 W 3 E R 5 T 6 Y 7 U   C5 to B5",13,10
+    db "SPACE leaves.  |PCMDEF first, or nothing sounds.",13,10,0
+pianobye:
+    db "Back to the power-up mode.",13,10,0
+
+;; Character, then the MIDI note. A zero ends it.
+pianokeys:
+    db "z",60 : db "s",61 : db "x",62 : db "d",63
+    db "c",64 : db "v",65 : db "g",66 : db "b",67
+    db "h",68 : db "n",69 : db "j",70 : db "m",71
+    db "q",72 : db "2",73 : db "w",74 : db "3",75
+    db "e",76 : db "r",77 : db "5",78 : db "t",79
+    db "6",80 : db "y",81 : db "7",82 : db "u",83
+    db 0
 
 ;; --------------------------------------------------------------- ROM slots
 
@@ -1436,7 +1605,9 @@ helptext:
     db "rhythm   |DRUM,v |DRUMHZ,v |DRUMOLD,c |AMDRUM",13,10
     db "         |HIT,ch,a,b,c  fires one drum",13,10
     db "pcm      |PCMUP,p,n,a |PCMPLAY,p,n,a |PCMGET,p,n,a",13,10
-    db "         |PCMERASE |PCMTEST",13,10
+    db "         |PCMERASE |PCMTEST  (n is at most 127 pages)",13,10
+    db "         |PCMDEF,sample,page,pages,rate,root",13,10
+    db "         |PIANO,sample  plays it from the keyboard",13,10
     db "rom      |ROMUP,slot,addr |ROMNUM,slot,number",13,10
     db "clock+   |BIGCLOCK   info |LSINFO",13,10
     db "other    |RESET (to power-up mode) |LED,n |ECHO",13,10

@@ -363,6 +363,51 @@ static void drum_fire(void)
        Only in the four-channel modes, where 8 cannot be a voice number. Note
        mode has eight voices, so there 8 means voice 8 and the escape is
        dropped -- an allophone can be fired from any other mode. */
+    /*  Channels 9 and 10 do not fire anything: they DEFINE a sample.
+     *
+     *  Note mode cannot work from page numbers alone -- it needs each
+     *  sample's native rate and root note to work out what to resample by --
+     *  and until now the only thing that could supply those was the
+     *  firmware's own console. So a CPC could upload PCM with |PCMUP and then
+     *  had no way to say what it had uploaded: ld_trigger_note() found
+     *  n_pages 0 and returned without a sound. The store kept the data and
+     *  nothing described it, which is the same gap that once made note mode
+     *  report an empty table after a reset.
+     *
+     *  It takes two hits because a hit is exactly four parameters and a
+     *  definition needs five values. No new control byte is spent on it, and
+     *  none was available: every byte this card does not use is one
+     *  LambdaSpeak 3 does. Channels above 8 were silently dropped by
+     *  trigger()'s bounds check, so nothing that worked before can notice.
+     *
+     *      0,9, 0,sample, 0,page,     0,pages      -- where it lives
+     *      0,10,0,sample, 0,rate/125, 0,root note  -- what it sounds like
+     *
+     *  Both are 1-based in the sample number, like every other parameter on
+     *  this wire, because 0 is the separator. The rate is in the same
+     *  Hz/125 units as |DRUMHZ, so 128 is 16 kHz -- the rate LambdaSpeak 3's
+     *  EEPROM saturated at and therefore the rate its sample disks use.  */
+    if (ch == 9 || ch == 10) {
+        ld_sample_t s = { 0, 0, 0, 0 };
+        const unsigned i = (unsigned)drum_p[1] - 1u;
+
+        if (drum_p[1] == 0 || i >= LD_MAX_SAMPLES) return;
+        ld_table_get(i, &s);               /* keep the half we are not setting */
+        if (ch == 9) {
+            s.start_page = drum_p[2];
+            s.n_pages    = drum_p[3];
+        } else {
+            s.native_rate = (uint16_t)drum_p[2] * 125u;
+            s.root_note   = drum_p[3];
+        }
+        ld_table_set(i, &s, NULL);
+        /*  Saved on the pitch half, which is the one that completes a
+            definition -- a sample with geometry and no rate still will not
+            play, so there is nothing worth a flash erase until then. */
+        if (ch == 10) ld_table_save();
+        return;
+    }
+
     if (ch == 8 && drum_kind != DRUM_NOTE) {
         sp0256_speak_push(drum_p[1] & 0x3F);
         return;
