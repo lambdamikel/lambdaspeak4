@@ -41,7 +41,6 @@ TXT_CLEAR_WINDOW equ #BB6C
 SCR_SET_MODE    equ #BC0E
 KM_READ_CHAR    equ #BB09       ; carry set and A = the key, if one is waiting
 MC_WAIT_FLYBACK equ #BD19       ; returns at the start of the next frame flyback
-KM_WAIT_CHAR    equ #BB06       ; blocks in the firmware until a key is pressed
 CLKROW          equ 7           ; the top row of the big digits
 ;; Eight glyphs, seven wide, eight apart: the first at CLKCOL and the last
 ;; ending at CLKCOL+62, so 63 columns of it. Centred in MODE 2's eighty puts
@@ -75,7 +74,6 @@ CLKCOL          equ 7
 
     jp r_say
     jp r_spo
-    jp r_sayk
     jp r_phon
     jp r_flush
     jp r_stop
@@ -148,7 +146,6 @@ names:
 
     db "SA","Y"+#80
     db "SP","O"+#80
-    db "SAY","K"+#80
     db "PHO","N"+#80
     db "FLUS","H"+#80
     db "STO","P"+#80
@@ -482,11 +479,14 @@ r_say:
     ;;
     ;; So there is exactly one fetch of ours in that window -- the RET -- and
     ;; then execution is back in BASIC, in RAM, where the card cannot hurt it.
-    ;; Three things were tried before this and all of them widened the window
-    ;; rather than closing it: pacing the writes, polling READY, and waiting on
-    ;; frame flyback. |SAYK, which blocks in the firmware with NO fetches during
-    ;; the speech itself, still crashed -- which is what finally pointed at the
-    ;; moment of the CR rather than the duration of the speech.
+    ;; Four things were tried before this and all of them widened the window
+    ;; rather than closing it: pacing the writes, polling READY, waiting on
+    ;; frame flyback, and a |SAYK that blocked in the CPC's own firmware on a
+    ;; keypress so that NOTHING was fetched from the card during the speech.
+    ;; That last one still crashed, which is what finally pointed at the moment
+    ;; of the CR rather than the duration of the speech. It was a diagnostic
+    ;; and never a command anyone would want -- it waits for a key -- so it is
+    ;; gone now that |SAY works; this note is what it was for.
     ld bc,SSA1
     ld a,13
     out (c),a
@@ -502,29 +502,6 @@ r_spo:
     ld a,13
     call send
     jp waitidle
-
-;; |SAYK,"text" -- say it, then wait for a key INSIDE the firmware.
-;;
-;; A test, and a sharp one. |SAY resets the CPC after a few calls because the
-;; CPC fetches this ROM from the card while the card is busy speaking, and the
-;; flyback wait only reduced the number of exposed fetches -- five to seven a
-;; frame -- rather than removing them.
-;;
-;; KM WAIT CHAR blocks in the CPC's own lower ROM until a key is pressed. One
-;; call, no loop, so while the card speaks NOTHING is fetched from it at all.
-;; If |SAYK can be used over and over without the CPC dying, the diagnosis is
-;; settled: it is the fetches during speech and nothing else.
-;;
-;; Mike's suggestion. Not a usable |SAY -- it wants a keypress -- but it
-;; answers the question a workaround cannot.
-r_sayk:
-    ld c,1
-    call needc
-    call sendstr
-    ld a,13
-    call send
-    call KM_WAIT_CHAR           ; the firmware waits; the card is left alone
-    ret
 
 ;; |PHON,"text" -- &E9: the allophones come back rather than being spoken.
 ;; Printed, because a BASIC program that wants them can read them with |PHON
@@ -600,8 +577,7 @@ get_show:
     ld a,e
     call getter
     call putdec
-    ld a,13 : call TXT_OUTPUT
-    ld a,10 : jp  TXT_OUTPUT
+    jp crlf
 
 ;; A = 0..255, printed without leading zeros.
 putdec:
@@ -763,22 +739,67 @@ r_saytime: ld a,#DD : jp send
 r_saydate: ld a,#DC : jp send
 r_saytemp: ld a,#D1 : jp send
 
-;; |TIME,@h%,@m%,@s%   -- the LAST parameter is at IX+0, so seconds first.
+;; |TIME[,@h%,@m%,@s%]  -- the LAST parameter is at IX+0, so seconds first.
+;;
+;; With no parameters it prints instead, like |VERSION and |MODE and |TEMP do.
+;; Worth having because @var% needs the variable to exist already, so asking
+;; the clock the time from the keyboard was three statements before this.
 r_time:
+    or a
+    jr nz,tm_vars
+    ld a,#D3 : call getter : call putdec2
+    ld a,':' : call TXT_OUTPUT
+    ld a,#D4 : call getter : call putdec2
+    ld a,':' : call TXT_OUTPUT
+    ld a,#D5 : call getter : call putdec2
+    jp crlf
+tm_vars:
     ld c,3
     call needc
     ld a,#D5 : call getone0     ; seconds -> IX+0
     ld a,#D4 : call getone2     ; minutes -> IX+2
-    ld a,#D3 : jr  getone4      ; hours   -> IX+4
+    ld a,#D3 : jp  getone4      ; hours   -> IX+4
 
-;; |DATE,@y%,@m%,@d%,@w%  -- weekday last, so it is at IX+0.
+;; |DATE[,@y%,@m%,@d%,@w%]  -- weekday last, so it is at IX+0.
+;;
+;; Bare, it prints 2026-10-28  Wed. The century is hard-coded, as the DS3231's
+;; own year register is two digits and this card is not going to see 2100.
 r_date:
+    or a
+    jr nz,dt_vars
+    ld a,'2' : call TXT_OUTPUT
+    ld a,'0' : call TXT_OUTPUT
+    ld a,#D6 : call getter : call putdec2    ; year
+    ld a,'-' : call TXT_OUTPUT
+    ld a,#D7 : call getter : call putdec2    ; month
+    ld a,'-' : call TXT_OUTPUT
+    ld a,#D8 : call getter : call putdec2    ; date
+    ld a,' ' : call TXT_OUTPUT
+    ld a,' ' : call TXT_OUTPUT
+    ld a,#D9 : call getter      ; weekday, 1 = Monday
+    and 7
+    jr z,crlf                   ; the card could not read the clock
+    dec a
+    add a,a
+    add a,a                     ; four bytes an entry, as |BIGCLOCK has it
+    ld hl,daynames
+    ld e,a
+    ld d,0
+    add hl,de
+    call puts
+    jp crlf
+dt_vars:
     ld c,4
     call needc
     ld a,#D9 : call getone0     ; weekday
     ld a,#D8 : call getone2     ; date
     ld a,#D7 : call getone4     ; month
-    ld a,#D6 : jr  getone6      ; year
+    ld a,#D6 : jp  getone6      ; year
+
+;; One newline, which four routines wanted separately.
+crlf:
+    ld a,13 : call TXT_OUTPUT
+    ld a,10 : jp  TXT_OUTPUT
 
 ;; Fetch the getter in A and store it in the parameter at a fixed offset.
 getone0:
@@ -1654,7 +1675,7 @@ page:
 
 helptext:
     db "LambdaSpeak AI ROM 1.0",13,10,13,10
-    db "speech   |SAY,s  |SPO,s  |SAYK,s  |PHON,s  |FLUSH  |STOP",13,10
+    db "speech   |SAY,s  |SPO,s  |PHON,s  |FLUSH  |STOP",13,10
     db "modes    |DECTALK |SSA1 |DK |EMUSSA1 |EMUDK",13,10
     db "set      |VOLUME,n |VOICE,n |RATE,n |FLUSHDELAY,n",13,10
     db "read     |VERSION,@v% |MODE,@m% |TEMP,@t%",13,10
@@ -1662,6 +1683,7 @@ helptext:
     db "          or call them bare and they print)",13,10
     db "clock    |SAYTIME |SAYDATE |SAYTEMP",13,10
     db "         |TIME,@h%,@m%,@s%   |DATE,@y%,@m%,@d%,@w%",13,10
+    db "         |TIME and |DATE bare print it; so do the three above",13,10
     db "         |SETTIME,h,m,s      |SETDATE,y,m,d,w",13,10
     db "mp3      |MP3,n |MP3STOP |MP3PAUSE |MP3NEXT |MP3PREV",13,10
     db "         |MP3VOL,n |SERIAL,baud",13,10
