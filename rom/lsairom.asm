@@ -1433,13 +1433,22 @@ r_pcmdef:
 ;; repeating one note retriggers the voice it already had, which is what
 ;; retriggering should do.
 ;;
-;; The layout is a tracker's, two octaves:
+;; The layout is a tracker's, and it runs to the end of both rows:
 ;;
-;;     lower octave  Z S X D C V G B H N J M     C4 up to B4
-;;     upper octave  Q 2 W 3 E R 5 T 6 Y 7 U     C5 up to B5
+;;   lower  Z S X D C V G B H N J M , L . ; /        C4 up to E5
+;;   upper  Q 2 W 3 E R 5 T 6 Y 7 U I 9 O 0 P @ - [ ^   C5 up to G#6
+;;
+;; The whites come off the two letter rows and the blacks off the row above --
+;; and a black only appears where there IS one. That is why it is `U I` and
+;; not `U 8 I`: between B and C there is no black key, so 8 and 4 and 1 do
+;; nothing, exactly as they do nothing on a piano. The same gap puts no key
+;; between E and F, which is why `C V` and `E R` are adjacent.
+;;
+;; The rows overlap by a fifth, C5 to E5, which is how trackers have always
+;; done it and is useful: a chord can be spread across both hands.
 ;;
 ;; SPACE leaves. That is why SPACE is not a key here and Q is -- quitting on Q
-;; would cost the upper octave its tonic.
+;; would cost the upper row its tonic.
 r_piano:
     ld d,1                      ; the sample, if none is given
     or a
@@ -1573,8 +1582,8 @@ pn_quit:
 
 pianotext:
     db "LambdaSpeak AI PCM piano",13,10
-    db "  Z S X D C V G B H N J M   C4 to B4",13,10
-    db "  Q 2 W 3 E R 5 T 6 Y 7 U   C5 to B5",13,10
+    db "  Z S X D C V G B H N J M , L . ; /          C4 to E5",13,10
+    db "  Q 2 W 3 E R 5 T 6 Y 7 U I 9 O 0 P @ - [ ^  C5 to G#6",13,10
     db "  cursor up/down  an octave     left/right  a semitone",13,10
     db "SPACE leaves.  |PCMDEF first, or nothing sounds.",13,10,0
 pn_tmsg:
@@ -1582,14 +1591,23 @@ pn_tmsg:
 pianobye:
     db "Back to the power-up mode.",13,10,0
 
-;; Character, then the MIDI note. A zero ends it.
+;; Character, then the MIDI note. A zero ends it, and the scan is linear, so
+;; the order here is only for reading. Letters are folded to lower case before
+;; the lookup; the punctuation is taken as it comes.
 pianokeys:
+    ;; the bottom two rows: C4 up to E5
     db "z",60 : db "s",61 : db "x",62 : db "d",63
     db "c",64 : db "v",65 : db "g",66 : db "b",67
     db "h",68 : db "n",69 : db "j",70 : db "m",71
+    db ",",72 : db "l",73 : db ".",74 : db ";",75
+    db "/",76
+    ;; the top two rows: C5 up to G sharp 6
     db "q",72 : db "2",73 : db "w",74 : db "3",75
     db "e",76 : db "r",77 : db "5",78 : db "t",79
     db "6",80 : db "y",81 : db "7",82 : db "u",83
+    db "i",84 : db "9",85 : db "o",86 : db "0",87
+    db "p",88 : db "@",89 : db "-",90 : db "[",91
+    db "^",92
     db 0
 
 ;; --------------------------------------------------------------- ROM slots
