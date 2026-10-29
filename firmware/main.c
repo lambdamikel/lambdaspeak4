@@ -316,6 +316,14 @@ int main(void)
                     puts("rom: bad header, nothing written");
                 } else {
                     bool ok = true;
+                    /*  The announcement is still playing if this came in
+                        straight after a reflash, and ld_rom_write() parks the
+                        core DECtalk runs on. Stop it cleanly rather than
+                        chop it up. */
+                    if (greet_busy()) {
+                        greet_abort();
+                        puts("rom: greeting cut short for the flash write");
+                    }
                     printf("rom: 16384 bytes -> slot %d, as ROM %d\n", slot, num);
                     for (unsigned off = 0; off < 16384u && ok; off += sizeof page) {
                         for (unsigned i = 0; i < sizeof page; i++) {

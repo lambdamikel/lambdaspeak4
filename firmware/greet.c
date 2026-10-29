@@ -298,3 +298,19 @@ void greet_tick(void)
 }
 
 int greet_busy(void) { return st != G_IDLE && st != G_DONE; }
+
+/*  Give up on the announcement, for a console command that is about to write
+ *  flash.
+ *
+ *  ld_rom_write() parks core 1 -- which is where DECtalk runs -- for tens of
+ *  milliseconds per sector, and the transfer itself sits in the main loop
+ *  reading USB, so greet_tick() is not called for the duration either. An
+ *  upload started while the greeting is still playing therefore chops it up
+ *  and leaves it half said. Harmless, and exactly the sort of thing that
+ *  makes a board look broken when it is not. */
+void greet_abort(void)
+{
+    if (st == G_IDLE || st == G_DONE) return;
+    dectalk_stop();                 /* and the allophone side has nothing to */
+    st = G_DONE;                    /* abandon: it is queued, not in flight  */
+}

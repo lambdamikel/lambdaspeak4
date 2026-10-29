@@ -1095,9 +1095,53 @@ pcm_out:
     ret
 
 ;; |PCMGET,page,pages,addr -- read them back into RAM.
+;;
+;; This WRITES to CPC memory, which makes the address matter far more than it
+;; does for |PCMUP, where a wrong one only reads rubbish. Lower HIMEM first:
+;;
+;;     MEMORY &3FFF : |PCMGET,180,34,&4000
+;;
+;; Without the MEMORY, &4000 is in the middle of BASIC's own variables and
+;; program, and 17 KB of sample data lands on top of them -- the screen fills
+;; with rubbish and the CPC dies. That is what Mike saw, and the command did
+;; exactly what it was told.
+;;
+;; The top end is checkable from here, so it is checked: a transfer that would
+;; reach &C000 is refused before the card is told anything, because that is
+;; the screen and the firmware's own variables above it. The bottom end is
+;; not -- HIMEM lives in the firmware's workspace and reading it is not worth
+;; the portability -- so the message says what to do instead.
 r_pcmget:
+    ld c,3
+    call needc
+    push af                     ; the count, because pcmxfer checks it too
+    ld a,(ix+2)                 ; pages, clamped the same way pcmxfer does
+    cp 128
+    jr c,pg_ok
+    ld a,127
+pg_ok:
+    ld d,a
+    ld e,0
+    sla d                       ; DE = pages * 512
+    ld l,(ix+0) : ld h,(ix+1)   ; HL = where it is going
+    add hl,de
+    jr c,pg_bad                 ; wrapped past &FFFF
+    ld a,h
+    cp #C0
+    jr nc,pg_bad
+    pop af
     ld e,#F7
     call pcmxfer
+    jp pcm_in
+pg_bad:
+    pop af
+    ld hl,pcm_oops
+    jp puts
+
+pcm_oops:
+    db "That would run into the screen. Lower HIMEM first:",13,10
+    db "  MEMORY &3FFF : |PCMGET,page,pages,&4000",13,10,0
+
 pcm_in:
     ld bc,SSA1
 pcm_in_loop:
@@ -1703,6 +1747,7 @@ helptext:
     db "         |HIT,ch,a,b,c  fires one drum",13,10
     db "pcm      |PCMUP,p,n,a |PCMPLAY,p,n,a |PCMGET,p,n,a",13,10
     db "         |PCMERASE |PCMTEST  (n is at most 127 pages)",13,10
+    db "         |PCMGET writes to RAM: MEMORY &3FFF first",13,10
     db "         |PCMDEF,sample,page,pages,rate,root",13,10
     db "         |PIANO,sample  plays it from the keyboard;",13,10
     db "         cursor keys transpose by octaves and semitones",13,10
