@@ -4,7 +4,7 @@ The demo disc, built from `src/`, `asm/`, `pcm/` and `rom/` by
 
     cd disk && python3 ../tools/mkcpcdisk.py lambdaspeak-ai \
         src/*.BAS asm/ALF.BIN asm/AMDRUM.BIN asm/MPLAY.BIN \
-        pcm/GHOST1.WAV pcm/GHOST2.WAV rom/TEST.ROM
+        pcm/GHOST1.WAV pcm/GHOST2.WAV pcm/PIANO.WAV rom/TEST.ROM
 
 which writes both `lambdaspeak-ai.dsk` (for MAME) and `lambdaspeak-ai.hfe`
 (for a hardware floppy emulator). Both are committed, so the disc can be run
@@ -24,6 +24,7 @@ without a toolchain. BASIC goes on as plain ASCII, which `RUN"` handles.
 | `CLOCK` | the DS3231 speaks the time |
 | `RTC` | the clock in full: read it into variables, speak it, set it |
 | `STATUS` | watch the status byte at `&FBEE` change |
+| `ECHO` | `\|ECHO`: the LED bar as a live byte display, counting in binary or at random. The bottom eight segments are also a general-purpose output port |
 | `DRUMMER` | LambdaDrum, the 1999 8-bit 16 kHz PCM drum computer, ported |
 | `SEQ` | the LambdaDrum BASIC sequencer: sixteen steps, eleven drum tracks and an SP0256 track |
 | `DRUM8` | note mode — eight voices addressed by pitch, with no page arithmetic |
@@ -56,8 +57,8 @@ without a toolchain. BASIC goes on as plain ASCII, which `RUN"` handles.
 ## Notes
 
 Several programs need `LSAI.ROM` in one of the card's slots, because they use
-its RSX commands: `HIT`, `GHOST`, `PIANO`, `ROMUP` and `SCREEN`. The rest drive the
-card through `OUT` and `INP` alone and work on a bare card.
+its RSX commands: `ECHO`, `GHOST`, `HIT`, `PIANO`, `ROMUP` and `SCREEN`. The
+rest drive the card through `OUT` and `INP` alone and work on a bare card.
 
 The sample store holds all of this at once: the drum kit on the low pages, the
 piano at 140-171 as sample 1, and Ghostbusters at 180-247 as sample 2. Nothing
