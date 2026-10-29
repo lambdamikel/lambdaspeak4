@@ -123,7 +123,9 @@ interrupts for tens of milliseconds, and the CPC fetches its instructions from
 us. Uploads now stage in SRAM and reach flash from the main loop, once the bus
 has gone quiet and nothing is speaking.
 [`docs/flash-and-the-bus.md`](docs/flash-and-the-bus.md) has the four bugs
-that taught it and what it means for disc emulation.
+that taught it and what it means for disc emulation. The demo disc is
+`disk/lambdaspeak-ai.dsk` and `.hfe`, both committed so it runs without a
+toolchain; [`disk/README.md`](disk/README.md) lists what is on it.
 
 **Next: the board.** [`docs/board.md`](docs/board.md) is the pin assignment
 and parts list the firmware implies, with a bring-up order.

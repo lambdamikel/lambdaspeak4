@@ -1,0 +1,67 @@
+# disk/
+
+The demo disc, built from `src/`, `asm/`, `pcm/` and `rom/` by
+
+    cd disk && python3 ../tools/mkcpcdisk.py lambdaspeak-ai \
+        src/*.BAS asm/ALF.BIN asm/AMDRUM.BIN asm/MPLAY.BIN \
+        pcm/GHOST1.WAV pcm/GHOST2.WAV rom/TEST.ROM
+
+which writes both `lambdaspeak-ai.dsk` (for MAME) and `lambdaspeak-ai.hfe`
+(for a hardware floppy emulator). Both are committed, so the disc can be run
+without a toolchain. BASIC goes on as plain ASCII, which `RUN"` handles.
+
+## Programs
+
+| | |
+|---|---|
+| `HELLO` | the SSA-1 allophone test: `HH1 EH LL OW PA5`, spoken by the SP0256 emulation |
+| `DECTALK` | DECtalk says a line of English, a byte at a time through `&EE` |
+| `SPEAK` | type anything, hear it spoken |
+| `EMU` | the same word through all four speech modes, to compare them |
+| `REALCHIP` | a reference recording script that runs on LambdaSpeak 3 with a real SP0256 fitted and on this card, so the two can be compared like with like |
+| `HAL` | HAL 9000, from the lines LambdaSpeak 3 carried as text rather than samples |
+| `SCREEN` | `\|SPSCREEN`: the card reads the text screen aloud — whole screen, one row, a box, and a program that cannot speak being read anyway |
+| `CLOCK` | the DS3231 speaks the time |
+| `RTC` | the clock in full: read it into variables, speak it, set it |
+| `STATUS` | watch the status byte at `&FBEE` change |
+| `DRUMMER` | LambdaDrum, the 1999 8-bit 16 kHz PCM drum computer, ported |
+| `SEQ` | the LambdaDrum BASIC sequencer: sixteen steps, eleven drum tracks and an SP0256 track |
+| `DRUM8` | note mode — eight voices addressed by pitch, with no page arithmetic |
+| `DRUMCHK` | is there actually a kit in the sample store? Silence and an empty store look identical otherwise |
+| `DRUMUP` | uploading a kit from the CPC with `&F9`/`&FE` |
+| `HIT` | the `\|HIT` RSX in all three drum modes, plus the channel-8 allophone escape |
+| `GHOST` | `\|PCMUP`: the Ghostbusters sample off the old LambdaSpeak sample disc, uploaded into the card's flash, then played at pitch, by octaves, as a chord, and from the keyboard |
+| `AMDRUM` | does a write to `&FFxx` reach the DAC? The Amdrum compatibility test |
+| `MIDI` | MIDI out the LambdaSpeak 3 way — serial mode at baud index 6. LS3's own program, unchanged, as the compatibility test |
+| `MIDIU` | MIDI the Ultimate MIDI Card way (`&EA`), which is what TRACKER and the tablature composer drive |
+| `MIDIIN` | MIDI in, through monitor mode, in BASIC — LS3 needed MAXAM for this |
+| `ALFEA` | ALF played through `&EA`, the Ultimate MIDI Card mode |
+| `ALFSER` | the same song through `&F1` serial mode, LambdaSpeak 3's way of carrying MIDI |
+| `MP3` | the MP3 jukebox: the YX5300 is a UART device, so the CPC talks to it through serial mode |
+| `MP3ASK` | asks the module for its status, volume and current song, and reads the replies back |
+| `ROMUP` | `\|ROMUP`: the CPC writes a 16 KB ROM into one of the card's four slots, with no programmer |
+
+## The other files
+
+| | |
+|---|---|
+| `ALF.BIN` | the ALF song data, for `ALFEA` and `ALFSER` |
+| `MPLAY.BIN` | the machine-code MIDI player, for pacing a song faster than BASIC can |
+| `AMDRUM.BIN` | the Amdrum sample player |
+| `GHOST1.WAV`, `GHOST2.WAV` | two halves of one 68-page PCM sample. Not RIFF files — raw unsigned 8-bit, as LambdaSpeak 1 and 3 called them. Two because one 34 KB `LOAD` runs into the ROM workspace; see the comments in `GHOST.BAS` |
+| `TEST.ROM` | a 16 KB expansion ROM of our own, built from `rom/testrom.asm`, for `ROMUP` to upload. It prints a banner at boot and adds one RSX, `\|UPTEST`, so a successful upload is visible two ways |
+
+## Notes
+
+Several programs need `LSAI.ROM` in one of the card's slots, because they use
+its RSX commands: `HIT`, `GHOST`, `ROMUP` and `SCREEN`. The rest drive the
+card through `OUT` and `INP` alone and work on a bare card.
+
+The drum programs need a kit in the sample store. The card can synthesise its
+own — press `k` on the USB console — and `DRUMCHK` says whether one is there.
+
+`|SPSCREEN` works in MODE 0, 1 and 2: it takes the width from `SCR GET MODE`,
+which is 20, 40 or 80 columns against 25 rows in every mode. The coordinates
+are the ones `LOCATE` uses, which are **relative to the current text window**
+rather than the physical screen — so a program that has narrowed its window
+narrows what can be read with it.
