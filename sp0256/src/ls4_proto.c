@@ -674,7 +674,23 @@ static void enter(ls4_mode_t m)
 void ls4_proto_write(uint8_t b)
 {
     if (mode == LS4_MODE_ECHO) {        /* &C4: every byte, until &FF */
-        if (b == LS4_CB_RESET) { ls4_leds_echo(0); ls4_proto_reset(); return; }
+        /*  &FF leaves, and leaving must not reset.
+         *
+         *  ls4_proto_reset() ends with ld_rom_select(ROM_NUM_NONE), which
+         *  unplugs a card-served ROM and takes the CPC down with it. That is
+         *  exactly the trap LambdaDrum's channel 255 had, and echo mode had
+         *  it too: the documented way out of the mode was the one thing an
+         *  RSX could not use, because |ECHO is reached from the ROM that
+         *  would be unplugged. Found while answering "do we need echo?" --
+         *  the honest answer being that it did not work from the ROM at all.
+         *
+         *  Leaving a mode should leave a mode, so this does what the drum
+         *  escape does: stop, restore the speech path, power-up mode. */
+        if (b == LS4_CB_RESET) {
+            ls4_leds_echo(0);
+            enter(LS4_MODE_SSA1_SP0);
+            return;
+        }
         ls4_leds_byte(b);
         return;
     }
