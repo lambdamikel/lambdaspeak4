@@ -161,7 +161,18 @@ void ld_store_commit(void)
         tbl.ver   = LD_TABLE_VER;
         memset(buf, 0xFF, sizeof buf);
         memcpy(buf, &tbl, sizeof tbl < sizeof buf ? sizeof tbl : sizeof buf);
-        burn(LD_TABLE_OFFSET, buf);
+        /*  Only if it is actually different.
+         *
+         *  This is the one sector anything touches repeatedly: |PCMDEF marks
+         *  it on every call, and GHOST.BAS calls |PCMDEF before every single
+         *  menu option, so playing the sample twenty times was twenty erases
+         *  of the same 4 KB. A sector is good for about 100,000, so that was
+         *  never going to be reached by hand -- but it is the pattern that
+         *  matters once a disc image is being written, and a memcmp is
+         *  cheaper than the erase it skips. */
+        if (memcmp(buf, (const void *)(XIP_BASE + LD_TABLE_OFFSET),
+                   sizeof buf) != 0)
+            burn(LD_TABLE_OFFSET, buf);
         table_dirty = false;
     }
 }
