@@ -40,6 +40,7 @@ TXT_SET_CURSOR  equ #BB75       ; H = column, L = row
 TXT_CLEAR_WINDOW equ #BB6C
 SCR_SET_MODE    equ #BC0E
 KM_READ_CHAR    equ #BB09       ; carry set and A = the key, if one is waiting
+KM_TEST_KEY     equ #BB1E       ; A = the key NUMBER; Zero false if it is down
 TXT_GET_CURSOR  equ #BB78       ; H = column, L = row, both 1-based
 TXT_RD_CHAR     equ #BB60       ; A = the character at the cursor, carry set
 SCR_GET_MODE    equ #BC11       ; A = 0, 1 or 2
@@ -116,6 +117,7 @@ CLKCOL          equ 7
     jp r_midi
     jp r_midiser
     jp r_midioff
+    jp r_midipiano
 
     jp r_hit
     jp r_drum
@@ -189,6 +191,7 @@ names:
     db "MID","I"+#80
     db "MIDISE","R"+#80
     db "MIDIOF","F"+#80
+    db "MIDIPIAN","O"+#80
 
     db "HI","T"+#80
     db "DRU","M"+#80
@@ -1150,6 +1153,684 @@ r_midioff:
     ld a,#FF : call send
     ld a,#20 : jp send
 
+;; |MIDIPIANO[,instrument[,channel]] -- the CPC's own keyboard, played out of
+;; the MIDI port, with the General MIDI instrument selectable while you play.
+;;
+;; |PIANO's layout note for note, so the two instruments play the same under
+;; your hands. What is different is underneath: this one reads the key MATRIX
+;; rather than the firmware's character buffer, so it knows when you LET GO.
+;;
+;; That is the whole reason it exists as its own command. MIDI has no decay:
+;; a note sounds from Note On until Note Off, and the PCM piano -- which
+;; cannot see a release, because KM READ CHAR reports presses and nothing
+;; else -- would leave every organ, string and pad patch droning until the
+;; synth was switched off. Reading the matrix costs 38 firmware calls a frame
+;; and buys real polyphony: notes last exactly as long as you hold them, and
+;; a chord is a chord rather than four samples that happen to overlap.
+;;
+;; KM TEST KEY reads the state map the firmware's own scanner fills once per
+;; frame flyback, which is why this loop waits for flyback too. Polling faster
+;; cannot see anything that is not already there -- and the wait is spent in
+;; the CPC's LOWER ROM, which is real silicon, so for a good part of every
+;; frame the card is not being fetched from at all.
+;;
+;; A pass costs about 1.4 frames, measured in MAME off this command's own
+;; repeat counter: fifty-two KM TEST KEY calls at roughly 150 us each is 8 ms,
+;; and then it waits for the flyback it has usually just missed. So the key
+;; map is read about 35 times a second and a note starts within one to three
+;; frames of the key going down. Redrawing the status line costs about another
+;; frame, which is why the instrument repeat below is slower than its frame
+;; count suggests.
+;;
+;; Two things the CPC's keyboard imposes, and both are worth knowing:
+;;
+;;   * the matrix has no diodes. Three keys that share rows and columns
+;;     conjure a fourth, so a dense chord can sound a note you did not play.
+;;     That is the machine, not the card -- and f0 is All Notes Off for when
+;;     it leaves something hanging.
+;;   * the rows overlap at C5 to E5, exactly as |PIANO's do. Hold `,` and `Q`
+;;     together and they are the same note twice; let one go and the Note Off
+;;     stops the other as well. Harmless, and nobody plays that way on
+;;     purpose.
+;;
+;; A background ROM has no RAM of its own, and this one deliberately reserves
+;; none, so the state lives on the stack: twelve bytes pushed on entry, IX
+;; pointed at them, popped on the way out. Every firmware entry used in here
+;; -- KM TEST KEY, TXT OUTPUT, TXT SET CURSOR, SCR SET MODE, TXT CLEAR WINDOW,
+;; MC WAIT FLYBACK -- is documented to corrupt AF, BC, DE and HL and preserve
+;; everything else, which is the only reason IX can be trusted across them.
+;; HL emphatically cannot, which is what broke |LSHELP once already.
+;;
+;;   +0..+1   the control keys, one bit each, in mpnctls order
+;;   +2..+6   the note keys sounding, one bit each, in mpnkeys order
+;;   +7       transpose, signed semitones
+;;   +8       the Note On status byte, &90 | (channel-1)
+;;   +9       the instrument, 0..127 as the wire wants it
+;;   +10      frames until a held control key fires again
+;;   +11      set when SPACE or ESC says to leave
+;;
+;; Note Off is sent as Note On with velocity 0, which MIDI 1.0 requires every
+;; device to accept and which keeps the whole command to one status byte.
+r_midipiano:
+    ld d,1                      ; Acoustic Grand Piano, channel 1
+    ld e,1
+    or a
+    jr z,mpn_ready
+    cp 1
+    jr z,mpn_one
+    ld c,2
+    call needc
+    ld d,(ix+2)                 ; instrument
+    ld e,(ix+0)                 ; channel
+    jr mpn_ready
+mpn_one:
+    ld d,(ix+0)
+mpn_ready:
+    ;; 1..128 and 1..16 outside, 0..127 and 0..15 on the wire. The outside
+    ;; numbering is the one every GM chart and every synth's display uses,
+    ;; and |MIDIPIANO,20 ought to be the Church Organ the chart promises.
+    ld a,d
+    dec a
+    and 127
+    ld d,a
+    ld a,e
+    dec a
+    and 15
+    or #90                      ; Note On, that channel
+    ld e,a
+    ;; Twelve zero bytes, and IX at them. The parameters have been read out,
+    ;; so IX is ours from here.
+    ld hl,0
+    push hl
+    push hl
+    push hl
+    push hl
+    push hl
+    push hl
+    ld ix,0
+    add ix,sp
+    ld (ix+8),e
+    ld (ix+9),d
+    ld a,#EA : call send        ; MIDI mode: 31250 baud, both ports decoded
+    call mpn_prog               ; and tell the synth what to be
+    call page                   ; MODE 2 -- the layout is 54 columns wide
+    ld hl,mpntext
+    call puts
+    call mpn_show
+
+;; One pass a frame: the notes, then the controls, then see if we are done.
+mpn_loop:
+    call MC_WAIT_FLYBACK
+    push ix
+    pop de
+    inc de
+    inc de                      ; DE -> +2, the sounding bitmap
+    ld hl,mpnkeys
+    ld b,38
+    ld c,1                      ; the bit inside (DE)
+mpn_key:
+    push bc
+    push de
+    push hl
+    ld a,(hl)
+    call KM_TEST_KEY            ; Zero FALSE if the key is down
+    pop hl
+    pop de
+    pop bc                      ; pops leave the flags alone
+    jr nz,mpn_down
+    ld a,(de)
+    and c
+    jr z,mpn_next               ; up, and it was not sounding
+    ld a,(de)
+    xor c
+    ld (de),a
+    ld a,0                      ; velocity 0 -- that is the Note Off
+    jr mpn_send
+mpn_down:
+    ld a,(de)
+    and c
+    jr nz,mpn_next              ; down, and already sounding
+    ld a,(de)
+    or c
+    ld (de),a
+    ld a,100
+mpn_send:
+    push bc
+    push de
+    push hl
+    ld e,a                      ; E = the velocity
+    inc hl
+    ld a,(hl)                   ; the note this key stands for ...
+    add a,(ix+7)                ; ... shifted by the transpose
+    cp 128
+    jr nc,mpn_sent              ; off the end of MIDI; sound nothing
+    ld d,a
+    ld a,(ix+8) : call send
+    ld a,d      : call send
+    ld a,e      : call send
+mpn_sent:
+    pop hl
+    pop de
+    pop bc
+mpn_next:
+    inc hl
+    inc hl
+    rlc c
+    jr nc,mpn_more
+    inc de                      ; every eighth key moves on a byte
+mpn_more:
+    dec b
+    jp nz,mpn_key
+
+    ;; The control keys, from the matrix like the notes, with a repeat of our
+    ;; own so that holding f6 runs the instruments past.
+    ;;
+    ;; KM READ CHAR would have given that repeat for free, and it is what
+    ;; |PIANO uses, but it cannot be used here: the numeric keypad arrives
+    ;; there as BASIC's expansion strings, so f5 reads as "5" -- the same
+    ;; character as the 5 that is F sharp. The matrix is the only place the
+    ;; keypad can be told apart from the note rows.
+    push ix
+    pop de                      ; DE -> +0, the control bitmap
+    ld hl,mpnctls
+    ld b,14
+    ld c,1
+mpn_c:
+    push bc
+    push de
+    push hl
+    ld a,(hl)
+    call KM_TEST_KEY
+    pop hl
+    pop de
+    pop bc
+    jr nz,mpn_cdown
+    ld a,(de)                   ; up: forget it
+    and c
+    jr z,mpn_cnext
+    ld a,(de)
+    xor c
+    ld (de),a
+    jr mpn_cnext
+mpn_cdown:
+    ld a,(de)
+    and c
+    jr z,mpn_cfirst
+    ld a,(ix+10)                ; held: fire again when the timer runs out
+    dec a
+    ld (ix+10),a
+    jr nz,mpn_cnext
+    ld (ix+10),4                ; and then every fourth pass -- which with
+    jr mpn_cfire                ; the redraw is five instruments a second
+mpn_cfirst:
+    ld a,(de)
+    or c
+    ld (de),a
+    ld (ix+10),15               ; fifteen passes, a little over 400 ms, before
+                                ; a held key starts repeating
+mpn_cfire:
+    push bc
+    push de
+    push hl
+    inc hl
+    ld a,(hl)
+    inc hl
+    ld h,(hl)
+    ld l,a                      ; HL = this key's handler
+    ld de,mpn_cback
+    push de                     ; ... which returns to the line below
+    jp (hl)
+mpn_cback:
+    pop hl
+    pop de
+    pop bc
+mpn_cnext:
+    inc hl
+    inc hl
+    inc hl                      ; three bytes an entry
+    rlc c
+    jr nc,mpn_cmore
+    inc de
+mpn_cmore:
+    dec b
+    jp nz,mpn_c
+
+    ;; Leaving is a flag and not a jump out of the loop, because the stack
+    ;; carries the twelve bytes of state and they can only be popped from
+    ;; here, where nothing else of ours is on it.
+    ld a,(ix+11)
+    or a
+    jp z,mpn_loop
+    call mpn_release            ; stop what is sounding ...
+    call mpn_hush               ; ... and whatever we lost track of
+    ld a,#FF : call send        ; and out of MIDI mode. The &FF goes down the
+    ld a,#20 : call send        ; wire as System Reset, which is a fair
+                                ; parting gesture; only the &20 is swallowed.
+    pop hl
+    pop hl
+    pop hl
+    pop hl
+    pop hl
+    pop hl                      ; the twelve bytes, exactly as pushed
+    ld h,1
+    ld l,11
+    call TXT_SET_CURSOR
+    ld hl,mpnbye
+    jp puts
+
+;; ------------------------------------------------------- the control keys
+
+mpn_hquit:
+    ld (ix+11),1
+    ret
+
+mpn_hoctup:  ld a,(ix+7) : add a,12 : jr mpn_htrans
+mpn_hoctdn:  ld a,(ix+7) : sub 12   : jr mpn_htrans
+mpn_hsharp:  ld a,(ix+7) : inc a    : jr mpn_htrans
+mpn_hflat:   ld a,(ix+7) : dec a
+;; A = the transpose we would like. Three octaves either way, which is as far
+;; as a keyboard this size needs to reach.
+mpn_htrans:
+    ld b,a
+    add a,36                    ; -36..+36 becomes 0..72 ...
+    cp 73                       ; ... and anything else fails unsigned
+    ret nc
+    push bc
+    call mpn_release            ; at the transpose they were played at: a
+    pop bc                      ; Note Off has to name the note it stops
+    ld (ix+7),b
+    ;; A key still held when the transpose changes was just released, so the
+    ;; next pass sees it as newly down and sounds it again at the new pitch.
+    ;; That falls out of releasing first rather than being arranged, and it is
+    ;; the right thing: hold a note, press cursor up, hear it move.
+    jp mpn_show
+
+mpn_hinstup: ld a,(ix+9) : inc a   : jr mpn_hinst
+mpn_hinstdn: ld a,(ix+9) : dec a   : jr mpn_hinst
+mpn_hfamup:  ld a,(ix+9) : add a,8 : jr mpn_hinst
+mpn_hfamdn:  ld a,(ix+9) : sub 8
+;; The 128 instruments are a ring rather than a line with two dead ends, so
+;; this wraps instead of stopping -- hold f6 and the whole General MIDI set
+;; goes past under your left hand.
+mpn_hinst:
+    and 127
+    ld (ix+9),a
+    call mpn_prog
+    jp mpn_show
+
+mpn_hchup: ld a,(ix+8) : inc a : jr mpn_hchan
+mpn_hchdn: ld a,(ix+8) : dec a
+;; Channel 10 is the General MIDI drum kit, which is why this is worth a key:
+;; the same two rows become a drum machine, one percussion instrument per
+;; note, and the transpose walks the kit about.
+mpn_hchan:
+    and 15
+    or #90
+    ld b,a
+    push bc
+    call mpn_release            ; the old channel's notes, before it changes
+    pop bc
+    ld (ix+8),b
+    call mpn_prog               ; a channel has its own instrument
+    jp mpn_show
+
+mpn_hagain:
+    call mpn_prog               ; f5, for a synth that has been reset under us
+    jp mpn_show
+
+mpn_hpanic:
+    call mpn_release
+    call mpn_hush
+    jp mpn_show
+
+;; ------------------------------------------------------------- the wire
+
+;; Program Change on the current channel.
+mpn_prog:
+    ld a,(ix+8)
+    and 15
+    or #C0
+    call send
+    ld a,(ix+9)
+    jp send
+
+;; Note Off for every key the bitmap says is sounding, and then forget them.
+;; Wanted before anything that changes what a Note Off would say -- the
+;; transpose, the channel -- and on the way out.
+mpn_release:
+    push ix
+    pop de
+    inc de
+    inc de
+    ld hl,mpnkeys
+    ld b,38
+    ld c,1
+mpn_rel:
+    ld a,(de)
+    and c
+    jr z,mpn_relnext
+    push bc
+    push de
+    push hl
+    inc hl
+    ld a,(hl)
+    add a,(ix+7)
+    cp 128
+    jr nc,mpn_relsent
+    ld d,a
+    ld a,(ix+8) : call send
+    ld a,d      : call send
+    ld a,0      : call send
+mpn_relsent:
+    pop hl
+    pop de
+    pop bc
+mpn_relnext:
+    inc hl
+    inc hl
+    rlc c
+    jr nc,mpn_relmore
+    inc de
+mpn_relmore:
+    dec b
+    jr nz,mpn_rel
+    ld (ix+2),0
+    ld (ix+3),0
+    ld (ix+4),0
+    ld (ix+5),0
+    ld (ix+6),0
+    ret
+
+;; Controller 123, All Notes Off, on all sixteen channels.
+;;
+;; The explicit Note Offs above are the ones a cheap module is certain to
+;; obey; this is for the notes we cannot name -- a ghost conjured out of the
+;; matrix, or something still sounding on a channel you have since left.
+mpn_hush:
+    ld b,16
+    ld c,#B0
+mpn_hushch:
+    push bc
+    ld a,c   : call send
+    ld a,123 : call send
+    ld a,0   : call send
+    pop bc
+    inc c
+    dec b
+    jr nz,mpn_hushch
+    ret
+
+;; ----------------------------------------------------------- the display
+
+;; One status line, rewritten in place at a fixed row.
+;;
+;; The instrument's NAME is the point of the exercise -- "20" means nothing
+;; and "Church Organ" means everything -- and a scrolling log of it would
+;; push the key map off the screen within a few presses. Fixed-width fields,
+;; so nothing of a longer name survives behind a shorter one.
+mpn_show:
+    ld h,1
+    ld l,9
+    call TXT_SET_CURSOR
+    ld hl,mpn_lbl1
+    call puts
+    ld a,(ix+9)
+    inc a                       ; 1..128, the way the chart reads
+    call putdec3
+    ld a,' ' : call TXT_OUTPUT
+    ld a,(ix+9)
+    call gmname                 ; HL -> its name
+    ld b,24                     ; the widest is 23, so the field is 24
+mpn_nm:
+    ld a,(hl)
+    or a
+    jr z,mpn_nmpad
+    inc hl
+    push hl
+    push bc
+    call TXT_OUTPUT
+    pop bc
+    pop hl
+    dec b
+    jr nz,mpn_nm
+    jr mpn_nmdone
+mpn_nmpad:
+    ld a,' '
+    push bc
+    call TXT_OUTPUT
+    pop bc
+    dec b
+    jr nz,mpn_nmpad
+mpn_nmdone:
+    ld hl,mpn_lbl2
+    call puts
+    ld a,(ix+8)
+    and 15
+    inc a
+    call putdec3
+    ld hl,mpn_lbl3
+    call puts
+    ld a,(ix+7)
+    call pn_signed              ; the one |PIANO already carries
+    ld hl,mpn_pad
+    jp puts
+
+;; A = 0..255 in three columns, space-padded, so a number that grows a digit
+;; does not shove the fields behind it along.
+putdec3:
+    cp 100
+    jr nc,pd3_go
+    push af
+    ld a,' ' : call TXT_OUTPUT
+    pop af
+    cp 10
+    jr nc,pd3_go
+    push af
+    ld a,' ' : call TXT_OUTPUT
+    pop af
+pd3_go:
+    jp putdec
+
+;; A = 0..127, and HL comes back at that instrument's name. A linear skip
+;; rather than a table of pointers: 128 pointers are 256 bytes, this runs
+;; once a keypress, and the names are variable length anyway.
+gmname:
+    ld hl,gmnames
+    or a
+    ret z
+    ld b,a
+gmn_skip:
+    ld a,(hl)
+    inc hl
+    or a
+    jr nz,gmn_skip
+    dec b
+    jr nz,gmn_skip
+    ret
+
+mpntext:
+    db "LambdaSpeak AI MIDI piano",13,10
+    db "  Z S X D C V G B H N J M , L . ; /          C4 to E5",13,10
+    db "  Q 2 W 3 E R 5 T 6 Y 7 U I 9 O 0 P @ - [ ^  C5 to G#6",13,10
+    db "  cursor up/down  an octave     left/right  a semitone",13,10
+    db "  f4/f6  instrument -1/+1       f2/f8  a GM family -8/+8",13,10
+    db "  f7/f9  MIDI channel -1/+1     f5  re-send it  f0  all off",13,10
+    db "SPACE leaves.  A note lasts as long as you hold the key.",13,10,0
+mpn_lbl1: db "instrument ",0
+mpn_lbl2: db "  channel ",0
+mpn_lbl3: db "   transpose ",0
+mpn_pad:  db "   ",0
+mpnbye:
+    db "Back to the power-up mode.",13,10,0
+
+;; The CPC key NUMBER, then the MIDI note -- |PIANO's layout exactly. The
+;; order here is also the bit order of the sounding bitmap, so nothing may be
+;; reordered without reordering those.
+mpnkeys:
+    ;; the bottom two rows: C4 up to E5
+    db 71,60 : db 60,61 : db 63,62 : db 61,63      ; Z S X D
+    db 62,64 : db 55,65 : db 52,66 : db 54,67      ; C V G B
+    db 44,68 : db 46,69 : db 45,70 : db 38,71      ; H N J M
+    db 39,72 : db 36,73 : db 31,74 : db 28,75      ; , L . ;
+    db 30,76                                       ; /
+    ;; the top two rows: C5 up to G sharp 6
+    db 67,72 : db 65,73 : db 59,74 : db 57,75      ; Q 2 W 3
+    db 58,76 : db 50,77 : db 49,78 : db 51,79      ; E R 5 T
+    db 48,80 : db 43,81 : db 41,82 : db 42,83      ; 6 Y 7 U
+    db 35,84 : db 33,85 : db 34,86 : db 32,87      ; I 9 O 0
+    db 27,88 : db 26,89 : db 25,90 : db 17,91      ; P @ - [
+    db 24,92                                       ; ^
+
+;; Key number, then the handler. Same shape, same bit order as above.
+mpnctls:
+    db 47 : dw mpn_hquit        ; SPACE leaves
+    db 66 : dw mpn_hquit        ; and so does ESC
+    db  0 : dw mpn_hoctup       ; cursor up      an octave up
+    db  2 : dw mpn_hoctdn       ; cursor down    an octave down
+    db  1 : dw mpn_hsharp       ; cursor right   a semitone up
+    db  8 : dw mpn_hflat        ; cursor left    a semitone down
+    db  4 : dw mpn_hinstup      ; f6   the next instrument
+    db 20 : dw mpn_hinstdn      ; f4   the one before
+    db 11 : dw mpn_hfamup       ; f8   eight on, a GM family
+    db 14 : dw mpn_hfamdn       ; f2   eight back
+    db  3 : dw mpn_hchup        ; f9   the next MIDI channel
+    db 10 : dw mpn_hchdn        ; f7   the one before
+    db 12 : dw mpn_hagain       ; f5   send the Program Change again
+    db 15 : dw mpn_hpanic       ; f0   All Notes Off
+
+;; General MIDI level 1, in order, zero-terminated. The names are the chart's
+;; own, because the whole point is that the number on the screen matches the
+;; number in the synth's manual.
+gmnames:
+    db "Acoustic Grand Piano",0
+    db "Bright Acoustic Piano",0
+    db "Electric Grand Piano",0
+    db "Honky-tonk Piano",0
+    db "Electric Piano 1",0
+    db "Electric Piano 2",0
+    db "Harpsichord",0
+    db "Clavi",0
+    db "Celesta",0
+    db "Glockenspiel",0
+    db "Music Box",0
+    db "Vibraphone",0
+    db "Marimba",0
+    db "Xylophone",0
+    db "Tubular Bells",0
+    db "Dulcimer",0
+    db "Drawbar Organ",0
+    db "Percussive Organ",0
+    db "Rock Organ",0
+    db "Church Organ",0
+    db "Reed Organ",0
+    db "Accordion",0
+    db "Harmonica",0
+    db "Tango Accordion",0
+    db "Acoustic Guitar (nylon)",0
+    db "Acoustic Guitar (steel)",0
+    db "Electric Guitar (jazz)",0
+    db "Electric Guitar (clean)",0
+    db "Electric Guitar (muted)",0
+    db "Overdriven Guitar",0
+    db "Distortion Guitar",0
+    db "Guitar Harmonics",0
+    db "Acoustic Bass",0
+    db "Electric Bass (finger)",0
+    db "Electric Bass (pick)",0
+    db "Fretless Bass",0
+    db "Slap Bass 1",0
+    db "Slap Bass 2",0
+    db "Synth Bass 1",0
+    db "Synth Bass 2",0
+    db "Violin",0
+    db "Viola",0
+    db "Cello",0
+    db "Contrabass",0
+    db "Tremolo Strings",0
+    db "Pizzicato Strings",0
+    db "Orchestral Harp",0
+    db "Timpani",0
+    db "String Ensemble 1",0
+    db "String Ensemble 2",0
+    db "Synth Strings 1",0
+    db "Synth Strings 2",0
+    db "Choir Aahs",0
+    db "Voice Oohs",0
+    db "Synth Voice",0
+    db "Orchestra Hit",0
+    db "Trumpet",0
+    db "Trombone",0
+    db "Tuba",0
+    db "Muted Trumpet",0
+    db "French Horn",0
+    db "Brass Section",0
+    db "Synth Brass 1",0
+    db "Synth Brass 2",0
+    db "Soprano Sax",0
+    db "Alto Sax",0
+    db "Tenor Sax",0
+    db "Baritone Sax",0
+    db "Oboe",0
+    db "English Horn",0
+    db "Bassoon",0
+    db "Clarinet",0
+    db "Piccolo",0
+    db "Flute",0
+    db "Recorder",0
+    db "Pan Flute",0
+    db "Blown Bottle",0
+    db "Shakuhachi",0
+    db "Whistle",0
+    db "Ocarina",0
+    db "Lead 1 (square)",0
+    db "Lead 2 (sawtooth)",0
+    db "Lead 3 (calliope)",0
+    db "Lead 4 (chiff)",0
+    db "Lead 5 (charang)",0
+    db "Lead 6 (voice)",0
+    db "Lead 7 (fifths)",0
+    db "Lead 8 (bass+lead)",0
+    db "Pad 1 (new age)",0
+    db "Pad 2 (warm)",0
+    db "Pad 3 (polysynth)",0
+    db "Pad 4 (choir)",0
+    db "Pad 5 (bowed)",0
+    db "Pad 6 (metallic)",0
+    db "Pad 7 (halo)",0
+    db "Pad 8 (sweep)",0
+    db "FX 1 (rain)",0
+    db "FX 2 (soundtrack)",0
+    db "FX 3 (crystal)",0
+    db "FX 4 (atmosphere)",0
+    db "FX 5 (brightness)",0
+    db "FX 6 (goblins)",0
+    db "FX 7 (echoes)",0
+    db "FX 8 (sci-fi)",0
+    db "Sitar",0
+    db "Banjo",0
+    db "Shamisen",0
+    db "Koto",0
+    db "Kalimba",0
+    db "Bag pipe",0
+    db "Fiddle",0
+    db "Shanai",0
+    db "Tinkle Bell",0
+    db "Agogo",0
+    db "Steel Drums",0
+    db "Woodblock",0
+    db "Taiko Drum",0
+    db "Melodic Tom",0
+    db "Synth Drum",0
+    db "Reverse Cymbal",0
+    db "Guitar Fret Noise",0
+    db "Breath Noise",0
+    db "Seashore",0
+    db "Bird Tweet",0
+    db "Telephone Ring",0
+    db "Helicopter",0
+    db "Applause",0
+    db "Gunshot",0
+
 ;; ------------------------------------------------------------------ rhythm
 
 ;; |HIT,channel,a,b,c -- fire one drum.
@@ -2020,6 +2701,8 @@ helptext:
     db "mp3      |MP3,n |MP3STOP |MP3PAUSE |MP3NEXT |MP3PREV",13,10
     db "         |MP3VOL,n |SERIAL,baud",13,10
     db "midi     |MIDI  |MIDISER  |MIDIOFF",13,10
+    db "         |MIDIPIANO,instrument,channel -- the keyboard,",13,10
+    db "         out of the MIDI port; f4/f6 pick the instrument",13,10
     db "rhythm   |DRUM,v |DRUMHZ,v |DRUMOLD,c |AMDRUM",13,10
     db "         |HIT,ch,a,b,c  fires one drum",13,10
     db "pcm      |PCMUP,page,n,addr   |PCMGET,page,n,addr",13,10

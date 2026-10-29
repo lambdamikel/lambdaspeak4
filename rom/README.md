@@ -4,7 +4,7 @@ The card's own CPC expansion ROM. `rasm lsairom.asm` writes `../roms/LSAI.ROM`,
 which is where `tools/romloader.py` already looks — its `lsai` pulldown entry
 lights up as soon as the file exists.
 
-56 RSX commands for everything this card does, and nothing it does not. The
+58 RSX commands for everything this card does, and nothing it does not. The
 list came out of an evening spent watching TFM's `LS3.ROM` drive this card:
 most of it works, but of its 79 commands eleven send bytes we have no case for
 and four send bytes we implement as something else. `&E9` is `|CONFON` there
@@ -54,6 +54,41 @@ the rest of the card uses.
 **`|ROMNUM,slot,number` changes the ROM map under a running CPC**, which is
 documented as crashing it. 255 silences a slot; a slot with no number answers
 to nothing, which is the whole of the enable logic.
+
+## `|PIANO` and `|MIDIPIANO`
+
+The same 38 keys, the same notes, two different instruments behind them —
+`|PIANO,sample` plays the card's own PCM store, `|MIDIPIANO,instrument,channel`
+plays whatever is on the MIDI port.
+
+They read the keyboard in different ways, and that is the whole of the
+difference. `|PIANO` takes characters from the firmware's buffer, which reports
+presses and never releases; a sample has its own decay, so that is enough.
+MIDI has no decay — a note sounds from Note On until Note Off — so
+`|MIDIPIANO` reads the key matrix with `KM TEST KEY` instead and keeps 38 bits
+of what is sounding, which is what lets a note last exactly as long as you hold
+it and a chord release one finger at a time.
+
+It costs 52 `KM TEST KEY` calls a pass and about 1.4 frames to make them, so
+the matrix is read some 35 times a second. The pass waits for frame flyback,
+which is both where the firmware's own scanner updates that matrix and twenty
+milliseconds spent in the CPC's lower ROM rather than fetching from the card.
+
+The CPC's matrix has no diodes: three keys sharing rows and columns conjure a
+fourth, so a dense chord can sound a note nobody played. `f0` is All Notes Off
+for when that leaves something hanging, and leaving the command sends it on all
+sixteen channels anyway.
+
+The numeric keypad picks the instrument — `f4`/`f6` by one, `f2`/`f8` by eight,
+and the General MIDI name is on screen as you go. It has to come off the matrix
+too: `KM READ CHAR` hands back BASIC's keypad expansions, so `f5` arrives as
+`5`, indistinguishable from the `5` that is F sharp. `f7`/`f9` change MIDI
+channel, which is worth having because channel 10 is the General MIDI drum kit
+— the same two rows, one percussion instrument per key.
+
+`emu/midipiano.lua` is the test: it taps `&FBEE` in MAME, decodes the stream as
+MIDI and presses and *releases* matrix keys on a schedule, because nothing that
+types can test a key being held.
 
 ## Getters print when asked for nothing
 
