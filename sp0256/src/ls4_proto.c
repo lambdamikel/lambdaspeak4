@@ -239,6 +239,7 @@ static uint8_t     get_value;
 static uint32_t    get_delay_ms = 20;
 static uint8_t     handshake;             /* &C7: one read, one value      */
 static uint8_t     midi_esc;              /* an &FF went out; &20 would leave */
+static uint8_t     erase_verify;          /* &F5 asked; say so when it is done */
 static uint32_t    now_ms;                /* latched by ls4_proto_tick      */
 
 static uint8_t get_buf[4];
@@ -446,13 +447,23 @@ static int drum_write(uint8_t b)
             
             Discarding these was never useful: well-behaved software does not
             send a stray byte, so nothing that worked before can notice. */
-        if (b == LS4_CB_DRUM_HZ || b == LS4_CB_DRUM_NOTE ||
-            (b >= LS4_CB_DRUM_LEGACY && b <= LS4_CB_DRUM_LEGACY + 3) ||
-            b == LS4_CB_SSA1_SP0 || b == LS4_CB_DK_SP0 ||
-            b == LS4_CB_SSA1_EMU || b == LS4_CB_DK_EMU ||
-            b == LS4_CB_DECTALK)
-            return 0;                             /* let the dispatch have it */
-        return 1;                                 /* stray byte, as LS3 does */
+        /*  Every one of them, not a hand-picked list.
+         *
+         *  The list was the mode selectors and the speech modes, which fixed
+         *  HIT.BAS and left everything else swallowed: |PCMERASE, |PCMUP,
+         *  |PCMGET, |PCMPLAY's own &C0, the clock, |VERSION, |MODE. Mike hit
+         *  it from the other end -- "pcmerase followed by pcmplay,180,68,64
+         *  still plays" -- because |PCMPLAY leaves the card in rate mode, so
+         *  the &F8 after it never reached the dispatch at all. The erase was
+         *  never asked for.
+         *
+         *  Letting all of them through is sound for the reason the selectors
+         *  were: a parameter ALWAYS has its 0 in front of it, so a byte
+         *  arriving without one cannot be a parameter -- it can only be a
+         *  command, or noise from software that does not follow the protocol.
+         *  LambdaSpeak 3 discarded both; there is nothing to be gained by
+         *  discarding the first to be safe from the second. */
+        return 0;                                 /* let the dispatch have it */
     }
 
     if (drum_n == 0) {
@@ -632,6 +643,17 @@ __attribute__((weak)) void ls4_proto_trace_line(const char *line) { (void)line; 
 void ls4_proto_tick(uint32_t ms)
 {
     now_ms = ms;
+
+    /*  The deferred erase has landed, so now the store can be read back and
+        the answer is worth something. */
+    if (erase_verify && !ld_store_commit_pending()) {
+        const uint8_t *st = ld_store();
+        uint32_t i, bad = 0;
+        for (i = 0; i < LD_STORE_BYTES; i++) if (st[i] != 0xFFu) bad++;
+        erase_verify = 0;
+        say(bad ? "The sample store did not erase cleanly."
+                : "The sample store is erased.");
+    }
     if (mode == LS4_MODE_SERIAL) ls4_serialmode_poll();
     if (mode == LS4_MODE_MIDI) {
         /* The UART's own FIFO is 32 deep and a MIDI byte takes 320 us, so a
@@ -973,21 +995,16 @@ void ls4_proto_write(uint8_t b)
         /* Sample store. &F8 and &F5 erase; a flash erase leaves 0xFF, which
            is what the 25LC1024's chip-erase left too, so a blank store reads
            the same on both. &F5 additionally verifies. */
-        case 0xF8: case 0xF5: {
-            uint8_t  ff[64];
-            uint32_t off;
-            memset(ff, 0xFF, sizeof ff);
-            for (off = 0; off < LD_STORE_BYTES; off += sizeof ff)
-                ld_store_write(off, ff, sizeof ff);
-            if (b == 0xF5) {
-                const uint8_t *st = ld_store();
-                uint32_t i, bad = 0;
-                for (i = 0; i < LD_STORE_BYTES; i++) if (st[i] != 0xFF) bad++;
-                say(bad ? "The sample store did not erase cleanly."
-                        : "The sample store is erased.");
-            }
+        case 0xF8: case 0xF5:
+            /*  Marked, not done: the erase is 32 sectors and the CPC is
+                inside the RSX that asked for it, running from this card's
+                ROM. ls4_proto_tick() speaks the verdict once the main loop
+                has actually done it -- which is also the first moment the
+                answer can be true, since it reads back the flash. */
+            ld_store_erase();
+            erase_verify = (b == 0xF5);
+            say("Erasing the sample store.");
             return;
-        }
         case 0xFE: case 0xF9:
             speak_buffered();
             up_stage = 1;

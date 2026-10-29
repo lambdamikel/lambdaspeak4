@@ -42,6 +42,10 @@ static uint8_t ld_default_store[LD_STORE_BYTES];
 __attribute__((weak)) const uint8_t *ld_store(void) { return ld_default_store; }
 
 __attribute__((weak)) int  ld_store_commit_pending(void) { return 0; }
+__attribute__((weak)) void ld_store_erase(void)
+{
+    memset(ld_default_store, 0xFF, sizeof ld_default_store);
+}
 __attribute__((weak)) void ld_store_commit(void) { }
 
 __attribute__((weak)) void ld_store_write(uint32_t off, const uint8_t *data, uint32_t n)

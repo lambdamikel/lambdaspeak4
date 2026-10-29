@@ -58,6 +58,11 @@ void ld_store_write(uint32_t byte_offset, const uint8_t *data, uint32_t n);
 int  ld_store_commit_pending(void);
 void ld_store_commit(void);
 
+/*  Mark the whole store for erasing. Deferred like everything else, and a
+    plain erase rather than 128 KB of 0xFF written through the staging buffer
+    -- that is what a flash erase leaves anyway. */
+void ld_store_erase(void);
+
 /* One entry per sample for note mode, which needs to know what a sample
    actually is -- raw page numbers cannot say what pitch they sound at. */
 typedef struct {

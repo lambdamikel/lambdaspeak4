@@ -125,6 +125,7 @@ static uint32_t stage_base = NO_BASE;   /* sector-aligned store offset */
 static uint16_t stage_live;             /* sectors read in from flash   */
 static uint16_t stage_dirty;            /* sectors changed since then   */
 static bool     table_dirty;
+static bool     erase_all;              /* the whole store, on the next commit */
 
 /*  Erase and program one sector. Neither core may execute from flash while
     this runs, and DECtalk is on core 1. */
@@ -140,11 +141,40 @@ static void burn(uint32_t flash_off, const uint8_t *src)
     multicore_lockout_end_blocking();
 }
 
-int ld_store_commit_pending(void) { return stage_dirty != 0u || table_dirty; }
+/*  &F8 used to write 128 KB of 0xFF through ld_store_write(). That was
+ *  wasteful before and broken after staging: 32 sectors is two 64 KB windows,
+ *  so the second one forced a synchronous commit from inside the write path
+ *  -- 16 erases with interrupts off while the CPC sat in the |PCMERASE RSX,
+ *  executing from this card's ROM. The |PCMUP crash, exactly, in a command
+ *  nobody had tried yet. It also verified by reading flash that the staging
+ *  buffer had not reached, so it would have reported a clean erase as dirty.
+ *
+ *  An erase leaves 0xFF on its own, so there is nothing to program. */
+void ld_store_erase(void) { erase_all = true; }
+
+int ld_store_commit_pending(void)
+{
+    return stage_dirty != 0u || table_dirty || erase_all;
+}
 
 void ld_store_commit(void)
 {
     unsigned k;
+
+    if (erase_all) {
+        /* Nothing staged can outlive this, so drop the window first. */
+        stage_dirty = 0u; stage_live = 0u; stage_base = NO_BASE;
+        for (k = 0; k < LD_STORE_BYTES / FLASH_SECTOR_SIZE; k++) {
+            uint32_t ints;
+            multicore_lockout_start_blocking();
+            ints = save_and_disable_interrupts();
+            flash_range_erase(LD_FLASH_OFFSET + k * FLASH_SECTOR_SIZE,
+                              FLASH_SECTOR_SIZE);
+            restore_interrupts(ints);
+            multicore_lockout_end_blocking();
+        }
+        erase_all = false;
+    }
 
     for (k = 0; k < STAGE_SECTORS; k++) {
         if (!(stage_dirty & (1u << k))) continue;
