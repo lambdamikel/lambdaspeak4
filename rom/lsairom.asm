@@ -631,10 +631,20 @@ r_mode:
     jr nz,mode_var
     ld a,#CF
     call getter
-    and #0F
+    ;;  An out-of-range reading means the getter never ran, and saying so is
+    ;;  the whole point. This used to `and #0F` and then clamp anything 13 or
+    ;;  over to 12, which is Epson -- so a card in MIDI mode, where no getter
+    ;;  can run because every byte written goes out of the UART, confidently
+    ;;  reported "mode 12: Epson". A wrong answer dressed as a right one.
     cp 13
     jr c,mode_known
-    ld a,12
+    push af
+    ld hl,modetext
+    call puts
+    pop af
+    call putdec
+    ld hl,mode_huh
+    jp puts
 mode_known:
     ld e,a
     push de
@@ -672,10 +682,9 @@ mode_var:
 mode_leds_show:
     ld a,#CF
     call getter
-    and #0F
     cp 13
     jr c,mls_ok
-    ld a,12
+    ret                         ; unreadable; r_mode has already said so
 mls_ok:
     ld h,0
     ld l,a
@@ -715,6 +724,8 @@ modesep:   db ": ",0
 ;; the longest name at eleven, and " LED " plus five bits.
 ledsep:    db "  LED ",0
 ledtail:   db 13,10,"(EPS SPO AM DK SSA1)",13,10,0
+mode_huh:  db ": cannot be read in this mode -- the card is eating",13,10
+           db "every byte. |MIDIOFF, or read it off the LED bar.",13,10,0
 
 ;; Twelve bytes a row: the name, a zero, and the bar pattern. The order is the
 ;; order &CF reports, which is the order of the firmware's own mode enum.

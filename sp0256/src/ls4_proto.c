@@ -238,6 +238,7 @@ static uint8_t     get_value;
    obsolescence TFM predicted. */
 static uint32_t    get_delay_ms = 20;
 static uint8_t     handshake;             /* &C7: one read, one value      */
+static uint8_t     midi_esc;              /* an &FF went out; &20 would leave */
 static uint32_t    now_ms;                /* latched by ls4_proto_tick      */
 
 static uint8_t get_buf[4];
@@ -704,10 +705,27 @@ void ls4_proto_write(uint8_t b)
      *  bytes themselves: a MIDI byte owns the wire for 320 us and no FIFO
      *  changes that, so the caller waits and the card need only not drop any.
      *
-     *  No byte can escape the mode, because every one of 0..255 is legal MIDI
-     *  -- &FF is System Reset. Leaving it means resetting the card, which is
-     *  what the original needs too. */
+     *  No single byte can escape the mode, because every one of 0..255 is
+     *  legal MIDI -- &FF is System Reset. A SEQUENCE can, though, and this
+     *  takes the same one serial mode uses: &FF &20.
+     *
+     *  Safe because System Reset carries no data. `FF 20` is not a legal
+     *  thing for anything to send, so claiming it costs no real stream a
+     *  byte, and the &FF still goes out -- resetting the devices on the wire
+     *  is the right parting gesture anyway. Only the &20 is swallowed.
+     *
+     *  Without this, |MIDIOFF did not work: it sends exactly these two bytes
+     *  and both went out of the UART, so the card stayed in MIDI mode. And
+     *  because every later byte went out too, no getter could run -- which is
+     *  why |MODE answered "12, Epson" from MIDI mode. One missing escape,
+     *  two commands broken, and the mode report dressed the failure up as an
+     *  answer. */
     if (mode == LS4_MODE_MIDI) {
+        if (midi_esc) {
+            midi_esc = 0;
+            if (b == 0x20u) { enter(LS4_MODE_SSA1_SP0); return; }
+        }
+        if (b == 0xFFu) midi_esc = 1;
         ls4_midi_meter(b, 0);           /* and light the bar as it goes */
         ls4_serial_write(b);
         return;
@@ -903,6 +921,7 @@ void ls4_proto_write(uint8_t b)
 
         case LS4_CB_MIDI:
             ls4_serial_open(31250u, 8u, 'N', 1u);
+            midi_esc = 0;
             enter(LS4_MODE_MIDI);
             return;
 
