@@ -126,6 +126,7 @@ static uint16_t stage_live;             /* sectors read in from flash   */
 static uint16_t stage_dirty;            /* sectors changed since then   */
 static bool     table_dirty;
 static bool     erase_all;              /* the whole store, on the next commit */
+static unsigned erase_next;             /* how far through it we are           */
 
 /*  Erase and program one sector. Neither core may execute from flash while
     this runs, and DECtalk is on core 1. */
@@ -150,31 +151,30 @@ static void burn(uint32_t flash_off, const uint8_t *src)
  *  buffer had not reached, so it would have reported a clean erase as dirty.
  *
  *  An erase leaves 0xFF on its own, so there is nothing to program. */
-void ld_store_erase(void) { erase_all = true; }
+void ld_store_erase(void) { erase_all = true; erase_next = 0; }
 
 int ld_store_commit_pending(void)
 {
     return stage_dirty != 0u || table_dirty || erase_all;
 }
 
-void ld_store_commit(void)
+/*  Erase one sector, with nothing to program after it. */
+static void scrub(uint32_t flash_off)
+{
+    uint32_t ints;
+
+    multicore_lockout_start_blocking();
+    ints = save_and_disable_interrupts();
+    flash_range_erase(flash_off, FLASH_SECTOR_SIZE);
+    restore_interrupts(ints);
+    multicore_lockout_end_blocking();
+}
+
+/*  Burn the staged sectors now, for the one caller that cannot wait: a write
+    that has left the window and needs it emptied before it is moved. */
+static void flush_stage(void)
 {
     unsigned k;
-
-    if (erase_all) {
-        /* Nothing staged can outlive this, so drop the window first. */
-        stage_dirty = 0u; stage_live = 0u; stage_base = NO_BASE;
-        for (k = 0; k < LD_STORE_BYTES / FLASH_SECTOR_SIZE; k++) {
-            uint32_t ints;
-            multicore_lockout_start_blocking();
-            ints = save_and_disable_interrupts();
-            flash_range_erase(LD_FLASH_OFFSET + k * FLASH_SECTOR_SIZE,
-                              FLASH_SECTOR_SIZE);
-            restore_interrupts(ints);
-            multicore_lockout_end_blocking();
-        }
-        erase_all = false;
-    }
 
     for (k = 0; k < STAGE_SECTORS; k++) {
         if (!(stage_dirty & (1u << k))) continue;
@@ -184,6 +184,41 @@ void ld_store_commit(void)
     stage_dirty = 0u;
     stage_live  = 0u;
     stage_base  = NO_BASE;
+}
+
+/*  ONE sector per call, and the caller spaces the calls out.
+ *
+ *  All 32 at once is what made |PCMERASE stutter: each erase parks core 1,
+ *  which is where DECtalk runs, for tens of milliseconds, and the audio ring
+ *  is 2048 samples -- 93 ms at 22050 -- so one stall is absorbed and
+ *  thirty-two back to back are 640 ms of nothing. The speech came out chopped
+ *  with the ring replaying whatever was still in it underneath.
+ *
+ *  Spread out, each stall is shorter than the buffer and the mixer refills in
+ *  between, so the whole erase costs about a second and is inaudible. */
+void ld_store_commit(void)
+{
+    unsigned k;
+
+    if (erase_all) {
+        /* Nothing staged can outlive this, so drop the window first. */
+        stage_dirty = 0u; stage_live = 0u; stage_base = NO_BASE;
+        scrub(LD_FLASH_OFFSET + erase_next * FLASH_SECTOR_SIZE);
+        if (++erase_next >= LD_STORE_BYTES / FLASH_SECTOR_SIZE) {
+            erase_all  = false;
+            erase_next = 0;
+        }
+        return;
+    }
+
+    for (k = 0; k < STAGE_SECTORS; k++) {
+        if (!(stage_dirty & (1u << k))) continue;
+        burn(LD_FLASH_OFFSET + stage_base + k * FLASH_SECTOR_SIZE,
+             stage + k * FLASH_SECTOR_SIZE);
+        stage_dirty &= (uint16_t)~(1u << k);
+        if (!stage_dirty) { stage_live = 0u; stage_base = NO_BASE; }
+        return;
+    }
 
     if (table_dirty) {
         static uint8_t buf[FLASH_SECTOR_SIZE];
@@ -258,7 +293,7 @@ void ld_store_write(uint32_t off, const uint8_t *data, uint32_t n)
         /* Open a window, or move it if this write has left the old one. */
         if (stage_base == NO_BASE) stage_base = sec;
         if (sec < stage_base || sec >= stage_base + STAGE_BYTES) {
-            ld_store_commit();
+            flush_stage();              /* all of it: the window is moving */
             stage_base = sec;
         }
 

@@ -379,9 +379,26 @@ int main(void)
          *  RSX that is between bytes is never quiet for anywhere near this
          *  long -- |PCMUP's transfer loop writes every 7 us and even the
          *  paced path every 0.8 ms. */
-        if (ld_store_commit_pending() && cpc_bus_idle_ms() >= 250u) {
-            printf("drum: committing the staged upload\n");
-            ld_store_commit();
+        /*  ... and not while the card is speaking, and one sector at a
+         *  time with a gap between.
+         *
+         *  An erase parks core 1, which is where DECtalk runs. |PCMERASE
+         *  says "Erasing the sample store" and then erased 32 sectors
+         *  immediately, so the sentence came out stuttered with the audio
+         *  ring replaying underneath it. Waiting for the speech to finish
+         *  fixes that; spacing the sectors 40 ms apart -- the ring holds
+         *  93 ms -- keeps the mixer fed through the rest. */
+        {
+            const uint32_t t = to_ms_since_boot(get_absolute_time());
+            static uint32_t commit_at;
+            if (ld_store_commit_pending() && cpc_bus_idle_ms() >= 250u
+                && ls4_speak_idle() && !greet_busy()
+                && (uint32_t)(t - commit_at) >= 40u) {
+                commit_at = t;
+                ld_store_commit();
+                if (!ld_store_commit_pending())
+                    puts("drum: store written");
+            }
         }
 #ifndef NO_ROM_EMU
         rom_hw_poll();          /* no-op unless the bring-up responder is in */
