@@ -18,7 +18,10 @@
 170 REM
 180 REM Option 1 writes into the card's FLASH, so it only needs running
 190 REM once -- the sample and its definition both survive a power cycle.
-200 REM Pages 180-247, leaving the synthesised kit on the low pages.
+200 REM Pages 180-247, and SAMPLE 2 -- sample 1 is where PIANO.BAS
+201 REM puts a piano, because |PIANO with no argument plays sample 1
+202 REM and that is the one that ought to be a piano. The low pages
+203 REM stay free for the drum kit.
 205 REM The rate is a GUESS until someone hears it. 128 (16 kHz) came
 206 REM from LambdaSpeak 3 saturating there, and it played much too high
 207 REM -- so 64 it is, which is also what measuring the pitch said.
@@ -58,26 +61,26 @@
 1090 PRINT "|PCMUP,214,34,&4000 ..."
 1100 |PCMUP,214,34,&4000
 1110 PRINT "|PCMDEF -- 68 pages at";r*125;"Hz, sounding at C4"
-1120 |PCMDEF,1,180,68,r,60
+1120 |PCMDEF,2,180,68,r,60
 1130 PRINT "Stored. Option 1 is not needed again."
 1140 RETURN
 2000 REM -- note 60 is the root, so this is the recorded pitch
-2010 PRINT:PRINT "|HIT,1,1,60,100"
-2020 |PCMDEF,1,180,68,r,60
-2030 |HIT,1,1,60,100
+2010 PRINT:PRINT "|HIT,1,2,60,100"
+2020 |PCMDEF,2,180,68,r,60
+2030 |HIT,1,2,60,100
 2040 RETURN
 3000 PRINT:PRINT "notes 48 and 72 -- half speed, then double"
-3010 |PCMDEF,1,180,68,r,60
-3020 |HIT,1,1,48,100:GOSUB 8000:GOSUB 8000
-3030 |HIT,2,1,72,100
+3010 |PCMDEF,2,180,68,r,60
+3020 |HIT,1,2,48,100:GOSUB 8000:GOSUB 8000
+3030 |HIT,2,2,72,100
 3040 RETURN
 4000 REM -- a chord. Four voices, four pitches, all at once.
 4010 PRINT:PRINT "voices 1-4 on 60, 64, 67 and 72"
-4020 |PCMDEF,1,180,68,r,60
-4030 |HIT,1,1,60,100
-4040 |HIT,2,1,64,100
-4050 |HIT,3,1,67,100
-4060 |HIT,4,1,72,100
+4020 |PCMDEF,2,180,68,r,60
+4030 |HIT,1,2,60,100
+4040 |HIT,2,2,64,100
+4050 |HIT,3,2,67,100
+4060 |HIT,4,2,72,100
 4070 RETURN
 5000 REM -- rate mode addresses pages directly and ignores the table
 5010 PRINT:PRINT "|DRUMHZ,1 then |HIT,1,180,68,";r
@@ -87,9 +90,9 @@
 5050 GOSUB 8000:GOSUB 8000
 5060 |HIT,1,180,68,r/2
 5070 RETURN
-6000 PRINT:PRINT "|PIANO,1 -- cursor keys transpose, SPACE returns."
-6010 |PCMDEF,1,180,68,r,60
-6020 |PIANO,1
+6000 PRINT:PRINT "|PIANO,2 -- 1 is the piano. SPACE returns."
+6010 |PCMDEF,2,180,68,r,60
+6020 |PIANO,2
 6030 RETURN
 7000 REM -- the rate the sample was recorded at, by ear
 7010 PRINT:PRINT "8 kHz = 64, 11 kHz = 88, 16 kHz = 128, 22 kHz = 176"
@@ -98,7 +101,7 @@
 7022 IF i=2 THEN r=128
 7023 IF i=3 THEN r=176
 7030 PRINT "now";r;"- ";r*125;"Hz, so";34816/(r*125);"seconds long"
-7040 |PCMDEF,1,180,68,r,60
-7050 |HIT,1,1,60,100
+7040 |PCMDEF,2,180,68,r,60
+7050 |HIT,1,2,60,100
 7060 RETURN
 8000 FOR t=1 TO 400:NEXT:RETURN

@@ -30,7 +30,8 @@ without a toolchain. BASIC goes on as plain ASCII, which `RUN"` handles.
 | `DRUMCHK` | is there actually a kit in the sample store? Silence and an empty store look identical otherwise |
 | `DRUMUP` | uploading a kit from the CPC with `&F9`/`&FE` |
 | `HIT` | the `\|HIT` RSX in all three drum modes, plus the channel-8 allophone escape |
-| `GHOST` | `\|PCMUP`: the Ghostbusters sample off the old LambdaSpeak sample disc, uploaded into the card's flash, then played at pitch, by octaves, as a chord, and from the keyboard |
+| `PIANO` | puts a synthesised piano in sample 1, which is what `\|PIANO` plays when called with no argument. The one to run after `GHOST` or `\|PCMERASE` |
+| `GHOST` | `\|PCMUP`: the Ghostbusters sample off the old LambdaSpeak sample disc, uploaded into the card's flash as sample 2, then played at pitch, by octaves, as a chord, and from the keyboard |
 | `AMDRUM` | does a write to `&FFxx` reach the DAC? The Amdrum compatibility test |
 | `MIDI` | MIDI out the LambdaSpeak 3 way — serial mode at baud index 6. LS3's own program, unchanged, as the compatibility test |
 | `MIDIU` | MIDI the Ultimate MIDI Card way (`&EA`), which is what TRACKER and the tablature composer drive |
@@ -48,14 +49,20 @@ without a toolchain. BASIC goes on as plain ASCII, which `RUN"` handles.
 | `ALF.BIN` | the ALF song data, for `ALFEA` and `ALFSER` |
 | `MPLAY.BIN` | the machine-code MIDI player, for pacing a song faster than BASIC can |
 | `AMDRUM.BIN` | the Amdrum sample player |
+| `PIANO.WAV` | a synthesised piano note, 32 pages at 16 kHz sounding at C4. Built by `tools/mkpiano.py` rather than recorded, so it is ours to ship: sixteen partials each decaying faster than the one below it, two strings a fraction apart, and six milliseconds of noise for the hammer |
 | `GHOST1.WAV`, `GHOST2.WAV` | two halves of one 68-page PCM sample. Not RIFF files — raw unsigned 8-bit, as LambdaSpeak 1 and 3 called them. Two because one 34 KB `LOAD` runs into the ROM workspace; see the comments in `GHOST.BAS` |
 | `TEST.ROM` | a 16 KB expansion ROM of our own, built from `rom/testrom.asm`, for `ROMUP` to upload. It prints a banner at boot and adds one RSX, `\|UPTEST`, so a successful upload is visible two ways |
 
 ## Notes
 
 Several programs need `LSAI.ROM` in one of the card's slots, because they use
-its RSX commands: `HIT`, `GHOST`, `ROMUP` and `SCREEN`. The rest drive the
+its RSX commands: `HIT`, `GHOST`, `PIANO`, `ROMUP` and `SCREEN`. The rest drive the
 card through `OUT` and `INP` alone and work on a bare card.
+
+The sample store holds all of this at once: the drum kit on the low pages, the
+piano at 140-171 as sample 1, and Ghostbusters at 180-247 as sample 2. Nothing
+treads on anything else, so `PIANO` and `GHOST` can both be run and both stay.
+`|PCMERASE` wipes the lot.
 
 The drum programs need a kit in the sample store. The card can synthesise its
 own — press `k` on the USB console — and `DRUMCHK` says whether one is there.
