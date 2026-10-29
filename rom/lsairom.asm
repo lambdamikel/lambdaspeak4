@@ -524,7 +524,8 @@ r_phon:
     jp puts
 
 msg_phon:
-    db "Allophones are waiting; read them with INP(&FBEE).",13,10,0
+    db "Allophones are waiting. Read them",13,10
+    db "with INP(&FBEE).",13,10,0
 
 r_flush:
     ld a,#DE
@@ -898,8 +899,9 @@ modesep:   db ": ",0
 ;; the longest name at eleven, and " LED " plus five bits.
 ledsep:    db "  LED ",0
 ledtail:   db 13,10,"(EPS SPO AM DK SSA1)",13,10,0
-mode_huh:  db ": cannot be read in this mode -- the card is eating",13,10
-           db "every byte. |MIDIOFF, or read it off the LED bar.",13,10,0
+mode_huh:  db ": cannot be read in this mode.",13,10
+           db "The card is eating every byte.",13,10
+           db "|MIDIOFF, or read the LED bar.",13,10,0
 
 ;; Twelve bytes a row: the name, a zero, and the bar pattern. The order is the
 ;; order &CF reports, which is the order of the firmware's own mode enum.
@@ -1338,8 +1340,10 @@ pg_bad:
     jp puts
 
 pcm_oops:
-    db "That would run into the screen. Lower HIMEM first:",13,10
-    db "  MEMORY &3FFF : |PCMGET,page,pages,&4000",13,10,0
+    db "That would run into the screen.",13,10
+    db "Lower HIMEM first:",13,10
+    db "  MEMORY &3FFF",13,10
+    db "  |PCMGET,page,pages,&4000",13,10,0
 
 pcm_in:
     ld bc,SSA1
@@ -1464,7 +1468,15 @@ pn_go:
     ld e,0                      ; and no transpose, to start with
     ld a,#C1 : call send        ; note mode ...
     ld a,8   : call send        ; ... eight voices
+    ;;  MODE 2, because the layout is 54 columns and MODE 1 is 40.
+    ;;
+    ;;  Worth doing HERE and not in the one-line messages elsewhere: changing
+    ;;  the mode clears the screen, and this command owns the screen for as
+    ;;  long as it runs -- same as |BIGCLOCK, |LSAIHELP and |LSINFO. A command
+    ;;  that prints a note in passing must FIT instead, because wrapping is
+    ;;  survivable and wiping what somebody was looking at is not.
     push de
+    call page
     ld hl,pianotext
     call puts
     pop de
@@ -1653,7 +1665,8 @@ r_romnum:
     jp puts
 
 msg_romnum:
-    db "Slot set. Reset the CPC: it reads the ROM list only at boot.",13,10,0
+    db "Slot set. Reset the CPC -- it reads",13,10
+    db "the ROM list only at boot.",13,10,0
 
 
 ;; --------------------------------------------------------------- big clock
@@ -1785,7 +1798,7 @@ putdec_d:
 
 msg_20:    db "20",0
 msg_degc:  db " degrees C",0
-msg_keys:  db "SPACE speaks the time, date and temperature.  Q quits.",0
+msg_keys:  db "SPACE speaks the time, date and temp.  Q quits.",0
 daynames:  db "Mon",0,"Tue",0,"Wed",0,"Thu",0,"Fri",0,"Sat",0,"Sun",0
 
 ;; A = 0..99, C = the column of its first digit.

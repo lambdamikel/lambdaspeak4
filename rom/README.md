@@ -67,6 +67,25 @@ all, and it says so rather than answer: it used to mask the reading and clamp
 anything out of range to 12, which is Epson, so a card in MIDI mode reported
 "mode 12: Epson" with complete confidence.
 
+## MODE 2, or fit in 40?
+
+Both, depending on whether the command owns the screen.
+
+**`|LSAIHELP`, `|LSINFO`, `|BIGCLOCK` and `|PIANO` set MODE 2 and clear it.**
+They have the screen for as long as they run, and their text is 54 to 61
+columns wide, so there is nothing to lose and a lot to gain.
+
+**Everything that prints a note in passing fits 40 instead**, which is MODE 1
+and the CPC's default. Changing the mode to deliver two lines of explanation
+would wipe whatever the user was looking at *in order to explain something* --
+`|PCMGET`'s refusal and `|MODE`'s "cannot be read in this mode" are exactly
+the moments when the screen behind the message is the context for it. Wrapping
+mid-word is survivable; clearing is not.
+
+`tools/romtext.py` checks the second half of that and exits non-zero if an
+incidental message has grown past 40 columns, because it is the kind of thing
+that creeps back one helpful clarification at a time.
+
 ## Deliberately absent
 
 `|EPSON`, because `&EF` is accepted but behaves exactly like DECtalk — the
