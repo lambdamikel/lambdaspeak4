@@ -43,6 +43,7 @@ KM_READ_CHAR    equ #BB09       ; carry set and A = the key, if one is waiting
 TXT_GET_CURSOR  equ #BB78       ; H = column, L = row, both 1-based
 TXT_RD_CHAR     equ #BB60       ; A = the character at the cursor, carry set
 SCR_GET_MODE    equ #BC11       ; A = 0, 1 or 2
+KM_WAIT_CHAR    equ #BB06       ; blocks in the CPC's own ROM until a key
 MC_WAIT_FLYBACK equ #BD19       ; returns at the start of the next frame flyback
 CLKROW          equ 7           ; the top row of the big digits
 ;; Eight glyphs, seven wide, eight apart: the first at CLKCOL and the last
@@ -1915,10 +1916,42 @@ r_echo:
     ld a,#C4
     jp send
 
+;; |LSAIHELP / |LSHELP -- and it has to be paged.
+;;
+;; 57 commands is thirty-one rows of text against MODE 2's twenty-five, so the
+;; top scrolled away before anyone could read it. The text carries a 1 where a
+;; page ends; `putspage` stops there and says so, and this waits for a key in
+;; KM WAIT CHAR -- which blocks inside the CPC's own lower ROM, so nothing is
+;; fetched from this card while it waits. That routine was equ'd for |SAYK and
+;; removed with it; it turns out to have a second use.
 r_help:
-    call page
     ld hl,helptext
-    jp puts
+hlp_page:
+    call page                   ; MODE 2, and a clean screen
+    call putspage
+    or a
+    ret z                       ; that was the last page
+    push hl
+    ld hl,hlp_more
+    call puts
+    call KM_WAIT_CHAR
+    pop hl
+    jr hlp_page
+
+;; Prints until 0 (the end of the text) or 1 (the end of a page). Returns that
+;; byte in A, with HL just past it.
+putspage:
+    ld a,(hl)
+    inc hl
+    cp 2
+    ret c                       ; 0 or 1: nothing more on this page
+    push hl
+    call TXT_OUTPUT
+    pop hl
+    jr putspage
+
+hlp_more:
+    db 13,10,"-- any key for the rest --",0
 
 ;; MODE 2 and a clean screen, for the two text pages. SCR SET MODE clears on
 ;; its own, but calling it when the machine is already in MODE 2 is not a
@@ -1941,6 +1974,8 @@ helptext:
     db "         |TIME,@h%,@m%,@s%   |DATE,@y%,@m%,@d%,@w%",13,10
     db "         |TIME and |DATE bare print it; so do the three above",13,10
     db "         |SETTIME,h,m,s      |SETDATE,y,m,d,w",13,10
+    db 1                        ; page break: 25 rows is the screen
+    db "LambdaSpeak AI ROM 1.0 -- continued",13,10,13,10
     db "mp3      |MP3,n |MP3STOP |MP3PAUSE |MP3NEXT |MP3PREV",13,10
     db "         |MP3VOL,n |SERIAL,baud",13,10
     db "midi     |MIDI  |MIDISER  |MIDIOFF",13,10
@@ -1958,7 +1993,7 @@ helptext:
     db "clock+   |BIGCLOCK   info |LSINFO",13,10
     db "other    |RESET (to power-up mode) |LED,n |ECHO",13,10
     db "         |BUSLED,n turns the bus activity LEDs off (0) and on",13,10
-    db "         |LSAIHELP (or |LSHELP)  |LSINFO",13,10,0
+    db "         |LSAIHELP (or |LSHELP)",13,10,0
 
     include "bigfont.inc"
 
