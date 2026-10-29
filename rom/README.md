@@ -4,7 +4,7 @@ The card's own CPC expansion ROM. `rasm lsairom.asm` writes `../roms/LSAI.ROM`,
 which is where `tools/romloader.py` already looks — its `lsai` pulldown entry
 lights up as soon as the file exists.
 
-52 RSX commands for everything this card does, and nothing it does not. The
+56 RSX commands for everything this card does, and nothing it does not. The
 list came out of an evening spent watching TFM's `LS3.ROM` drive this card:
 most of it works, but of its 79 commands eleven send bytes we have no case for
 and four send bytes we implement as something else. `&E9` is `|CONFON` there
@@ -22,6 +22,50 @@ every command after it. See `docs/ls3-rom-commands.md`.
   advancing — which is how the clock came to read temperature:hours:minutes
 * no getter-speed commands: `get_delay_ms` in the firmware is written and
   never read. Reads drive the sequence; there is nothing to wait for
+
+## Commands that write, and the ones that bite
+
+Four need saying out loud, because three of them were found the hard way on
+2026-10-28.
+
+**`|PCMGET,page,n,addr` writes to CPC memory.** `|PCMUP` with a wrong address
+only reads rubbish; this one scribbles. Without lowering HIMEM first, `&4000`
+is in the middle of BASIC's variables and program and 17 KB of sample lands on
+top of them — screen full of rubbish, machine gone. The ROM now works the byte
+count out before telling the card anything and refuses a transfer that would
+reach `&C000`, which is the screen and the firmware's workspace above it. The
+bottom end is not checkable from here, so:
+
+    MEMORY &3FFF : |PCMGET,180,34,&4000
+
+**`|ROMUP,slot,addr` cannot write the slot it is running from.** The card
+refuses that one and says so, and still consumes the 16 KB so the protocol
+stays in step. With `LSAI.ROM` in slot 2, that leaves 0, 1 and 3. The new ROM
+is live the moment the last byte lands — the card writes the SRAM image the bus
+reads and commits to flash afterwards — so `|UPTEST` answers before any reset.
+`ROMUP.BAS` and `rom/testrom.asm` are the test.
+
+**`|PCMPLAY,page,n,rate` plays what is already in the store.** It used to be
+`&FE`, LambdaSpeak 3's "upload this and play it", so it wanted a RAM address
+and `|PCMPLAY,180,68` answered "Bad parameter count". Nothing called PLAY should
+need to be handed the data. The third parameter is the rate now, in the Hz/125
+the rest of the card uses.
+
+**`|ROMNUM,slot,number` changes the ROM map under a running CPC**, which is
+documented as crashing it. 255 silences a slot; a slot with no number answers
+to nothing, which is the whole of the enable logic.
+
+## Getters print when asked for nothing
+
+`|VERSION`, `|MODE`, `|TEMP`, `|TIME` and `|DATE` take an `@var%` and will also
+just print, because `@var%` needs the variable to exist already and asking the
+clock the time from the keyboard was otherwise three statements.
+
+`|MODE` prints the mode's name and the five LED bar bits with it. In a mode
+that eats every byte — MIDI, serial, LambdaDrum, echo — no getter can run at
+all, and it says so rather than answer: it used to mask the reading and clamp
+anything out of range to 12, which is Epson, so a card in MIDI mode reported
+"mode 12: Epson" with complete confidence.
 
 ## Deliberately absent
 
@@ -64,8 +108,21 @@ is the ROM's own name. Getting that wrong is what made the vector head ROM
 start itself at every boot. The name has a space in it so it cannot be typed.
 
 `jr` to the helpers does not reach — the ROM is larger than ±127 bytes — so
-they are called with `jp`. And `OUT (C),A` uses all sixteen bits of BC, so a
-byte counter cannot live there; the block transfers count in DE.
+they are called with `jp`. Adding code in the middle of a routine can push an
+existing `jr` out of range, which is a build error and not a silent one; three
+of them turned into `jp` when `|PIANO` grew its transpose block.
+
+**`OUT (C),A` uses all sixteen bits of BC**, so a byte counter cannot live
+there; the block transfers count in DE. `|ROMUP` got this exactly wrong and had
+`ld de,SSA1` with the count in BC, so it wrote 16 KB to ports `&4000` down to
+`&0001` — the gate array, the CRTC, the PPI. It could never have done anything
+but destroy the machine, and it survived that long because nobody had run it.
+The lesson is narrow: a transfer loop here has one correct register assignment
+and it is worth reading twice.
+
+`|PIANO` keeps the sample in `D`, the transpose in `E`, and the note and voice
+in `H` and `L`, which works because `send` touches only `AF` and `BC`. That is
+what lets a keyboard with mutable state live in a ROM that has none.
 
 ## Reset the CPC after every upload
 

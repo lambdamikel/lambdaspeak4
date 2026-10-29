@@ -113,6 +113,18 @@ the work was implementing serial mode properly. What is new is that at MIDI
 baud, incoming notes play LambdaDrum samples directly, with the CPC not
 involved. [`docs/serial-and-midi.md`](docs/serial-and-midi.md).
 
+**Stage 9: the card's own expansion ROM, and flash that waits its turn.**
+56 RSX commands in `rom/lsairom.asm`, including a polyphonic PCM keyboard, a
+clock in 1987's own digits, and `|ROMUP` — a CPC reflashing this card's ROM
+slots from BASIC with no programmer. Getting that last one to work meant
+learning the rule the whole day turned on: **while the CPC might need the
+card, the card may not stall.** A flash erase parks both cores and disables
+interrupts for tens of milliseconds, and the CPC fetches its instructions from
+us. Uploads now stage in SRAM and reach flash from the main loop, once the bus
+has gone quiet and nothing is speaking.
+[`docs/flash-and-the-bus.md`](docs/flash-and-the-bus.md) has the four bugs
+that taught it and what it means for disc emulation.
+
 **Next: the board.** [`docs/board.md`](docs/board.md) is the pin assignment
 and parts list the firmware implies, with a bring-up order.
 
