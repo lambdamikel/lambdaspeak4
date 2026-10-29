@@ -1177,6 +1177,7 @@ r_piano:
     jr nz,pn_go
     ld d,1                      ; sample 0 is not a thing: 1-based on the wire
 pn_go:
+    ld e,0                      ; and no transpose, to start with
     ld a,#C1 : call send        ; note mode ...
     ld a,8   : call send        ; ... eight voices
     push de
@@ -1189,9 +1190,18 @@ pn_loop:
     pop de
     jr nc,pn_loop
     cp ' '
-    jr z,pn_quit
+    jp z,pn_quit                ; jp, not jr: the transpose block is between
     cp 252                      ; ESC, for anyone who expects it to work
-    jr z,pn_quit
+    jp z,pn_quit
+    ;; The cursor keys transpose: up and down by an octave, left and right by
+    ;; one semitone. Not a luxury -- the rate a sample was recorded at is a
+    ;; guess until somebody hears it, and |PCMDEF's root note is the only
+    ;; thing that fixes a wrong guess. This is how you find the right one
+    ;; without leaving the keyboard. Ghostbusters wanted an octave down.
+    cp 240 : jr z,pn_up
+    cp 241 : jr z,pn_down
+    cp 242 : jr z,pn_flat
+    cp 243 : jr z,pn_sharp
     ;; Letters come back lower case unless Shift is down, so accept both.
     cp 'A'
     jr c,pn_nocase
@@ -1212,23 +1222,74 @@ pn_scan:
     jr pn_scan
 pn_found:
     inc hl
-    ld e,(hl)                   ; E = the note, D = the sample
-    ;; 0, voice, 0, sample, 0, note, 0, velocity -- every parameter needs its
-    ;; separator, and none of the four may be 0.
-    ld a,e
+    ld a,(hl)                   ; the note this key stands for ...
+    add a,e                     ; ... shifted by the transpose
+    jp m,pn_loop                ; off the bottom; a note is 1..127
+    or a
+    jr z,pn_loop                ; and 0 is the separator, never a note
+    ld h,a                      ; H = the note. HL is free now.
     and 7
-    inc a                       ; the voice, 1 to 8
-    push af
-    ld a,0 : call send
-    pop af
-    call send
-    ld a,0 : call send
-    ld a,d : call send
-    ld a,0 : call send
-    ld a,e : call send
-    ld a,0 : call send
+    inc a
+    ld l,a                      ; L = the voice, 1 to 8
+    ;; 0, voice, 0, sample, 0, note, 0, velocity -- every parameter needs its
+    ;; separator, and none of the four may be 0. `send` leaves DE and HL
+    ;; alone, which is the whole reason the note and voice can live there.
+    ld a,0   : call send
+    ld a,l   : call send
+    ld a,0   : call send
+    ld a,d   : call send
+    ld a,0   : call send
+    ld a,h   : call send
+    ld a,0   : call send
     ld a,100 : call send        ; velocity; 0 would stall the parser
     jr pn_loop
+
+pn_up:    ld a,e : add a,12 : jr pn_trans
+pn_down:  ld a,e : sub 12   : jr pn_trans
+pn_sharp: ld a,e : inc a    : jr pn_trans
+pn_flat:  ld a,e : dec a    : jr pn_trans
+
+;; A = the transpose we would like. Three octaves either way, which is as far
+;; as the resampler stays recognisable.
+pn_trans:
+    ld b,a
+    add a,36                    ; -36..+36 becomes 0..72 ...
+    cp 73                       ; ... and anything else fails unsigned
+    jp nc,pn_loop               ; jp, not jr: pn_loop is 160-odd bytes back
+    ld e,b
+    push de
+    ld hl,pn_tmsg
+    call puts
+    pop de
+    push de
+    ld a,e
+    call pn_signed              ; putdec uses DE, hence the push
+    pop de
+    push de
+    ld a,13 : call TXT_OUTPUT
+    ld a,10 : call TXT_OUTPUT
+    pop de
+    jp pn_loop
+
+;; A = a signed byte, printed with its sign.
+pn_signed:
+    or a
+    jr z,pns_zero
+    jp p,pns_plus
+    neg
+    push af
+    ld a,'-' : call TXT_OUTPUT
+    pop af
+    jp putdec
+pns_plus:
+    push af
+    ld a,'+' : call TXT_OUTPUT
+    pop af
+    jp putdec
+pns_zero:
+    ld a,'0'
+    jp TXT_OUTPUT
+
 pn_quit:
     ld a,0   : call send
     ld a,255 : call send        ; the documented escape: leave the mode
@@ -1239,7 +1300,10 @@ pianotext:
     db "LambdaSpeak AI PCM piano",13,10
     db "  Z S X D C V G B H N J M   C4 to B4",13,10
     db "  Q 2 W 3 E R 5 T 6 Y 7 U   C5 to B5",13,10
+    db "  cursor up/down  an octave     left/right  a semitone",13,10
     db "SPACE leaves.  |PCMDEF first, or nothing sounds.",13,10,0
+pn_tmsg:
+    db "transpose ",0
 pianobye:
     db "Back to the power-up mode.",13,10,0
 
@@ -1607,7 +1671,8 @@ helptext:
     db "pcm      |PCMUP,p,n,a |PCMPLAY,p,n,a |PCMGET,p,n,a",13,10
     db "         |PCMERASE |PCMTEST  (n is at most 127 pages)",13,10
     db "         |PCMDEF,sample,page,pages,rate,root",13,10
-    db "         |PIANO,sample  plays it from the keyboard",13,10
+    db "         |PIANO,sample  plays it from the keyboard;",13,10
+    db "         cursor keys transpose by octaves and semitones",13,10
     db "rom      |ROMUP,slot,addr |ROMNUM,slot,number",13,10
     db "clock+   |BIGCLOCK   info |LSINFO",13,10
     db "other    |RESET (to power-up mode) |LED,n |ECHO",13,10
