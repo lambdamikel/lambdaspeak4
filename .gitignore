@@ -50,6 +50,12 @@ __pycache__/
 # VHLSAI.ROM in the vector head repo while VH.ROM stays out of it.
 !roms/LSAI.ROM
 
+# ...and the |ROMUP test ROM, for the same reason: rom/testrom.asm builds it
+# here and it carries nothing of anyone else's. The headered copy on the demo
+# disc is the same image with an AMSDOS header, so LOAD can find it.
+!roms/TEST.ROM
+!disk/rom/TEST.ROM
+
 # rasm leaves these beside whatever it assembles -- disk/asm/mplay.asm and
 # rom/lsairom.asm both -- so the symbol file is matched wherever it lands
 disk/asm/MPLAY.bin
