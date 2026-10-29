@@ -12,13 +12,13 @@ OBJS = $(COMMON) render_wav.o
 OBJS2 = $(COMMON) ls4_proto.o allophone_map.o lambdadrum.o ls4_rtc.o ls4_serial.o ls4_serial_mode.o ls4_leds.o rom_emu.o nrl.o cpc_stream.o
 OBJS3 = $(COMMON) ls4_proto.o allophone_map.o lambdadrum.o ls4_rtc.o ls4_serial.o ls4_serial_mode.o ls4_leds.o rom_emu.o nrl.o drum_demo.o
 
-all: render_wav cpc_stream allo2dec drum_demo proto_test second_utterance say_rules sayspo_test hold_test
+all: render_wav cpc_stream allo2dec drum_demo proto_test second_utterance say_rules sayspo_test hold_test drumdef_test
 
 #  An explicit extra prerequisite. A pattern rule with no recipe does NOT
 #  add prerequisites to existing explicit rules, which is why the first
 #  attempt at this still reported the old version.
 $(sort $(COMMON) $(OBJS) $(OBJS2) $(OBJS3) say_rules.o second_utterance.o \
-       proto_test.o sayspo_test.o hold_test.o allo2dec.o): $(HDRS)
+       proto_test.o sayspo_test.o hold_test.o allo2dec.o drumdef_test.o): $(HDRS)
 
 
 render_wav: $(OBJS)
@@ -55,6 +55,11 @@ ls4_serial_mode.o: ../src/ls4_serial_mode.c ; $(CC) $(CFLAGS) -c -o $@ $<
 ls4_leds.o: ../src/ls4_leds.c ; $(CC) $(CFLAGS) -c -o $@ $<
 ls4_serial.o: ../src/ls4_serial.c ; $(CC) $(CFLAGS) -c -o $@ $<
 drum_demo.o: drum_demo.c ; $(CC) $(CFLAGS) -c -o $@ $<
+drumdef_test.o: drumdef_test.c ; $(CC) $(CFLAGS) -c -o $@ $<
+
+OBJS4 = $(COMMON) ls4_proto.o allophone_map.o lambdadrum.o ls4_rtc.o ls4_serial.o ls4_serial_mode.o ls4_leds.o rom_emu.o nrl.o drumdef_test.o
+drumdef_test: $(OBJS4)
+	$(CXX) -o $@ $(OBJS4) -lm
 
 drum_demo: $(OBJS3)
 	$(CXX) -o $@ $(OBJS3) -lm

@@ -377,8 +377,10 @@ static void drum_fire(void)
      *  It takes two hits because a hit is exactly four parameters and a
      *  definition needs five values. No new control byte is spent on it, and
      *  none was available: every byte this card does not use is one
-     *  LambdaSpeak 3 does. Channels above 8 were silently dropped by
-     *  trigger()'s bounds check, so nothing that worked before can notice.
+     *  LambdaSpeak 3 does. A channel above the voice count was already
+     *  dropped by the parser's own channel check, so nothing that worked
+     *  before can notice -- and that check had to be told about these two,
+     *  which is what made the first version of this store nothing.
      *
      *      0,9, 0,sample, 0,page,     0,pages      -- where it lives
      *      0,10,0,sample, 0,rate/125, 0,root note  -- what it sounds like
@@ -453,10 +455,19 @@ static int drum_write(uint8_t b)
     }
 
     if (drum_n == 0) {
-        /* Only a real channel, the SP0256 escape or the exit code is taken;
-           anything else leaves the parser waiting, exactly as LS3 does. */
+        /* Only a real channel, the SP0256 escape, a sample definition or the
+           exit code is taken; anything else leaves the parser waiting,
+           exactly as LS3 does.
+
+           9 and 10 are not voices -- they define a sample, see drum_fire() --
+           so they pass whatever the voice count is. This gate is what dropped
+           them, not trigger()'s bounds check: a define sent with eight voices
+           selected got this far and went no further, which is why the first
+           version of |PCMDEF stored nothing at all. */
+        int define = (b == 9 || b == 10);
         int escape = (drum_kind != DRUM_NOTE) && (b == 8);
-        if (!((b >= 1 && b <= drum_channels) || escape || b == 255)) return 1;
+        if (!((b >= 1 && b <= drum_channels) || define || escape || b == 255))
+            return 1;
         /*  Channel 255 means "leave the mode", which is LambdaDrum's escape
             exactly as &FF 20 is serial mode's. It called the full reset,
             and that ends with ld_rom_select(ROM_NUM_NONE) -- so the
