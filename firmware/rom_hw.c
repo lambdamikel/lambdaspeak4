@@ -89,39 +89,81 @@ static void rom_mirror(unsigned s)
            ROM_SIZE);
 }
 
+/*  Which slots hold bytes that are not in flash yet, and how far through the
+ *  one being written we are. A slot is exactly four sectors and both the
+ *  region and the slot size are sector-aligned, so there is no
+ *  read-modify-write to do: the SRAM image IS the sector contents. */
+static uint8_t  rom_dirty;
+static unsigned rom_next_sec;
+
+int ld_rom_writable(unsigned s)
+{
+    return s < ROM_SLOTS && (int)s != ld_rom_active_slot();
+}
+
 void ld_rom_write(unsigned s, uint32_t off, const uint8_t *d, uint32_t n)
 {
-    static uint8_t  sector[FLASH_SECTOR_SIZE];
-    uint32_t base, ints;
-
     if (s >= ROM_SLOTS || off >= ROM_SIZE) return;
     if (off + n > ROM_SIZE) n = ROM_SIZE - off;
 
-    while (n) {
-        uint32_t abs  = ROM_FLASH_OFFSET + s * ROM_SIZE + off;
-        uint32_t sec  = abs & ~(uint32_t)(FLASH_SECTOR_SIZE - 1);
-        uint32_t skip = abs - sec;
-        uint32_t take = FLASH_SECTOR_SIZE - skip;
-        if (take > n) take = n;
+    /*  Straight into the image the bus reads. The old version went to flash
+     *  instead, a sector at a time as the bytes arrived -- 32 erases during a
+     *  16 KB |ROMUP, each parking both cores, while the CPC sat in the
+     *  transfer loop fetching it from this card. It also stopped the ROM
+     *  state machine for the duration "because answering a read mid-erase is
+     *  impossible anyway", which was wrong and is the reason it was ever
+     *  needed: the bus reads SRAM, and the DMA that serves it touches no
+     *  flash, which is what rom_ram exists for.
+     *
+     *  Writing SRAM first also means the new ROM is live immediately, before
+     *  anything has been committed. */
+    memcpy(rom_ram[s % ROM_SLOTS] + off, d, n);
+    rom_dirty |= (uint8_t)(1u << s);
 
-        memcpy(sector, (const uint8_t *)(XIP_BASE + sec), FLASH_SECTOR_SIZE);
-        memcpy(sector + skip, d, take);
+    /*  And emphatically NOT ld_rom_select(0xFF) any more.
+     *
+     *  The old code ended with it, to "force a re-evaluation of the mapping"
+     *  after rom_mirror() replaced the SRAM contents. But select(&FF) sets
+     *  active = -1, which is the card deselecting whatever ROM it is serving
+     *  -- and ld_rom_write() is called once per 512-byte page, so a |ROMUP
+     *  from the CPC would have unplugged its own ROM thirty-two times over,
+     *  crashing before any flash was even touched. The same shape as
+     *  LambdaDrum's channel 255, echo mode's &FF, and the reset at the end of
+     *  the drum escape: four places that answered "leave this mode" by
+     *  pulling the ROM out from under the caller.
+     *
+     *  Nothing needs re-evaluating. The DMA reads rom_ram[s] through a
+     *  pointer that does not move, so new contents are live the moment they
+     *  are memcpy'd. Only a change to the ROM NUMBER map alters the mapping,
+     *  and ld_rom_set_number() handles that. */
+}
 
-        /* Neither core may run from flash during this, and DECtalk is on
-           core 1. Answering a ROM read mid-erase is impossible anyway, so
-           the state machine is stopped for the duration. */
-        pio_sm_set_enabled(rom_pio, rom_sm, false);
-        multicore_lockout_start_blocking();
-        ints = save_and_disable_interrupts();
-        flash_range_erase(sec, FLASH_SECTOR_SIZE);
-        flash_range_program(sec, sector, FLASH_SECTOR_SIZE);
-        restore_interrupts(ints);
-        multicore_lockout_end_blocking();
+int ld_rom_commit_pending(void) { return rom_dirty != 0u; }
 
-        off += take; d += take; n -= take;
+void ld_rom_commit(void)
+{
+    unsigned s;
+    uint32_t at, ints;
+
+    for (s = 0; s < ROM_SLOTS; s++) if (rom_dirty & (1u << s)) break;
+    if (s == ROM_SLOTS) return;
+
+    at = ROM_FLASH_OFFSET + s * ROM_SIZE + rom_next_sec * FLASH_SECTOR_SIZE;
+
+    /* Neither core may execute from flash, and DECtalk is on core 1. The ROM
+       state machine keeps running: it is fed from SRAM by DMA. */
+    multicore_lockout_start_blocking();
+    ints = save_and_disable_interrupts();
+    flash_range_erase(at, FLASH_SECTOR_SIZE);
+    flash_range_program(at, rom_ram[s] + rom_next_sec * FLASH_SECTOR_SIZE,
+                        FLASH_SECTOR_SIZE);
+    restore_interrupts(ints);
+    multicore_lockout_end_blocking();
+
+    if (++rom_next_sec >= ROM_SIZE / FLASH_SECTOR_SIZE) {
+        rom_next_sec = 0;
+        rom_dirty &= (uint8_t)~(1u << s);
     }
-    rom_mirror(s);                  /* the bus reads SRAM, so refresh it */
-    ld_rom_select(0xFFu);           /* force a re-evaluation of the mapping */
 }
 
 void ld_rom_load_numbers(uint8_t *numbers)

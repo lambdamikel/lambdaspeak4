@@ -43,7 +43,19 @@ void ld_rom_load_numbers(uint8_t *numbers);
 const uint8_t *ld_rom_image(unsigned s);
 
 /* Upload: &F6 sends a slot then ROM_SIZE bytes. */
+/*  Writes the SRAM image the bus reads, so the new ROM is live at once, and
+    marks the slot for flash. Flash is written by the two below, from the main
+    loop, because an erase parks both cores -- and |ROMUP streams 16 KB with
+    the CPC sitting in the transfer loop, fetching that loop from this card.
+    See drum_store.c for the same story about the sample store. */
 void ld_rom_write(unsigned s, uint32_t off, const uint8_t *d, uint32_t n);
+int  ld_rom_commit_pending(void);
+void ld_rom_commit(void);          /* one 4 KB sector a call */
+
+/*  False for the slot the CPC is executing from. Rewriting that one changes
+    the code under the program doing the rewriting, which no amount of
+    deferral can make safe. */
+int  ld_rom_writable(unsigned s);
 
 /* Which CPC ROM number this slot answers to. TFM's ROM conventionally sits
    at 1..7 with the other background ROMs. ROM_NUM_NONE disables the slot,

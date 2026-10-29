@@ -1,5 +1,11 @@
 /* CPC expansion-ROM emulation. LambdaSpeak 4, GPL-3. */
 #include "rom_emu.h"
+
+/*  The firmware overrides these; the host harness has no flash and no SRAM
+    mirror to stage into. */
+__attribute__((weak)) int  ld_rom_commit_pending(void) { return 0; }
+__attribute__((weak)) void ld_rom_commit(void) { }
+__attribute__((weak)) int  ld_rom_writable(unsigned s) { (void)s; return 1; }
 #include "lambdadrum.h"
 #include <string.h>
 

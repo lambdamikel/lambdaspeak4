@@ -1422,26 +1422,30 @@ pianokeys:
 
 ;; |ROMUP,slot,addr -- 16 KB from RAM into one of the card's four slots.
 ;; A CPC reprogramming its own expansion ROM board, with no programmer.
+;;
+;; NOT the slot you are running from. The card refuses that one and says so,
+;; because rewriting it changes the code underneath the program doing the
+;; rewriting, and no amount of deferring the flash write makes that safe.
+;; With LSAI.ROM in slot 2, |ROMUP,0 / 1 / 3 are the ones that work.
+;;
+;; The new ROM is live the moment the last byte arrives: the card writes the
+;; SRAM image the bus actually reads and commits it to flash afterwards, when
+;; nothing is being fetched or spoken.
+;;
+;; This had its own bug, and a bad one -- it set DE to the port and used BC as
+;; the byte counter, but OUT (C),A takes the port from BC. So it wrote the
+;; image to ports &4000 down to &0001: the gate array, the CRTC, the PPI,
+;; everything. It could never have done anything but destroy the machine.
+;; The counter belongs in DE, which is exactly what pcm_send already does, so
+;; this now uses it rather than keeping a second copy of the same loop.
 r_romup:
     ld c,2
     call needc
-    ld a,#F6
-    call send
+    ld a,#F6 : call send
     ld a,(ix+2) : call send     ; the slot
-    ld l,(ix+0) : ld h,(ix+1)
-    ld bc,#4000
-    jp pcm_send_rom
-pcm_send_rom:
-    ld de,SSA1
-rom_out:
-    ld a,(hl)
-    out (c),a
-    inc hl
-    dec bc
-    ld a,b
-    or c
-    jr nz,rom_out
-    ret
+    ld l,(ix+0) : ld h,(ix+1)   ; HL = where the image is
+    ld de,#4000                 ; DE = 16 KB, because BC is the port
+    jp pcm_send
 
 ;; |ROMNUM,slot,number -- arm a slot at a ROM number, or 255 to silence it.
 ;; This changes the ROM map, and doing that under a running CPC is documented
@@ -1777,7 +1781,8 @@ helptext:
     db "         |PCMDEF,sample,page,pages,rate,root",13,10
     db "         |PIANO,sample  plays it from the keyboard;",13,10
     db "         cursor keys transpose by octaves and semitones",13,10
-    db "rom      |ROMUP,slot,addr |ROMNUM,slot,number",13,10
+    db "rom      |ROMUP,slot,addr  (not the slot you are running",13,10
+    db "         from) |ROMNUM,slot,number",13,10
     db "clock+   |BIGCLOCK   info |LSINFO",13,10
     db "other    |RESET (to power-up mode) |LED,n |ECHO",13,10
     db "         |BUSLED,n turns the bus activity LEDs off (0) and on",13,10

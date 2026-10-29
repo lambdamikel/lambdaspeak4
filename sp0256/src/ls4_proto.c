@@ -240,6 +240,7 @@ static uint32_t    get_delay_ms = 20;
 static uint8_t     handshake;             /* &C7: one read, one value      */
 static uint8_t     midi_esc;              /* an &FF went out; &20 would leave */
 static uint8_t     erase_verify;          /* &F5 asked; say so when it is done */
+static uint8_t     rom_refused;           /* |ROMUP aimed at the live slot    */
 static uint32_t    now_ms;                /* latched by ls4_proto_tick      */
 
 static uint8_t get_buf[4];
@@ -301,8 +302,13 @@ static void say(const char *text)
 static void upload_flush(void)
 {
     if (!up_fill) return;
-    if (up_test == 3) ld_rom_write(up_start, up_off, up_buf, up_fill);
-    else              ld_store_write(up_off, up_buf, up_fill);
+    if (up_test == 3) {
+        /* Refused means the slot is the one being executed from; the bytes
+           are still counted so the protocol stays in step. */
+        if (!rom_refused) ld_rom_write(up_start, up_off, up_buf, up_fill);
+    } else {
+        ld_store_write(up_off, up_buf, up_fill);
+    }
     up_off += up_fill;
     up_fill = 0;
 }
@@ -311,7 +317,13 @@ static void upload_end(void)
 {
     upload_flush();
     up_stage = 0;
-    if (up_test == 3) return;          /* a ROM upload has nothing to play */
+    if (up_test == 3) {                /* a ROM upload has nothing to play */
+        if (rom_refused) {
+            rom_refused = 0;
+            say("That is the slot I am running from. Nothing was written.");
+        }
+        return;
+    }
     /* &FE plays back what just arrived; &F9 is the same upload without it. */
     if (up_test) {
         ld_set_voices(1);
@@ -834,6 +846,10 @@ void ls4_proto_write(uint8_t b)
         if (up_stage == 1) {
             up_start = b;
             if (up_test == 3) {        /* &F6: the slot, then a fixed 16 KB */
+                /*  The 16 KB is still consumed even when the slot is refused,
+                    or the protocol would be left half way through an upload
+                    with the next command read as image data. */
+                rom_refused = !ld_rom_writable(up_start);
                 up_off = 0; up_end = ROM_SIZE; up_fill = 0; up_stage = 3;
             } else {
                 up_stage = 2;

@@ -391,13 +391,18 @@ int main(void)
         {
             const uint32_t t = to_ms_since_boot(get_absolute_time());
             static uint32_t commit_at;
-            if (ld_store_commit_pending() && cpc_bus_idle_ms() >= 250u
+            const int work = ld_store_commit_pending() || ld_rom_commit_pending();
+            if (work && cpc_bus_idle_ms() >= 250u
                 && ls4_speak_idle() && !greet_busy()
                 && (uint32_t)(t - commit_at) >= 40u) {
                 commit_at = t;
-                ld_store_commit();
-                if (!ld_store_commit_pending())
-                    puts("drum: store written");
+                if (ld_store_commit_pending()) {
+                    ld_store_commit();
+                    if (!ld_store_commit_pending()) puts("drum: store written");
+                } else {
+                    ld_rom_commit();
+                    if (!ld_rom_commit_pending()) puts("rom: slot written");
+                }
             }
         }
 #ifndef NO_ROM_EMU
