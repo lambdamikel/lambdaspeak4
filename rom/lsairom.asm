@@ -1078,10 +1078,6 @@ px_ok:
 r_pcmup:
     ld e,#F9
     call pcmxfer
-    jp pcm_send
-r_pcmplay:
-    ld e,#FE
-    call pcmxfer
 pcm_send:
     ld bc,SSA1
 pcm_out:
@@ -1093,6 +1089,35 @@ pcm_out:
     or e
     jr nz,pcm_out
     ret
+
+;; |PCMPLAY,page,pages,rate -- play pages that are ALREADY in the store.
+;;
+;; It used to be &FE, which is LambdaSpeak 3's "upload this and play it" --
+;; so it wanted page, pages AND a RAM address, and |PCMPLAY,180,68 answered
+;; "Bad parameter count". The name promised something it did not do: nothing
+;; called PLAY should need to be handed the data.
+;;
+;; So it plays from the store, which is what |PCMUP put there, and the third
+;; parameter is the rate rather than an address -- in the Hz/125 the rest of
+;; the card uses, 128 being 16 kHz. &FE is not sent at all now; |PCMUP then
+;; |PCMPLAY does the same job in two honest steps, and the firmware keeps &FE
+;; for LambdaSpeak 3 software that sends it.
+;;
+;; Underneath it is rate mode and one hit, which is also what GHOST.BAS
+;; option 5 does by hand -- the point of the RSX is not having to know that.
+r_pcmplay:
+    ld c,3
+    call needc
+    ld a,#C0 : call send        ; rate mode ...
+    ld a,1   : call send        ; ... one voice
+    ld a,0   : call send
+    ld a,1   : call send        ; channel 1
+    ld a,0   : call send
+    ld a,(ix+4) : call send     ; start page   (the first parameter)
+    ld a,0   : call send
+    ld a,(ix+2) : call send     ; how many
+    ld a,0   : call send
+    ld a,(ix+0) : jp send       ; rate / 125, and the fourth fires it
 
 ;; |PCMGET,page,pages,addr -- read them back into RAM.
 ;;
@@ -1745,7 +1770,8 @@ helptext:
     db "midi     |MIDI  |MIDISER  |MIDIOFF",13,10
     db "rhythm   |DRUM,v |DRUMHZ,v |DRUMOLD,c |AMDRUM",13,10
     db "         |HIT,ch,a,b,c  fires one drum",13,10
-    db "pcm      |PCMUP,p,n,a |PCMPLAY,p,n,a |PCMGET,p,n,a",13,10
+    db "pcm      |PCMUP,page,n,addr   |PCMGET,page,n,addr",13,10
+    db "         |PCMPLAY,page,n,rate  (rate/125; 128 is 16 kHz)",13,10
     db "         |PCMERASE |PCMTEST  (n is at most 127 pages)",13,10
     db "         |PCMGET writes to RAM: MEMORY &3FFF first",13,10
     db "         |PCMDEF,sample,page,pages,rate,root",13,10
