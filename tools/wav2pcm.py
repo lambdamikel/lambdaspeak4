@@ -87,8 +87,12 @@ def main():
                     help='the store page the demo will upload it to')
     ap.add_argument('--root', type=int, default=60,
                     help='MIDI note it sounds at, for |PCMDEF (default 60, C4)')
-    ap.add_argument('--load', type=lambda v: int(v, 0), default=0x1200,
-                    help='where a CPC will LOAD it (default &1200)')
+    ap.add_argument('--load', type=lambda v: int(v, 0), default=0x4000,
+                    help='where a CPC will LOAD it (default &4000)')
+    ap.add_argument('--split', type=int, default=0, metavar='PAGES',
+                    help='write several files of at most PAGES pages each, '
+                         'numbered; keeps each LOAD small enough to sit well '
+                         'clear of the ROM workspace')
     a = ap.parse_args()
 
     pcm, rate = read_audio(a.src)
@@ -106,19 +110,42 @@ def main():
               f'two calls', file=sys.stderr)
     padded = pcm + bytes([SILENCE]) * (pages * PAGE - len(pcm))
 
-    name = os.path.basename(a.dst)
-    open(a.dst, 'wb').write(amsdos_header(name, len(padded), 0) + padded)
-
-    print(f'  {a.dst}: {len(pcm)} bytes -> {pages} pages '
+    print(f'  {len(pcm)} bytes -> {pages} pages '
           f'({len(padded)} padded with {SILENCE})')
     print(f'  {len(pcm) / a.rate:.2f} s at {a.rate} Hz, '
           f'rate parameter {a.rate // 125}')
     print()
+
+    #  One LOAD of 34 KB is the thing that goes wrong on a real machine. The
+    #  file has to land above HIMEM, so MEMORY drops HIMEM to just below it --
+    #  but the ROM workspace every background ROM reserves at init stays where
+    #  it is, near the top of RAM, and MEMORY does not move it. A card serving
+    #  four ROMs on top of AMSDOS pushes that workspace down far enough that a
+    #  34 KB load from &1200 runs into it, and the CPC says "Memory full" on
+    #  the LOAD rather than on the MEMORY. Several smaller files load low,
+    #  finish well clear of it, and leave BASIC a sane amount of room.
+    stem, _, ext = os.path.basename(a.dst).upper().partition('.')
+    per = a.split if a.split else pages
+    chunks = [(i, padded[i * per * PAGE:(i + 1) * per * PAGE])
+              for i in range((pages + per - 1) // per)]
+    lines, out = [], os.path.dirname(a.dst)
+
     print(f'    MEMORY &{a.load - 1:04X}')
-    print(f'    LOAD "{name}",&{a.load:04X}')
-    print(f'    |PCMUP,{a.page},{pages},&{a.load:04X}')
+    for k, blob in chunks:
+        nm = (f'{stem}{k + 1}.{ext}' if len(chunks) > 1
+              else f'{stem}.{ext}')[:12]
+        open(os.path.join(out, nm) if out else nm, 'wb').write(
+            amsdos_header(nm, len(blob), 0) + blob)
+        print(f'    LOAD "{nm}",&{a.load:04X}')
+        print(f'    |PCMUP,{a.page + k * per},{len(blob) // PAGE},'
+              f'&{a.load:04X}')
+        lines.append((nm, len(blob)))
     print(f'    |PCMDEF,1,{a.page},{pages},{a.rate // 125},{a.root}')
     print(f'    |PIANO,1')
+    print()
+    for nm, n in lines:
+        print(f'  wrote {nm}  {n} bytes, ends at '
+              f'&{a.load + n:04X}')
 
 
 if __name__ == '__main__':
