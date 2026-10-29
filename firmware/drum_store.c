@@ -45,7 +45,22 @@ const uint8_t *ld_store(void)
  *  Names are carried too. They cost 8 bytes an entry and they are what lets a
  *  console listing or a demo say "snare" instead of "page 9".
  */
-#define LD_TABLE_OFFSET (LD_FLASH_OFFSET - FLASH_SECTOR_SIZE)
+/*  The sector below the ROM images and their config, NOT the one below the
+ *  store.
+ *
+ *  "The sector immediately below the sample store" was wrong, and the comment
+ *  above is what made it look right: rom_hw.c puts the four 16 KB images in
+ *  the 64 KB below the store, so one sector below the store is the LAST
+ *  SECTOR OF SLOT 3. Every ld_table_save() erased a quarter of whatever ROM
+ *  was in that slot. The SRAM mirror kept serving the good copy until the
+ *  next boot, so nothing complained at the time.
+ *
+ *  The arithmetic has to match rom_hw.c's; it is spelled out rather than
+ *  shared because that file's offsets are private to it, and asserted below. */
+#define LD_ROM_SLOTS    4u
+#define LD_ROM_SIZE     16384u
+#define LD_TABLE_OFFSET (LD_FLASH_OFFSET - LD_ROM_SLOTS * LD_ROM_SIZE \
+                         - 2u * FLASH_SECTOR_SIZE)
 #define LD_TABLE_MAGIC  0x4B54444Cu      /* "LDTK" little-endian */
 #define LD_TABLE_VER    1u
 
@@ -85,39 +100,81 @@ int ld_table_get(unsigned i, ld_sample_t *out)
     return tbl.s[i].n_pages != 0;
 }
 
-/* One sector held in RAM at a time: 4 KB rather than the 128 KB a whole-image
-   buffer would cost. Uploads happen when nothing is playing, so the stall
-   while a sector is erased and programmed is not audible. */
-static uint8_t  sector[FLASH_SECTOR_SIZE];
-static uint32_t sector_base = 0xFFFFFFFFu;   /* which sector is held, if any */
-static bool     sector_dirty;
+/*  A whole upload is staged in SRAM and written to flash afterwards.
+ *
+ *  One sector at a time, committed as it filled, is what crashed the CPC
+ *  halfway through GHOST.BAS. An erase parks both cores and disables
+ *  interrupts for tens of milliseconds; the upper-ROM select is handled in
+ *  cpc_bus's write interrupt; and the CPC takes an interrupt every 1/300 s
+ *  whose return needs that mapping. A 34-page |PCMUP erased and reprogrammed
+ *  34 times mid-transfer, so the CPC was returned into a ROM that was not
+ *  being served, and died. Nothing in the bus counters showed it, because
+ *  nothing was dropped or starved -- the card simply was not there for 20 ms
+ *  at a time.
+ *
+ *  16 sectors is 64 KB, which covers the 127 pages a single |PCMUP can move
+ *  (pcmxfer's byte count is 16-bit, so 65024 bytes is its ceiling). A write
+ *  outside the staged window commits what is held and starts a new one, which
+ *  for a contiguous upload never happens.  */
+#define STAGE_SECTORS   16u
+#define STAGE_BYTES     (STAGE_SECTORS * FLASH_SECTOR_SIZE)
+#define NO_BASE         0xFFFFFFFFu
 
-static void commit(void)
+static uint8_t  stage[STAGE_BYTES];
+static uint32_t stage_base = NO_BASE;   /* sector-aligned store offset */
+static uint16_t stage_live;             /* sectors read in from flash   */
+static uint16_t stage_dirty;            /* sectors changed since then   */
+static bool     table_dirty;
+
+/*  Erase and program one sector. Neither core may execute from flash while
+    this runs, and DECtalk is on core 1. */
+static void burn(uint32_t flash_off, const uint8_t *src)
 {
     uint32_t ints;
 
-    if (!sector_dirty) return;
-
-    /* Neither core may execute from flash while it is being written, and
-       DECtalk runs from flash on core 1. */
     multicore_lockout_start_blocking();
     ints = save_and_disable_interrupts();
-
-    flash_range_erase(LD_FLASH_OFFSET + sector_base, FLASH_SECTOR_SIZE);
-    flash_range_program(LD_FLASH_OFFSET + sector_base, sector, FLASH_SECTOR_SIZE);
-
+    flash_range_erase(flash_off, FLASH_SECTOR_SIZE);
+    flash_range_program(flash_off, src, FLASH_SECTOR_SIZE);
     restore_interrupts(ints);
     multicore_lockout_end_blocking();
-
-    sector_dirty = false;
 }
 
-static void load(uint32_t base)
+int ld_store_commit_pending(void) { return stage_dirty != 0u || table_dirty; }
+
+void ld_store_commit(void)
 {
-    if (base == sector_base) return;
-    commit();
-    memcpy(sector, ld_store() + base, FLASH_SECTOR_SIZE);
-    sector_base = base;
+    unsigned k;
+
+    for (k = 0; k < STAGE_SECTORS; k++) {
+        if (!(stage_dirty & (1u << k))) continue;
+        burn(LD_FLASH_OFFSET + stage_base + k * FLASH_SECTOR_SIZE,
+             stage + k * FLASH_SECTOR_SIZE);
+    }
+    stage_dirty = 0u;
+    stage_live  = 0u;
+    stage_base  = NO_BASE;
+
+    if (table_dirty) {
+        static uint8_t buf[FLASH_SECTOR_SIZE];
+        tbl.magic = LD_TABLE_MAGIC;
+        tbl.ver   = LD_TABLE_VER;
+        memset(buf, 0xFF, sizeof buf);
+        memcpy(buf, &tbl, sizeof tbl < sizeof buf ? sizeof tbl : sizeof buf);
+        burn(LD_TABLE_OFFSET, buf);
+        table_dirty = false;
+    }
+}
+
+/*  Make sure sector k of the staged window holds what flash holds, so the
+    bytes this upload does not touch survive. */
+static void stage_fault(unsigned k)
+{
+    if (stage_live & (1u << k)) return;
+    memcpy(stage + k * FLASH_SECTOR_SIZE,
+           ld_store() + stage_base + k * FLASH_SECTOR_SIZE,
+           FLASH_SECTOR_SIZE);
+    stage_live |= (uint16_t)(1u << k);
 }
 
 /*  Write the table out, and read it back in at boot.
@@ -127,23 +184,7 @@ static void load(uint32_t base)
  *  flash mid-write, and DECtalk runs from flash on core 1. */
 void ld_table_save(void)
 {
-    static uint8_t buf[FLASH_SECTOR_SIZE];
-    uint32_t ints;
-
-    tbl.magic = LD_TABLE_MAGIC;
-    tbl.ver   = LD_TABLE_VER;
-
-    memset(buf, 0xFF, sizeof buf);
-    memcpy(buf, &tbl, sizeof tbl < sizeof buf ? sizeof tbl : sizeof buf);
-
-    commit();                      /* do not leave a dirty sample sector */
-
-    multicore_lockout_start_blocking();
-    ints = save_and_disable_interrupts();
-    flash_range_erase(LD_TABLE_OFFSET, FLASH_SECTOR_SIZE);
-    flash_range_program(LD_TABLE_OFFSET, buf, FLASH_SECTOR_SIZE);
-    restore_interrupts(ints);
-    multicore_lockout_end_blocking();
+    table_dirty = true;            /* ld_store_commit() writes it, when idle */
 }
 
 int ld_table_load(void)
@@ -166,18 +207,25 @@ void ld_store_write(uint32_t off, const uint8_t *data, uint32_t n)
     if (off + n > LD_STORE_BYTES) n = LD_STORE_BYTES - off;
 
     while (n) {
-        uint32_t base = off & ~(uint32_t)(FLASH_SECTOR_SIZE - 1);
-        uint32_t skip = off - base;
+        uint32_t sec  = off & ~(uint32_t)(FLASH_SECTOR_SIZE - 1);
+        uint32_t skip = off - sec;
         uint32_t take = FLASH_SECTOR_SIZE - skip;
+        unsigned k;
+
         if (take > n) take = n;
 
-        load(base);
-        memcpy(sector + skip, data, take);
-        sector_dirty = true;
+        /* Open a window, or move it if this write has left the old one. */
+        if (stage_base == NO_BASE) stage_base = sec;
+        if (sec < stage_base || sec >= stage_base + STAGE_BYTES) {
+            ld_store_commit();
+            stage_base = sec;
+        }
+
+        k = (unsigned)((sec - stage_base) / FLASH_SECTOR_SIZE);
+        stage_fault(k);
+        memcpy(stage + k * FLASH_SECTOR_SIZE + skip, data, take);
+        stage_dirty |= (uint16_t)(1u << k);
 
         off += take; data += take; n -= take;
     }
-    /* Flushed immediately: an upload that is interrupted should leave the
-       store consistent up to the last byte accepted, not lose a sector. */
-    commit();
 }

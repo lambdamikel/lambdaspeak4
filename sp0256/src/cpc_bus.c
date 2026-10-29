@@ -169,8 +169,20 @@ static void act_off(void)
     act_until = 0;
 }
 
+/*  When the CPC last touched one of our ports, whether or not the lights are
+    on. Flash cannot be erased while the CPC might be running code out of a
+    card-served ROM, and "the bus has gone quiet" is the only evidence this
+    side has that it is not. */
+static uint32_t bus_last_ms;
+
+uint32_t cpc_bus_idle_ms(void)
+{
+    return to_ms_since_boot(get_absolute_time()) - bus_last_ms;
+}
+
 static void act_blip(bool write)
 {
+    bus_last_ms = to_ms_since_boot(get_absolute_time());
     if (!act_enabled) return;
     gpio_put(CPC_ACT_PIN, write);
     gpio_set_dir(CPC_ACT_PIN, GPIO_OUT);

@@ -38,6 +38,26 @@ const uint8_t *ld_store(void);
    written and a per-page commit would stall audio mid-upload. */
 void ld_store_write(uint32_t byte_offset, const uint8_t *data, uint32_t n);
 
+/*  Flash is NOT written by ld_store_write(). It stages into SRAM and these
+    two finish the job, because an erase cannot happen while the CPC is
+    executing from a card-served ROM:
+
+    erasing a sector parks both cores and disables interrupts for tens of
+    milliseconds, and the upper-ROM select is handled in the write interrupt.
+    The CPC takes an interrupt of its own every 1/300 s, and coming back from
+    it needs that mapping re-evaluated -- so a |PCMUP of 34 pages, which used
+    to erase and reprogram 34 times mid-transfer, returned the CPC into a ROM
+    that was not there. It crashed partway through the second half of the
+    Ghostbusters sample every time.
+
+    So the main loop commits when the bus has been quiet for long enough that
+    the CPC cannot be inside one of our RSXs. Reads still come from flash
+    while a commit is pending, which means a program that uploads and plays in
+    the same breath hears what was there before; a human pressing the next key
+    is several hundred milliseconds too slow to notice. */
+int  ld_store_commit_pending(void);
+void ld_store_commit(void);
+
 /* One entry per sample for note mode, which needs to know what a sample
    actually is -- raw page numbers cannot say what pitch they sound at. */
 typedef struct {

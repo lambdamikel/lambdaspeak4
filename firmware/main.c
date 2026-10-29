@@ -357,6 +357,24 @@ int main(void)
         cpc_bus_act_tick();     /* D4/D5 on GP45: blips on any matched cycle */
         greet_tick();           /* the boot announcement, a slice at a time */
         drum_kit_tick();        /* and the stage-5 drum patterns, likewise */
+
+        /*  Flash writes wait for the bus to go quiet.
+         *
+         *  An erase parks both cores and turns interrupts off for tens of
+         *  milliseconds, and the upper-ROM select is handled in cpc_bus's
+         *  write interrupt -- so erasing while the CPC is inside one of our
+         *  RSXs returns it into a ROM that is not being served. That is what
+         *  crashed GHOST.BAS partway through its second |PCMUP. Uploads now
+         *  stage in SRAM and land here instead.
+         *
+         *  250 ms, because the CPC's own interrupt period is 3.3 ms and an
+         *  RSX that is between bytes is never quiet for anywhere near this
+         *  long -- |PCMUP's transfer loop writes every 7 us and even the
+         *  paced path every 0.8 ms. */
+        if (ld_store_commit_pending() && cpc_bus_idle_ms() >= 250u) {
+            printf("drum: committing the staged upload\n");
+            ld_store_commit();
+        }
 #ifndef NO_ROM_EMU
         rom_hw_poll();          /* no-op unless the bring-up responder is in */
 #endif
