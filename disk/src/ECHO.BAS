@@ -19,31 +19,48 @@
 190 PRINT "2  random bytes"
 200 PRINT "q  quit":PRINT
 210 PRINT "Any key stops a run early.":PRINT
-220 k$=INKEY$:IF k$="" THEN 220
-230 IF k$="q" THEN END
-240 IF k$="1" THEN GOSUB 1000
-250 IF k$="2" THEN GOSUB 2000
-260 GOTO 220
+220 PRINT "q, 1 or 2 ? ";
+230 k$=INKEY$:IF k$="" THEN 230
+240 IF k$="q" THEN PRINT "quit":END
+250 IF k$="1" THEN PRINT:GOSUB 1000:GOTO 220
+260 IF k$="2" THEN PRINT:GOSUB 2000:GOTO 220
+270 REM Anything else says so rather than looking like a freeze. The old
+280 REM version just went back to the poll, which is what every other menu
+290 REM on this disc does -- but this is the one program that tells you to
+300 REM press any key to stop a run, so you arrive back here with your
+310 REM fingers already on the wrong keys and it ate them in silence.
+320 PRINT "not that one"
+330 GOTO 220
 1000 REM -- a binary counter, which is unmistakable on the bar
-1010 PRINT "counting ...";
+1010 PRINT "counting 0 to 254 ";
 1020 |ECHO
 1030 FOR i=0 TO 254
 1040 OUT &FBEE,i
 1050 FOR t=1 TO 25:NEXT
+1055 IF i MOD 16=0 THEN PRINT ".";
 1060 IF INKEY$<>"" THEN i=254
 1070 NEXT
 1080 OUT &FBEE,255
-1090 PRINT " back to the power-up mode."
+1090 PRINT " done, back to the power-up mode."
 1100 RETURN
 2000 REM -- random, so it reads as eight independent lines rather than
 2010 REM    one number going up
-2020 PRINT "random ...";
-2030 |ECHO
-2040 FOR i=1 TO 200
-2050 OUT &FBEE,INT(RND*255)
-2060 FOR t=1 TO 60:NEXT
-2070 IF INKEY$<>"" THEN i=200
-2080 NEXT
-2090 OUT &FBEE,255
-2100 PRINT " back to the power-up mode."
-2110 RETURN
+2020 REM
+2030 REM The dots matter. The first version ran 200 bytes with a delay of
+2040 REM FOR t=1 TO 60, which measured 75 ms a byte on the card's own bus
+2050 REM trace -- fifteen seconds in which the only thing moving was the
+2060 REM LED bar, so it looked exactly like a freeze. It was not: the
+2070 REM trace shows echo mode holding the whole way through, including
+2080 REM over an &EE and an &F1 that went to the bar and not the
+2090 REM dispatch. Shorter, and it says how far it has got.
+2100 PRINT "random ";
+2110 |ECHO
+2120 FOR i=1 TO 160
+2130 OUT &FBEE,INT(RND*255)
+2140 FOR t=1 TO 12:NEXT
+2150 IF i MOD 10=0 THEN PRINT ".";
+2160 IF INKEY$<>"" THEN i=160
+2170 NEXT
+2180 OUT &FBEE,255
+2190 PRINT " done, back to the power-up mode."
+2200 RETURN
