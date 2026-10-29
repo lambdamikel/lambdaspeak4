@@ -27,7 +27,18 @@
  *  shallower to pay for it: 4 x 2048 is 8 KB against the old 8 x 256 of 2 KB,
  *  and four utterances of this length is already 25 seconds of speech. */
 #define MAX_LINE_LEN       2048u
-#define LINE_QUEUE_DEPTH      4u
+/*  Deep enough for a screen read.
+ *
+ *  |SPSCREEN sends a window of the CPC's text screen as a run of utterances,
+ *  broken at blank rows and at the 200-byte limit of the card's own text
+ *  collector. A full MODE 2 screen is 80x25, about a dozen of them, and with
+ *  four slots the rest were dropped on the floor: dectalk_say() returns false
+ *  when the queue is full and the CPC has no way to find out. Sixteen 2 KB
+ *  slots is 32 KB of a 520 KB part, which is a better trade than asking the
+ *  Z80 to poll a busy bit -- that means fetching the polling loop from this
+ *  card while it speaks, which is the one thing the |SAY crash taught us not
+ *  to do. */
+#define LINE_QUEUE_DEPTH      16u
 #define AUDIO_SAMPLE_RATE 11025u   /* must match AUDIO_MIX_RATE */
 
 typedef struct { char text[MAX_LINE_LEN]; } tts_line_t;

@@ -40,6 +40,9 @@ TXT_SET_CURSOR  equ #BB75       ; H = column, L = row
 TXT_CLEAR_WINDOW equ #BB6C
 SCR_SET_MODE    equ #BC0E
 KM_READ_CHAR    equ #BB09       ; carry set and A = the key, if one is waiting
+TXT_GET_CURSOR  equ #BB78       ; H = column, L = row, both 1-based
+TXT_RD_CHAR     equ #BB60       ; A = the character at the cursor, carry set
+SCR_GET_MODE    equ #BC11       ; A = 0, 1 or 2
 MC_WAIT_FLYBACK equ #BD19       ; returns at the start of the next frame flyback
 CLKROW          equ 7           ; the top row of the big digits
 ;; Eight glyphs, seven wide, eight apart: the first at CLKCOL and the last
@@ -77,6 +80,7 @@ CLKCOL          equ 7
     jp r_phon
     jp r_flush
     jp r_stop
+    jp r_spscreen
 
     jp r_dectalk
     jp r_ssa1
@@ -149,6 +153,7 @@ names:
     db "PHO","N"+#80
     db "FLUS","H"+#80
     db "STO","P"+#80
+    db "SPSCREE","N"+#80
 
     db "DECTAL","K"+#80
     db "SSA","1"+#80
@@ -527,6 +532,172 @@ r_flush:
 r_stop:
     ld a,#DF
     jp send
+
+;; |SPSCREEN[,x1,y1,x2,y2] -- read the text screen aloud.
+;;
+;; The point is retrofitting speech to a program you are not going to modify:
+;; let it print as it always did, then have the card read the part of the
+;; screen that matters. No patching of text output routines, no source.
+;;
+;; With no parameters it reads the whole screen, taking the width from
+;; SCR GET MODE -- 20, 40 or 80 columns, always 25 rows. With four it reads
+;; that window, 1-based and inclusive, the same coordinates LOCATE uses.
+;;
+;; Rows are read with TXT RD CHAR, which returns what is actually on the
+;; screen rather than what was printed, so it also picks up anything drawn by
+;; the firmware or by another ROM. Trailing spaces are trimmed and a row of
+;; nothing but spaces ends the utterance rather than being spoken, which gives
+;; DECtalk its phrasing for free: a blank line is a pause.
+;;
+;; Utterances are broken before the card's 200-byte text collector can
+;; overflow. They are NOT paced against a busy bit -- that would mean fetching
+;; the polling loop from this card while it speaks, which is exactly what the
+;; |SAY crash was. The card's line queue is sixteen deep instead, which is
+;; more than a full MODE 2 screen needs.
+;;
+;; A ROM has no writable storage, so the window, the character count and the
+;; caller's cursor live in eight bytes carved off the stack. SP is lowered
+;; first, so an interrupt pushes below them rather than through them.
+r_spscreen:
+    push iy
+    ld hl,0
+    add hl,sp
+    ld de,-8
+    add hl,de
+    ld sp,hl
+    push hl
+    pop iy                      ; IY = eight bytes of our own
+    ;;  +0 x1  +1 y1  +2 x2  +3 y2
+    ;;  +4 characters sent since the last carriage return
+    ;;  +5 the last non-space column of the row being read
+    ;;  +6 +7 the caller's cursor, put back on the way out
+    or a
+    jr nz,ss_args
+
+    ;; No parameters: all 25 rows, and the width of the current mode.
+    ld (iy+0),1
+    ld (iy+1),1
+    ld (iy+3),25
+    call SCR_GET_MODE
+    and 3
+    ld e,a
+    ld d,0
+    ld hl,ss_width
+    add hl,de
+    ld a,(hl)
+    ld (iy+2),a
+    jr ss_go
+
+ss_args:
+    ld c,4
+    call needc
+    ld a,(ix+6) : ld (iy+0),a   ; x1 -- the FIRST parameter is highest
+    ld a,(ix+4) : ld (iy+1),a   ; y1
+    ld a,(ix+2) : ld (iy+2),a   ; x2
+    ld a,(ix+0) : ld (iy+3),a   ; y2
+
+ss_go:
+    call TXT_GET_CURSOR
+    ld (iy+6),h
+    ld (iy+7),l
+    ld a,#EE : call send        ; DECtalk, or the text is not speech
+    ld (iy+4),0
+    ld l,(iy+1)                 ; L = the row being read
+
+ss_row:
+    ;; Backwards from x2 for the last thing worth saying.
+    ld h,(iy+2)
+ss_back:
+    call rdchar
+    cp ' '
+    jr nz,ss_have
+    ld a,h
+    cp (iy+0)
+    jr z,ss_blank               ; the whole row is spaces
+    dec h
+    jr ss_back
+
+ss_have:
+    ld (iy+5),h
+    ;; Will this row fit in what the card has already collected?
+    ld a,(iy+5)
+    sub (iy+0)
+    inc a                       ; A = how many characters the row is worth
+    add a,(iy+4)
+    cp 180
+    jr c,ss_room
+    call ss_flush
+ss_room:
+    ld h,(iy+0)
+ss_fwd:
+    call rdchar
+    call send
+    inc (iy+4)
+    ld a,h
+    cp (iy+5)
+    jr z,ss_eol
+    inc h
+    jr ss_fwd
+ss_eol:
+    ld a,' '
+    call send                   ; rows run together as words, not as one word
+    inc (iy+4)
+    jr ss_next
+
+ss_blank:
+    ;; An empty row is a sentence break, not something to say.
+    ld a,(iy+4)
+    or a
+    jr z,ss_next
+    call ss_flush
+
+ss_next:
+    ld a,l
+    cp (iy+3)
+    jr z,ss_done
+    inc l
+    jr ss_row
+
+ss_done:
+    ld a,(iy+4)
+    or a
+    jr z,ss_out
+    call ss_flush
+ss_out:
+    ld h,(iy+6)                 ; the caller's cursor, as we found it
+    ld l,(iy+7)
+    call TXT_SET_CURSOR
+    ld hl,8
+    add hl,sp
+    ld sp,hl
+    pop iy
+    ret
+
+;; Finish an utterance: the carriage return is what makes the card speak.
+ss_flush:
+    ld (iy+4),0
+    ld a,13
+    jp send
+
+;; H = column, L = row. Returns A, and a space for anything unreadable --
+;; which is what TXT RD CHAR says about a graphics cell or a user-defined
+;; character it cannot name.
+rdchar:
+    push iy
+    push de
+    push hl
+    call TXT_SET_CURSOR
+    call TXT_RD_CHAR
+    jr c,rdc_ok
+    ld a,' '
+rdc_ok:
+    pop hl
+    pop de
+    pop iy
+    ret
+
+ss_width:
+    db 20, 40, 80, 80           ; MODE 0, 1, 2, and 3 reads as 2 on a CPC
 
 ;; ------------------------------------------------------------------- modes
 
@@ -1760,6 +1931,7 @@ page:
 helptext:
     db "LambdaSpeak AI ROM 1.0",13,10,13,10
     db "speech   |SAY,s  |SPO,s  |PHON,s  |FLUSH  |STOP",13,10
+    db "         |SPSCREEN reads the screen; ,x1,y1,x2,y2 a window",13,10
     db "modes    |DECTALK |SSA1 |DK |EMUSSA1 |EMUDK",13,10
     db "set      |VOLUME,n |VOICE,n |RATE,n |FLUSHDELAY,n",13,10
     db "read     |VERSION,@v% |MODE,@m% |TEMP,@t%",13,10
