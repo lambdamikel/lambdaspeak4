@@ -598,7 +598,9 @@ ss_args:
     ld a,(ix+0) : ld (iy+3),a   ; y2
 
 ss_go:
-    call TXT_GET_CURSOR
+    push iy                     ; same caution as r_help: the firmware
+    call TXT_GET_CURSOR         ; promises nothing about the registers, and
+    pop iy                      ; (iy+6) below would write who knows where
     ld (iy+6),h
     ld (iy+7),l
     ld a,#EE : call send        ; DECtalk, or the text is not speech
@@ -1927,7 +1929,9 @@ r_echo:
 r_help:
     ld hl,helptext
 hlp_page:
-    call page                   ; MODE 2, and a clean screen
+    push hl                     ; `page` sets the mode and clears the window,
+    call page                   ; and the firmware promises nothing about HL
+    pop hl
     call putspage
     or a
     ret z                       ; that was the last page
@@ -1940,6 +1944,12 @@ hlp_page:
 
 ;; Prints until 0 (the end of the text) or 1 (the end of a page). Returns that
 ;; byte in A, with HL just past it.
+;;
+;; The old r_help did `call page` and THEN `ld hl,helptext`, which is the right
+;; order and was not an accident. Turning it into a loop moved the load above
+;; the call, so HL was the text pointer going in and whatever SCR SET MODE and
+;; TXT CLEAR WINDOW left behind coming out -- |LSHELP printed from a random
+;; address and looped on it. Hence the push.
 putspage:
     ld a,(hl)
     inc hl
