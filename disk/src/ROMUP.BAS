@@ -6,10 +6,11 @@
 60 REM twice over: its init prints a banner during the ROM walk, so a reset
 70 REM shows it without typing anything, and it adds one RSX, |UPTEST.
 80 REM
-90 REM The card has four slots. You CANNOT write the one you are running
+90 REM The card has eight slots. You CANNOT write the one you are running
 100 REM from -- rewriting the code underneath the program doing the writing
 110 REM is not something deferring the flash write can fix -- so with
-120 REM LSAI.ROM in slot 2, use 0, 1 or 3. The card refuses slot 2 out loud
+120 REM LSAI.ROM is in slot 6, so use any of 0-5 or 7 -- and 0 to 3
+125 REM are empty. The card refuses its own slot out loud
 130 REM and still swallows the 16 KB, so the protocol stays in step.
 140 REM
 150 REM The new ROM is live the moment the last byte lands: the card writes
@@ -19,11 +20,11 @@
 190 MODE 2
 200 PRINT "LambdaSpeak AI -- |ROMUP"
 210 PRINT STRING$(24,"-"):PRINT
-220 PRINT "This OVERWRITES one of the card's four 16 KB ROM slots."
+220 PRINT "This OVERWRITES one of the card's eight 16 KB ROM slots."
 230 PRINT "Whatever is in it now is gone. Slot 2 is LSAI.ROM itself"
 240 PRINT "and the card will refuse it.":PRINT
 250 PRINT "Slot 3 is the usual one to spare.":PRINT
-260 INPUT "Slot to overwrite (0,1,3  or -1 to quit)";s
+260 INPUT "Slot to overwrite (0-7, not 6, -1 quits)";s
 270 IF s=-1 THEN PRINT "Nothing written.":END
 280 IF s<0 OR s>3 THEN PRINT "0 to 3.":GOTO 260
 290 PRINT
