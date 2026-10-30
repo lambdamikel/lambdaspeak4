@@ -2453,13 +2453,13 @@ pianokeys:
 
 ;; --------------------------------------------------------------- ROM slots
 
-;; |ROMUP,slot,addr -- 16 KB from RAM into one of the card's four slots.
+;; |ROMUP,slot,addr -- 16 KB from RAM into one of the card's eight slots.
 ;; A CPC reprogramming its own expansion ROM board, with no programmer.
 ;;
 ;; NOT the slot you are running from. The card refuses that one and says so,
 ;; because rewriting it changes the code underneath the program doing the
 ;; rewriting, and no amount of deferring the flash write makes that safe.
-;; With LSAI.ROM in slot 2, |ROMUP,0 / 1 / 3 are the ones that work.
+;; With LSAI.ROM in slot 6, every slot but that one is writable.
 ;;
 ;; The new ROM is live the moment the last byte arrives: the card writes the
 ;; SRAM image the bus actually reads and commits it to flash afterwards, when
@@ -2780,7 +2780,7 @@ r_echo:
 
 ;; |LSAIHELP / |LSHELP -- and it has to be paged.
 ;;
-;; 57 commands is thirty-one rows of text against MODE 2's twenty-five, so the
+;; 62 commands is far more rows of text than MODE 2's twenty-five, so the
 ;; top scrolled away before anyone could read it. The text carries a 1 where a
 ;; page ends; `putspage` stops there and says so, and this waits for a key in
 ;; KM WAIT CHAR -- which blocks inside the CPC's own lower ROM, so nothing is

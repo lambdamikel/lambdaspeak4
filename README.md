@@ -114,10 +114,12 @@ baud, incoming notes play LambdaDrum samples directly, with the CPC not
 involved. [`docs/serial-and-midi.md`](docs/serial-and-midi.md).
 
 **Stage 9: the card's own expansion ROM, and flash that waits its turn.**
-62 RSX commands in `rom/lsairom.asm`, including two polyphonic keyboards — one
-playing PCM samples out of the card, one playing a synthesiser out of the MIDI
-port — a clock in 1987's own digits, and `|ROMUP`, a CPC reflashing this card's
-ROM slots from BASIC with no programmer. Getting that last one to work meant
+62 RSX commands in `rom/lsairom.asm`, including two polyphonic keyboards —
+`|PIANO` playing PCM samples out of the card and `|MIDIPIANO` playing a
+synthesiser out of the MIDI port — `|MIDINOTE`, `|MIDIPROG`, `|MIDICC` and
+`|MIDIPANIC` so a BASIC program can play MIDI without a single `OUT`, a clock
+in 1987's own digits, and `|ROMUP`, a CPC reflashing this card's eight ROM
+slots from BASIC with no programmer. Getting that last one to work meant
 learning the rule the whole day turned on: **while the CPC might need the
 card, the card may not stall.** A flash erase parks both cores and disables
 interrupts for tens of milliseconds, and the CPC fetches its instructions from

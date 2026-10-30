@@ -2,7 +2,7 @@
 """LambdaSpeak AI ROM loader — a front end for the card's USB console.  GPL-3.
 
 The card holds eight 16 KB ROM images in its own flash and each slot answers
-to one CPC ROM number, so a CPC can carry four expansion ROMs on one board
+to one CPC ROM number, so a CPC can carry eight expansion ROMs on one board
 and they can be swapped without a programmer, a PROM, or opening the case.
 
 It talks to the firmware's console, the same one that answers 'd' and 't':

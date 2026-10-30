@@ -1732,7 +1732,7 @@ the chip's pins are still inputs. Brief and bounded, but it is real.
 
 ## Ideas worth keeping
 
-**Ship with a second ROM pre-loaded.** There are four slots and the card
+**Ship with a second ROM pre-loaded.** There are eight slots and the card
 only needs one for its own RSX driver. A second, loaded at the factory,
 would mean the thing does something interesting the moment it is plugged in
 -- the vector head, or `DKSPEECH.ROM` so a bare card can speak through a
@@ -2792,7 +2792,7 @@ nine commands, each with a command, execution and result phase.
   state machines and 32 instructions, enough for the two or three extra port
   matchers this needs.
 - **Flash.** A standard 180 KB CPC disk is 40 tracks x 9 sectors x 512 bytes =
-  184,320 bytes, so images fit comfortably beside the four 16 KB ROM slots.
+  184,320 bytes, so images fit comfortably beside the eight 16 KB ROM slots.
 - **Writes are the awkward part**, because a flash erase stalls XIP for
   milliseconds. It matters much less than it would have a week ago, now that
   the bus handlers are RAM-resident -- but the sane plan is still to buffer

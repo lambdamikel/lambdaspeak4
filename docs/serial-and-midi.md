@@ -136,9 +136,20 @@ changes -- so a channel that lost one stayed on Acoustic Grand Piano. Michael
 heard piano on track 2 of BOOGIE on a real 6128. The card's only duty is not
 to drop anything.
 
-**There is no escape byte.** Every value from 0 to 255 is legal MIDI -- `&FF`
-is System Reset -- so nothing can mean "leave the mode". The original needs a
-reset too, so this one does as well.
+**No single byte can leave the mode.** Every value from 0 to 255 is legal
+MIDI -- `&FF` is System Reset -- so no byte can mean "stop being a wire".
+
+A *sequence* can, though, and this takes the same one serial mode uses:
+**`&FF &20`**. That is safe because System Reset carries no data, so `FF 20`
+is not a legal thing for any stream to send, and it costs no real song a byte.
+The `&FF` still goes out of the UART -- resetting the devices on the wire is a
+fair parting gesture -- and only the `&20` is swallowed.
+
+Without it `|MIDIOFF` did not work: it sends exactly those two bytes and both
+went out of the UART, so the card stayed in MIDI mode. Every later byte went
+out too, which meant no getter could run -- and that is why `|MODE` once
+answered "12, Epson" from MIDI mode. One missing escape, two commands broken,
+and the mode report dressing the failure up as an answer.
 
 ### MIDI IN, and the per-port status it needed
 
@@ -178,6 +189,82 @@ a clear could cost was an activity blip. MIDI broke that -- a read of `&FBEE`
 that swallowed one would hand the CPC the same MIDI byte twice. So the clear
 path now drains first and recomputes the status if the drain turned anything
 up.
+
+## Playing MIDI from BASIC
+
+Everything above is bytes on a wire. Four RSX commands put it within reach of
+a BASIC program, and `|MIDIPIANO` within reach of the keyboard:
+
+| | |
+|---|---|
+| `\|MIDINOTE,chan,note,velocity[,frames]` | one note; velocity 0 is the Note Off |
+| `\|MIDIPROG,chan,instrument` | Program Change, 1-128 as the GM chart numbers them |
+| `\|MIDICC,chan,controller,value` | any Control Change -- 7 volume, 10 pan, 64 sustain |
+| `\|MIDIPANIC` | Controller 123 on all sixteen channels |
+| `\|MIDIPIANO[,instrument[,channel]]` | the CPC's own keys, played out of the port |
+
+```basic
+|MIDI
+|MIDIPROG,1,20          Church Organ on channel 1
+|MIDINOTE,1,60,100      middle C, on -- and it STAYS on
+|MIDINOTE,1,60,0        off
+|MIDINOTE,1,64,100,25   on, half a second, off, in one command
+|MIDIOFF
+```
+
+**`|MIDI` first**, exactly as `|DRUM` comes before `|HIT`: the mode belongs to
+the card, not to the command. Having each command send `&EA` itself is the
+obvious idea and does not work -- inside MIDI mode `&EA` is not a control byte
+at all, it is Pitch Bend on channel 11, and the two bytes behind it would be
+eaten as its value. Outside MIDI mode the cost of forgetting is that a status
+byte lands in the card's `&8x`-`&Bx` parameter groups (`&90` sets the speech
+rate) and the data bytes behind it are spoken as allophones. `|RESET` recovers.
+
+The instrument is deliberately **not** a parameter of `|MIDINOTE`. A Program
+Change is its own message and belongs once per phrase rather than once per
+note; sent with every note it reloads the patch between the notes of a chord,
+and plenty of modules click or cut the release when they do.
+
+`|MIDINOTE`'s optional duration is in frames, and getting it right exposed a
+fault in code that was already shipping: **`MC WAIT FLYBACK` is not a frame.**
+It is six instructions that wait until VSYNC is 1, so calls made in a loop
+return instantly for as long as the flyback lasts and several collapse into
+one. `|MIDINOTE,1,64,100,25` held its note for *thirteen* frames rather than
+twenty-five. `waitframe` in the ROM lets the flyback end first, polling PPI
+port B for the width of the VSYNC pulse and no longer, and still spends the
+other nineteen milliseconds inside the lower ROM where nothing is fetched from
+this card.
+
+`MIDIRSX.BAS` on the demo disc exercises all of it; `emu/midipiano.lua` decodes
+the stream off `&FBEE` in MAME.
+
+### `|MIDIPIANO`, and why it reads the key matrix
+
+`|PIANO` takes characters from the firmware's buffer, which reports presses and
+never releases. A sample has its own decay, so that is enough. MIDI has none --
+a note sounds from Note On until Note Off -- so a keyboard that cannot see a
+release would leave every organ and string patch droning until the synth was
+switched off.
+
+So `|MIDIPIANO` reads the key matrix with `KM TEST KEY` and keeps 38 bits of
+what is sounding. A note lasts exactly as long as you hold it, and a chord
+releases one finger at a time. It costs 52 firmware calls a pass, about 1.4
+frames, so the matrix is read some 35 times a second; the pass waits for frame
+flyback, which is both where the firmware's own scanner updates that matrix and
+twenty milliseconds spent in the CPC's lower ROM rather than fetching from this
+card.
+
+The numeric keypad picks the instrument -- `f4`/`f6` by one, `f2`/`f8` by eight
+-- with the General MIDI name on screen. That has to come off the matrix too:
+`KM READ CHAR` hands back BASIC's keypad expansions, so `f5` arrives as `5`,
+indistinguishable from the `5` that is F sharp. `f7`/`f9` change channel, which
+earns its key because channel 10 is the General MIDI drum kit: the same two
+rows become a drum machine, one percussion instrument per note.
+
+The CPC's matrix has no diodes, so three keys sharing rows and columns conjure
+a fourth and a dense chord can sound a note nobody played. `f0` is All Notes
+Off for when that leaves something hanging, and leaving the command sends it on
+all sixteen channels anyway.
 
 ## Carrying MIDI the LambdaSpeak 3 way (`&F1`, baud index 6)
 
@@ -308,9 +395,9 @@ Two things about the format are worth knowing before adding another song:
 
   * **`ALF.BIN` contains no `&FF` byte at all**, which is what lets the same
     file stream through serial mode unaltered -- there `&FF` introduces a
-    command and would eat the byte after it. `&EA` has no escape, since every
-    value 0-255 is legal MIDI, so anything plays there. Check a new song for
-    `&FF` before trusting it in `&F1`.
+    command and would eat the byte after it. In `&EA` a lone `&FF` is fine,
+    because leaving takes the two-byte sequence `&FF &20`; only that pair is
+    claimed. Check a new song for `&FF` before trusting it in `&F1`.
 
   * **It has no end marker either.** The original player stops on a delta of
     255 and `ALF.BIN` simply ends, so it ran off into whatever followed.
