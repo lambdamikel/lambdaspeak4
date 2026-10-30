@@ -36,6 +36,7 @@ without a toolchain. BASIC goes on as plain ASCII, which `RUN"` handles.
 | `AMDRUM` | does a write to `&FFxx` reach the DAC? The Amdrum compatibility test |
 | `MIDI` | MIDI out the LambdaSpeak 3 way — serial mode at baud index 6. LS3's own program, unchanged, as the compatibility test |
 | `MIDIU` | MIDI the Ultimate MIDI Card way (`&EA`), which is what TRACKER and the tablature composer drive |
+| `MIDIRSX` | the same job as `MIDI` and `MIDIU`, but with commands instead of `OUT`: `\|MIDINOTE`, `\|MIDIPROG`, `\|MIDICC`, `\|MIDIPANIC`. A scale, a chord held and let go one finger at a time, the sixteen General MIDI families, a drum pattern on channel 10, a tune from `DATA`, and controller sweeps |
 | `MIDIIN` | MIDI in, through monitor mode, in BASIC — LS3 needed MAXAM for this |
 | `ALFEA` | ALF played through `&EA`, the Ultimate MIDI Card mode |
 | `ALFSER` | the same song through `&F1` serial mode, LambdaSpeak 3's way of carrying MIDI |

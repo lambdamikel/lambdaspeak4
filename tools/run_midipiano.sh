@@ -20,7 +20,18 @@ need MAME mame
 
 export SNAPDIR=${SNAPDIR:-$(mktemp -d)}
 echo "screenshots in $SNAPDIR"
+
+# DISC=<image> gives a 464 with a drive AND the ROM board, by chaining the
+# ROM box off the DDI-1's own expansion connector -- which is how the real
+# machine is wired. It matters that this stays a 464: MIDI.BAS has to run on
+# BASIC 1.0, and a 6128 would not catch a 1.1-only construct.
+if [ -n "${DISC:-}" ]; then
+    SLOT="-exp ddi1 -exp:ddi1:exp rom -rom1 roms/LSAI.ROM -flop $DISC"
+else
+    SLOT="-exp rom -rom1 roms/LSAI.ROM"
+fi
+
 exec env -u WAYLAND_DISPLAY GDK_BACKEND=x11 xvfb-run -a \
   "$MAME" -rompath "$CPCROMS" ${VIDEO:--video none} -sound none -nothrottle \
-  ${MACH:-cpc464} -exp rom -rom1 roms/LSAI.ROM \
+  ${MACH:-cpc464} $SLOT \
   -autoboot_script emu/midipiano.lua

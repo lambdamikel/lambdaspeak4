@@ -199,7 +199,49 @@ end
 RSX[#RSX + 1] = { 300 + #RSXLINES * 130 + 60, nil, "SNAP" }
 RSX[#RSX + 1] = { 300 + #RSXLINES * 130 + 120, nil, "END" }
 
-PLAN = (os.getenv("PLAN") == "short") and SHORT
+-- MIDI.BAS off the disc, which is the only way to find a syntax error in
+-- it. KEYS is the menu choices to press, GAP the frames to give each one.
+BASKEYS = os.getenv("KEYS") or "1247q"
+BASGAP  = tonumber(os.getenv("GAP") or "400")
+-- An ASCII BASIC file is loaded by feeding its lines through BASIC's editor,
+-- which is SLOW: MIDI.BAS is 172 lines and takes about twenty seconds of
+-- emulated time. Typing the next thing before that finishes does not queue
+-- it -- the characters are swallowed into the load, and the tail of a DATA
+-- line arrives as a program line of its own. That is where a phantom
+-- "Operand missing in 67" came from, and it cost an hour.
+BASSTART = tonumber(os.getenv("START") or "1800")
+BAS = { { 260, function() NK:post_coded('{ENTER}') end },
+        { 340, function() note('-- RUN"MIDI') NK:post_coded('RUN"MIDI{ENTER}') end } }
+for i = 1, #BASKEYS do
+  local k = BASKEYS:sub(i, i)
+  BAS[#BAS + 1] = { BASSTART + (i - 1) * BASGAP,
+                    function() note("-- menu key " .. k) NK:post_coded(k) end }
+end
+BAS[#BAS + 1] = { BASSTART + #BASKEYS * BASGAP + 100, nil, "SNAP" }
+BAS[#BAS + 1] = { BASSTART + #BASKEYS * BASGAP + 160, nil, "END" }
+
+-- TYPE="line one;line two" -- whatever you need to type, for looking at
+-- what the machine actually has rather than guessing.
+TYPED = { { 260, function() NK:post_coded('{ENTER}') end } }
+do
+  local i, at = 0, 340
+  for line in (os.getenv("TYPE") or ""):gmatch("[^;]+") do
+    i = i + 1
+    -- A leading space, because natkeyboard drops the first character of a
+    -- posted string often enough to matter: RUN arrived as UN once and
+    -- LIST 60-80 as LI-80. BASIC ignores leading spaces, so the space is
+    -- what gets lost instead of the command.
+    TYPED[#TYPED + 1] = { at, function() note("-- type " .. line)
+                                         NK:post_coded(' ' .. line .. '{ENTER}') end }
+    at = at + tonumber(os.getenv("GAP") or "300")
+  end
+  TYPED[#TYPED + 1] = { at + 150, nil, "SNAP" }
+  TYPED[#TYPED + 1] = { at + 210, nil, "END" }
+end
+
+PLAN = (os.getenv("PLAN") == "type") and TYPED
+    or (os.getenv("PLAN") == "bas") and BAS
+    or (os.getenv("PLAN") == "short") and SHORT
     or (os.getenv("PLAN") == "rsx") and RSX or FULL
 
 F, snaps = 0, 0
