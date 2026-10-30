@@ -118,6 +118,10 @@ CLKCOL          equ 7
     jp r_midiser
     jp r_midioff
     jp r_midipiano
+    jp r_midinote
+    jp r_midiprog
+    jp r_midicc
+    jp r_midipanic
 
     jp r_hit
     jp r_drum
@@ -192,6 +196,10 @@ names:
     db "MIDISE","R"+#80
     db "MIDIOF","F"+#80
     db "MIDIPIAN","O"+#80
+    db "MIDINOT","E"+#80
+    db "MIDIPRO","G"+#80
+    db "MIDIC","C"+#80
+    db "MIDIPANI","C"+#80
 
     db "HI","T"+#80
     db "DRU","M"+#80
@@ -317,11 +325,31 @@ pace_loop:
 ;; Bounded at a hundred frames, two seconds, so a card that never goes ready
 ;; costs a pause and not the machine. 32 is READY in the DECtalk and Epson
 ;; modes; in the SP0256 modes bit 5 is always set, so this returns at once.
+;; One frame of waiting, and nearly all of it spent in the CPC's lower ROM.
+;;
+;; MC WAIT FLYBACK is NOT a frame. It is "wait until VSYNC is 1" -- six
+;; instructions in Machine.asm -- so it returns at once for as long as the
+;; flyback lasts, and calls made in a loop collapse into a single frame.
+;; |MIDINOTE,1,64,100,25 held its note for THIRTEEN frames rather than
+;; twenty-five until this existed, and MAME is what counted them. waitidle
+;; below had the same fault and simply timed out sooner than it claimed.
+;;
+;; So let the flyback end first, polling PPI port B here. That costs the
+;; width of the VSYNC pulse and no more; the other nineteen-odd milliseconds
+;; go to MC WAIT FLYBACK, where nothing at all is fetched from this card.
+waitframe:
+    ld bc,#F500                 ; PPI port B; bit 0 is the CRTC's VSYNC
+wf_busy:
+    in a,(c)
+    rra
+    jr c,wf_busy                ; still inside the flyback: let it pass
+    jp MC_WAIT_FLYBACK          ; and wait for the next one over there
+
 waitidle:
     ld e,100
 wi_loop:
     push de
-    call MC_WAIT_FLYBACK        ; twenty milliseconds in the lower ROM
+    call waitframe              ; twenty milliseconds in the lower ROM
     ld bc,SSA1
     in a,(c)
     pop de
@@ -1153,6 +1181,126 @@ r_midioff:
     ld a,#FF : call send
     ld a,#20 : jp send
 
+;; ------------------------------------------------- MIDI from a program
+;;
+;; |MIDINOTE,channel,note,velocity[,frames]   one note
+;; |MIDIPROG,channel,instrument               a Program Change
+;; |MIDICC,channel,controller,value           any Control Change
+;; |MIDIPANIC                                 All Notes Off, every channel
+;;
+;; |MIDIPIANO plays by hand; these four let a BASIC program play. Before them
+;; the only way to send a note was |MIDI and then three OUTs to &FBEE, which
+;; works and reads terribly.
+;;
+;; **|MIDI FIRST.** These write MIDI bytes and nothing else, exactly as |HIT
+;; writes drum parameters and nothing else, and for the same reason: the mode
+;; belongs to the card, not to the command. It matters more here than it does
+;; for |HIT, because outside MIDI mode a status byte lands in the &8x-&Bx
+;; parameter groups -- &90 sets the speech rate -- and the note and velocity
+;; behind it are spoken as allophones. So a MIDI program opens with |MIDI and
+;; closes with |MIDIOFF.
+;;
+;; Sending &EA here instead, to make each command self-sufficient, is the
+;; obvious idea and does not work: inside MIDI mode &EA is not a control byte
+;; at all, it is Pitch Bend on channel 11, and the two bytes behind it would
+;; be eaten as its value. A mode you are already in cannot be re-entered
+;; through a wire that passes every byte through.
+;;
+;; The instrument is not a parameter of |MIDINOTE. A Program Change is its own
+;; message and belongs once per phrase rather than once per note -- sending it
+;; with every note reloads the patch between the notes of a chord, and plenty
+;; of modules click or cut the release when they do.
+;;
+;; Velocity 0 is the Note Off. MIDI 1.0 requires every device to accept it,
+;; it is what |MIDIPIANO already sends, and it keeps a note to one shape:
+;;
+;;   |MIDI
+;;   |MIDIPROG,1,20          Church Organ on channel 1
+;;   |MIDINOTE,1,60,100      middle C, on
+;;   |MIDINOTE,1,60,0        and off
+;;   |MIDINOTE,1,64,100,25   on, half a second, off -- in one command
+;;   |MIDICC,1,7,64          channel volume to half
+;;   |MIDIPANIC              if a program stopped with notes still down
+;;   |MIDIOFF
+;;
+;; Channels are 1 to 16 and instruments 1 to 128, the way every chart and
+;; every synth's front panel numbers them. Notes, velocities and controller
+;; values are masked to 0..127 rather than rejected, because a value with bit
+;; 7 set would be read as a STATUS byte by whatever is listening and derail
+;; the rest of the stream -- a wrong note is a wrong note, a wrong status byte
+;; is every note after it.
+
+;; A = the channel as BASIC gave it, 1..16. Sends the Note On status byte.
+mn_status:
+    dec a
+    and 15
+    or #90
+    jp send
+
+r_midinote:
+    cp 4
+    jr z,mn_four
+    ld c,3
+    call needc
+    ld a,(ix+4) : call mn_status
+    ld a,(ix+2) : and 127 : call send       ; the note
+    ld a,(ix+0) : and 127 : jp send         ; velocity; 0 is the Note Off
+
+;; With a duration: on, wait, off. The wait is MC WAIT FLYBACK and not a delay
+;; loop, so it is spent in the CPC's lower ROM -- real silicon -- instead of
+;; fetching this loop out of the card for the whole length of the note.
+mn_four:
+    ld a,(ix+6) : call mn_status
+    ld a,(ix+4) : and 127 : call send
+    ld a,(ix+2) : and 127 : call send
+    ld b,(ix+0)
+    inc b                                   ; so that 0 frames waits not at all
+mn_wait:
+    dec b
+    jr z,mn_off
+    push bc
+    call waitframe                          ; one frame, 1/50 s
+    pop bc
+    jr mn_wait
+mn_off:
+    ld a,(ix+6) : call mn_status
+    ld a,(ix+4) : and 127 : call send
+    xor a       : jp send                   ; velocity 0
+
+;; |MIDIPROG,channel,instrument -- 1..128, as the General MIDI chart numbers
+;; them and as |MIDIPIANO shows them.
+r_midiprog:
+    ld c,2
+    call needc
+    ld a,(ix+2)
+    dec a
+    and 15
+    or #C0
+    call send
+    ld a,(ix+0)
+    dec a
+    and 127
+    jp send
+
+;; |MIDICC,channel,controller,value -- the quiet workhorse. 7 is channel
+;; volume, 10 pan, 64 the sustain pedal, 1 modulation, 123 All Notes Off.
+r_midicc:
+    ld c,3
+    call needc
+    ld a,(ix+4)
+    dec a
+    and 15
+    or #B0
+    call send
+    ld a,(ix+2) : and 127 : call send
+    ld a,(ix+0) : and 127 : jp send
+
+;; |MIDIPANIC -- Controller 123 on all sixteen channels, which is |MIDIPIANO's
+;; own f0 key. The command a BASIC program wants after it has stopped with a
+;; chord still down.
+r_midipanic:
+    jp mpn_hush
+
 ;; |MIDIPIANO[,instrument[,channel]] -- the CPC's own keyboard, played out of
 ;; the MIDI port, with the General MIDI instrument selectable while you play.
 ;;
@@ -1260,7 +1408,7 @@ mpn_ready:
 
 ;; One pass a frame: the notes, then the controls, then see if we are done.
 mpn_loop:
-    call MC_WAIT_FLYBACK
+    call waitframe
     push ix
     pop de
     inc de
@@ -2700,18 +2848,19 @@ helptext:
     db "LambdaSpeak AI ROM 1.0 -- continued",13,10,13,10
     db "mp3      |MP3,n |MP3STOP |MP3PAUSE |MP3NEXT |MP3PREV",13,10
     db "         |MP3VOL,n |SERIAL,baud",13,10
-    db "midi     |MIDI  |MIDISER  |MIDIOFF",13,10
+    db "midi     |MIDI  |MIDISER  |MIDIOFF   -- |MIDI first for:",13,10
+    db "         |MIDINOTE,chan,note,vel[,frames]    |MIDIPANIC",13,10
+    db "         |MIDIPROG,chan,instr    |MIDICC,chan,cc,value",13,10
     db "         |MIDIPIANO,instrument,channel -- the keyboard,",13,10
     db "         out of the MIDI port; f4/f6 pick the instrument",13,10
     db "rhythm   |DRUM,v |DRUMHZ,v |DRUMOLD,c |AMDRUM",13,10
     db "         |HIT,ch,a,b,c  fires one drum",13,10
-    db "pcm      |PCMUP,page,n,addr   |PCMGET,page,n,addr",13,10
+    db "pcm      |PCMUP,page,n,addr   |PCMGET,page,n,addr  (that one",13,10
+    db "         writes to RAM: MEMORY &3FFF first)",13,10
     db "         |PCMPLAY,page,n,rate  (rate/125; 128 is 16 kHz)",13,10
     db "         |PCMERASE |PCMTEST  (n is at most 127 pages)",13,10
-    db "         |PCMGET writes to RAM: MEMORY &3FFF first",13,10
     db "         |PCMDEF,sample,page,pages,rate,root",13,10
-    db "         |PIANO,sample  plays it from the keyboard;",13,10
-    db "         cursor keys transpose by octaves and semitones",13,10
+    db "         |PIANO,sample  plays it; cursors transpose",13,10
     db "rom      |ROMUP,slot,addr  (not the slot you are running",13,10
     db "         from) |ROMNUM,slot,number",13,10
     db "clock+   |BIGCLOCK   info |LSINFO",13,10

@@ -4,7 +4,7 @@ The card's own CPC expansion ROM. `rasm lsairom.asm` writes `../roms/LSAI.ROM`,
 which is where `tools/romloader.py` already looks — its `lsai` pulldown entry
 lights up as soon as the file exists.
 
-58 RSX commands for everything this card does, and nothing it does not. The
+62 RSX commands for everything this card does, and nothing it does not. The
 list came out of an evening spent watching TFM's `LS3.ROM` drive this card:
 most of it works, but of its 79 commands eleven send bytes we have no case for
 and four send bytes we implement as something else. `&E9` is `|CONFON` there
@@ -54,6 +54,60 @@ the rest of the card uses.
 **`|ROMNUM,slot,number` changes the ROM map under a running CPC**, which is
 documented as crashing it. 255 silences a slot; a slot with no number answers
 to nothing, which is the whole of the enable logic.
+
+## MIDI from a BASIC program
+
+`|MIDIPIANO` plays by hand; four commands let a program play. Before them the
+only way to send a note was `|MIDI` and then three `OUT &FBEE`s, which works
+and reads terribly.
+
+    |MIDI
+    |MIDIPROG,1,20          Church Organ on channel 1
+    |MIDINOTE,1,60,100      middle C, on
+    |MIDINOTE,1,60,0        and off
+    |MIDINOTE,1,64,100,25   on, half a second, off -- in one command
+    |MIDICC,1,7,64          channel volume to half
+    |MIDIPANIC              All Notes Off, all sixteen channels
+    |MIDIOFF
+
+**`|MIDI` first.** These write MIDI bytes and nothing else, exactly as `|HIT`
+writes drum parameters and nothing else: the mode belongs to the card, not to
+the command. It matters more here than for `|HIT`, because outside MIDI mode a
+status byte lands in the `&8x`-`&Bx` parameter groups — `&90` sets the speech
+rate — and the note and velocity behind it are spoken as allophones.
+
+Having each command send `&EA` itself is the obvious idea and does not work:
+inside MIDI mode `&EA` is not a control byte at all, it is Pitch Bend on
+channel 11, and the two bytes behind it would be eaten as its value. A mode you
+are already in cannot be re-entered through a wire that passes every byte
+through.
+
+The instrument is not a parameter of `|MIDINOTE`. A Program Change is its own
+message and belongs once per phrase rather than once per note — sending it with
+every note reloads the patch between the notes of a chord, and plenty of
+modules click or cut the release when they do.
+
+Velocity 0 is the Note Off, which MIDI 1.0 requires every device to accept and
+which `|MIDIPIANO` already sends. Channels are 1 to 16 and instruments 1 to
+128, the way every chart numbers them; notes, velocities and controller values
+are masked to 0..127 rather than rejected, because a value with bit 7 set would
+be read as a *status* byte by whatever is listening and derail everything after
+it.
+
+### `MC WAIT FLYBACK` is not a frame
+
+`|MIDINOTE`'s duration is in frames, and getting it right turned up a fault in
+code that was already shipping. The firmware entry is six instructions: *wait
+until VSYNC is 1*. Called in a loop it therefore returns instantly for as long
+as the flyback lasts, and several calls collapse into one frame —
+`|MIDINOTE,1,64,100,25` held its note for **thirteen** frames rather than
+twenty-five. MAME is what counted them.
+
+`waitframe` lets the flyback end first, polling PPI port B here, which costs
+the width of the VSYNC pulse and no more; the remaining nineteen-odd
+milliseconds still go to `MC WAIT FLYBACK`, where nothing is fetched from this
+card. `waitidle` used the raw entry too and simply timed out sooner than its
+comment claimed, so it uses `waitframe` now as well.
 
 ## `|PIANO` and `|MIDIPIANO`
 

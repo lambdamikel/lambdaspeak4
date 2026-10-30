@@ -173,7 +173,34 @@ SHORT = {
   { 860, nil, "END" },
 }
 
-PLAN = (os.getenv("PLAN") == "short") and SHORT or FULL
+-- |MIDINOTE and friends: typed, not played, because they are what a BASIC
+-- program uses. One line at a time with room between them -- |MIDINOTE with a
+-- duration blocks inside the RSX for as long as the note lasts.
+RSXLINES = {
+  '|MIDI',
+  '|MIDIPROG,1,20',
+  '|MIDINOTE,1,60,100',
+  '|MIDINOTE,1,60,0',
+  '|MIDINOTE,1,64,100,25',
+  '|MIDICC,1,7,64',
+  '|MIDIPROG,10,1',
+  '|MIDINOTE,10,38,120,10',
+  '|MIDINOTE,1,200,200',
+  '|MIDINOTE,16,60,1',
+  '|MIDINOTE,1,60',
+  '|MIDIPANIC',
+  '|MIDIOFF',
+}
+RSX = {}
+for i, line in ipairs(RSXLINES) do
+  local at = 300 + (i - 1) * 130
+  RSX[#RSX + 1] = { at, function() note("-- type " .. line) NK:post_coded(line .. '{ENTER}') end }
+end
+RSX[#RSX + 1] = { 300 + #RSXLINES * 130 + 60, nil, "SNAP" }
+RSX[#RSX + 1] = { 300 + #RSXLINES * 130 + 120, nil, "END" }
+
+PLAN = (os.getenv("PLAN") == "short") and SHORT
+    or (os.getenv("PLAN") == "rsx") and RSX or FULL
 
 F, snaps = 0, 0
 NOTIFY = emu.add_machine_frame_notifier(function()
