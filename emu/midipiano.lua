@@ -16,6 +16,12 @@
 -- fields directly, which is also why the mapping below is worth having --
 -- MAME's own port masks ARE the key numbers, and the table in the ROM was
 -- checked against them.
+-- ONE THING MAME WILL NOT DO: run a program off this disc. A `|` inside a
+-- REM makes its cpc464 fail at RUN with a syntax error in a line number
+-- that does not exist -- ECHO.BAS dies there and works perfectly on the
+-- real machine, so it is an emulation artefact and not worth chasing. Most
+-- of disk/src uses `|` in REMs. Drive the RSXs by typing them instead, or
+-- RUN from the first line after the REM block.
 NK  = manager.machine.natkeyboard; NK.in_use = true
 CPU = manager.machine.devices[":maincpu"]
 IO  = CPU.spaces["io"]
