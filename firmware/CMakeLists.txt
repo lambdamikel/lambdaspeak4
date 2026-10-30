@@ -99,7 +99,7 @@ target_compile_definitions(lambdaspeak4 PRIVATE
 target_link_libraries(lambdaspeak4 PRIVATE
     pico_stdlib pico_multicore pico_util
     hardware_pio hardware_pwm hardware_dma hardware_clocks
-    hardware_flash hardware_sync
+    hardware_flash hardware_sync hardware_psram
     hardware_uart          # serial mode, and so the MP3 module and MIDI
 )
 

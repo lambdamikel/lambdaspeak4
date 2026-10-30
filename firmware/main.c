@@ -22,6 +22,9 @@
 #include "drum_kit.h"
 #include "ls4_rtc.h"
 #include "rom_emu.h"
+#include "hardware/psram.h"     /* which module is actually fitted */
+#include "hardware/sync.h"
+#include "pico/multicore.h"
 
 static volatile float loop_us;
 #include "ls4_leds.h"
@@ -50,6 +53,82 @@ bool ls4_line_trace;
 void ls4_proto_trace_line(const char *line)
 {
     if (ls4_line_trace) printf("dectalk: %s\n", line);
+}
+
+/*  Which module is actually fitted?
+ *
+ *  docs/board.md's BOM says a Core2350B with 0 MB of PSRAM -- "the honest
+ *  choice here, since this design keeps everything in flash and never touches
+ *  PSRAM" -- but the photograph of board 1's module shows two SOIC-8s: a
+ *  PY25Q128HA, which is the 16 MB flash, and an EMI7016MSMI, which can only
+ *  be PSRAM. Nobody wrote down which variant was ordered, and disc emulation
+ *  is the thing that would want to know: a mounted image in PSRAM has no wear
+ *  limit and no erase stall, where flash has both.
+ *
+ *  So ask the chip. 0x9F is read-ID; byte 5 of the reply is the Known Good
+ *  Die marker and byte 6 encodes the density.
+ *
+ *  The SDK's mapping knows only APS6404 and ISSI, which answer KGD 0x5D, so
+ *  its weak hook is overridden here to keep the raw bytes whatever they are.
+ *  An unrecognised manufacturer then reports its ID rather than silently
+ *  reading as "no PSRAM fitted" -- the one wrong answer that would look
+ *  exactly like the right one.  */
+static volatile uint8_t psram_kgd, psram_eid;
+static volatile int     psram_answered;
+
+size_t psram_eid_to_size(uint8_t kgd, uint8_t eid)
+{
+    psram_kgd = kgd; psram_eid = eid; psram_answered = 1;
+    if (kgd != 0x5Du) return 0;          /* not a die this mapping knows */
+    switch (eid >> 5) {
+        case 0: return 2u  * 1024 * 1024;
+        case 1: return 4u  * 1024 * 1024;
+        case 2: case 3: return 8u * 1024 * 1024;
+        case 4: return 16u * 1024 * 1024;
+        default: return eid == 0x26u ? 8u * 1024 * 1024 : 0;
+    }
+}
+
+/*  Talking to the QMI means leaving XIP, so this needs exactly the quiet a
+ *  flash write needs: core 1 parked, interrupts off. Core 1 is DECtalk and it
+ *  runs from flash. The CPC must not be fetching from us either -- for the
+ *  length of the probe this card is not answering the bus at all.
+ *
+ *  psram_detect_cs_and_size() puts GP47 into its XIP CS1 function, asks, and
+ *  puts the pin back as it found it: main() drives GP47 high at start-up to
+ *  hold any PSRAM deselected, and that is how it is left.  */
+static void psram_probe(void)
+{
+    uint8_t cs[1] = { 47u };             /* QMI CS1n is GP0/8/19/47 only */
+    uint32_t ints;
+    size_t n;
+
+    if (cpc_bus_idle_ms() < 250u) {
+        puts("psram: the CPC is using the bus -- switch it off and try again");
+        return;
+    }
+    greet_abort();
+    psram_answered = 0;
+    multicore_lockout_start_blocking();
+    ints = save_and_disable_interrupts();
+    n = psram_detect_cs_and_size(cs, 1);
+    restore_interrupts(ints);
+    multicore_lockout_end_blocking();
+
+    if (!psram_answered) {
+        puts("psram: no answer at all on GP47");
+        return;
+    }
+    printf("psram: GP47 read-ID gave KGD %02x EID %02x\n",
+           psram_kgd, psram_eid);
+    if (n)
+        printf("psram: %u bytes fitted -- %u MB\n",
+               (unsigned)n, (unsigned)(n >> 20));
+    else if (psram_kgd == 0xFFu || psram_kgd == 0x00u)
+        puts("psram: nothing fitted -- the bus floated");
+    else
+        puts("psram: a chip answered, but its maker is not in the "
+             "APS6404/ISSI table, so the ID alone does not give the size");
 }
 
 int main(void)
@@ -122,6 +201,7 @@ int main(void)
     puts("  speech 'v' cycle the &ED/&EC allophone timing");
     puts("         'l' print every DECtalk line the card builds");
     puts("  other  'n' ROM slots  'T' clock  'ROM' upload a ROM  'BL' bootsel");
+    puts("         'M' probe the PSRAM -- CPC off, it leaves the bus");
 
     uint32_t loops = 0, loop_t0 = to_ms_since_boot(get_absolute_time());
     for (;;) {
@@ -304,6 +384,8 @@ int main(void)
                for data nobody is sending. Two more characters make that
                vanishingly unlikely, and a one-second timeout keeps a wrong
                guess cheap. */
+            if (c == 'M') psram_probe();
+
             if (c == 'R') {
                 static uint8_t page[4096];
                 bool armed = (getchar_timeout_us(1000000) == 'O')

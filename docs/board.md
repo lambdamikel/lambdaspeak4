@@ -238,8 +238,19 @@ Neither is better across the board:
   document said otherwise and was wrong. **Their pin orders differ, so the
   footprints are still not interchangeable**, but the mechanical work is the
   same either way.
-* The 0 MB PSRAM variant is the honest choice here, since this design keeps
-  everything in flash and never touches PSRAM.
+* **Board 1 has the 8 MB variant**, measured on 2026-10-30 rather than
+  assumed: the console's `M` command puts GP47 into its QMI CS1 function and
+  sends read-ID, and the chip answers KGD `0x5D`, EID `0x53` — an
+  APS6404-compatible 64 Mbit die, 8 MB. (The marking is `EMI7016MSMI`, which
+  is in no distributor's catalogue and whose "7016" means nothing useful; the
+  die identifies itself correctly regardless.) An earlier draft of this
+  document said to take the 0 MB variant, "since this design keeps everything
+  in flash and never touches PSRAM" — true when it was written, and wrong for
+  what comes next.
+* **Disc emulation is why that matters.** A mounted disc image in PSRAM has no
+  wear limit and no erase stall, where flash has both — and a standard 180 KB
+  CPC image is ~184 KB, so 8 MB holds forty of them. Specify **8 MB** for any
+  further board.
 * It also brings `USBD_N` and `USBD_P` out on the header, so USB can go on
   the carrier board -- useful, because the firmware's console is on USB and
   that is how bring-up steps 1 and 2 are checked. Here that is `J10`, a plain
@@ -1228,7 +1239,7 @@ carry no link because the part number is the identifier.
 
 | | |
 |---|---|
-| `A1` Core2350B | [waveshare.com/core2350b.htm](https://www.waveshare.com/core2350b.htm) — take the **0 MB PSRAM** variant |
+| `A1` Core2350B | [waveshare.com/core2350b.htm](https://www.waveshare.com/core2350b.htm) — take the **8 MB PSRAM** variant; board 1 has it and disc emulation wants it |
 | `J8`,`J9` jacks | Ledino **KB3SPRS**, [datasheet](https://cdn-reichelt.de/documents/datenblatt/C160/KB3SPRS.pdf) — Reichelt C160 |
 | into `J4` | **YX5300** MP3 module — [one of many](https://www.amazon.com/DORHEA-YX5300-Control-Serial-Player/dp/B09QMBNKLT/), all the same board. [Catalex manual](https://geekmatic.in.ua/pdf/Catalex_MP3_board.pdf) |
 | into `J5` | **ZS-042** DS3231 + AT24C32 — [HiLetgo](https://www.amazon.com/HiLetgo-AT24C32-Arduino-Without-Battery/dp/B00LX3V7F0/), and fit an **LIR2032** |
@@ -1248,7 +1259,7 @@ connector vary most by source.
 
 | | |
 |---|---:|
-| `A1` Core2350B, 0 MB PSRAM | $5.00 |
+| `A1` Core2350B, 8 MB PSRAM | $7.00 |
 | `U1`–`U4`, four 74LVC245 | $2.00 |
 | `J6`,`J7` MIDI DIN | $2.00 |
 | `J1` CPC MX4 connector | $1.50 |
@@ -1790,8 +1801,9 @@ single item being `rom_ram`'s 64 KB of slot mirrors — so **a 64 KB expansion
 fits in SRAM today**, which is the classic upgrade that makes a 464 behave
 like a 6128. **512 KB does not fit**, but the Core2350B ships in 0, 2 and 8
 MB PSRAM variants and GP47 is its chip select, parked high by `main.c`
-precisely because this design never uses it. A PSRAM module makes 512 KB
-unremarkable.
+because nothing has used it yet. Board 1 turns out to carry the **8 MB**
+variant (measured; see the module comparison above), so a PSRAM module makes
+512 KB unremarkable and it is already fitted.
 
 **On timing.** The budget is the same ~500 ns the ROM responder works to,
 since the gate array stretches memory cycles to four T-states, and a QMI
