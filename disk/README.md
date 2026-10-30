@@ -42,7 +42,7 @@ without a toolchain. BASIC goes on as plain ASCII, which `RUN"` handles.
 | `ALFSER` | the same song through `&F1` serial mode, LambdaSpeak 3's way of carrying MIDI |
 | `MP3` | the MP3 jukebox: the YX5300 is a UART device, so the CPC talks to it through serial mode |
 | `MP3ASK` | asks the module for its status, volume and current song, and reads the replies back |
-| `ROMUP` | `\|ROMUP`: the CPC writes a 16 KB ROM into one of the card's four slots, with no programmer |
+| `ROMUP` | `\|ROMUP`: the CPC writes a 16 KB ROM into one of the card's eight slots, with no programmer |
 
 ## The other files
 

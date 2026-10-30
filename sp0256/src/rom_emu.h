@@ -24,7 +24,18 @@ extern "C" {
 #endif
 
 #define ROM_SIZE      16384u    /* one CPC expansion ROM */
-#define ROM_SLOTS     4u        /* 64 KB of flash, above the sample store */
+#define ROM_SLOTS     8u        /* 128 KB of flash, below the sample store */
+/*  Eight, and the CPC is what decides that rather than this card. Its
+    firmware walks ROM numbers 0 to 15 and no further -- `ld c,$0f` in the
+    kernel's ROM walk -- of which 0 is BASIC and 7 is AMSDOS on a disc
+    machine, so fourteen numbers exist for everyone's expansion ROMs put
+    together. Eight is a generous share of that and costs 128 KB of the
+    RP2350's 520 KB.
+
+    The images have to live in SRAM, which is what makes this the
+    expensive constant: see rom_hw.c on why flash cannot serve them.
+    `rom_dirty` in rom_hw.c is a uint8_t of one bit per slot, so eight is
+    exactly its width and nine would need it widened. */
 #define ROM_NUM_NONE  0xFFu     /* slot answers to no ROM number          */
 
 /* Called once at start-up. Loads the slot-to-ROM-number map that was saved

@@ -16,9 +16,14 @@ __attribute__((weak)) int  ld_rom_writable(unsigned s) { (void)s; return 1; }
    ld_rom_init() loads the saved map over the top; this is the safe state if
    it is ever not called. */
 static uint8_t  rom_number[ROM_SLOTS] = {
+    ROM_NUM_NONE, ROM_NUM_NONE, ROM_NUM_NONE, ROM_NUM_NONE,
     ROM_NUM_NONE, ROM_NUM_NONE, ROM_NUM_NONE, ROM_NUM_NONE
 };
-_Static_assert(ROM_SLOTS == 4, "rom_number's initialiser lists one per slot");
+/*  Spelled out rather than left short: C zero-fills the entries you omit, and
+    zero is ROM 0, which is BASIC. A slot that silently defaulted to fighting
+    the internal ROM is precisely what this initialiser exists to prevent, so
+    the count is asserted rather than trusted. */
+_Static_assert(ROM_SLOTS == 8, "rom_number's initialiser lists one per slot");
 static uint8_t  selected = ROM_NUM_NONE;
 static int      active = -1;
 

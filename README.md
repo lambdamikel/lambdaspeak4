@@ -366,11 +366,15 @@ has an "answer to nothing" number at all.
 
 #### ROM numbers
 
-**The four slots must answer to four different numbers**, or two ROMs reply to
-one select and the bus cannot arbitrate it. That is enforced by construction
-rather than checked: a slot's ROM pulldown only offers numbers no other slot
-holds, so a clash cannot be expressed. Reserving one takes it out of the other
-three lists at once.
+**Each of the eight slots must answer to a different number**, or two ROMs
+reply to one select and the bus cannot arbitrate it. That is enforced by
+construction rather than checked: a slot's ROM pulldown only offers numbers no
+other slot holds, so a clash cannot be expressed. Reserving one takes it out of
+the other seven lists at once.
+
+Eight is as many as is worth having. The CPC's firmware walks ROM numbers 0 to
+15 and no further, of which 0 is BASIC and 7 is AMSDOS on a disc machine, so
+fourteen numbers exist for every expansion ROM in the machine put together.
 
 Three numbers are never *proposed*: 0 is BASIC, 4 is FutureOS, 7 is AMSDOS on
 a 464 with a DDI-1. The row says so when one is in use — `(FutureOS wants 4)`.

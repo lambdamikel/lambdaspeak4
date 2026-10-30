@@ -18,6 +18,7 @@
 #include "hardware/flash.h"
 #include "hardware/sync.h"
 #include "lambdadrum.h"
+#include "rom_emu.h"      /* ROM_SLOTS, ROM_SIZE: the layout below us */
 
 /* The reserved region sits at the very top of flash, as far from the program
    as the part allows. One byte of page number caps a bank at 128 KB, but
@@ -49,18 +50,29 @@ const uint8_t *ld_store(void)
  *  store.
  *
  *  "The sector immediately below the sample store" was wrong, and the comment
- *  above is what made it look right: rom_hw.c puts the four 16 KB images in
- *  the 64 KB below the store, so one sector below the store is the LAST
- *  SECTOR OF SLOT 3. Every ld_table_save() erased a quarter of whatever ROM
+ *  above is what made it look right: rom_hw.c puts the 16 KB images in the
+ *  flash immediately below the store, so one sector below the store is the
+ *  LAST SECTOR OF THE TOP SLOT. Every ld_table_save() erased a quarter of whatever ROM
  *  was in that slot. The SRAM mirror kept serving the good copy until the
  *  next boot, so nothing complained at the time.
  *
- *  The arithmetic has to match rom_hw.c's; it is spelled out rather than
- *  shared because that file's offsets are private to it, and asserted below. */
-#define LD_ROM_SLOTS    4u
-#define LD_ROM_SIZE     16384u
+ *  The arithmetic has to match rom_hw.c's. It used to be spelled out here as
+ *  a second copy of the numbers "and asserted below" -- except that there was
+ *  no assert, and the copy is exactly how the table came to sit inside slot 3
+ *  in the first place. So take the two constants from the header that owns
+ *  them: now the layout cannot drift, and growing ROM_SLOTS moves the table
+ *  with the images instead of leaving it underneath them. */
+#define LD_ROM_SLOTS    ROM_SLOTS
+#define LD_ROM_SIZE     ROM_SIZE
 #define LD_TABLE_OFFSET (LD_FLASH_OFFSET - LD_ROM_SLOTS * LD_ROM_SIZE \
                          - 2u * FLASH_SECTOR_SIZE)
+/*  The promise the old comment made and did not keep: the table and the
+    config sector sit immediately below the images, in that order, and
+    neither may reach into them. */
+_Static_assert(LD_TABLE_OFFSET + 2u * FLASH_SECTOR_SIZE
+               == LD_FLASH_OFFSET - ROM_SLOTS * ROM_SIZE,
+               "the drum table must sit below the ROM images, not inside one");
+
 #define LD_TABLE_MAGIC  0x4B54444Cu      /* "LDTK" little-endian */
 #define LD_TABLE_VER    1u
 

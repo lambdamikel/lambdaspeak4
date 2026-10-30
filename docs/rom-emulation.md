@@ -176,7 +176,7 @@ Worth doing when this is next opened:
 
 - **Drive it from the card, not from the form.** Read the live slot table over
   USB first (`n` already prints slots, numbers, headers and the select log) and
-  show the four slots as they actually are, so the GUI reflects the card rather
+  show the eight slots as they actually are, so the GUI reflects the card rather
   than a set of defaults.
 - **Make the ROM number follow the slot** unless deliberately changed, and show
   what the CPC will see.

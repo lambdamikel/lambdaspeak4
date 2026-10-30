@@ -1672,7 +1672,7 @@ one, because the amplifier dominates it.
 |---|---|
 | 0 – 821 KB | firmware, of which about 400 KB is DECtalk's dictionary |
 | … | free |
-| −192 KB | four 16 KB expansion-ROM slots |
+| −128 KB | eight 16 KB expansion-ROM slots |
 | −128 KB | the LambdaDrum sample store, pages 0–255 |
 
 Both regions are uploaded over the protocol and survive a power cycle. The

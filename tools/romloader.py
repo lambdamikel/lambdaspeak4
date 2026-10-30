@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """LambdaSpeak AI ROM loader — a front end for the card's USB console.  GPL-3.
 
-The card holds four 16 KB ROM images in its own flash and each slot answers
+The card holds eight 16 KB ROM images in its own flash and each slot answers
 to one CPC ROM number, so a CPC can carry four expansion ROMs on one board
 and they can be swapped without a programmer, a PROM, or opening the case.
 
@@ -36,7 +36,7 @@ except ImportError:
     sys.exit("pyserial is needed:  pip install pyserial")
 
 ROM_SIZE  = 16384
-SLOTS     = 4
+SLOTS     = 8
 NONE      = 255
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -67,7 +67,7 @@ FILE  = 'file\u2026'
 
 #  Which ROM numbers to propose, in order of preference.
 #
-#  The card has four slots and the CPC asks for one number at a time, so the
+#  The card has eight slots and the CPC asks for one number at a time, so the
 #  mapping has to be injective: two slots answering to the same number means
 #  two ROMs replying to one select, and the bus has no way to arbitrate that.
 #  It is enforced by construction -- a slot's pulldown only offers numbers no
@@ -524,7 +524,7 @@ class App(ttk.Frame):
         for n in range(16):
             if n not in taken:
                 return n
-        return slot + 1                     # four slots, sixteen numbers
+        return slot + 1                     # eight slots, sixteen numbers
 
     def offer(self, slot):
         """What that slot's ROM pulldown may show: every number no OTHER slot
