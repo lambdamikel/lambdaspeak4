@@ -2781,6 +2781,11 @@ incrementing read address feeding the state machine's TX FIFO on its own DREQ
 -- no CPU in the byte loop at all, and no chance of the starvation described
 above. It is the same shape as the ROM responder, which already works.
 
+**The working document is now
+[`docs/disc-emulation.md`](disc-emulation.md)**, which carries the measured
+decode, the measured command set and the specification. What follows here is
+the feasibility study that preceded it.
+
 ### Decided 2026-11-02: tier 2
 
 **Tier 2, the uPD765 emulation.** Michael's reasoning, and it settles it:
