@@ -2892,10 +2892,17 @@ project records that the reference documentation gives the FDC decode as
 `A7 = 1` while MAME decodes `&FB7E` with `A7 = 0`. Those cannot both be right,
 and the card has to match the real machine, not the documentation.
 
-**Decided 2026-11-02: do not buy a ULIfAC to study.** Its firmware is
-distributed as binaries through CPCWiki forum posts and no source repository
-appears to exist, so a board would be a black box -- observable on the bus,
-but silent about how it works. The references that matter are open already:
+**Decided 2026-11-02: do not buy a ULIfAC to study.** Its author is
+**ikonsgr**, of [Retro WorkBench](http://retroworkbench.blogspot.com), and the
+site carries descriptions and firmware *binaries* rather than source --
+releases go out as files attached to CPCWiki forum posts and are flashed over
+USB-to-serial or with a PICkit. No source repository appears to exist, so a
+board would be a black box: observable on the bus, silent about how it works.
+
+One encouraging fact did come out of looking: the USIfAC II and ULIfAC line is
+built around a **PIC microcontroller**. If a PIC can carry controller
+emulation alongside USB mass storage, an RP2350B with four unused PIO state
+machines has room to spare. The references that matter are open already:
 **MAME's `upd765.cpp`**, which is complete and tested and whose CPC drivers
 are installed here, and **`lib765`**. Buy one only if something behavioural
 turns up that neither MAME nor the documentation explains; note it could not
