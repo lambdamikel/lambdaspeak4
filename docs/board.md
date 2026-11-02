@@ -2892,6 +2892,23 @@ project records that the reference documentation gives the FDC decode as
 `A7 = 1` while MAME decodes `&FB7E` with `A7 = 0`. Those cannot both be right,
 and the card has to match the real machine, not the documentation.
 
+**Decided 2026-11-02: do not buy a ULIfAC to study.** Its firmware is
+distributed as binaries through CPCWiki forum posts and no source repository
+appears to exist, so a board would be a black box -- observable on the bus,
+but silent about how it works. The references that matter are open already:
+**MAME's `upd765.cpp`**, which is complete and tested and whose CPC drivers
+are installed here, and **`lib765`**. Buy one only if something behavioural
+turns up that neither MAME nor the documentation explains; note it could not
+share the machine with this card in any case, since both answer the same
+ports.
+
+**A licence trap to avoid while reading them.** MAME and lib765 are **GPL-2**
+and this project is **GPL-3**: GPL-2-only code cannot be copied in. They are
+documentation of *behaviour* -- read them for the command and result phases,
+then write our own. With about nine commands to implement that is no
+hardship, and it is the same rule that already keeps the DECtalk core and
+TFM's ROM out of this repository.
+
 **And there is no reference board to watch.** Michael does not own a ULIfAC,
 so nothing can be probed to see what a working implementation actually puts on
 the bus. That makes **MAME the oracle** for this piece, exactly as it was for
