@@ -2851,9 +2851,32 @@ on the expansion bus has been done, twice, and both are partial:
   port the FDC only ever reads.
 * **A PIC 18F47Q10 project** (Great Cow BASIC forum) pairs a CH376 USB host
   module with ROM and 765 emulation. Its author calls the FDC the hardest part.
+* **ULIfAC** (Michael's pointer, and the closest precedent by some way) is a
+  shipping multi-function board -- Retro WorkBench on Tindie -- offering
+  **"full read/write access to DSK images of both AMSDOS and PARADOS
+  formats"**, four images selectable on the fly, an ESP8266 for WiFi and PC
+  file access, a 16-ROM board, and a RAM expansion that "converts a CPC 464 to
+  a CPC 6128". CPCWiki records the DSK and EDSK support as working "in a
+  limited fashion", with **protected disks not supported**.
 
-Neither is complete, so "nobody has shipped a full one" is the honest position
-and the bar is lower than it looked.
+  Its architecture is the interesting part, and it is the one being proposed
+  here. It runs on a **464**, which has no disc interface at all, and one of
+  its RSX commands is "instant load of Parados ROM" -- so the board must be
+  presenting a controller of its own and serving the disc ROM out of its own
+  ROM board. (The product page does not say "uPD765" in as many words; that
+  the board emulates at controller level is an inference from a 464 getting
+  read/write DSK access, which is not otherwise possible.) Exactly the shape
+  this card would take: **AMSDOS or Parados in a ROM slot, the controller in
+  PIO, the image in PSRAM.**
+* **Hans Huebner's `cpc-floppy-controllers`** is a different approach again --
+  an attempt to clone the Vortex F1-D in hardware. Work in progress and
+  untested as of writing, but the schematics are a reference for what the real
+  interface does.
+
+So the approach is not merely feasible, it is **shipping**: writes work,
+protected discs do not, and a 464 can be given a disc it never had. "Nobody
+has shipped a *complete* one" remains the honest position, and ULIfAC marks
+where the realistic ceiling sits.
 
 For the controller itself, **`lib765`** is a standalone uPD765a emulation used
 by the PCW, CPC and Spectrum +3 emulators -- the obvious reference, with the
