@@ -120,6 +120,48 @@ The first sector READ ID reports on track 0 is `C8`, not `C1` — the ids are
 reported in the order they pass the head, which is why `dsk.c` does not sort
 them.
 
+## The controller
+
+`sp0256/src/upd765.c` implements the seven commands above and nothing else.
+It is a pure state machine: bytes in, bytes out, a Main Status Register, and
+`dsk.c` underneath for sectors. No PIO, no DMA, no card -- all of that is the
+*next* problem, and this one can be finished first.
+
+**The End of Cylinder status is derived, not hardcoded.** `finish_sector()`
+steps to the next sector until it reaches `EOT`, and terminating at `EOT` is
+an End of Cylinder abnormal termination by definition. Because both disc ROMs
+set `EOT = R`, that happens after exactly one sector and produces the
+`40 80 00` they expect -- without the code ever mentioning it. Writing the
+observation in instead would have worked for one sector and broken the moment
+anything asked for two.
+
+### Tested by replaying real hardware
+
+`sp0256/host/upd765_test` feeds the captured traces back in: every write is
+replayed, every read compared with what the real controller returned, and the
+**MSR compared at every single access**. That last one matters most -- a
+wrong result byte is obvious, a wrong MSR is what leaves a CPC spinning in a
+polling loop forever.
+
+    amsdos-cat-run.txt   5846 lines,  113 cmd/result,  5632 data -- match
+    amsdos-save.txt     11672 lines,  224 cmd/result, 11264 data -- match
+    parados-save.txt    11674 lines,  227 cmd/result, 11264 data -- match
+
+    53690 comparisons, 0 failures -- every byte agreed
+
+Both write traces replay against a **pristine** copy of the demo disc, which
+is a result in itself: the emulation performs the same writes, in the same
+order, as the real controller did.
+
+**Two bytes in 53,690 are deliberately not compared for equality.** READ ID's
+record number is whichever sector header is passing under the head, so it is
+a function of rotation rather than of the disc -- AMSDOS was told `C8` and
+Parados `C3` for the same track of the same image. An emulation with no
+platter cannot reproduce a particular one and should not pretend to, so the
+test requires something stronger instead: the id returned must be a sector
+that genuinely exists on the track. Demanding equality there would be testing
+MAME's flywheel.
+
 ## Still to measure
 
 * **FORMAT TRACK**, which nothing above exercised. A `|FORMAT` or a disc

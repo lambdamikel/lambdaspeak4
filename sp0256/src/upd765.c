@@ -1,0 +1,275 @@
+/*  uPD765 floppy controller emulation.  LambdaSpeak 4, GPL-3.  See upd765.h.
+ *
+ *  Written against a measurement rather than a datasheet, and the difference
+ *  shows in one place above all. Every READ DATA and WRITE DATA a CPC issues
+ *  comes back with ST0 = 0x40 and ST1 = 0x80 -- abnormal termination, End of
+ *  Cylinder. That looks like a failure and is the normal case: the disc ROM
+ *  sets EOT equal to R so exactly one sector moves, and a controller that
+ *  reaches EOT terminates with End of Cylinder by definition.
+ *
+ *  So the rule is implemented, not the observation. finish_transfer() ends at
+ *  EOT and sets EN because that is what the part does; the 0x40/0x80 that
+ *  AMSDOS and Parados expect falls out of it. Hardcoding the status would
+ *  have worked for one sector and broken the moment anything asked for two.
+ */
+#include <string.h>
+#include "upd765.h"
+
+/*  Status register 0 */
+#define ST0_IC_ABNORMAL 0x40u
+#define ST0_SEEK_END    0x20u
+#define ST0_IC_INVALID  0x80u
+/*  Status register 1 */
+#define ST1_EN          0x80u       /* End of Cylinder                     */
+#define ST1_ND          0x04u       /* No Data -- sector id not found      */
+#define ST1_NW          0x02u       /* Not Writable                        */
+/*  Status register 2 */
+#define ST2_WC          0x10u       /* Wrong Cylinder                      */
+
+/*  How many parameter bytes each command takes, by opcode masked to 5 bits.
+ *  Only the seven a CPC uses are served; anything else gets the invalid
+ *  command response, which is what the real part does and is better than
+ *  silently collecting the wrong number of bytes and desynchronising. */
+static uint8_t param_count(uint8_t op)
+{
+    switch (op & 0x1Fu) {
+        case 0x03: return 2;        /* SPECIFY                             */
+        case 0x04: return 1;        /* SENSE DRIVE STATUS                  */
+        case 0x05: return 8;        /* WRITE DATA                          */
+        case 0x06: return 8;        /* READ DATA                           */
+        case 0x07: return 1;        /* RECALIBRATE                         */
+        case 0x08: return 0;        /* SENSE INTERRUPT STATUS              */
+        case 0x0A: return 1;        /* READ ID                             */
+        case 0x0F: return 2;        /* SEEK                                */
+        default:   return 0xFFu;    /* not ours                            */
+    }
+}
+
+static void to_result(upd765_t *u, unsigned n)
+{
+    u->nres = (uint8_t)n;
+    u->resi = 0;
+    u->phase = UPD_RESULT;
+}
+
+static void to_idle(upd765_t *u)
+{
+    u->phase = UPD_IDLE;
+    u->ncmd = u->want = 0;
+    u->nres = u->resi = 0;
+    u->xfer = 0;
+    u->xlen = u->xpos = 0;
+}
+
+void upd765_reset(upd765_t *u, dsk_t *disc, int writable)
+{
+    memset(u, 0, sizeof *u);
+    u->disc     = disc;
+    u->writable = writable;
+    to_idle(u);
+}
+
+uint8_t upd765_msr(const upd765_t *u)
+{
+    switch (u->phase) {
+        case UPD_IDLE:       return MSR_RQM;                              /* 80 */
+        case UPD_CMD:        return MSR_RQM | MSR_CB;                     /* 90 */
+        case UPD_EXEC_WRITE: return MSR_RQM | MSR_EXM | MSR_CB;           /* B0 */
+        case UPD_EXEC_READ:  return MSR_RQM | MSR_DIO | MSR_EXM | MSR_CB; /* F0 */
+        default:             return MSR_RQM | MSR_DIO | MSR_CB;           /* D0 */
+    }
+}
+
+void upd765_motor(upd765_t *u, uint8_t b) { u->motor = b; }
+
+/*  The seven result bytes a data transfer ends with: three status registers
+ *  and where the head was left. R is the sector just transferred -- NOT the
+ *  next one -- which is what both disc ROMs were observed to be told. */
+static void data_result(upd765_t *u, uint8_t st0, uint8_t st1, uint8_t st2)
+{
+    u->res[0] = st0; u->res[1] = st1; u->res[2] = st2;
+    u->res[3] = u->cyl; u->res[4] = u->head;
+    u->res[5] = u->cur_r; u->res[6] = u->sizecode;
+    to_result(u, 7);
+}
+
+/*  A sector has finished moving. Either step on to the next one, or stop --
+ *  and stopping at EOT is an End of Cylinder termination, which is the status
+ *  every ordinary CPC disc access actually receives. */
+static void finish_sector(upd765_t *u)
+{
+    if (u->cur_r >= u->eot) {
+        data_result(u, ST0_IC_ABNORMAL, ST1_EN, 0);
+        return;
+    }
+    u->cur_r++;
+    {
+        dsk_track_t t;
+        const dsk_sector_t *s;
+        if (!u->disc || dsk_track(u->disc, u->pcn, u->head, &t) != DSK_OK ||
+            (s = dsk_find(&t, u->cur_r)) == 0) {
+            data_result(u, ST0_IC_ABNORMAL, ST1_ND, 0);
+            return;
+        }
+        u->xfer = (uint8_t *)(uintptr_t)dsk_data(u->disc, s);
+        u->xlen = s->len;
+        u->xpos = 0;
+        if (!u->xfer) data_result(u, ST0_IC_ABNORMAL, ST1_ND, 0);
+    }
+}
+
+/*  READ DATA and WRITE DATA share everything but the direction.
+ *  Parameters: HD/US, C, H, R, N, EOT, GPL, DTL. */
+static void start_transfer(upd765_t *u, int writing)
+{
+    dsk_track_t t;
+    const dsk_sector_t *s;
+
+    u->head     = (uint8_t)(u->cmd[1] & 0x04u ? 1u : 0u);
+    u->cyl      = u->cmd[2];
+    u->cur_r    = u->cmd[4];
+    u->sizecode = u->cmd[5];
+    u->eot      = u->cmd[6];
+
+    if (!u->disc) { data_result(u, ST0_IC_ABNORMAL, ST1_ND, 0); return; }
+    if (writing && !u->writable) {
+        data_result(u, ST0_IC_ABNORMAL, ST1_NW, 0); return;
+    }
+    if (dsk_track(u->disc, u->pcn, u->head, &t) != DSK_OK) {
+        data_result(u, ST0_IC_ABNORMAL, ST1_ND, 0); return;
+    }
+    /*  The head is where it is; what the command *says* the cylinder is only
+     *  has to agree. A disagreement is Wrong Cylinder, which is how a disc
+     *  that has been swapped underneath the drive announces itself. */
+    if (t.track != u->cyl) {
+        data_result(u, ST0_IC_ABNORMAL, ST1_ND, ST2_WC); return;
+    }
+    if ((s = dsk_find(&t, u->cur_r)) == 0) {
+        data_result(u, ST0_IC_ABNORMAL, ST1_ND, 0); return;
+    }
+    u->xfer = (uint8_t *)(uintptr_t)dsk_data(u->disc, s);
+    u->xlen = s->len;
+    u->xpos = 0;
+    if (!u->xfer) { data_result(u, ST0_IC_ABNORMAL, ST1_ND, 0); return; }
+    u->phase = writing ? UPD_EXEC_WRITE : UPD_EXEC_READ;
+}
+
+/*  All parameters are in; do the thing. */
+static void execute(upd765_t *u)
+{
+    switch (u->cmd[0] & 0x1Fu) {
+        case 0x03:                              /* SPECIFY: nothing to keep */
+            to_idle(u);
+            return;
+
+        case 0x07:                              /* RECALIBRATE: seek to 0   */
+            u->pcn = 0;
+            u->st0_int = ST0_SEEK_END;
+            to_idle(u);
+            return;
+
+        case 0x0F:                              /* SEEK                     */
+            u->pcn = u->cmd[2];
+            u->st0_int = ST0_SEEK_END;
+            to_idle(u);
+            return;
+
+        case 0x08:                              /* SENSE INTERRUPT STATUS   */
+            u->res[0] = u->st0_int;
+            u->res[1] = u->pcn;
+            u->st0_int = 0;
+            to_result(u, 2);
+            return;
+
+        case 0x04:                              /* SENSE DRIVE STATUS       */
+            /*  Track 0, two-sided, ready. Bit 5 is "ready", bit 4 track 0. */
+            u->res[0] = (uint8_t)(0x20u | (u->pcn == 0 ? 0x10u : 0u) |
+                                  (u->writable ? 0u : 0x40u));
+            to_result(u, 1);
+            return;
+
+        case 0x0A: {                            /* READ ID                  */
+            dsk_track_t t;
+            u->head = (uint8_t)(u->cmd[1] & 0x04u ? 1u : 0u);
+            if (!u->disc || dsk_track(u->disc, u->pcn, u->head, &t) != DSK_OK
+                || t.count == 0) {
+                u->cyl = u->pcn; u->cur_r = 0; u->sizecode = 0;
+                data_result(u, ST0_IC_ABNORMAL, ST1_ND, 0);
+                return;
+            }
+            /*  Whichever sector passes the head next. A real controller's
+             *  answer depends on rotation -- AMSDOS saw C8 where Parados saw
+             *  C3 on the same track -- so stepping round the track is both
+             *  honest and repeatable. */
+            if (u->readid_at >= t.count) u->readid_at = 0;
+            {
+                const dsk_sector_t *s = &t.s[u->readid_at++];
+                u->cyl = s->c; u->head = s->h;
+                u->cur_r = s->r; u->sizecode = s->n;
+            }
+            data_result(u, 0, 0, 0);            /* READ ID ends normally    */
+            return;
+        }
+
+        case 0x06: start_transfer(u, 0); return;    /* READ DATA            */
+        case 0x05: start_transfer(u, 1); return;    /* WRITE DATA           */
+
+        default:
+            u->res[0] = ST0_IC_INVALID;
+            to_result(u, 1);
+            return;
+    }
+}
+
+void upd765_write(upd765_t *u, uint8_t b)
+{
+    switch (u->phase) {
+        case UPD_IDLE:
+            u->cmd[0] = b;
+            u->ncmd   = 1;
+            u->want   = param_count(b);
+            if (u->want == 0xFFu) {             /* not a command we serve   */
+                u->res[0] = ST0_IC_INVALID;
+                to_result(u, 1);
+                return;
+            }
+            if (u->want == 0) { execute(u); return; }
+            u->phase = UPD_CMD;
+            return;
+
+        case UPD_CMD:
+            if (u->ncmd < sizeof u->cmd) u->cmd[u->ncmd++] = b;
+            if (u->ncmd > u->want) execute(u);  /* opcode plus parameters   */
+            return;
+
+        case UPD_EXEC_WRITE:
+            if (u->xfer && u->xpos < u->xlen) u->xfer[u->xpos++] = b;
+            if (u->xpos >= u->xlen) finish_sector(u);
+            return;
+
+        default:
+            return;                             /* nothing wants it         */
+    }
+}
+
+uint8_t upd765_read(upd765_t *u)
+{
+    switch (u->phase) {
+        case UPD_EXEC_READ: {
+            uint8_t v = (u->xfer && u->xpos < u->xlen) ? u->xfer[u->xpos] : 0;
+            if (u->xfer && u->xpos < u->xlen) u->xpos++;
+            if (u->xpos >= u->xlen) finish_sector(u);
+            return v;
+        }
+        case UPD_RESULT: {
+            uint8_t v = u->res[u->resi];
+            if (++u->resi >= u->nres) to_idle(u);
+            return v;
+        }
+        default:
+            /*  A read with nothing to give. The real part returns the status
+             *  register here; returning it is better than returning rubbish
+             *  that a polling loop might mistake for data. */
+            return upd765_msr(u);
+    }
+}
