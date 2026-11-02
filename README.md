@@ -7,7 +7,7 @@ The plan, in short:
 
 | LambdaSpeak 3 | LambdaSpeak 4 |
 |---|---|
-| ATmega644 + XC9572 CPLD | one **RP2350B** (PGA2350, 48 GPIO) |
+| ATmega644 + XC9572 CPLD | one **RP2350B** (48 GPIO; board 1 uses a Waveshare Core2350B, 16 MB flash, **8 MB PSRAM**) |
 | Epson S1V30120 on a mikroBUS click board | **DECtalk Mini** on the same RP2350 |
 | Optional real SP0256-AL2 | **emulated** SP0256-AL2 |
 | CPLD decode + data latch | **PIO** — the CPLD disappears |
@@ -24,10 +24,11 @@ resistors -- no breakout board.
 **Stage 1: SP0256-AL2 emulation — working**, verified by rendering all 64
 allophones on a PC.
 
-**Stage 2: CPC interface — protocol layer working, bus interface written but
-untested.** The `&FBEE` control-byte dispatcher reproduces LambdaSpeak 3's
-documented READY/BUSY indicators and is exercised from the host; the PIO bus
-interface compiles and is reasoned through, but no CPC has seen it.
+**Stage 2: CPC interface — working on real hardware.** The `&FBEE`
+control-byte dispatcher reproduces LambdaSpeak 3's documented READY/BUSY
+indicators, and the PIO bus interface has been running on a CPC 464 since
+board 1 arrived. This paragraph said "no CPC has seen it" for rather longer
+than it was true.
 
 **Stage 3: Amdrum — routing working.**
 
@@ -36,8 +37,9 @@ combined target: SP0256, the CPC bus, Amdrum and DECtalk in one image.
 
 | | |
 |---|---|
-| Flash | 833 KB of the PGA2350's 16 MB, 397 KB of it DECtalk's dictionary |
-| RAM | about 36 KB of 520 KB |
+| Flash | 870 KB of the module's 16 MB, 388 KB of it DECtalk's dictionary |
+| RAM | 367 KB of 520 KB, 128 KB of it the eight ROM slot mirrors |
+| PSRAM | 8 MB, fitted and unused — the disc emulation's future home |
 
 [`sp0256/`](sp0256/) remains the standalone harness, and still builds on its
 own for a plain Pico 2.
@@ -81,8 +83,8 @@ has the reverse-engineered protocol and the measurements.
 
 | | |
 |---|---|
-| Flash | 817 KB of 16 MB, plus 128 KB reserved for samples |
-| RAM | 18 KB of 520 KB |
+| Flash | plus 128 KB reserved for samples, at the very top |
+| RAM | the mixer and eight voices, under 20 KB |
 
 **Stage 6: the rest of the control-byte table — working.** Voice, volume,
 speak rate and flush delay (`&8x`-`&Bx`), the getters and their 255-sync
@@ -93,8 +95,9 @@ and the sample store's upload, download and erase (`&F5`-`&FE`).
 Serial mode is also the MP3 player: the Catalex module is a UART device, so
 there is no separate MP3 command group.
 
-**Stage 7: expansion-ROM emulation — written, the DMA path unproven.** The
-card carries TFM's RSX ROM itself. This was going to be a second Pico; it is
+**Stage 7: expansion-ROM emulation — working, and the card's whole point.**
+The PIO-to-DMA path has been serving a running CPC for weeks; the card carries
+**eight** 16 KB slots and answers to any ROM number from 0 to 15. This was going to be a second Pico; it is
 not, because the main chip already has A0-A15 and D0-D7 wired for the bus, so
 it costs two pins rather than a chip. Answering inside a Z80 memory cycle
 leaves no room for a CPU, so the path is PIO to DMA to DMA to PIO and never
@@ -130,15 +133,16 @@ that taught it and what it means for disc emulation. The demo disc is
 `disk/lambdaspeak-ai.dsk` and `.hfe`, both committed so it runs without a
 toolchain; [`disk/README.md`](disk/README.md) lists what is on it.
 
-**Next: the board.** [`docs/board.md`](docs/board.md) is the pin assignment
-and parts list the firmware implies, with a bring-up order.
+**The board.** [`docs/board.md`](docs/board.md) is the pin assignment and
+parts list, with the bring-up order that was actually followed.
 
-**Rev 1 was sent to the fab on 2026-10-02** — routed, poured, DRC clean on
-everything that matters, and still untested: nothing here has met a CPC. The
-gerbers as ordered are the ones committed at `6d308fd`, which is what to diff
-against when the boards arrive. [`docs/rev2.md`](docs/rev2.md) lists what is
-already known to want fixing, what must be verified on the first prototype,
-and the traps that cost time building it.
+**Rev 1 went to the fab on 2026-10-02 and board 1 has been running in a CPC
+464 since.** Speech, the four voice modes, the clock, LambdaDrum, the sampler,
+MIDI, MP3, eight ROM slots and the expansion ROM all work on it, with two
+bodges. [`docs/rev2.md`](docs/rev2.md) lists what rev 2 needs — a Schottky on
+`ROMDIS`, a pull-up on the level shifter's `DIR`, and silkscreen — and the
+traps that cost time building it. The gerbers as ordered are committed at
+`6d308fd`.
 
 **Six more AY channels are reachable in firmware.**
 [`docs/playcity.md`](docs/playcity.md) has the audit: PlayCity's sound ports
@@ -168,7 +172,14 @@ The detail, and what to trust in it, is in
 
 ## Wanted next
 
-Nothing here is started; it is the list rather than a plan.
+**Disc emulation is the next piece of work**, agreed 2026-10-29. It has a
+feasibility study, a measurement of how much of the "copy protection long
+tail" actually exists (none of it, in 107 images), the prior art, and 8 MB of
+PSRAM already on the board to put a mounted image in:
+[`docs/board.md#disk-emulation-how-feasible`](docs/board.md). Nothing is
+written yet.
+
+The rest of this section is a list rather than a plan.
 
 ### `|SAYSPO, "This is the navy text to speech"`
 
@@ -296,6 +307,8 @@ on a loop that is also servicing the CPC bus.
 | `n` | expansion-ROM slots: numbers, headers, name tables, which is active, and the main loop's microseconds per pass |
 | `T` | read the DS3231 — the same path the `&DD`–`&D1` commands use |
 | `ROM` | upload a 16 KB ROM image — `tools/romloader.py` drives this |
+| `M` | probe the PSRAM: GP47 into its QMI CS1 function, read-ID, and report the size. Needs the CPC off, since it leaves the bus for the duration |
+| `BL` | reboot into BOOTSEL — `tools/flash.sh` prefers the 1200-baud touch, which works whatever is already flashed |
 
 **Any flash write stops the card speaking, and it is loud enough to be
 mistaken for a bug.** `ld_rom_write()` and `ld_store_write()` call
