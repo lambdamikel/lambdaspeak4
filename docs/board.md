@@ -2803,13 +2803,16 @@ nine commands, each with a command, execution and result phase.
   spoken for. Disk emulation goes in **pio1**, which is entirely free: four
   state machines and 32 instructions, enough for the two or three extra port
   matchers this needs.
-- **Flash.** A standard 180 KB CPC disk is 40 tracks x 9 sectors x 512 bytes =
-  184,320 bytes, so images fit comfortably beside the eight 16 KB ROM slots.
-- **Writes are the awkward part**, because a flash erase stalls XIP for
-  milliseconds. It matters much less than it would have a week ago, now that
-  the bus handlers are RAM-resident -- but the sane plan is still to buffer
-  writes in RAM and commit them on an explicit command, or to ship read-only
-  first.
+- **PSRAM, not flash.** Written here on 2026-10-21 as a flash problem, and
+  that is no longer the answer: board 1 has **8 MB of PSRAM** fitted, measured
+  2026-10-30. A standard 180 KB CPC disc is 40 tracks x 9 sectors x 512 bytes
+  = 184,320 bytes, so 8 MB holds forty of them with the mounted image living
+  somewhere with **no wear limit and no erase stall at all**.
+- **Which makes writes ordinary rather than awkward.** The original note here
+  said to buffer writes in RAM and commit them on an explicit command, or ship
+  read-only first, because a flash erase stalls XIP for milliseconds. Against
+  PSRAM a sector write is just a store. Flash then becomes the *library* --
+  images at rest, written when the user says so -- and PSRAM the mounted disc.
 - **The ROM is not ours to ship.** AMSDOS and Parados both arrive over USB,
   exactly as ROMs already do, so the licensing question never arises. Same rule
   as `LICENSE-NOTE.md`.
@@ -2824,8 +2827,44 @@ missing sectors and weak bits, which need the Extended DSK format and a
 faithful READ ID. Expect plain software to work early and protected originals
 to be a long tail -- and do not promise the long tail.
 
-Worth checking the prior art before starting. Gotek and HxC emulate at the
-*drive* level, down the 34-way cable to a real controller, which is a different
-problem from ours; whether anyone has done controller-level emulation on the
-CPC expansion bus is a question to answer with a search rather than an
-assumption.
+**Measured, 2026-11-02.** Every `.dsk` on this machine was parsed to see how
+much of that tail is actually present: **107 CPC images, 4,518 tracks, 40,644
+sectors -- and all of it plain.** Nine 512-byte sectors a track, contiguous
+IDs, not one 8192-byte sector and not one out-of-order ID. What it did show is
+that **71 of the 107 are EXTENDED format and only 36 are standard**, so
+EXTENDED is simply what the dumping tools emit and is no indication of
+protection. The reader therefore needs EXTENDED on day one and needs none of
+the exotic geometry on any day. (The same sweep found 1,278 further `.dsk`
+files that are Apple II images from the other project -- a reader must check
+the `MV - CPC`/`EXTENDED` signature and not the extension.)
+
+### Prior art, looked up 2026-11-02
+
+Gotek and HxC emulate at the *drive* level, down the 34-way cable to a real
+controller, which is a different problem from ours. Controller-level emulation
+on the expansion bus has been done, twice, and both are partial:
+
+* **kernelcrash's STM32F407** loads DSK images from SD and emulates the
+  uPD765. Reads only -- no writes, no READ TRACK -- and **464 only**, because
+  a 6128 already contains the very controller it emulates. Its disc-swap trick
+  is worth stealing outright: `OUT &FB7E,25` selects `CPC025.DSK`, reusing a
+  port the FDC only ever reads.
+* **A PIC 18F47Q10 project** (Great Cow BASIC forum) pairs a CH376 USB host
+  module with ROM and 765 emulation. Its author calls the FDC the hardest part.
+
+Neither is complete, so "nobody has shipped a full one" is the honest position
+and the bar is lower than it looked.
+
+For the controller itself, **`lib765`** is a standalone uPD765a emulation used
+by the PCW, CPC and Spectrum +3 emulators -- the obvious reference, with the
+same caveat as everything else here: it implements what the BIOS uses and
+leaves DMA, multisector and multitrack incomplete.
+
+**One decode question to settle before any PIO is written.** The emu198x
+project records that the reference documentation gives the FDC decode as
+`A7 = 1` while MAME decodes `&FB7E` with `A7 = 0`. Those cannot both be right,
+and the card has to match the real machine, not the documentation.
+
+**Two CPCwiki facts that confirm the timing analysis above**: the Main Status
+Register can always be read at `&FB7E`, and the FDC runs at 4 MHz rather than
+the datasheet's 8 MHz, so every quoted timing doubles.
