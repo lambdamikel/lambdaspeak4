@@ -38,6 +38,7 @@ typedef enum {
     UPD_CMD,                        /* msr 90: collecting parameters       */
     UPD_EXEC_READ,                  /* msr F0: handing over sector data    */
     UPD_EXEC_WRITE,                 /* msr B0: taking sector data          */
+    UPD_EXEC_FORMAT,                /* msr B0: taking sector ids           */
     UPD_RESULT                      /* msr D0: handing back the result     */
 } upd_phase_t;
 
@@ -64,6 +65,8 @@ typedef struct {
     uint8_t     pcn;                /* present cylinder number             */
     uint8_t     st0_int;            /* what the next SENSE INT reports     */
     uint8_t     motor;
+    uint8_t     fmt_sc, fmt_fill, fmt_id[4];
+    unsigned    fmt_i;              /* FORMAT TRACK: ids taken so far      */
     uint8_t     readid_at;          /* which sector READ ID reports next   */
 
     dsk_t      *disc;               /* NULL = no disc in the drive         */

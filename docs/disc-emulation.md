@@ -195,6 +195,29 @@ every disc access slower for nothing.
 
 ## Still to measure
 
-* **FORMAT TRACK**, which nothing above exercised and which is the last
-  command of the seven with no measurement behind it. A disc-formatting
-  utility under MAME would catch it.
+* **FORMAT TRACK is implemented but NOT measured**, and it is the only part
+  of this that is a guess. Worth saying why it stayed one.
+
+  Neither disc ROM ever issues it — zero occurrences across all three traces
+  — so it needs a formatter program. Driving the controller directly does not
+  work for this one command: its execution phase wants the id fields at the
+  speed the platter turns, and a script feeding them between frames earns
+  `ST1 = 10`, Overrun, because emulated time cannot advance inside a frame
+  callback. Only code running *inside* the emulation can meet that.
+
+  Discology 6.0 was fetched for the job (its ROM is on NVG) and reaches its
+  "Fast Formatter" in four keystrokes, but it reads the key matrix directly
+  and resisted both natkeyboard and held ioport fields. That is a solvable
+  problem and not a hard one; it was simply not worth more time than the
+  command is worth.
+
+  So the implementation follows the part's specification: parameters
+  `HD/US, N, SC, GPL, D`, then four bytes a sector in the execution phase.
+  **The result bytes are a reasonable guess, not an observation.** It also
+  refuses to change a track's geometry — a `.dsk` holds each track at a fixed
+  size, so a different sector count would mean moving every track after it;
+  same geometry rewrites the ids and fills the data, anything else is
+  refused rather than silently corrupting the image.
+
+  To close it: run a formatter on the real card once it is on the bus, or get
+  Discology's menu to respond under MAME.

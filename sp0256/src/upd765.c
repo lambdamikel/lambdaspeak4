@@ -84,7 +84,8 @@ uint8_t upd765_msr(const upd765_t *u)
     switch (u->phase) {
         case UPD_IDLE:       return MSR_RQM;                              /* 80 */
         case UPD_CMD:        return MSR_RQM | MSR_CB;                     /* 90 */
-        case UPD_EXEC_WRITE: return MSR_RQM | MSR_EXM | MSR_CB;           /* B0 */
+        case UPD_EXEC_WRITE:
+        case UPD_EXEC_FORMAT: return MSR_RQM | MSR_EXM | MSR_CB;          /* B0 */
         case UPD_EXEC_READ:  return MSR_RQM | MSR_DIO | MSR_EXM | MSR_CB; /* F0 */
         default:             return MSR_RQM | MSR_DIO | MSR_CB;           /* D0 */
     }
@@ -232,6 +233,49 @@ static void execute(upd765_t *u)
         case 0x06: start_transfer(u, 0); return;    /* READ DATA            */
         case 0x05: start_transfer(u, 1); return;    /* WRITE DATA           */
 
+        /*  FORMAT TRACK -- the one command here with NO measurement behind
+         *  it, and it is marked so deliberately.
+         *
+         *  Neither AMSDOS nor Parados ever issues it: across three traces of
+         *  CAT, RUN" and SAVE" it appears zero times. Driving a real one
+         *  needed a formatter program, and a formatter program's execution
+         *  phase cannot be fed from outside the emulation -- the controller
+         *  wants the id fields at the speed the platter turns, and a script
+         *  that supplies them between frames earns ST1 = 10, Overrun. So
+         *  this is written from the part's specification and the result
+         *  bytes are a reasonable guess rather than an observation.
+         *
+         *  Parameters: HD/US, N, SC, GPL, D. The execution phase then takes
+         *  four bytes a sector -- C, H, R, N -- which become the ids.
+         *
+         *  What it does NOT do is change a track's geometry. A .dsk holds
+         *  each track at a fixed size, so formatting to a different sector
+         *  count or size would mean moving every track after it. Same
+         *  geometry rewrites the ids and fills the data; anything else is
+         *  refused rather than silently corrupting the image. */
+        case 0x0D: {
+            dsk_track_t t;
+            if (!u->disc) { data_result(u, ST0_NOTREADY, 0, 0); return; }
+            if (!u->writable) {
+                data_result(u, ST0_IC_ABNORMAL, ST1_NW, 0); return;
+            }
+            u->head     = (uint8_t)(u->cmd[1] & 0x04u ? 1u : 0u);
+            u->sizecode = u->cmd[2];
+            u->fmt_sc   = u->cmd[3];
+            u->fmt_fill = u->cmd[5];
+            u->fmt_i    = 0;
+            if (dsk_track(u->disc, u->pcn, u->head, &t) != DSK_OK
+                || t.count != u->fmt_sc || t.n != u->sizecode) {
+                u->cyl = u->pcn; u->cur_r = 0;
+                data_result(u, ST0_IC_ABNORMAL, ST1_ND, 0);   /* not in place */
+                return;
+            }
+            u->cyl   = u->pcn;
+            u->cur_r = 0;
+            u->phase = UPD_EXEC_FORMAT;
+            return;
+        }
+
         default:
             u->res[0] = ST0_IC_INVALID;
             to_result(u, 1);
@@ -264,6 +308,34 @@ void upd765_write(upd765_t *u, uint8_t b)
             if (u->xfer && u->xpos < u->xlen) u->xfer[u->xpos++] = b;
             if (u->xpos >= u->xlen) finish_sector(u);
             return;
+
+        case UPD_EXEC_FORMAT: {
+            /*  Four bytes a sector: C, H, R, N. Only R is kept -- the rest
+             *  have to match the track that is already there, since the
+             *  geometry cannot move. */
+            dsk_track_t t;
+            u->fmt_id[u->fmt_i & 3u] = b;
+            if ((++u->fmt_i & 3u) != 0) return;
+            if (dsk_track(u->disc, u->pcn, u->head, &t) == DSK_OK) {
+                unsigned k = (u->fmt_i >> 2) - 1u;
+                if (k < t.count) {
+                    uint8_t *img = (uint8_t *)(uintptr_t)u->disc->img;
+                    /*  The id lives in the track header, eight bytes an
+                     *  entry from offset 0x18; the data is wherever dsk.c
+                     *  said it was. */
+                    uint32_t hdr = u->disc->toff[u->pcn * u->disc->sides + u->head];
+                    img[hdr + 0x18u + k * 8u + 0] = u->fmt_id[0];
+                    img[hdr + 0x18u + k * 8u + 1] = u->fmt_id[1];
+                    img[hdr + 0x18u + k * 8u + 2] = u->fmt_id[2];
+                    img[hdr + 0x18u + k * 8u + 3] = u->fmt_id[3];
+                    memset((uint8_t *)(uintptr_t)dsk_data(u->disc, &t.s[k]),
+                           u->fmt_fill, t.s[k].len);
+                    u->cur_r = u->fmt_id[2];
+                }
+            }
+            if ((u->fmt_i >> 2) >= u->fmt_sc) data_result(u, 0, 0, 0);
+            return;
+        }
 
         default:
             return;                             /* nothing wants it         */
