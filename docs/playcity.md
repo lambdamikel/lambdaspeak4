@@ -216,6 +216,43 @@ it is a real-time constraint rather than a flag to set at leisure.
 see what refuses. The sound is free; the bodge costs a module modification
 and CTC channel 1 emulation.
 
+## The chip, written and in tune
+
+`sp0256/src/psg.c` is the PSG itself — three tone channels, noise and
+envelope, with the clock as a parameter rather than a constant because
+PlayCity's is not fixed. `sp0256/host/psg_test` checks it the only way worth
+checking a sound chip: by **rendering and measuring**, against the CPC's own
+published note table rather than against my own arithmetic.
+
+    middle C, period 239 at 1 MHz                  262.00 Hz   want 261.58
+    A 440, period 142 at 1 MHz                     440.00 Hz   want 440.14
+    C an octave up, period 119                     525.00 Hz   want 525.21
+    the same period at the 2 MHz power-up clock    523.00 Hz   want 523.17
+    clock index 1 is the CPC                       262.00 Hz   want 261.58
+
+The fourth line is the whole reason the clock is a parameter: the same period
+is an **octave high** at the 2 MHz a PlayCity powers up with. That is the
+Atari ST sound this document warns about, reproduced on purpose.
+
+**Two things the measuring caught.**
+
+A tick accumulator that clamped to a minimum of one tick per sample ran the
+chip at the *sample* rate whenever its own divided rate was lower — which is
+any 1 MHz part rendered above 125 kHz. It measured perfectly at 2 MHz and a
+fifth sharp at 1 MHz, and no amount of reading the code would have shown that
+as quickly as rendering a note and counting the edges.
+
+And a test that was wrong about the hardware. It asserted that disabling both
+tone and noise in register 7 silences a channel. It does not: the mixer is
+`(tone OR toneOff) AND (noise OR noiseOff)`, so turning both off leaves a
+constant 1 and the channel holds its amplitude as **DC**. That is how AY
+sample playback works, and the chip was right while the test was not. It now
+checks the tone stops *moving*, which is the thing that was actually meant.
+
+**Still to do:** the port decode (all writes, so the existing write watcher
+already catches them — no PIO work, unlike the disc controller), two
+instances for left and right, and mixing them into `audio_mix`.
+
 ## Sources
 
 * [PlayCity, CPCWiki](https://www.cpcwiki.eu/index.php/PlayCity) — ports,

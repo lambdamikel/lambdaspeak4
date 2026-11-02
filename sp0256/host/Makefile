@@ -12,14 +12,14 @@ OBJS = $(COMMON) render_wav.o
 OBJS2 = $(COMMON) ls4_proto.o allophone_map.o lambdadrum.o ls4_rtc.o ls4_serial.o ls4_serial_mode.o ls4_leds.o rom_emu.o nrl.o cpc_stream.o
 OBJS3 = $(COMMON) ls4_proto.o allophone_map.o lambdadrum.o ls4_rtc.o ls4_serial.o ls4_serial_mode.o ls4_leds.o rom_emu.o nrl.o drum_demo.o
 
-all: render_wav cpc_stream allo2dec drum_demo proto_test second_utterance say_rules sayspo_test hold_test drumdef_test dsk_test upd765_test
+all: render_wav cpc_stream allo2dec drum_demo proto_test second_utterance say_rules sayspo_test hold_test drumdef_test dsk_test upd765_test psg_test
 
 #  An explicit extra prerequisite. A pattern rule with no recipe does NOT
 #  add prerequisites to existing explicit rules, which is why the first
 #  attempt at this still reported the old version.
 $(sort $(COMMON) $(OBJS) $(OBJS2) $(OBJS3) say_rules.o second_utterance.o \
        proto_test.o sayspo_test.o hold_test.o allo2dec.o drumdef_test.o \
-       dsk.o dsk_test.o upd765.o upd765_test.o): $(HDRS)
+       dsk.o dsk_test.o upd765.o upd765_test.o psg.o psg_test.o): $(HDRS)
 
 
 render_wav: $(OBJS)
@@ -38,6 +38,11 @@ upd765.o: ../src/upd765.c ; $(CC) $(CFLAGS) -c -o $@ $<
 
 upd765_test: dsk.o upd765.o upd765_test.o
 	$(CC) -o $@ dsk.o upd765.o upd765_test.o
+
+psg.o: ../src/psg.c ; $(CC) $(CFLAGS) -c -o $@ $<
+
+psg_test: psg.o psg_test.o
+	$(CC) -o $@ psg.o psg_test.o
 say_rules.o: say_rules.c ; $(CC) $(CFLAGS) -c -o $@ $<
 say_rules: say_rules.o nrl.o sp0256_rom.o sp0256_al2.o
 	$(CXX) -o $@ say_rules.o nrl.o sp0256_rom.o sp0256_al2.o
