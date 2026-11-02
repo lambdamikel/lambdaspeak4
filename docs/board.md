@@ -2868,10 +2868,14 @@ on the expansion bus has been done, twice, and both are partial:
   read/write DSK access, which is not otherwise possible.) Exactly the shape
   this card would take: **AMSDOS or Parados in a ROM slot, the controller in
   PIO, the image in PSRAM.**
-* **Hans Huebner's `cpc-floppy-controllers`** is a different approach again --
-  an attempt to clone the Vortex F1-D in hardware. Work in progress and
-  untested as of writing, but the schematics are a reference for what the real
-  interface does.
+* **Hans Huebner's `cpc-floppy-controllers`** is **not** emulation and should
+  not be filed as prior art for it: it is a hardware reproduction of the
+  Vortex F1-D, captured from an original PCB, carrying a **real controller
+  chip** with TTL or a CPLD for the address decode and a Flash ROM acting as a
+  universal ROM box. Its own description gives it away -- the `rom-cpld`
+  variant adds "an operating system ROM *to drive the floppy disk
+  controller*". Useful for the **wiring** around a controller, and for what a
+  CPC expects of one; it says nothing about emulating it.
 
 So the approach is not merely feasible, it is **shipping**: writes work,
 protected discs do not, and a 464 can be given a disc it never had. "Nobody
@@ -2887,6 +2891,15 @@ leaves DMA, multisector and multitrack incomplete.
 project records that the reference documentation gives the FDC decode as
 `A7 = 1` while MAME decodes `&FB7E` with `A7 = 0`. Those cannot both be right,
 and the card has to match the real machine, not the documentation.
+
+**And there is no reference board to watch.** Michael does not own a ULIfAC,
+so nothing can be probed to see what a working implementation actually puts on
+the bus. That makes **MAME the oracle** for this piece, exactly as it was for
+`|MIDIPIANO`: a 464 with a DDI-1 chained, a write tap on the FDC ports, and
+Parados or AMSDOS driven from BASIC will say which addresses are really
+decoded and in what order the controller is asked for things. Settle the `A7`
+question there before a line of PIO is written -- it is free, and the
+alternative is finding out on hardware.
 
 **Two CPCwiki facts that confirm the timing analysis above**: the Main Status
 Register can always be read at `&FB7E`, and the FDC runs at 4 MHz rather than
