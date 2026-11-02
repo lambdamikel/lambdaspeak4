@@ -193,6 +193,63 @@ answers immediately. A polling CPU cannot tell the difference except by
 waiting less, and inventing a delay to be faithful to a flywheel would make
 every disc access slower for nothing.
 
+## Putting it on the bus, and the wall it hits
+
+The controller is done; wiring it to the CPC is the next job, and surveying
+it first turned up a hard constraint that changes the shape of the work.
+
+**Writes are free.** `cpc_io_write` already triggers on `/IORQ` and pushes
+`{data, address, control}` for every I/O write the CPC makes, whatever the
+address — that is how `|HIT` and the LED bar already work. Writes to `&FB7F`
+and `&FA7E` need **no new PIO at all**, only a case in the software decode.
+
+**Reads are the problem, and it is a state-machine budget.** A read must be
+answered inside the Z80's cycle, so each one is matched in hardware by a
+`cpc_io_read` state machine holding its port address in Y. Today:
+
+| PIO | what | state machines |
+|---|---|---|
+| `pio0` | 3 × `cpc_io_read` (`&FBEE`, `&FAEE`, `&FBFE`) + `rom_read` | **4 of 4** |
+| `pio1` | — | 4 free |
+| `pio2` | the write watcher | 3 free |
+
+`pio0` is full, and the FDC needs two more responders (`&FB7E` for the Main
+Status Register, `&FB7F` for data).
+
+**`pio1` cannot take them.** Every responder drives `D0`–`D7` and the `DIR`
+pin of the data buffer, and **a GPIO has exactly one owner** — its function
+select names one PIO block. That is already why `rom_read` lives in `pio0`
+and why the write watcher could be moved out and these cannot: the watcher
+only *reads* pins, and input is not exclusive. So the free state machines in
+`pio1` are free for things that never drive the data bus, which a read
+responder always does.
+
+Instruction space is not the constraint — `pio0` holds 31 of 32 instructions,
+but more responders are more *instances* of a program already loaded, costing
+none.
+
+### The way out: one responder for a whole page
+
+Matching one address per state machine is what runs it out of them. The ROM
+responder already shows the alternative: it serves 16 KB from one state
+machine by matching the *region* and using the low address bits as an index,
+with DMA fetching the byte.
+
+The same trick applied to I/O: **match `A15..A8` against `&FB`, then use
+`A7..A0` to index a 256-byte table** that the CPU keeps current. One state
+machine would then answer `&FBEE`, `&FBFE`, `&FB7E`, `&FB7F` and anything
+else on that page, with a second for `&FAxx`. Two state machines replacing
+three, with room for the FDC and for whatever comes after it.
+
+Reads with side effects still work: the responder pushes the address it
+served, exactly as it pushes an event today, so the CPU still learns that a
+getter advanced or a data byte was taken.
+
+**This is a rework of hardware-verified code**, and the read path is the one
+part of this card where every fault so far has lived. It should be done with
+the card on the bench, not blind — so it is written down here and not
+started.
+
 ## Still to measure
 
 * **FORMAT TRACK is implemented but NOT measured**, and it is the only part
