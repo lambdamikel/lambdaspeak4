@@ -9,8 +9,8 @@ HDRS = $(wildcard ../src/*.h) $(wildcard ../vendor/*.h)
 
 COMMON = sp0256.o sp0256_al2.o sp0256_rom.o sp0256_speak.o
 OBJS = $(COMMON) render_wav.o
-OBJS2 = $(COMMON) ls4_proto.o allophone_map.o lambdadrum.o ls4_rtc.o ls4_serial.o ls4_serial_mode.o ls4_leds.o rom_emu.o nrl.o cpc_stream.o
-OBJS3 = $(COMMON) ls4_proto.o allophone_map.o lambdadrum.o ls4_rtc.o ls4_serial.o ls4_serial_mode.o ls4_leds.o rom_emu.o nrl.o drum_demo.o
+OBJS2 = $(COMMON) ls4_proto.o allophone_map.o lambdadrum.o psg.o playcity.o ls4_rtc.o ls4_serial.o ls4_serial_mode.o ls4_leds.o rom_emu.o nrl.o cpc_stream.o
+OBJS3 = $(COMMON) ls4_proto.o allophone_map.o lambdadrum.o psg.o playcity.o ls4_rtc.o ls4_serial.o ls4_serial_mode.o ls4_leds.o rom_emu.o nrl.o drum_demo.o
 
 all: render_wav cpc_stream allo2dec drum_demo proto_test second_utterance say_rules sayspo_test hold_test drumdef_test dsk_test upd765_test psg_test playcity_test
 
@@ -77,7 +77,7 @@ ls4_serial.o: ../src/ls4_serial.c ; $(CC) $(CFLAGS) -c -o $@ $<
 drum_demo.o: drum_demo.c ; $(CC) $(CFLAGS) -c -o $@ $<
 drumdef_test.o: drumdef_test.c ; $(CC) $(CFLAGS) -c -o $@ $<
 
-OBJS4 = $(COMMON) ls4_proto.o allophone_map.o lambdadrum.o ls4_rtc.o ls4_serial.o ls4_serial_mode.o ls4_leds.o rom_emu.o nrl.o drumdef_test.o
+OBJS4 = $(COMMON) ls4_proto.o allophone_map.o lambdadrum.o psg.o playcity.o ls4_rtc.o ls4_serial.o ls4_serial_mode.o ls4_leds.o rom_emu.o nrl.o drumdef_test.o
 drumdef_test: $(OBJS4)
 	$(CXX) -o $@ $(OBJS4) -lm
 
@@ -85,16 +85,16 @@ drum_demo: $(OBJS3)
 	$(CXX) -o $@ $(OBJS3) -lm
 
 sayspo_test.o: sayspo_test.c ; $(CC) $(CFLAGS) -c -o $@ $<
-sayspo_test: ls4_proto.o allophone_map.o lambdadrum.o ls4_rtc.o ls4_serial.o ls4_serial_mode.o ls4_leds.o rom_emu.o nrl.o $(COMMON) sayspo_test.o
-	$(CXX) -o $@ ls4_proto.o allophone_map.o lambdadrum.o ls4_rtc.o ls4_serial.o ls4_serial_mode.o ls4_leds.o rom_emu.o nrl.o $(COMMON) sayspo_test.o
+sayspo_test: ls4_proto.o allophone_map.o lambdadrum.o psg.o playcity.o ls4_rtc.o ls4_serial.o ls4_serial_mode.o ls4_leds.o rom_emu.o nrl.o $(COMMON) sayspo_test.o
+	$(CXX) -o $@ ls4_proto.o allophone_map.o lambdadrum.o psg.o playcity.o ls4_rtc.o ls4_serial.o ls4_serial_mode.o ls4_leds.o rom_emu.o nrl.o $(COMMON) sayspo_test.o
 
 proto_test.o: proto_test.c ; $(CC) $(CFLAGS) -c -o $@ $<
-proto_test: ls4_proto.o allophone_map.o lambdadrum.o ls4_rtc.o ls4_serial.o ls4_serial_mode.o ls4_leds.o rom_emu.o nrl.o $(COMMON) proto_test.o
-	$(CXX) -o $@ ls4_proto.o allophone_map.o lambdadrum.o ls4_rtc.o ls4_serial.o ls4_serial_mode.o ls4_leds.o rom_emu.o nrl.o $(COMMON) proto_test.o -lm
+proto_test: ls4_proto.o allophone_map.o lambdadrum.o psg.o playcity.o ls4_rtc.o ls4_serial.o ls4_serial_mode.o ls4_leds.o rom_emu.o nrl.o $(COMMON) proto_test.o
+	$(CXX) -o $@ ls4_proto.o allophone_map.o lambdadrum.o psg.o playcity.o ls4_rtc.o ls4_serial.o ls4_serial_mode.o ls4_leds.o rom_emu.o nrl.o $(COMMON) proto_test.o -lm
 allo2dec.o: allo2dec.c ; $(CC) $(CFLAGS) -c -o $@ $<
 
 allo2dec: allo2dec.o allophone_map.o
 	$(CC) -o $@ allo2dec.o allophone_map.o
 cpc_stream.o: cpc_stream.c ; $(CC) $(CFLAGS) -c -o $@ $<
 
-clean: ; rm -f proto_test proto_test.o sayspo_test sayspo_test.o say_rules say_rules.o nrl.o second_utterance second_utterance.o hold_test hold_test.o $(COMMON) render_wav.o cpc_stream.o ls4_proto.o allophone_map.o lambdadrum.o ls4_rtc.o ls4_serial.o ls4_serial_mode.o ls4_leds.o rom_emu.o allo2dec.o drum_demo.o render_wav cpc_stream allo2dec drum_demo drum_demo
+clean: ; rm -f proto_test proto_test.o sayspo_test sayspo_test.o say_rules say_rules.o nrl.o second_utterance second_utterance.o hold_test hold_test.o $(COMMON) render_wav.o cpc_stream.o ls4_proto.o allophone_map.o lambdadrum.o psg.o playcity.o ls4_rtc.o ls4_serial.o ls4_serial_mode.o ls4_leds.o rom_emu.o allo2dec.o drum_demo.o render_wav cpc_stream allo2dec drum_demo drum_demo

@@ -91,10 +91,33 @@ int16_t playcity_sample(playcity_t *pc)
  *  code without pulling in the bus.  */
 static playcity_t the_card;
 
+/*  On by default: a card that has to be switched on before a PlayCity tune
+ *  plays would fail silently for anyone who did not know to do it, which is
+ *  the worse failure. The switch exists for the other direction -- &F8xx is
+ *  the CPC's general expansion range, so if a real PlayCity or anything else
+ *  that uses those ports is in the chain, this one has to be told to let go.
+ */
+static uint8_t enabled = 1;
+
+void playcity_enable(int on) { enabled = (uint8_t)(on ? 1 : 0); }
+
+/*  What |PCINFO prints, in one byte: bit 0 enabled, bit 1 something has
+ *  written a register, high nibble the clock index (0xF = never set, so
+ *  still at the 2 MHz power-up clock). */
+uint8_t playcity_status(void)
+{
+    const uint8_t idx = (uint8_t)(the_card.clock_index == 0xFFu
+                                  ? 0x0Fu : (the_card.clock_index & 0x0Fu));
+    return (uint8_t)((enabled ? 1u : 0u)
+                   | (the_card.touched ? 2u : 0u)
+                   | (uint8_t)(idx << 4));
+}
+
 void playcity_init(uint32_t out_hz) { playcity_reset(&the_card, out_hz); }
 
 int playcity_bus_write(uint16_t addr, uint8_t data)
 {
+    if (!enabled) return 0;         /* let the address fall through */
     return playcity_write(&the_card, addr, data);
 }
 
@@ -103,5 +126,19 @@ int playcity_bus_write(uint16_t addr, uint8_t data)
  *  of PlayCity should not pay for it. */
 int16_t playcity_mix(void)
 {
-    return playcity_active(&the_card) ? playcity_sample(&the_card) : 0;
+    return (enabled && playcity_active(&the_card)) ? playcity_sample(&the_card) : 0;
+}
+
+/*  Silence without forgetting the clock -- what |PCOFF wants. A full reset
+ *  would put it back to 2 MHz and a tune would restart a key out. */
+void playcity_silence(void)
+{
+    unsigned i;
+    for (i = 0; i < 2; i++) {
+        psg_t *p = i ? &the_card.right : &the_card.left;
+        psg_select(p, 7); psg_write(p, 0x3Fu);      /* all sources off  */
+        psg_select(p, 8); psg_write(p, 0);          /* and no amplitude */
+        psg_select(p, 9); psg_write(p, 0);
+        psg_select(p, 10); psg_write(p, 0);
+    }
 }

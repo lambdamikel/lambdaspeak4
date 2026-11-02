@@ -4,6 +4,7 @@
 #include "nrl.h"
 #include "allophone_map.h"
 #include "lambdadrum.h"
+#include "playcity.h"
 #include "ls4_rtc.h"
 #include "ls4_serial.h"
 #include "rom_emu.h"
@@ -883,6 +884,10 @@ void ls4_proto_write(uint8_t b)
         param_want = 0;
         switch (param_for) {
         case 0xDB: ls4_rtc_set_time(param_buf[0], param_buf[1], param_buf[2]); break;
+        case 0xC3:
+            if (param_buf[0] == 2u) playcity_silence();
+            else                    playcity_enable(param_buf[0] ? 1 : 0);
+            break;
         /*  &DA takes YEAR, MONTH, DATE, WEEKDAY -- in that order, which is
             the reverse of this function's argument list.
 
@@ -1041,6 +1046,14 @@ void ls4_proto_write(uint8_t b)
             up_test  = 3;
             return;
         case 0xD0: param_want = 2; param_n = 0; param_for = 0xD0; return;
+
+        /*  PlayCity. &C3 takes one byte -- 0 off, 1 on, 2 silence -- and
+         *  &C6 reads the state back. Everything else about PlayCity is
+         *  written straight to its own ports at &F8xx/&F9xx and never comes
+         *  through here; these two exist only because "is it on, and what
+         *  clock is it at" has no port of its own to ask. */
+        case 0xC3: param_want = 1; param_n = 0; param_for = 0xC3; return;
+        case 0xC6: getter(playcity_status()); return;
 
         /*  The bus activity LEDs, on or off. One parameter byte rather than
             two command bytes, so it reads the same way as |LED does and

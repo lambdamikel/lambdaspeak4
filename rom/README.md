@@ -4,7 +4,7 @@ The card's own CPC expansion ROM. `rasm lsairom.asm` writes `../roms/LSAI.ROM`,
 which is where `tools/romloader.py` already looks — its `lsai` pulldown entry
 lights up as soon as the file exists.
 
-62 RSX commands for everything this card does, and nothing it does not. The
+68 RSX commands for everything this card does, and nothing it does not. The
 list came out of an evening spent watching TFM's `LS3.ROM` drive this card:
 most of it works, but of its 79 commands eleven send bytes we have no case for
 and four send bytes we implement as something else. `&E9` is `|CONFON` there
@@ -108,6 +108,41 @@ the width of the VSYNC pulse and no more; the remaining nineteen-odd
 milliseconds still go to `MC WAIT FLYBACK`, where nothing is fetched from this
 card. `waitidle` used the raw entry too and simply timed out sooner than its
 comment claimed, so it uses `waitframe` now as well.
+
+## PlayCity, and what a ROM is actually for here
+
+`|PLAYCITY,n` `|PCINFO` `|PCCLOCK,i` `|PCREG,chip,reg,val`
+`|PCNOTE,chip,ch,period,vol` `|PCOFF`
+
+PlayCity needs almost nothing from a ROM. A tune is played by a replayer
+writing the chips' ports directly, and none of these commands is in its way —
+which is why they are mostly `OUT`s and not card commands. Only `|PLAYCITY`
+and `|PCINFO` go through `&FBEE`, because "are you switched on, and what
+clock are you at" has no port of its own to ask.
+
+What a ROM *is* for is the three things a replayer never does:
+
+* **Switching the emulation off.** `&F8xx` is the CPC's general expansion
+  range. Put real PlayCity hardware in the chain and two cards must not both
+  answer, so `|PLAYCITY,0` makes this one let go.
+* **Saying what state it is in** when nothing can be heard. `|PCINFO` prints
+  on/off, the clock, and whether anything has played — the last of which
+  distinguishes "silent because nothing wrote to it" from "silent because it
+  is off".
+* **Trying a note by hand** without looking up which of `&F888` and `&F988`
+  is select and which is write, or that register 7 *disables* with a one.
+
+`|PCCLOCK` earns its place on its own. The chips power up at 2 MHz and sound
+like an Atari ST; `|PCCLOCK,1` is the CPC's 1 MHz. Get it wrong and every
+tune is a key out, which is the single most audible thing about PlayCity.
+
+**`|PCNOTE`'s offsets were wrong and MAME caught it.** Every RSX parameter is
+*two* bytes, so four of them run from `(ix+6)` down to `(ix+0)`. Written as
+though there were five, it put the period's low byte in the high register and
+played the left chip's note on the right one — and the command still returned
+`Ready`, because nothing about it was a syntax error. A port trace in MAME
+showed the wrong register numbers immediately. `PLAYCITY.BAS` on the demo
+disc is the same test by ear.
 
 ## `|PIANO` and `|MIDIPIANO`
 

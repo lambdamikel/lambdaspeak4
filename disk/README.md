@@ -34,6 +34,7 @@ without a toolchain. BASIC goes on as plain ASCII, which `RUN"` handles.
 | `PIANO` | puts a synthesised piano in sample 1, which is what `\|PIANO` plays when called with no argument. The one to run after `GHOST` or `\|PCMERASE` |
 | `GHOST` | `\|PCMUP`: the Ghostbusters sample off the old LambdaSpeak sample disc, uploaded into the card's flash as sample 2, then played at pitch, by octaves, as a chord, and from the keyboard |
 | `AMDRUM` | does a write to `&FFxx` reach the DAC? The Amdrum compatibility test |
+| `PLAYCITY` | PlayCity's six extra AY channels, emulated on the card: the clock trap (CPC pitch against the Atari ST pitch it powers up with), a chord, all six channels at once, a scale, `\|PCINFO`, and switching the emulation off for when real hardware is in the chain |
 | `MIDI` | MIDI out the LambdaSpeak 3 way — serial mode at baud index 6. LS3's own program, unchanged, as the compatibility test |
 | `MIDIU` | MIDI the Ultimate MIDI Card way (`&EA`), which is what TRACKER and the tablature composer drive |
 | `MIDIRSX` | the same job as `MIDI` and `MIDIU`, but with commands instead of `OUT`: `\|MIDINOTE`, `\|MIDIPROG`, `\|MIDICC`, `\|MIDIPANIC`. A scale, a chord held and let go one finger at a time, the sixteen General MIDI families, a drum pattern on channel 10, a tune from `DATA`, and controller sweeps |

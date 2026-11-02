@@ -41,5 +41,8 @@ static inline int playcity_active(const playcity_t *pc) { return pc->touched; }
 void    playcity_init(uint32_t out_hz);
 int     playcity_bus_write(uint16_t addr, uint8_t data);
 int16_t playcity_mix(void);
+void    playcity_enable(int on);
+void    playcity_silence(void);
+uint8_t playcity_status(void);
 
 #endif

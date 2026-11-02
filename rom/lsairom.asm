@@ -122,6 +122,12 @@ CLKCOL          equ 7
     jp r_midiprog
     jp r_midicc
     jp r_midipanic
+    jp r_playcity
+    jp r_pcinfo
+    jp r_pcclock
+    jp r_pcreg
+    jp r_pcnote
+    jp r_pcoff
 
     jp r_hit
     jp r_drum
@@ -200,6 +206,12 @@ names:
     db "MIDIPRO","G"+#80
     db "MIDIC","C"+#80
     db "MIDIPANI","C"+#80
+    db "PLAYCIT","Y"+#80
+    db "PCINF","O"+#80
+    db "PCCLOC","K"+#80
+    db "PCRE","G"+#80
+    db "PCNOT","E"+#80
+    db "PCOF","F"+#80
 
     db "HI","T"+#80
     db "DRU","M"+#80
@@ -1979,6 +1991,197 @@ gmnames:
     db "Applause",0
     db "Gunshot",0
 
+;; ---------------------------------------------------------------- PlayCity
+;;
+;; |PLAYCITY,n      1 switches the emulation on, 0 off
+;; |PCINFO          what it is doing: on/off, clock, whether anything played
+;; |PCCLOCK,index   the PSG clock. 1 is the CPC; it powers up at 2 MHz
+;; |PCREG,chip,reg,value     one PSG register
+;; |PCNOTE,chip,chan,period,vol   a note, without the register arithmetic
+;; |PCOFF           silence both chips, keeping the clock
+;;
+;; Six commands, and the reason for each is worth stating because PlayCity
+;; needs almost nothing from a ROM: a tune is played by a replayer writing
+;; the ports directly, and none of this is in its way.
+;;
+;; What a ROM IS for is the things a replayer never does -- switching the
+;; emulation off when real hardware is in the chain, saying what state it is
+;; in when nothing can be heard, and letting someone try a note from BASIC
+;; without looking up which of &F888 and &F988 is select and which is write.
+;;
+;; The ports are PlayCity's own, so these are OUTs and not card commands.
+;; Only |PLAYCITY and |PCINFO go through &FBEE, because "are you on" has no
+;; port of its own to ask.
+;;
+;;   &F988 / &F888   left  PSG, select / write
+;;   &F984 / &F884   right PSG, select / write
+;;   &F880           CTC channel 0: &7F, then the clock index
+;;
+;; Select and write are the SAME low byte with the high byte one apart, which
+;; is why Arkos does `ld bc,#F988 : out (c),h : dec b : out (c),l`. Worth
+;; knowing before reading what follows.
+
+;; A = the register, C' = ... no: E = register, D = value, and chip in B.
+;; Writes one PSG register. Chip 0 is the left PSG, anything else the right.
+pc_reg:
+    ld a,b
+    or a
+    jr nz,pc_right
+    ld bc,#F988 : out (c),e     ; left: select
+    ld b,#F8    : out (c),d     ; `dec b`, exactly as Arkos does it
+    ret
+pc_right:
+    ld bc,#F984 : out (c),e     ; right: select
+    ld b,#F8    : out (c),d
+    ret
+
+;; |PLAYCITY,n -- and this is the one command that is not optional. &F8xx is
+;; the CPC's general expansion range, so a real PlayCity, or anything else
+;; living there, has to be able to tell this card to let go of the ports.
+r_playcity:
+    ld c,1
+    call needc
+    ld a,#C3 : call send
+    ld a,(ix+0)
+    and 1
+    jp send
+
+;; |PCOFF -- silence without forgetting the clock. A reset would put the
+;; chips back to 2 MHz and the next tune would start a key out.
+r_pcoff:
+    ld a,#C3 : call send
+    ld a,2   : jp send
+
+;; |PCCLOCK,index -- 0 to 15, and 1 is the CPC's 1 MHz. Out of reset the
+;; chips run at 2 MHz and sound like an Atari ST; no index selects that
+;; again, which is why |PCRESET is the only way back to it.
+r_pcclock:
+    ld c,1
+    call needc
+    ld bc,#F880
+    ld a,#7F
+    out (c),a                   ; select the clock generator ...
+    ld a,(ix+0)
+    and #0F
+    out (c),a                   ; ... then the index
+    ret
+
+;; |PCREG,chip,reg,value
+r_pcreg:
+    ld c,3
+    call needc
+    ld b,(ix+4)                 ; chip
+    ld e,(ix+2)                 ; register
+    ld d,(ix+0)                 ; value
+    jp pc_reg
+
+;; |PCNOTE,chip,channel,period,volume -- channel 0-2, period the same
+;; twelve-bit number the CPC's own SOUND takes (239 is middle C at the CPC
+;; clock), volume 0-15. Enables the tone and nothing else.
+;;
+;; Here so that a demo program reads as music rather than as register
+;; arithmetic: without it every note is five |PCREGs and the reader has to
+;; know that register 7 disables with a ONE.
+r_pcnote:
+    ld c,4
+    call needc
+    ;;  Every RSX parameter is TWO bytes, so four of them run from (ix+6)
+    ;;  down to (ix+0) -- chip, channel, period, volume -- and a period of
+    ;;  239 is (ix+2)=&EF with (ix+3)=&00 above it. Written as though there
+    ;;  were five parameters, this put the period's bytes in the wrong
+    ;;  registers and played the left chip's note on the right one. MAME's
+    ;;  port trace is what showed it.
+    ld a,(ix+4)
+    and 3
+    ld c,a                      ; C = channel, carried across the writes
+    ;; period low -> register 0, 2 or 4
+    ld a,c : add a,a : ld e,a
+    ld d,(ix+2)
+    ld b,(ix+6)
+    push bc : call pc_reg : pop bc
+    ;; period high -> register 1, 3 or 5, four bits of it
+    ld a,c : add a,a : inc a : ld e,a
+    ld a,(ix+3) : and #0F : ld d,a
+    ld b,(ix+6)
+    push bc : call pc_reg : pop bc
+    ;; amplitude -> register 8, 9 or 10
+    ld a,c : add a,8 : ld e,a
+    ld a,(ix+0) : and #0F : ld d,a
+    ld b,(ix+6)
+    push bc : call pc_reg : pop bc
+    ;; Register 7 enables with a ZERO, which is the thing everyone gets
+    ;; backwards: &3F is everything off, and clearing one bit turns that one
+    ;; tone ON. So build 1<<channel, invert it, keep six bits.
+    ld a,1
+    inc c
+pcn_shift:
+    dec c
+    jr z,pcn_got
+    add a,a
+    jr pcn_shift
+pcn_got:
+    cpl
+    and #3F
+    ld d,a
+    ld e,7
+    ld b,(ix+6)
+    jp pc_reg
+
+;; |PCINFO -- the display. &C6 answers one byte: bit 0 on, bit 1 something
+;; has been written, the high nibble the clock index with &F meaning "never
+;; set, so still at the 2 MHz it powers up with".
+r_pcinfo:
+    ld a,#C6
+    call getter
+    ld e,a
+    push de
+    ld hl,pci_1
+    call puts
+    pop de
+    push de
+    bit 0,e
+    ld hl,pci_on
+    jr nz,pci_p1
+    ld hl,pci_off
+pci_p1:
+    call puts
+    pop de
+    push de
+    ld hl,pci_2
+    call puts
+    pop de
+    push de
+    ld a,e
+    rrca : rrca : rrca : rrca
+    and #0F
+    cp #0F
+    jr nz,pci_idx
+    ld hl,pci_2mhz              ; never set
+    call puts
+    jr pci_act
+pci_idx:
+    call putdec
+    ld hl,pci_3
+    call puts
+pci_act:
+    pop de
+    ld hl,pci_quiet
+    bit 1,e
+    jr z,pci_p2
+    ld hl,pci_used
+pci_p2:
+    call puts
+    jp crlf
+
+pci_1:    db "PlayCity: ",0
+pci_on:   db "on",0
+pci_off:  db "OFF",0
+pci_2:    db ", clock ",0
+pci_3:    db " (1 is the CPC)",0
+pci_2mhz: db "2 MHz, as at reset -- ST pitch",0
+pci_quiet: db ", nothing played yet",0
+pci_used:  db ", playing",0
+
 ;; ------------------------------------------------------------------ rhythm
 
 ;; |HIT,channel,a,b,c -- fire one drum.
@@ -2855,6 +3058,8 @@ helptext:
     db "         out of the MIDI port; f4/f6 pick the instrument",13,10
     db "rhythm   |DRUM,v |DRUMHZ,v |DRUMOLD,c |AMDRUM",13,10
     db "         |HIT,ch,a,b,c  fires one drum",13,10
+    db 1                        ; page break: 25 rows is the screen
+    db "LambdaSpeak AI ROM 1.0 -- continued",13,10,13,10
     db "pcm      |PCMUP,page,n,addr   |PCMGET,page,n,addr  (that one",13,10
     db "         writes to RAM: MEMORY &3FFF first)",13,10
     db "         |PCMPLAY,page,n,rate  (rate/125; 128 is 16 kHz)",13,10
@@ -2866,6 +3071,8 @@ helptext:
     db "clock+   |BIGCLOCK   info |LSINFO",13,10
     db "other    |RESET (to power-up mode) |LED,n |ECHO",13,10
     db "         |BUSLED,n turns the bus activity LEDs off (0) and on",13,10
+    db "playcity |PLAYCITY,n  |PCINFO  |PCCLOCK,i  |PCOFF",13,10
+    db "         |PCREG,chip,reg,val   |PCNOTE,chip,ch,period,vol",13,10
     db "         |LSAIHELP (or |LSHELP)",13,10,0
 
     include "bigfont.inc"

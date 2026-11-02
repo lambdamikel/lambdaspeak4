@@ -117,7 +117,7 @@ baud, incoming notes play LambdaDrum samples directly, with the CPC not
 involved. [`docs/serial-and-midi.md`](docs/serial-and-midi.md).
 
 **Stage 9: the card's own expansion ROM, and flash that waits its turn.**
-62 RSX commands in `rom/lsairom.asm`, including two polyphonic keyboards —
+68 RSX commands in `rom/lsairom.asm`, including two polyphonic keyboards —
 `|PIANO` playing PCM samples out of the card and `|MIDIPIANO` playing a
 synthesiser out of the MIDI port — `|MIDINOTE`, `|MIDIPROG`, `|MIDICC` and
 `|MIDIPANIC` so a BASIC program can play MIDI without a single `OUT`, a clock
