@@ -86,6 +86,26 @@ successful read — a status AMSDOS never sees from real hardware. Returning the
 
 READ ID, by contrast, does terminate normally: `ST0 = 00`, `ST1 = 00`.
 
+### Parados agrees, exactly
+
+Measured 2026-11-02 the same way, on a `cpc464` with a DDI-1 and
+**PARADOS V1.1 (1997, Quantum Solutions)** in the ROM box at number 7, where
+it displaces the DDI-1's AMSDOS and announces itself at boot. This matters
+because Parados is what Michael runs, and a specification taken from AMSDOS
+alone would have been an assumption about it.
+
+It is not an assumption. Parados issues **the same seven commands, with the
+same opcodes, the same parameters and the same result bytes** — including
+`ST0 = 40`, `ST1 = 80` on every one of its eighteen reads and four writes.
+
+The only two differences are cosmetic: it sends SPECIFY twice rather than
+once, and its first READ ID on track 0 reports `C3` where AMSDOS reported
+`C8` — rotational position at the moment of asking, not a difference in
+behaviour.
+
+So the controller can be built to one specification and both disc ROMs are
+satisfied.
+
 ### A sequence, as it actually runs
 
     W 03  A1 03              SPECIFY
@@ -104,9 +124,6 @@ them.
 
 * **FORMAT TRACK**, which nothing above exercised. A `|FORMAT` or a disc
   utility would catch it.
-* **Parados** rather than AMSDOS, which is what Michael actually runs. Same
-  method, different ROM; the command set is unlikely to differ but the
-  parameters may.
 * **What happens on error** — a missing sector, a wrong id. Worth capturing
   deliberately, because the status bytes are the whole interface and the happy
   path has just shown that the obvious answer can be the wrong one.
