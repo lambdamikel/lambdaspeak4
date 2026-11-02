@@ -162,10 +162,39 @@ test requires something stronger instead: the id returned must be a sector
 that genuinely exists on the track. Demanding equality there would be testing
 MAME's flywheel.
 
+## The error paths, measured
+
+None of these appears in a trace, because a working disc ROM never provokes
+them — so without measuring they would have been whatever seemed reasonable.
+Two of them were not. Taken with `emu/fdcerr.lua`, which drives the controller
+directly rather than through BASIC.
+
+| asked | answer | |
+|---|---|---|
+| READ DATA, sector not on the track | `40 04 00` + C H R N | ST1 = ND |
+| READ DATA, wrong cylinder | `40 04 10` + C H R N | ST2 = **WC** |
+| WRITE DATA, sector not there | `40 **01** 00` + C H R N | ST1 = **MA**, not ND |
+| SENSE DRIVE STATUS, ready at track 0 | `30` | |
+| an invalid command | `80` | |
+| RECALIBRATE with no disc, then SENSE INT | `28 00` | SE \| **NR** |
+| READ ID with no disc | `48 00 00 00 00 00 00` | IC \| **NR**, ST1 clear |
+
+**The two that were guessed wrong.** A WRITE that cannot find the id reports
+*Missing Address Mark*, where a READ reports *No Data* — the same
+disappointment in different registers, and the real part really does
+distinguish them. And an empty drive is **Not Ready**, not No Data: there is
+no disc to be missing a sector from. Both are now assertions in
+`upd765_test`.
+
+**One behaviour not reproduced, deliberately.** While searching for a sector
+that is not there, the real controller shows `msr = 30` — execution phase,
+RQM clear — for the two revolutions it takes to give up. This emulation
+answers immediately. A polling CPU cannot tell the difference except by
+waiting less, and inventing a delay to be faithful to a flywheel would make
+every disc access slower for nothing.
+
 ## Still to measure
 
-* **FORMAT TRACK**, which nothing above exercised. A `|FORMAT` or a disc
-  utility would catch it.
-* **What happens on error** — a missing sector, a wrong id. Worth capturing
-  deliberately, because the status bytes are the whole interface and the happy
-  path has just shown that the obvious answer can be the wrong one.
+* **FORMAT TRACK**, which nothing above exercised and which is the last
+  command of the seven with no measurement behind it. A disc-formatting
+  utility under MAME would catch it.

@@ -10,7 +10,7 @@ TAPW = IO:install_write_tap(0xFB7F, 0xFB7F, "w", function(o,d,m)
 TAPM = IO:install_write_tap(0xFA7E, 0xFA7E, "w", function(o,d,m)
   OUT:write(string.format("M %02X 00\n", d & 0xFF)); return d end)
 F = 0
-STEPS = { {340,' CAT{ENTER}'}, {1500,' 10 PRINT 1{ENTER}'}, {1700,' SAVE"ZZ{ENTER}'} }
+STEPS = { {340,' CAT{ENTER}'} }
 NOTIFY = emu.add_machine_frame_notifier(function()
   F = F + 1
   if F == 260 then NK:post_coded('{ENTER}') end

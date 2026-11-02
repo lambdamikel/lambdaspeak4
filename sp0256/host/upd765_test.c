@@ -126,6 +126,75 @@ static int replay(const char *imgpath, const char *tracepath, int same_image)
     return fails != before;
 }
 
+/*  The error paths, measured off MAME's controller the same way the happy
+ *  path was -- by driving it directly and writing down what came back. None
+ *  of them appears in the replay traces, because a working disc ROM never
+ *  provokes them, so without this they would be whatever I guessed. Two of
+ *  them were not what I guessed. */
+static void one(upd765_t *u, const char *name, const uint8_t *cmd, unsigned nc,
+                const uint8_t *want, unsigned nw)
+{
+    uint8_t got[8];
+    unsigned i, guard = 0;
+
+    for (i = 0; i < nc; i++) upd765_write(u, cmd[i]);
+    /*  Drain any execution phase the command entered. */
+    while ((upd765_msr(u) & MSR_EXM) && guard++ < 100000) upd765_read(u);
+    for (i = 0; i < nw && i < sizeof got; i++) got[i] = upd765_read(u);
+
+    checks++;
+    if (memcmp(got, want, nw)) {
+        fails++;
+        printf("  %-42s got ", name);
+        for (i = 0; i < nw; i++) printf("%02X ", got[i]);
+        printf("  expected ");
+        for (i = 0; i < nw; i++) printf("%02X ", want[i]);
+        printf("\n");
+    } else {
+        printf("  %-42s %s\n", name, "as the real controller");
+    }
+}
+
+static void errors(const char *imgpath)
+{
+    static const uint8_t rd_absent[] = {0x66,0x00,0x00,0x00,0xFF,0x02,0xFF,0x2A,0xFF};
+    static const uint8_t rd_wrongcyl[]={0x66,0x00,0x05,0x00,0xC1,0x02,0xC1,0x2A,0xFF};
+    static const uint8_t wr_absent[] = {0x45,0x00,0x00,0x00,0xFF,0x02,0xFF,0x2A,0xFF};
+    static const uint8_t sense_drv[] = {0x04,0x00};
+    static const uint8_t invalid[]   = {0x1F};
+    static const uint8_t recal[]     = {0x07,0x00};
+    static const uint8_t senseint[]  = {0x08};
+    static const uint8_t readid[]    = {0x4A,0x00};
+    dsk_t d; upd765_t u; uint32_t len;
+    uint8_t *img = slurp(imgpath, &len);
+
+    if (!img || dsk_open(&d, img, len) != DSK_OK) { printf("  no image\n"); fails++; return; }
+
+    puts("\nerror paths, against the values a real controller gave:");
+    upd765_reset(&u, &d, 1);
+    one(&u, "READ DATA, sector FF not on the track",
+        rd_absent, 9, (const uint8_t[]){0x40,0x04,0x00,0x00,0x00,0xFF,0x02}, 7);
+    one(&u, "READ DATA, wrong cylinder (ST2 = WC)",
+        rd_wrongcyl, 9, (const uint8_t[]){0x40,0x04,0x10,0x05,0x00,0xC1,0x02}, 7);
+    one(&u, "WRITE DATA, sector FF (ST1 = MA, not ND)",
+        wr_absent, 9, (const uint8_t[]){0x40,0x01,0x00,0x00,0x00,0xFF,0x02}, 7);
+    one(&u, "SENSE DRIVE STATUS, ready at track 0",
+        sense_drv, 2, (const uint8_t[]){0x30}, 1);
+    one(&u, "an invalid command",
+        invalid, 1, (const uint8_t[]){0x80}, 1);
+
+    /*  And with no disc at all, which is a different answer from a disc that
+     *  simply lacks the sector: Not Ready rather than No Data. */
+    upd765_reset(&u, 0, 1);
+    one(&u, "RECALIBRATE with no disc, then SENSE INT",
+        recal, 2, (const uint8_t[]){0}, 0);
+    one(&u, "   ... SENSE INT reports SE|NR",
+        senseint, 1, (const uint8_t[]){0x28,0x00}, 2);
+    one(&u, "READ ID with no disc reports IC|NR",
+        readid, 2, (const uint8_t[]){0x48,0x00,0x00,0x00,0x00,0x00,0x00}, 7);
+    free(img);
+}
+
 int main(int argc, char **argv)
 {
     int i;
@@ -135,6 +204,7 @@ int main(int argc, char **argv)
     }
     puts("replaying real controller traces into upd765.c:");
     for (i = 1; i + 1 < argc; i += 2) replay(argv[i], argv[i + 1], 1);
+    errors(argv[1]);
     printf("\n%u comparisons, %u failures -- %s\n",
            checks, fails, fails ? "*** FAILED ***" : "every byte agreed");
     return fails ? 1 : 0;

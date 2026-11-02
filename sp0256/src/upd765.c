@@ -18,11 +18,21 @@
 /*  Status register 0 */
 #define ST0_IC_ABNORMAL 0x40u
 #define ST0_SEEK_END    0x20u
+#define ST0_NR          0x08u       /* drive Not Ready -- no disc          */
 #define ST0_IC_INVALID  0x80u
 /*  Status register 1 */
 #define ST1_EN          0x80u       /* End of Cylinder                     */
-#define ST1_ND          0x04u       /* No Data -- sector id not found      */
+#define ST1_ND          0x04u       /* No Data -- id not found, on a READ  */
 #define ST1_NW          0x02u       /* Not Writable                        */
+#define ST1_MA          0x01u       /* Missing Address Mark                */
+
+/*  With no disc in the drive the controller reports Not Ready, and it does so
+ *  in two places that look unrelated until you watch it: a RECALIBRATE still
+ *  "ends" so SENSE INTERRUPT STATUS answers SE|NR = 28, and anything that
+ *  needs to read answers IC|NR = 48 with ST1 clear -- not the No Data that
+ *  a *present* disc gives for a sector that is not on it. Measured, because
+ *  guessing produced ST1 = ND here and that was wrong. */
+#define ST0_NOTREADY    (ST0_IC_ABNORMAL | ST0_NR)
 /*  Status register 2 */
 #define ST2_WC          0x10u       /* Wrong Cylinder                      */
 
@@ -131,7 +141,7 @@ static void start_transfer(upd765_t *u, int writing)
     u->sizecode = u->cmd[5];
     u->eot      = u->cmd[6];
 
-    if (!u->disc) { data_result(u, ST0_IC_ABNORMAL, ST1_ND, 0); return; }
+    if (!u->disc) { data_result(u, ST0_NOTREADY, 0, 0); return; }
     if (writing && !u->writable) {
         data_result(u, ST0_IC_ABNORMAL, ST1_NW, 0); return;
     }
@@ -145,7 +155,11 @@ static void start_transfer(upd765_t *u, int writing)
         data_result(u, ST0_IC_ABNORMAL, ST1_ND, ST2_WC); return;
     }
     if ((s = dsk_find(&t, u->cur_r)) == 0) {
-        data_result(u, ST0_IC_ABNORMAL, ST1_ND, 0); return;
+        /*  A READ that cannot find the id says No Data; a WRITE says Missing
+         *  Address Mark. They are different registers' worth of the same
+         *  disappointment, and the real part really does distinguish them --
+         *  40 04 00 for the read, 40 01 00 for the write. */
+        data_result(u, ST0_IC_ABNORMAL, writing ? ST1_MA : ST1_ND, 0); return;
     }
     u->xfer = (uint8_t *)(uintptr_t)dsk_data(u->disc, s);
     u->xlen = s->len;
@@ -164,13 +178,13 @@ static void execute(upd765_t *u)
 
         case 0x07:                              /* RECALIBRATE: seek to 0   */
             u->pcn = 0;
-            u->st0_int = ST0_SEEK_END;
+            u->st0_int = (uint8_t)(ST0_SEEK_END | (u->disc ? 0u : ST0_NR));
             to_idle(u);
             return;
 
         case 0x0F:                              /* SEEK                     */
             u->pcn = u->cmd[2];
-            u->st0_int = ST0_SEEK_END;
+            u->st0_int = (uint8_t)(ST0_SEEK_END | (u->disc ? 0u : ST0_NR));
             to_idle(u);
             return;
 
@@ -191,8 +205,12 @@ static void execute(upd765_t *u)
         case 0x0A: {                            /* READ ID                  */
             dsk_track_t t;
             u->head = (uint8_t)(u->cmd[1] & 0x04u ? 1u : 0u);
-            if (!u->disc || dsk_track(u->disc, u->pcn, u->head, &t) != DSK_OK
-                || t.count == 0) {
+            if (!u->disc) {                 /* nothing in the drive     */
+                u->cyl = 0; u->head = 0; u->cur_r = 0; u->sizecode = 0;
+                data_result(u, ST0_NOTREADY, 0, 0);
+                return;
+            }
+            if (dsk_track(u->disc, u->pcn, u->head, &t) != DSK_OK || t.count == 0) {
                 u->cyl = u->pcn; u->cur_r = 0; u->sizecode = 0;
                 data_result(u, ST0_IC_ABNORMAL, ST1_ND, 0);
                 return;
