@@ -284,6 +284,36 @@ decode swallows the card's own port or Amdrum. And `&F8FF` is the CPC's
 the PSGs but must not make the card look *used*, or every machine would
 render six silent channels forever.
 
+## Cross-checked against MAME's own PlayCity
+
+MAME emulates a real PlayCity (`-exp playcity`), so the emulation can be
+compared against an independent one instead of only against arithmetic. The
+Arkos sequence was written straight to the ports from Lua — soft reset, clock
+generator, registers — and MAME's audio recorded with `-wavwrite`, then
+measured by counting zero crossings.
+
+| | MAME's PlayCity | `psg.c` |
+|---|---|---|
+| clock index 1, period 239 | **261.3 Hz** | **262.0 Hz** |
+| clock left unprogrammed, period 239 | **1046.1 Hz** | 524.0 Hz |
+
+**The first line is the result**: two independent implementations, the same
+register writes, agreeing to 0.3% on the note a CPC would actually hear.
+
+**The second is a discrepancy and should not be glossed over.** With the clock
+never programmed, MAME behaves as though the PSGs run at **4 MHz** where this
+emulation uses the **2 MHz** that CPCWiki and Arkos's own frequency table both
+give for the power-up state. One of them is wrong about real hardware and
+nothing available here can say which — MAME may simply not be driving the CTC
+divider in an expansion slot with no `CLK4` wired.
+
+What makes it a footnote rather than a problem: **software that cares always
+sets the clock.** The Arkos player writes `$7F` then an index before it writes
+a note, and the un-programmed state is only what you hear if you poke
+registers by hand before doing so — which is exactly what `PLAYCITY.BAS`
+option 1 demonstrates. A tune sounds right either way. Worth settling against
+the real board when one is to hand.
+
 **Not tried on hardware.** The firmware builds with it — 873 KB, RAM
 unchanged — but no CPC has played a PlayCity tune through it. The thing to
 watch when one does is **cost**: six channels rendered per sample is real
