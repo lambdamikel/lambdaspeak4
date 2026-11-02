@@ -2,6 +2,7 @@
 #include <stdio.h>
 #include "audio_mix.h"
 #include "lambdadrum.h"
+#include "playcity.h"
 #include "ls4_leds.h"
 #include "sp0256_speak.h"
 #include "sp0256_resample.h"
@@ -79,6 +80,7 @@ static void __isr dma_handler(void)
 
 void audio_mix_init(unsigned gpio)
 {
+    playcity_init(AUDIO_MIX_RATE);   /* silent until something writes it */
     gpio_set_function(gpio, GPIO_FUNC_PWM);
     audio_slice = pwm_gpio_to_slice_num(gpio);
     audio_chan  = pwm_gpio_to_channel(gpio);
@@ -245,7 +247,7 @@ void audio_mix_fill(void)
 
     for (int i = fill_pos; i < end; i++) {
         int32_t v = (int32_t)dectalk_pop() + (int32_t)sp0256_pop()
-                  + (int32_t)ld_next_sample();
+                  + (int32_t)ld_next_sample() + (int32_t)playcity_mix();
         if (v >  32767) v =  32767;
         if (v < -32768) v = -32768;
         int level = (v >> 8) + 128;

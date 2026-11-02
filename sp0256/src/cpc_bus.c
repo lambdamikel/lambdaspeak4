@@ -23,6 +23,7 @@
 #include "hardware/timer.h"
 #include "hardware/sync.h"
 #include "audio_mix.h"
+#include "playcity.h"
 #include "hardware/dma.h"
 #include "sp0256_speak.h"
 
@@ -885,6 +886,13 @@ void cpc_bus_poll(void)
             write_count++;
             continue;
         }
+
+        /*  PlayCity: six more AY channels on &F8xx/&F9xx. Every one of its
+         *  ports is write-only, so it needs nothing from the read path and
+         *  no PIO state machine -- it rides on this watcher, which already
+         *  catches every I/O write with its full address. Returns 0 for an
+         *  address that is not its own, so nothing else is disturbed. */
+        if (playcity_bus_write(addr, data)) { write_count++; continue; }
 
         /* The upper-ROM select never reaches here any more -- cpc_write_isr
            acts on it the moment the PIO catches it, because the CPC reads
