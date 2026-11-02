@@ -2781,6 +2781,19 @@ incrementing read address feeding the state machine's TX FIFO on its own DREQ
 -- no CPU in the byte loop at all, and no chance of the starvation described
 above. It is the same shape as the ROM responder, which already works.
 
+### Decided 2026-11-02: tier 2
+
+**Tier 2, the uPD765 emulation.** Michael's reasoning, and it settles it:
+tier 1 has already been done elsewhere -- the **M4 card** reaches disc images
+by patching the firmware -- so building it again would add nothing the CPC
+world does not have. Tier 2 is the ULIfAC route, and the thing neither of
+them gives you is **software written for the controller**: anything that
+drives the FDC directly rather than going through AMSDOS.
+
+That makes the controller itself the deliverable, and the pieces are already
+sized: `pio1` is free, the decode is measured, the image has somewhere to
+live, and `dsk.c` reads the container.
+
 ### Two tiers, and they are very different jobs
 
 **Tier 1 -- our own disk ROM, no controller emulation.** Put a ROM of our own
