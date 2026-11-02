@@ -249,9 +249,46 @@ constant 1 and the channel holds its amplitude as **DC**. That is how AY
 sample playback works, and the chip was right while the test was not. It now
 checks the tone stops *moving*, which is the thing that was actually meant.
 
-**Still to do:** the port decode (all writes, so the existing write watcher
-already catches them — no PIO work, unlike the disc controller), two
-instances for left and right, and mixing them into `audio_mix`.
+## The decode, and where it joins the card
+
+`sp0256/src/playcity.c` is the board: two PSGs, the one CTC channel that
+matters, and the port map above. It joins the firmware in **two lines** —
+
+* `cpc_bus_poll()` offers it every I/O write. It returns 0 for an address
+  that is not its own, so nothing else is disturbed.
+* `audio_mix_fill()` adds `playcity_mix()` to the sum, which is zero and
+  cheap until something has actually written a register.
+
+That is the whole integration, and it is small because **every PlayCity port
+is a write**. No read responder, no PIO state machine, no contention for the
+data bus — the exact opposite of the disc controller, which runs `pio0` out
+of state machines before it starts.
+
+`sp0256/host/playcity_test` drives it through the ports rather than calling
+the chip, including the `dec b` that makes select and write one apart:
+
+    left PSG at the 2 MHz power-up clock (an octave high)   524 Hz
+    after the CTC clock sequence, middle C                  262 Hz
+    a bare $01 does not change the clock                    524 Hz
+    right PSG plays too, and independently                  440 Hz
+    &F8FF resets both PSGs to silence                       0 loud
+    &FBEE / &FF00 / &F881 are not PlayCity's                refused
+    the boot peripheral reset alone does not look like use  still inactive
+
+Three of those guard against mistakes rather than check features. A bare
+`$01` to `&F880` must **not** be taken as a clock index — only the `$7F`
+that selects the clock generator arms it, or ordinary CTC traffic would
+retune the card mid-tune. `&FBEE` and `&FFxx` must be **refused**, or this
+decode swallows the card's own port or Amdrum. And `&F8FF` is the CPC's
+*generic peripheral reset*, which AMSDOS writes once at boot — so it resets
+the PSGs but must not make the card look *used*, or every machine would
+render six silent channels forever.
+
+**Not tried on hardware.** The firmware builds with it — 873 KB, RAM
+unchanged — but no CPC has played a PlayCity tune through it. The thing to
+watch when one does is **cost**: six channels rendered per sample is real
+work in `audio_mix_fill()`, and the console's `main loop: N us a pass` is
+where it would show.
 
 ## Sources
 
