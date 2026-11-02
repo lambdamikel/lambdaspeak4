@@ -37,7 +37,7 @@ combined target: SP0256, the CPC bus, Amdrum and DECtalk in one image.
 
 | | |
 |---|---|
-| Flash | 870 KB of the module's 16 MB, 388 KB of it DECtalk's dictionary |
+| Flash | 873 KB of the module's 16 MB, 388 KB of it DECtalk's dictionary |
 | RAM | 367 KB of 520 KB, 128 KB of it the eight ROM slot mirrors |
 | PSRAM | 8 MB, fitted and unused — the disc emulation's future home |
 
@@ -144,11 +144,17 @@ bodges. [`docs/rev2.md`](docs/rev2.md) lists what rev 2 needs — a Schottky on
 traps that cost time building it. The gerbers as ordered are committed at
 `6d308fd`.
 
-**Six more AY channels are reachable in firmware.**
-[`docs/playcity.md`](docs/playcity.md) has the audit: PlayCity's sound ports
-are all writes, the bus interface already captures every write with its full
-address, and Arkos Tracker's replayer needs no interrupt. No hardware
-change, no board space, no port conflict.
+**Six more AY channels — PlayCity, written and in tune.**
+[`sp0256/src/psg.c`](sp0256/src/psg.c) is the sound chip and
+[`playcity.c`](sp0256/src/playcity.c) the board: two PSGs, the CTC channel
+that sets their clock, and the port decode. It joins the card in two lines,
+because **every PlayCity port is a write** — the bus interface's write
+watcher already catches those, so no PIO state machine is needed at all.
+Pitch is checked by rendering and counting edges against the CPC's own note
+table, and the clock is a parameter because a PlayCity powers up at 2 MHz
+and sounds like an Atari ST until software programs it down.
+No hardware change, no board space, no port conflict — and no CPC has played
+a tune through it yet. [`docs/playcity.md`](docs/playcity.md).
 
 ## What it replaces
 
@@ -172,12 +178,22 @@ The detail, and what to trust in it, is in
 
 ## Wanted next
 
-**Disc emulation is the next piece of work**, agreed 2026-10-29. It has a
-feasibility study, a measurement of how much of the "copy protection long
-tail" actually exists (none of it, in 107 images), the prior art, and 8 MB of
-PSRAM already on the board to put a mounted image in:
-[`docs/board.md#disk-emulation-how-feasible`](docs/board.md). Nothing is
-written yet.
+**Disc emulation is the next piece of work**, agreed 2026-10-29, and **tier
+2** — a real uPD765 at `&FB7E`, with the user's own AMSDOS or Parados in a
+ROM slot, so that software driving the controller directly works.
+
+Two thirds of it exist and are verified without hardware.
+[`dsk.c`](sp0256/src/dsk.c) reads `.dsk` and `.edsk` images, checked against
+every one of the 107 CPC images on this machine.
+[`upd765.c`](sp0256/src/upd765.c) is the controller, built from a
+*measurement* of what AMSDOS and Parados actually ask a real one for — seven
+commands, not the nine that were guessed — and tested by replaying those
+captures: **53,698 comparisons, 0 failures**, including the Main Status
+Register at every single access.
+
+What remains needs the card: wiring it to the bus runs `pio0` out of state
+machines, and the way out reworks a read path where every fault so far has
+lived. [`docs/disc-emulation.md`](docs/disc-emulation.md).
 
 The rest of this section is a list rather than a plan.
 
@@ -243,11 +259,32 @@ clears it, because the trace lives in RAM.
 
 ### The other things that run without hardware
 
+```sh
+make -C sp0256/host            # builds every test below
+
+sp0256/host/proto_test         # the control-byte protocol, end to end
+sp0256/host/psg_test           # the PlayCity sound chip, by rendering and
+                               #   measuring against the CPC's note table
+sp0256/host/playcity_test      # its port decode, driven as Arkos drives it
+sp0256/host/dsk_test --sweep ~/Downloads   # .dsk/.edsk reading, on real images
+sp0256/host/upd765_test disk/lambdaspeak-ai.dsk emu/traces/amsdos-cat-run.txt
+                               # the disc controller, replaying captures of a
+                               #   real one, comparing every byte and the MSR
+
+./tools/run_rom.sh             # the expansion ROM in MAME, against a stub card
+./tools/run_midipiano.sh       # |MIDIPIANO, decoding the MIDI it puts on the bus
+./tools/run_midiplay.sh        # the song player, in MAME
+
+cd disk && python3 ../tools/mkcpcdisk.py lambdaspeak-ai \
+    src/*.BAS asm/ALF.BIN asm/AMDRUM.BIN asm/MPLAY.BIN \
+    pcm/GHOST1.WAV pcm/GHOST2.WAV pcm/PIANO.WAV rom/TEST.ROM   # the demo disc
 ```
-make -C sp0256/host && sp0256/host/proto_test   # the protocol, end to end
-./tools/run_midiplay.sh                         # the song player, in MAME
-cd disk && python3 ../tools/mkcpcdisk.py lambdaspeak-ai     src/*.BAS asm/MPLAY.BIN asm/ALF.BIN         # rebuild the demo disc
-```
+
+**A surprising amount of this card can be tested with no card.** The protocol,
+the sound chip, the disc controller and the image reader all run on the host;
+MAME covers the bus side, including things the hardware cannot easily show —
+`emu/fdctrace.lua` captured what a real uPD765 answers, and that capture is
+now the disc controller's regression test.
 
 `proto_test` is the one to run after touching anything in `sp0256/src`. It
 covers the modes, the getters, the sample store, the ROM slots, the LED bar,
