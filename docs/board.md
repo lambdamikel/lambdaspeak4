@@ -2887,10 +2887,42 @@ by the PCW, CPC and Spectrum +3 emulators -- the obvious reference, with the
 same caveat as everything else here: it implements what the BIOS uses and
 leaves DMA, multisector and multitrack incomplete.
 
-**One decode question to settle before any PIO is written.** The emu198x
-project records that the reference documentation gives the FDC decode as
-`A7 = 1` while MAME decodes `&FB7E` with `A7 = 0`. Those cannot both be right,
-and the card has to match the real machine, not the documentation.
+### The decode, measured 2026-11-02
+
+The emu198x project records that the reference documentation gives the FDC
+decode as `A7 = 1` while MAME decodes `&FB7E` with `A7 = 0`. Those cannot both
+be right, and the card has to match the machine rather than the document -- so
+it was measured instead of argued about. A tap over the whole of `&F000`-`&FFFF`
+in MAME, on a `cpc6128` with the demo disc, recording every distinct I/O
+address AMSDOS touches while it does a `CAT`:
+
+| address | what | accesses | A10 | A8 | A7 | A0 |
+|---|---|---:|:---:|:---:|:---:|:---:|
+| `&FB7E` read | Main Status Register | 63,851 | 0 | 1 | **0** | 0 |
+| `&FB7F` read | data register | 2,085 | 0 | 1 | **0** | 1 |
+| `&FA7E` write | motor control | 4 | 0 | 0 | 0 | 0 |
+| `&F8FF` write | peripheral reset | 1 | 0 | 0 | 1 | 1 |
+
+**`A7` is 0.** MAME is right and the documentation is not, at least as the
+CPC's own disc ROM uses the ports. So the matcher this card needs is
+`A10 = 0` with `A8` choosing controller (1) from motor (0), and `A0` choosing
+the data register (1) from the status register (0). Nothing else in
+`&F000`-`&FFFF` belongs to the disc at all -- the `&F4xx`/`&F6xx`/`&F7xx`
+traffic in that capture is the PPI and the AY, and `&F5xx` is the CRTC.
+
+**The access counts say more than the addresses do.** Sixty-three thousand
+status reads against two thousand data reads, for one directory listing: a
+ratio of thirty to one. That is the polled model from the top of this section
+seen in the wild, and it says where the effort goes. The Main Status Register
+is the hot path by a wide margin, it is a single byte, and serving it is the
+same shape as the ROM responder that already works. The data register is
+comparatively idle.
+
+`&F8FF` is the expansion peripheral reset, written once at boot. Worth
+answering.
+
+Reproduce with `-video none -nothrottle`, a read and write tap over
+`&F000`-`&FFFF`, and ` CAT` typed at the prompt.
 
 **Decided 2026-11-02: do not buy a ULIfAC to study.** Its author is
 **ikonsgr**, of [Retro WorkBench](http://retroworkbench.blogspot.com), and the
