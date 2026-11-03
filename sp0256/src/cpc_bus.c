@@ -577,6 +577,31 @@ static void __isr __not_in_flash_func(cpc_write_isr)(void)
             }
         }
 
+        /*  A read of the disc controller's data register, answered IN THE
+         *  INTERRUPT rather than left for the drain.
+         *
+         *  Parados takes a byte and then tests CB about 4 us later to decide
+         *  whether another is coming. Four microseconds is well inside one
+         *  main-loop pass, so a status refreshed only by fdc_tick() is one
+         *  byte out of date at exactly the moment that decides the transfer:
+         *  after the last byte it still says "more coming", and the CPC waits
+         *  for a byte that will never arrive.
+         *
+         *  sp0256/host/fdcsim measured it across 32 timings. Refreshed by the
+         *  loop alone, the sequence completes only where a pass happens to
+         *  fall between two CPC accesses -- 11 of 32. Refreshed here as well,
+         *  all 32 pass, including a 300 us pass against this card's measured
+         *  358 us worst case.
+         *
+         *  This is the same trick, for the same reason, as prime_one() above:
+         *  the CPC's next access comes sooner than the loop does. It does the
+         *  minimum -- release the byte, republish the status -- and leaves
+         *  staging the next one to the loop, because staging means calling
+         *  into flash.  */
+        if (lent && (uint16_t)addr == FDC_DATA
+                 && ((w >> (CPC_WR_PIN - CPC_D0_PIN)) & 1u))
+            fdc_isr_after_data_read();
+
         /*  Only what the main loop acts on earns a queue slot.
          *
          *  The watcher triggers on /IORQ, so almost everything arriving here

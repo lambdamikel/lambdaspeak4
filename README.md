@@ -284,6 +284,9 @@ sp0256/host/psg_test           # the PlayCity sound chip, by rendering and
 sp0256/host/playcity_test      # its port decode, driven as Arkos drives it
 sp0256/host/dsk_test --sweep ~/Downloads   # .dsk/.edsk reading, on real images
 sp0256/host/upd765_test emu/traces/fixture.dsk emu/traces/amsdos-cat-run.txt
+sp0256/host/fdcsim     emu/traces/fixture.dsk   # the card's disc path, driven
+                                               # by a model of Parados's own
+                                               # access routines
                                # the disc controller, replaying captures of a
                                #   real one, comparing every byte and the MSR
 

@@ -191,6 +191,14 @@ void fdc_init(void)
     if (attach(store.hdr.len)) img_recovered = 1;
 }
 
+void fdc_image_attach_for_test(dsk_t *disc)
+{
+    upd765_reset(&the_fdc, disc, 1);
+    img_live = (uint8_t)(disc ? 1 : 0);
+    staged = 0;
+    staged_phase = -1;
+}
+
 uint8_t *fdc_image_buffer(uint32_t *cap)
 {
     if (cap) *cap = DSK_CAP;
@@ -454,7 +462,34 @@ static uint8_t published_msr(void)
      *  do with this FIFO. */
     if ((msr & MSR_DIO) && level == 0)
         msr = (uint8_t)(msr & ~MSR_RQM);
+
     return msr;
+}
+
+void fdc_isr_after_data_read(void)
+{
+    uint32_t dr;
+    if (!reads_on) return;
+    /*  THE MINIMUM, and deliberately not what fdc_tick() does.
+     *
+     *  Only two things: notice the byte has gone, and republish the status.
+     *  Staging the NEXT byte is left to the main loop, because that means
+     *  upd765_read() -- a call into flash, up to four times -- and this runs
+     *  in the bus watcher's interrupt, where the speech path's own prime
+     *  budget is 4 us and it currently spends 1.
+     *
+     *  Leaving the staging out costs nothing that matters: with the FIFO
+     *  empty mid-stream, published_msr() falls back to the controller's own
+     *  status with RQM gated off, so the CPC waits -- which is correct -- and
+     *  the loop stages the next byte within a pass. What could NOT wait for a
+     *  pass is the status, and that is all this does. */
+    cpc_bus_fdc_counts(0, 0, &dr, 0);
+    if (dr != seen_data_reads) {
+        const uint32_t took = dr - seen_data_reads;
+        seen_data_reads = dr;
+        staged = (uint8_t)(took >= staged ? 0 : staged - took);
+    }
+    cpc_bus_fdc_msr(published_msr());
 }
 
 void fdc_tick(void)

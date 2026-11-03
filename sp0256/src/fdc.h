@@ -22,6 +22,9 @@
 #define FDC_H
 
 #include <stdint.h>
+/*  dsk_t is an anonymous typedef, so it cannot be forward-declared; the test
+ *  hook at the bottom needs the real thing. */
+#include "dsk.h"
 
 /*  Measured off AMSDOS and Parados in MAME, not taken from documentation --
  *  which disagrees with the machine about A7. docs/disc-emulation.md has the
@@ -106,6 +109,24 @@ uint8_t fdc_next_byte(void);
 /*  Called once a pass: keeps the status responder current and the data
  *  responder stocked. */
 void fdc_tick(void);
+
+/*  Called from the bus watcher's interrupt the moment a read of the data
+ *  register is seen, so the status in front of the responder is right before
+ *  the CPC's next access.
+ *
+ *  Parados tests CB about 4 us after taking a byte -- inside one main-loop
+ *  pass -- so a status refreshed only by fdc_tick() is always one byte out of
+ *  date at exactly the moment that matters. This is the same trick
+ *  prime_one() uses for the speech handshake, and for the same reason. */
+void fdc_isr_after_data_read(void);
+
+/*  Put a disc in the drive from a dsk_t the caller owns.
+ *
+ *  For sp0256/host/fdcsim, which drives this very file against a model of
+ *  Parados so the read path can be debugged without the bench. The firmware
+ *  gets its image from PSRAM through fdc_image_commit(); the harness has it
+ *  in a malloc'd buffer already and only needs the controller pointed at it. */
+void fdc_image_attach_for_test(dsk_t *disc);
 
 /*  Offer an I/O write. Non-zero if the address was ours, so the bus dispatch
  *  can stop looking -- the same contract as playcity_bus_write(). */

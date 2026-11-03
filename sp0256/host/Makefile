@@ -12,7 +12,7 @@ OBJS = $(COMMON) render_wav.o
 OBJS2 = $(COMMON) ls4_proto.o allophone_map.o lambdadrum.o psg.o playcity.o ls4_rtc.o ls4_serial.o ls4_serial_mode.o ls4_leds.o rom_emu.o nrl.o cpc_stream.o
 OBJS3 = $(COMMON) ls4_proto.o allophone_map.o lambdadrum.o psg.o playcity.o ls4_rtc.o ls4_serial.o ls4_serial_mode.o ls4_leds.o rom_emu.o nrl.o drum_demo.o
 
-all: render_wav cpc_stream allo2dec drum_demo proto_test second_utterance say_rules sayspo_test hold_test drumdef_test dsk_test upd765_test psg_test playcity_test pcreplay
+all: render_wav cpc_stream allo2dec drum_demo proto_test second_utterance say_rules sayspo_test hold_test drumdef_test dsk_test upd765_test fdcsim psg_test playcity_test pcreplay
 
 #  An explicit extra prerequisite. A pattern rule with no recipe does NOT
 #  add prerequisites to existing explicit rules, which is why the first
@@ -30,6 +30,12 @@ cpc_stream: $(OBJS2)
 
 nrl.o: ../src/nrl.c ; $(CC) $(CFLAGS) -c -o $@ $<
 dsk.o: ../src/dsk.c ; $(CC) $(CFLAGS) -c -o $@ $<
+
+fdcsim: upd765.o dsk.o fdc.o fdcsim.o
+	$(CC) $(CFLAGS) -o $@ $^
+
+fdc.o: ../src/fdc.c
+	$(CC) $(CFLAGS) -c -o $@ $<
 
 dsk_test: dsk.o dsk_test.o
 	$(CC) -o $@ dsk.o dsk_test.o

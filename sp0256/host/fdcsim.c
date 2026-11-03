@@ -1,0 +1,248 @@
+/*  The card's disc path, on the host, driven by a model of Parados.  GPL-3.
+ *
+ *  Every fault in the read path's bring-up cost a round trip to the bench:
+ *  build, flash, ask Michael to power the CPC on, run a CAT, read the
+ *  counters back over USB. Five minutes a hypothesis, and he had to be in the
+ *  room. Seven faults later that is the thing worth fixing.
+ *
+ *  So this compiles the FIRMWARE'S OWN fdc.c -- not a reimplementation of it --
+ *  against a simulated bus, and drives it with Parados's two access routines
+ *  as disassembled from the ROM:
+ *
+ *      &C95C  send a byte     poll until RQM; if DIO is set, ABANDON the
+ *                             write; else write it
+ *      &C91C  read bytes      poll until MSR >= C0; take a byte; repeat while
+ *                             CB is set
+ *
+ *  That second one reads the execution phase and the result phase in one
+ *  loop, which is why a READ DATA in the capture is 512 data bytes followed
+ *  by 7 result bytes with no gap: CB stays set across both.
+ *
+ *  It models time, because every fault here was a race. The CPC makes a bus
+ *  access every ACCESS_US and the card's main loop comes round every PASS_US,
+ *  and the two are interleaved by advancing the clock inside the accessors.
+ *  A FIFO that is empty when the CPC reads serves the low byte of the port
+ *  address, exactly as the PIO program does.
+ */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <stdint.h>
+#include "fdc.h"
+#include "upd765.h"
+#include "dsk.h"
+
+/*  Measured on the card: 8.85 us a pass with the FDC ticking, and a CPC
+ *  polling loop that comes round every 10.25 us (41 T-states at 4 MHz). Both
+ *  are overridable, because the interesting question is how much margin
+ *  there is rather than whether one particular pair of numbers works. */
+static unsigned PASS_US   = 9;
+static unsigned ACCESS_US = 10;
+
+/*  Refresh the status from the "interrupt" the instant a data read happens?
+ *
+ *  The write watcher already sees every I/O cycle, reads included, and the
+ *  speech path exploits exactly that: prime_one() reloads a FIFO inside the
+ *  ISR because "the CPC reads 4 us after it writes". The question this models
+ *  is whether the same trick closes the result-phase race -- Parados tests CB
+ *  about 4 us after taking a byte, which is well inside one main-loop pass,
+ *  so a status refreshed only by the loop is always one byte out of date. */
+static int ISR_REFRESH = 0;
+
+/*  ---- the simulated read responders -------------------------------- */
+#define FIFO_N 4
+typedef struct { uint8_t b[FIFO_N]; unsigned n; } fifo_t;
+static fifo_t f_msr, f_data;
+static int    lent_on;
+static uint32_t rd[2], rd_starved[2];
+
+static int fifo_put(fifo_t *f, uint8_t v)
+{ if (f->n >= FIFO_N) return 0; f->b[f->n++] = v; return 1; }
+
+static int fifo_get(fifo_t *f, uint8_t *v)
+{
+    unsigned i;
+    if (!f->n) return 0;
+    *v = f->b[0];
+    for (i = 1; i < f->n; i++) f->b[i-1] = f->b[i];
+    f->n--;
+    return 1;
+}
+
+void cpc_bus_fdc_lend(int on) { lent_on = !!on; f_msr.n = f_data.n = 0; }
+int  cpc_bus_fdc_lent(void)   { return lent_on; }
+unsigned cpc_bus_fdc_data_level(void) { return lent_on ? f_data.n : 0; }
+
+void cpc_bus_fdc_counts(uint32_t *a, uint32_t *b, uint32_t *c, uint32_t *d)
+{
+    if (a) *a = rd[0];
+    if (b) *b = rd_starved[0];
+    if (c) *c = rd[1];
+    if (d) *d = rd_starved[1];
+}
+
+void cpc_bus_fdc_msr(uint8_t msr)
+{
+    static uint8_t held; static int ever;
+    if (!lent_on) return;
+    if (ever && msr == held) {
+        while (fifo_put(&f_msr, msr)) ;
+        return;
+    }
+    f_msr.n = 0;
+    while (fifo_put(&f_msr, msr)) ;
+    held = msr; ever = 1;
+}
+
+void cpc_bus_fdc_fill_data(void)
+{
+    if (!lent_on) return;
+    while (f_data.n < FIFO_N) {
+        if (!fdc_data_ready()) break;
+        fifo_put(&f_data, fdc_next_byte());
+    }
+}
+
+/*  ---- the clock, and the CPC's side of the bus ---------------------- */
+static uint64_t t_us, next_pass;
+
+static void advance(unsigned dt)
+{
+    t_us += dt;
+    while (next_pass <= t_us) { fdc_tick(); next_pass += PASS_US; }
+}
+
+static uint8_t cpc_in(uint16_t port)
+{
+    uint8_t v;
+    const int which = (port == FDC_DATA);
+    fifo_t *f = which ? &f_data : &f_msr;
+    advance(ACCESS_US);
+    rd[which]++;
+    if (!fifo_get(f, &v)) {
+        rd_starved[which]++;
+        v = (uint8_t)(port & 0xFF);       /* the PIO serves the address */
+    }
+    /*  The watcher's interrupt, modelled: a read of the data register is an
+     *  I/O cycle the ISR sees, so it can recompute and reload the status
+     *  before the CPC's next access. */
+    if (which && ISR_REFRESH) fdc_isr_after_data_read();
+    return v;
+}
+
+static void cpc_out(uint16_t port, uint8_t v)
+{ advance(ACCESS_US); fdc_bus_write(port, v); }
+
+/*  ---- Parados, as disassembled ------------------------------------- */
+static uint64_t spin_limit = 2000000;     /* us before we call it a hang */
+static const char *fail;
+
+static int pd_send(uint8_t b)
+{
+    const uint64_t t0 = t_us;
+    for (;;) {
+        const uint8_t msr = cpc_in(FDC_MSR);
+        if (msr & 0x80) {                         /* RQM */
+            if (msr & 0x40) return 0;             /* DIO set: abandon (&C966) */
+            cpc_out(FDC_DATA, b);
+            return 1;
+        }
+        if (t_us - t0 > spin_limit) { fail = "send: RQM never came"; return -1; }
+    }
+}
+
+static int pd_read(uint8_t *buf, unsigned max)
+{
+    unsigned n = 0;
+    const uint64_t t0 = t_us;
+    for (;;) {
+        const uint8_t msr = cpc_in(FDC_MSR);
+        if (msr >= 0xC0) {
+            if (n < max) buf[n] = cpc_in(FDC_DATA);
+            else         (void)cpc_in(FDC_DATA);
+            n++;
+            if (!(cpc_in(FDC_MSR) & 0x10)) return (int)n;   /* CB clear */
+            continue;
+        }
+        if (t_us - t0 > spin_limit) { fail = "read: MSR never reached C0"; return -1; }
+    }
+}
+
+/*  ---- the oracle's command list ------------------------------------ */
+typedef struct { const char *name; unsigned n; uint8_t b[9]; unsigned expect; } cmd_t;
+
+static const cmd_t script[] = {
+    { "SPECIFY",     3, {0x03,0xA1,0x03},                          0 },
+    { "SPECIFY",     3, {0x03,0xB1,0x03},                          0 },
+    { "RECALIBRATE", 2, {0x07,0x00},                               0 },
+    { "SENSE INT",   1, {0x08},                                    2 },
+    { "READ ID",     2, {0x4A,0x00},                               7 },
+    { "READ DATA",   9, {0x66,0,0,0,0xC1,0x02,0xC1,0x2A,0xFF},   519 },
+    { "READ DATA",   9, {0x66,0,0,0,0xC2,0x02,0xC2,0x2A,0xFF},   519 },
+    { "READ DATA",   9, {0x66,0,0,0,0xC3,0x02,0xC3,0x2A,0xFF},   519 },
+    { "READ DATA",   9, {0x66,0,0,0,0xC4,0x02,0xC4,0x2A,0xFF},   519 },
+};
+
+int main(int argc, char **argv)
+{
+    dsk_t d; uint8_t *img; long n; FILE *f;
+    uint8_t buf[600];
+    unsigned i, bad = 0;
+
+    if (argc < 2) { puts("usage: fdcsim <image.dsk> [pass_us] [access_us]"); return 2; }
+    if (argc > 2) PASS_US   = (unsigned)atoi(argv[2]);
+    if (argc > 3) ACCESS_US = (unsigned)atoi(argv[3]);
+    if (argc > 4) ISR_REFRESH = atoi(argv[4]);
+
+    f = fopen(argv[1], "rb");
+    if (!f) { printf("cannot read %s\n", argv[1]); return 1; }
+    fseek(f, 0, SEEK_END); n = ftell(f); fseek(f, 0, SEEK_SET);
+    img = malloc((size_t)n);
+    if (fread(img, 1, (size_t)n, f) != (size_t)n) { puts("short read"); return 1; }
+    fclose(f);
+    if (dsk_open(&d, img, (uint32_t)n) != DSK_OK) { puts("bad image"); return 1; }
+
+    fdc_init();
+    fdc_image_attach_for_test(&d);
+    fdc_reads(1);
+
+    printf("Parados against the card's own fdc.c -- pass %u us, access %u us,"
+           " isr refresh %s\n\n", PASS_US, ACCESS_US, ISR_REFRESH ? "ON" : "off");
+    printf("%-13s %-5s %-7s %s\n", "command", "sent", "bytes", "result / note");
+
+    for (i = 0; i < sizeof script / sizeof script[0] && !fail; i++) {
+        const cmd_t *c = &script[i];
+        unsigned k; int sent = 1, got = 0;
+        for (k = 0; k < c->n && sent == 1; k++) sent = pd_send(c->b[k]);
+        if (sent <= 0) {
+            printf("%-13s %-5s %-7s %s\n", c->name,
+                   sent == 0 ? "ABORT" : "HANG", "-",
+                   sent == 0 ? "the sender gave up: DIO was set" : fail);
+            bad++; break;
+        }
+        if (c->expect) {
+            got = pd_read(buf, sizeof buf);
+            if (got < 0) { printf("%-13s %-5s %-7s %s\n", c->name, "ok", "-", fail); bad++; break; }
+        }
+        printf("%-13s %-5s %-7d ", c->name, "ok", got);
+        if (c->expect && (unsigned)got != c->expect) {
+            printf("*** WRONG: expected %u\n", c->expect); bad++;
+        } else if (c->expect >= 7) {
+            const unsigned r = (unsigned)got - 7;
+            printf("%02x %02x %02x %02x %02x %02x %02x%s\n",
+                   buf[r], buf[r+1], buf[r+2], buf[r+3], buf[r+4], buf[r+5], buf[r+6],
+                   c->expect == 519 ? "   (512 data + 7)" : "");
+        } else puts("");
+    }
+
+    {   uint32_t mr, ms, dr, ds;
+        cpc_bus_fdc_counts(&mr, &ms, &dr, &ds);
+        printf("\nstatus reads %u (starved %u, %.1f%%)   data reads %u (starved %u)\n",
+               mr, ms, mr ? 100.0 * ms / mr : 0.0, dr, ds);
+        printf("simulated time: %.1f ms\n", t_us / 1000.0);
+        if (ds) { puts("*** a starved DATA read means the CPC took the port address "
+                       "for a byte"); bad++; }
+    }
+    printf("\n%s\n", bad ? "*** FAILED ***" : "the whole sequence went through");
+    return bad ? 1 : 0;
+}

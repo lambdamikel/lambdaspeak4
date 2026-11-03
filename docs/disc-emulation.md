@@ -534,6 +534,61 @@ change at any depth. Depth one bought nothing and took starvation from 4% to
 **75%**, and the machine got less far. Two things had changed in one go and
 the credit went to the wrong one; the actual fix was fault 6's enable guard.
 
+### The harness, and what it found in minutes
+
+Every fault in the bring-up above cost a trip to the bench: build, flash, ask
+for the CPC to be switched on, run a `CAT`, read the counters back over USB.
+Five minutes a hypothesis, and somebody had to be in the room. Seven faults in
+one evening is the point at which that is the thing to fix.
+
+`sp0256/host/fdcsim` compiles **the firmware's own `fdc.c`** -- not a
+reimplementation -- against a simulated bus, and drives it with Parados's two
+access routines as disassembled from the ROM at `&C95C` and `&C91C`:
+
+    send a byte    poll until RQM; if DIO is set, ABANDON the write
+    read bytes     poll until MSR >= C0; take a byte; repeat while CB is set
+
+That second routine reads the execution phase and the result phase in one
+loop, which is why a READ DATA in the capture is 512 data bytes followed
+immediately by 7 result bytes: CB stays set across both.
+
+It models time, because every fault here was a race. The CPC makes an access
+every `ACCESS_US`, the card's loop comes round every `PASS_US`, and an empty
+FIFO serves the low byte of the port address exactly as the PIO does. The
+whole oracle sequence -- four directory sectors -- runs in milliseconds, and
+reports `data reads 2085`, the capture's own figure.
+
+**And it found the fault the bench could not.** Sweeping the two timings:
+
+| | loop refresh only | with the ISR refresh |
+|---|---:|---:|
+| 32 timing combinations | **11 pass** | **32 pass** |
+
+Refreshed only by `fdc_tick()`, the sequence completes only where a main-loop
+pass happens to fall between two CPC accesses. That is why the hardware
+behaved differently almost every run, and why it matched the measured 4.9% of
+passes over 10.25 us with a 358 us tail.
+
+The cause: **Parados tests CB about 4 us after taking a byte**, well inside
+one pass, so a status the loop refreshes is one byte out of date at exactly
+the moment that decides the transfer. After the last byte it still says "more
+coming" and the CPC waits for a byte that will never arrive. Worse, an
+underrun serves `&7E`, which *also* has bit 4 set -- which is why cutting the
+status FIFO to one byte made it worse rather than better.
+
+The fix is the trick this card already uses for the speech handshake: refresh
+the status **in the bus watcher's interrupt**, the moment a read of `&FB7F` is
+seen, because the CPC's next access comes sooner than the loop does. It does
+the minimum there -- release the byte, republish the status -- and leaves
+staging the next one to the loop, since staging calls into flash.
+
+A dead end worth recording: clearing CB one byte early, so the last byte
+carries `C0` instead of `D0`. It cannot work. `level == 1` means one byte is
+still waiting, so CB must be *set*; after that byte is taken it must be
+*clear*; and both tests can read the same published value. SENSE INT returned
+one byte of two. A single CPU-refreshed status cannot serve both reads -- only
+being early enough can.
+
 ### What to do next
 
 The machine resets after one accepted sector, having issued two SPECIFYs. The
