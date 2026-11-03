@@ -1,4 +1,4 @@
-10 REM LambdaSpeak AI -- PlayCity and speech at the same time
+10 REM LambdaSpeak AI -- PlayCity and DECtalk at the same time
 20 REM
 30 REM The card has ONE audio output and four things feeding it: DECtalk,
 40 REM the SP0256, LambdaDrum and PlayCity. They are summed sample by
@@ -9,6 +9,8 @@
 90 REM |SAY DOES NOT WAIT. It hands the line to the card and returns at
 100 REM once, and the card speaks on its own second core. So BASIC keeps
 110 REM running and can play notes while the words are still coming out.
+115 REM (|SPO, the SP0256 voice, is not like this -- it waits. See
+116 REM PCSPO.BAS, which is the same idea built around that.)
 120 REM
 130 REM A PLAYCITY NOTE SUSTAINS. The chips hold what they were last
 140 REM told, so a chord costs three writes and then nothing at all. It
@@ -27,7 +29,7 @@
 270 |PLAYCITY,1
 280 |PCCLOCK,1
 290 |DECTALK
-300 PRINT "LambdaSpeak AI -- PlayCity and speech":PRINT
+300 PRINT "LambdaSpeak AI -- PlayCity and DECtalk":PRINT
 310 PRINT "1  the welcome, over an arpeggio"
 320 PRINT "2  speech over a held chord"
 330 PRINT "3  six channels under a longer line"

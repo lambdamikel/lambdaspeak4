@@ -393,7 +393,18 @@ construction; and `|PLAYCITY` is *not a mode*, because the card answers
 while the chips hold a chord. Two further things make it easy from BASIC:
 `|SAY` hands the line over and **returns** (the card speaks on core 1), and a
 PlayCity note **sustains** until it is changed, so a chord costs three writes
-and then nothing. `disk/src/PCSPEAK.BAS` is the demo.
+and then nothing.
+
+There are two demos, because the two speech paths are not alike.
+`PCDTALK.BAS` uses `|SAY`, which hands its line over and returns, so BASIC can
+play notes *while* DECtalk talks. `PCSPO.BAS` uses `|SPO` — the card's own
+letter-to-sound in the SP0256's 1985 voice — which ends in `waitidle` and so
+**blocks**. That is not worth fighting: the music is set up first and sustains
+underneath however long the call takes, and an arpeggio steps between words
+instead of during them, which reads the same either way. It also covers the
+case `|SPO` gets right and is easy to assume wrong — in `|EMUSSA1` the
+letter-to-sound's allophones are spoken by *DECtalk*, because which voice
+renders allophones is the mode's business.
 
 **The catch is headroom, not cycles.** Each source on its own very nearly
 fills the mixer's range before the clip — measured on the host:
