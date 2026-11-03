@@ -13,8 +13,8 @@
 114 REM That is good news -- notes CAN move during the words -- but it
 116 REM means BASIC has to pace them itself. The first version let the
 118 REM loop set its own speed and the whole arpeggio was over while the
-120 REM speech was still going. So every note here holds for nd below.
-122 REM Raise nd for slower notes, lower it for faster.
+120 REM speech was still going. So a step waits in TWO parts: nd with
+122 REM the note sounding, ng with it silent -- else the note drones.
 110 REM
 130 REM   * set the music up FIRST and let it sustain. The chips hold
 140 REM     their note with no help from anyone, so a chord carries on
@@ -35,8 +35,8 @@
 290 |PLAYCITY,1
 300 |PCCLOCK,1
 310 |SSA1
-315 nd=2600:REM how long each note holds. The SP0256 says a short word in
-316 REM about three quarters of a second; this is that, in FOR-loop units.
+315 nd=900:ng=500:REM 2600 in one piece rang on and pushed the words
+316 REM too far apart. |SPO queues, so speech may outlast its step.
 320 PRINT "LambdaSpeak AI -- PlayCity and SP0256":PRINT
 330 PRINT "1  the welcome, over a held chord"
 340 PRINT "2  a word at a time, note between words"
@@ -80,7 +80,7 @@
 2040 READ w$,n
 2050 |PCNOTE,0,0,n,8
 2060 |SPO,w$
-2065 FOR t=1 TO nd:NEXT
+2065 GOSUB 7000
 2070 NEXT
 2080 FOR t=1 TO 600:NEXT
 2090 |PCOFF
@@ -96,7 +96,7 @@
 3060 READ w$,n
 3070 |PCNOTE,0,0,n,7
 3080 |SPO,w$
-3085 FOR t=1 TO nd:NEXT
+3085 GOSUB 7000
 3090 NEXT
 3100 FOR t=1 TO 800:NEXT
 3110 |PCOFF
@@ -133,7 +133,7 @@
 5520 READ w$,n
 5530 |PCNOTE,0,0,n,v
 5540 |SPO,w$
-5545 FOR t=1 TO nd:NEXT
+5545 GOSUB 7000
 5550 NEXT
 5560 FOR t=1 TO 400:NEXT
 5570 |PCOFF
@@ -153,3 +153,8 @@
 6110 |SSA1
 6120 PRINT "(back in the authentic SP0256 mode)"
 6130 RETURN
+7000 REM channel A only -- 3's bass is on the other chip and plays on
+7010 FOR t=1 TO nd:NEXT
+7020 |PCREG,0,8,0
+7030 FOR t=1 TO ng:NEXT
+7040 RETURN

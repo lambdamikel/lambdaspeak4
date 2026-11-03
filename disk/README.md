@@ -16,6 +16,30 @@ Measured on 2026-11-02: **178 of 178 KB allocated**, 43 of 64 directory
 entries, 39 files. 159 KB of that is records and the rest is block rounding,
 which is what 39 files on a 1 KB allocation unit costs.
 
+**And "full" now means full.** On 2026-11-03 a two-line comment added to
+`PCSPO.BAS` overflowed the disk, because the file was 10 bytes inside a block
+boundary. What makes that easy to get wrong is that **the size on the disk is
+not the size on the host**: BASIC goes on as ASCII with CRLF endings, so a
+source file written with bare LF gains one byte per line. PCSPO.BAS is 5,974
+bytes and 160 lines here, and 6,134 on the disk -- 6 blocks with 10 bytes
+spare. The rule for shedding bytes is therefore *host size plus one per line*
+must stay under N x 1024.
+
+`mkcpcdisk.py` checks this in `preflight()` before writing anything, and
+reports the shortfall with the biggest files measured the way the disk
+measures them:
+
+    disk full: 179 blocks of files, 178 available (178 KB)
+      over by 1 KB. The biggest, on the disk:
+        GHOST1.WAV      17536 bytes   18 blocks
+        ...
+        PCSPO.BAS        7045 bytes    7 blocks
+
+It used to catch this in `put_block()` instead, which fires on whichever file
+happens to be placed when the disk runs out -- so it named `TEST.ROM` and
+advised shedding bytes from it, when `PCSPO.BAS` was the thing that had
+changed. A guard that names the wrong file is worse than a late one.
+
 So the next program needs room made for it. Four payloads are 100 KB of the
 178 — `GHOST1.WAV` and `GHOST2.WAV` 17.5 KB each, `PIANO.WAV` and `TEST.ROM`
 16.5 KB each, `ALF.BIN` 16 KB — and a second image is the obvious answer,

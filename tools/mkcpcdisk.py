@@ -25,8 +25,58 @@ TOTAL_BLOCKS = TRACKS * SPT * SECSZ // BLOCK    # 180 of 1 KB, 178 for files
 def lsec_count():
     return TRACKS * SPT
 
+
+def ondisk(path):
+    """The bytes this file will occupy, after the CRLF fix below.
+
+    It is NOT the size on the host, and the difference is what the disk
+    overflowed on: BASIC goes on as ASCII with CRLF line endings, so a
+    source file written with bare LF gains one byte per line. PCSPO.BAS at
+    5974 bytes and 160 lines is 6134 on the disk, which is 10 bytes inside
+    6 blocks. Adding two comment lines to it cost a whole block, and the
+    disk had none."""
+    raw = open(path, 'rb').read()
+    name = os.path.basename(path).upper()
+    _, _, ext = name.partition('.')
+    if ext.strip() in ('BAS', 'TXT') and b'\x00' not in raw[:128]:
+        raw = raw.replace(b'\r\n', b'\n').replace(b'\r', b'\n')
+        raw = raw.replace(b'\n', b'\r\n')
+    return len(raw)
+
+
+def preflight(files):
+    """Refuse an overflowing disk BEFORE writing a byte of it.
+
+    put_block() catches an overflow too, but only when it happens -- and the
+    file it is placing then is simply the last one in the list, not the one
+    that grew. Reporting that file sent the reader to shed bytes from
+    TEST.ROM when PCSPO.BAS was the thing that had changed. So the check
+    belongs here, where the whole picture is still in hand."""
+    avail = TOTAL_BLOCKS - DIR_BLOCKS
+    rows  = [(os.path.basename(f), ondisk(f),
+              (ondisk(f) + BLOCK - 1) // BLOCK) for f in files]
+    need  = sum(r[2] for r in rows)
+    if need <= avail and len(rows) <= 64:
+        return
+    sys.stderr.write("disk full: %d blocks of files, %d available (%d KB)\n"
+                     % (need, avail, avail))
+    if len(rows) > 64:
+        sys.stderr.write("  and %d files, which is past the 64 directory "
+                         "entries a DATA disk has\n" % len(rows))
+    sys.stderr.write("  over by %d KB. The biggest, on the disk:\n"
+                     % (need - avail))
+    for nm, n, b in sorted(rows, key=lambda r: -r[1])[:6]:
+        sys.stderr.write("    %-14s %6d bytes  %3d blocks\n" % (nm, n, b))
+    sys.stderr.write("  A BASIC file fits in N blocks only up to N*1024 "
+                     "bytes INCLUDING its CRLF endings -- that is its host "
+                     "size plus one byte a line.\n"
+                     "  Either shed bytes from whatever grew, or move a "
+                     "payload to a second image.\n")
+    raise SystemExit(1)
+
 def build_filesystem(files):
     """Returns a flat image of TRACKS*SPT sectors, 512 bytes each."""
+    preflight(files)
     data = bytearray([FILLER]) * (lsec_count() * SECSZ)
 
     def put_block(bno, payload):
@@ -36,17 +86,22 @@ def build_filesystem(files):
         #  2026-11-02, so this is now the live edge rather than a
         #  hypothetical one.
         if bno >= TOTAL_BLOCKS:
+            #  preflight() should have refused this already, so reaching here
+            #  means the two disagree about what a file costs. Say that,
+            #  rather than repeating preflight's advice as though it were a
+            #  fresh diagnosis.
             raise SystemExit(
-                "disk full: %d KB of files will not fit in %d KB. Move a "
-                "payload off (the PCM samples and TEST.ROM are the big ones) "
-                "or build a second image."
-                % (bno, TOTAL_BLOCKS - DIR_BLOCKS))
+                "internal: %s wanted block %d of %d and preflight() passed "
+                "the set -- ondisk() and the writer disagree about size."
+                % (cur_name, bno, TOTAL_BLOCKS))
         off = bno * BLOCK
         data[off:off + len(payload)] = payload
 
     dir_entries = []
     next_block = DIR_BLOCKS
+    cur_name = '(none)'
     for path in files:
+        cur_name = os.path.basename(path)
         raw = open(path, 'rb').read()
         name = os.path.basename(path).upper()
         stem, _, ext = name.partition('.')
