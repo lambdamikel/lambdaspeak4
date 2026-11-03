@@ -3,9 +3,67 @@
 #include <string.h>
 #include "fdc.h"
 #include "upd765.h"
+#include "dsk.h"
+#ifdef PICO_ON_DEVICE
+#include "pico.h"
+#include "hardware/psram.h"
+#else
+#define __uninitialized_psram(g)
+static int  psram_is_available(void) { return 1; }
+#endif
 
 static upd765_t  the_fdc;
+static dsk_t     the_disc;
 static uint8_t   enabled = 1;
+
+/*  The store. One megabyte, which is four times the 194,816 bytes of a
+ *  40-track single-sided DATA image and leaves room for the 42-track and
+ *  double-sided variants a .dsk can describe. The board has 8 MB.
+ *
+ *  Uninitialised on purpose: this must NOT be zeroed at start-up, because
+ *  not zeroing it is what lets an image survive a reflash. The header is
+ *  what decides whether the bytes mean anything. */
+#define DSK_CAP   (1024u * 1024u)
+#define DSK_MAGIC 0x314B5344u               /* "DSK1" */
+
+typedef struct {
+    uint32_t magic, len, sum;
+} img_hdr_t;
+
+/*  The type is NAMED rather than anonymous, which is not a style choice:
+ *  `static struct { ... } __uninitialized_psram("dsk") store;` puts the
+ *  attribute on the TYPE, where GCC warns "'section' attribute does not
+ *  apply to types" and ignores it. The megabyte then lands in .bss and the
+ *  link fails with "region `RAM' overflowed by 950476 bytes" -- which names
+ *  the symptom and not the cause. */
+typedef struct {
+    img_hdr_t hdr;
+    uint8_t   data[DSK_CAP];
+} img_store_t;
+
+static img_store_t __uninitialized_psram("dsk") store;
+
+static uint8_t  img_live;                   /* a disc is in the drive      */
+static uint8_t  img_recovered;              /* ...and it predates this boot */
+
+static uint32_t sum32(const uint8_t *b, uint32_t n)
+{
+    uint32_t s = 0, i;
+    for (i = 0; i < n; i++) s += b[i];
+    return s;
+}
+
+/*  Hand the image to dsk.c and put it in the drive. Split out because both
+ *  an upload and a recovery at boot end the same way. */
+static int attach(uint32_t len)
+{
+    if (dsk_open(&the_disc, store.data, len) != DSK_OK) return 0;
+    /*  Writable, because this is PSRAM and a CPC saving a file rewrites
+     *  sectors in place. The host tests pass 1 here too. */
+    upd765_reset(&the_fdc, &the_disc, 1);
+    img_live = 1;
+    return 1;
+}
 
 /*  Counters, because the first question about a new device on this bus is
  *  always "did anything reach it at all", and the PlayCity fault is what
@@ -53,6 +111,51 @@ void fdc_init(void)
     upd765_reset(&the_fdc, NULL, 0);
     n_data = n_motor = n_cmd = n_reset = n_read = 0;
     seen_n = seen_at = 0;
+    img_live = img_recovered = 0;
+
+    /*  An image left in PSRAM by a previous boot. Checked rather than
+     *  trusted: PSRAM comes up with whatever was in it, which after a cold
+     *  start is noise that could pass a magic test by luck but will not pass
+     *  a sum as well. Cheap -- a 190 KB sum off memory-mapped PSRAM is well
+     *  under a millisecond, once, at start-up. */
+    if (!psram_is_available()) return;
+    if (store.hdr.magic != DSK_MAGIC) return;
+    if (store.hdr.len == 0u || store.hdr.len > DSK_CAP) return;
+    if (sum32(store.data, store.hdr.len) != store.hdr.sum) return;
+    if (attach(store.hdr.len)) img_recovered = 1;
+}
+
+uint8_t *fdc_image_buffer(uint32_t *cap)
+{
+    if (cap) *cap = DSK_CAP;
+    if (!psram_is_available()) return 0;
+    /*  Invalidate before a byte is written. An upload that is interrupted
+     *  halfway must not leave a header claiming the old length over new
+     *  bytes -- that would pass the magic test and fail the sum, which is
+     *  survivable, but it would also leave a half-written disc attached in
+     *  THIS session. */
+    store.hdr.magic = 0u;
+    img_live = img_recovered = 0;
+    upd765_reset(&the_fdc, NULL, 0);
+    return store.data;
+}
+
+int fdc_image_commit(uint32_t len)
+{
+    if (!psram_is_available() || !len || len > DSK_CAP) return 0;
+    if (!attach(len)) return 0;
+    store.hdr.len   = len;
+    store.hdr.sum   = sum32(store.data, len);
+    store.hdr.magic = DSK_MAGIC;            /* last: it is the valid flag */
+    return 1;
+}
+
+const char *fdc_image_status(void)
+{
+    if (!psram_is_available()) return "no PSRAM -- nowhere to put one";
+    if (!img_live)             return "empty";
+    return img_recovered ? "loaded, survived the last reflash"
+                         : "loaded this session";
 }
 
 void fdc_enable(int on) { enabled = (uint8_t)(on ? 1 : 0); }
@@ -123,7 +226,7 @@ void fdc_report(void)
     printf("peripheral resets  : %u\n", (unsigned)n_reset);
     printf("phase              : %s   msr would be %02x\n",
            phase[the_fdc.phase], upd765_msr(&the_fdc));
-    printf("disc in the drive  : %s\n", the_fdc.disc ? "yes" : "no");
+    printf("disc in the drive  : %s\n", fdc_image_status());
 
     /*  Zero writes is the one result worth calling out, because it is the
      *  PlayCity fault's signature and it looks identical to a machine that

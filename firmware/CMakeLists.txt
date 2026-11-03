@@ -92,6 +92,17 @@ target_include_directories(lambdaspeak4 PRIVATE
     ${DECTALKMINI_PATH}/include
 )
 
+# PSRAM, for the disc image. The CS pin is NAMED rather than auto-detected
+# on purpose: the SDK's CS auto-detection walks GP0, GP8, GP19 and GP47 in
+# turn, and on this board GP0 is D0 and GP8 is A0 -- probing them would put
+# QSPI traffic on the CPC's data and address buses. GP47 is the only one a
+# Core2350B module uses and the only one safe to touch, so say so and let
+# psram_detect_size() ask that pin alone.
+target_compile_definitions(lambdaspeak4 PRIVATE
+    PICO_PSRAM_CS_PIN=47
+    PICO_AUTO_DETECT_PSRAM_SIZE=1
+)
+
 # Exactly the definitions the proven DECtalkMini Pico targets use.
 target_compile_definitions(lambdaspeak4 PRIVATE
     _REENTRANT=1 NOMME=1 LTSSIM=1 TTSSIM=1 ANSI=1 BLD_DECTALK_DLL=1

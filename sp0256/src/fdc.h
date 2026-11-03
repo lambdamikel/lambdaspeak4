@@ -55,6 +55,34 @@ static inline int fdc_is_write_port(uint16_t addr)
 
 void fdc_init(void);
 
+/*  ---- the image, in PSRAM -------------------------------------------
+ *
+ *  A .dsk goes in PSRAM rather than flash for two reasons. Flash is where the
+ *  card executes from, and an erase parks both cores for tens of
+ *  milliseconds while the CPC is fetching instructions out of us -- the rule
+ *  the whole deferred-commit machinery exists for. And a disc is written to:
+ *  AMSDOS saves a file by rewriting sectors, so an image in flash would mean
+ *  an erase cycle per save, which is both slow and a wear problem no floppy
+ *  has.
+ *
+ *  PSRAM contents SURVIVE A WARM RESET -- the chip is not power-cycled when
+ *  the RP2350 reboots -- so an image uploaded once stays put across a
+ *  reflash. That is worth a great deal when reflashing is how every
+ *  measurement is taken, so the store carries a header and is revalidated at
+ *  boot rather than assumed either way. */
+
+/*  Where an uploader writes, and how much room there is. NULL if the board
+ *  has no PSRAM, in which case there is nowhere to put a disc. */
+uint8_t *fdc_image_buffer(uint32_t *cap);
+
+/*  Make the bytes just written the disc in the drive. Returns non-zero if
+ *  dsk.c recognised them. */
+int  fdc_image_commit(uint32_t len);
+
+/*  One line for the console: what is in the drive, and whether it came from
+ *  this session or survived a reflash. */
+const char *fdc_image_status(void);
+
 /*  Offer an I/O write. Non-zero if the address was ours, so the bus dispatch
  *  can stop looking -- the same contract as playcity_bus_write(). */
 int  fdc_bus_write(uint16_t addr, uint8_t data);

@@ -214,46 +214,33 @@ size_t psram_eid_to_size(uint8_t kgd, uint8_t eid)
     }
 }
 
-/*  Talking to the QMI means leaving XIP, so this needs exactly the quiet a
- *  flash write needs: core 1 parked, interrupts off. Core 1 is DECtalk and it
- *  runs from flash. The CPC must not be fetching from us either -- for the
- *  length of the probe this card is not answering the bus at all.
+/*  What PSRAM the card has, now that it is enabled at boot.
  *
- *  psram_detect_cs_and_size() puts GP47 into its XIP CS1 function, asks, and
- *  puts the pin back as it found it: main() drives GP47 high at start-up to
- *  hold any PSRAM deselected, and that is how it is left.  */
+ *  This replaces a probe that put GP47 into its XIP CS1 function, asked the
+ *  chip for its ID and put the pin back -- which needed the CPC off the bus
+ *  and both cores parked, because talking to the QMI means leaving XIP. None
+ *  of that applies now: the runtime init has already done the detection
+ *  before main(), the mapping is live, and re-running the probe would take
+ *  the pin off the QMI and break it. So this just reports, costs nothing and
+ *  can be pressed at any time.
+ *
+ *  The CS pin is named at compile time (PICO_PSRAM_CS_PIN=47) rather than
+ *  auto-detected, because the SDK's CS search walks GP0, GP8, GP19 and GP47
+ *  and the first two are this board's D0 and A0.  */
 static void psram_probe(void)
 {
-    uint8_t cs[1] = { 47u };             /* QMI CS1n is GP0/8/19/47 only */
-    uint32_t ints;
-    size_t n;
+    const size_t n = psram_get_size();
 
-    if (cpc_bus_idle_ms() < 250u) {
-        puts("psram: the CPC is using the bus -- switch it off and try again");
+    if (!psram_is_available() || !n) {
+        puts("psram: none detected on GP47 at boot -- the disc image has "
+             "nowhere to live, and the FDC will report an empty drive");
         return;
     }
-    greet_abort();
-    psram_answered = 0;
-    multicore_lockout_start_blocking();
-    ints = save_and_disable_interrupts();
-    n = psram_detect_cs_and_size(cs, 1);
-    restore_interrupts(ints);
-    multicore_lockout_end_blocking();
-
-    if (!psram_answered) {
-        puts("psram: no answer at all on GP47");
-        return;
-    }
+    printf("psram: %u bytes fitted -- %u MB, mapped and writable\n",
+           (unsigned)n, (unsigned)(n >> 20));
     printf("psram: GP47 read-ID gave KGD %02x EID %02x\n",
            psram_kgd, psram_eid);
-    if (n)
-        printf("psram: %u bytes fitted -- %u MB\n",
-               (unsigned)n, (unsigned)(n >> 20));
-    else if (psram_kgd == 0xFFu || psram_kgd == 0x00u)
-        puts("psram: nothing fitted -- the bus floated");
-    else
-        puts("psram: a chip answered, but its maker is not in the "
-             "APS6404/ISSI table, so the ID alone does not give the size");
+    printf("psram: disc in the drive -- %s\n", fdc_image_status());
 }
 
 int main(void)
@@ -263,19 +250,22 @@ int main(void)
        clk_sys, so the chip runs at full speed and DECtalk gets the benefit. */
     stdio_init_all();
 
-    /* Park the PSRAM chip select. On a module fitted with PSRAM -- the
-       Core2350B ships in 0, 2 and 8 MB variants -- the chip select is a
-       GPIO, and QMI CS1n is only available on GP0, GP8, GP19 and GP47, of
-       which GP47 is the one any sane module picks. This design keeps
-       everything in flash and never enables PSRAM, which would leave that
-       pin floating: a PSRAM that selects itself at random drives the shared
-       QSPI data lines and fights the flash. Driving it high deselects it for
-       good. Harmless on a module without PSRAM, and harmless where GP47 is
-       linked to BOOTSEL, which is only sampled at boot and wants to be high
-       anyway. */
-    gpio_init(47);
-    gpio_set_dir(47, GPIO_OUT);
-    gpio_put(47, 1);
+    /* GP47 is the PSRAM chip select, and it is NOT parked here any more.
+ 
+       It used to be driven high as a plain GPIO, because the design kept
+       everything in flash and never enabled PSRAM -- and an unenabled PSRAM
+       with a floating select can select itself at random and fight the flash
+       on the shared QSPI data lines. Driving it high deselected it for good.
+ 
+       The disc image needs PSRAM, so the QMI now owns that pin: the SDK's
+       runtime init puts it in its XIP CS1 function before main() runs, which
+       is strictly better than holding it high -- the select is actively
+       driven every cycle rather than merely parked. Calling gpio_init() on it
+       here would take it back off the QMI and break the mapping, which is why
+       those three lines are gone rather than moved.
+ 
+       GP47 is also linked to BOOTSEL through R11. That is sampled only at
+       boot, long before this. */
     ls4_proto_reset();
     audio_mix_init(AUDIO_GPIO);
     cpc_bus_init();
@@ -332,6 +322,7 @@ int main(void)
     puts("  speech 'v' cycle the &ED/&EC allophone timing");
     puts("         'l' print every DECtalk line the card builds");
     puts("  disc   'F' what the FDC has been sent (writes only so far)");
+    puts("         'DSK' upload a .dsk into PSRAM   'M' PSRAM fitted");
     puts("  other  'f' profile the main loop -- worst pass, and where it went");
     puts("         'n' ROM slots  'T' clock  'ROM' upload a ROM  'BL' bootsel");
     puts("         'M' probe the PSRAM -- CPC off, it leaves the bus");
@@ -386,6 +377,62 @@ int main(void)
             if (c == 'a') audio_mix_probe();
             if (c == 'f') pf_arm(200000u);
             if (c == 'F') fdc_report();
+
+            /*  A .dsk into PSRAM.  DSK<4-byte little-endian length><bytes>
+             *
+             *  Three letters before anything happens, for the reason 'ROM'
+             *  needs them: everything after the header is read here, in the
+             *  loop that also services the CPC bus, so one stray 'D' would
+             *  start a transfer waiting for data nobody is sending.
+             *
+             *  Unlike 'ROM' this writes no flash -- PSRAM is memory -- so it
+             *  parks no core and needs no quiet bus. It can be done with the
+             *  CPC running, which is the point: swapping discs should not
+             *  mean taking the machine down.  */
+            if (c == 'D') {
+                const bool armed = (getchar_timeout_us(1000000) == 'S')
+                                && (getchar_timeout_us(1000000) == 'K');
+                uint32_t cap = 0, len = 0;
+                uint8_t *buf = armed ? fdc_image_buffer(&cap) : 0;
+                bool ok = armed && buf;
+                if (!armed) {
+                    puts("dsk: spell it -- DSK<4-byte LE length><bytes>");
+                } else if (!buf) {
+                    puts("dsk: no PSRAM -- nowhere to put an image");
+                } else {
+                    for (unsigned i = 0; i < 4u && ok; i++) {
+                        const int v = getchar_timeout_us(1000000);
+                        if (v < 0) ok = false;
+                        else len |= (uint32_t)(v & 0xFF) << (8u * i);
+                    }
+                    if (ok && (!len || len > cap)) {
+                        printf("dsk: length %u, capacity %u -- nothing "
+                               "loaded\n", (unsigned)len, (unsigned)cap);
+                        ok = false;
+                    }
+                }
+                if (ok) {
+                    printf("dsk: %u bytes -> psram\n", (unsigned)len);
+                    for (uint32_t off = 0; off < len; off++) {
+                        const int v = getchar_timeout_us(2000000);
+                        if (v < 0) {
+                            printf("dsk: the stream stopped at %u of %u -- "
+                                   "the drive is empty\n",
+                                   (unsigned)off, (unsigned)len);
+                            ok = false;
+                            break;
+                        }
+                        buf[off] = (uint8_t)v;
+                    }
+                }
+                if (ok) {
+                    if (fdc_image_commit(len))
+                        printf("dsk: loaded -- %s\n", fdc_image_status());
+                    else
+                        puts("dsk: dsk.c does not recognise those bytes -- "
+                             "is it a CPCEMU or EXTENDED .dsk?");
+                }
+            }
             if (c == 'h') cpc_bus_ald_test();
             if (c == 'k') drum_kit_build();
             if (c == 't') drum_kit_play(0);
