@@ -6,6 +6,7 @@
  * op-amp and its ten-way routing DIP switch.
  */
 #include <stdio.h>
+#include <string.h>
 #include "pico/stdlib.h"
 #include "pico/bootrom.h"
 #include "hardware/clocks.h"
@@ -26,8 +27,130 @@
 #include "hardware/psram.h"     /* which module is actually fitted */
 #include "hardware/sync.h"
 #include "pico/multicore.h"
+#include "hardware/structs/systick.h"
 
 static volatile float loop_us;
+
+/*  Where the main loop's time goes.
+ *
+ *  `loop_us` above is a MEAN over 200,000 passes, and the mean is the wrong
+ *  statistic for this bus. A CPC read starves on one long pass, not on a high
+ *  average: the budget is 10.25 us -- the period of the Z80's fastest
+ *  `in a,(c)` loop, 41 T-states at 4 MHz -- and a single pass past it loses a
+ *  byte. Six channels of PlayCity took the mean from 10.8 to 13.7 us, which
+ *  said the card was over budget without saying which of the eleven things
+ *  this loop does to blame, so the fix was guesswork.
+ *
+ *  This keeps the worst pass and attributes it to a stage. Disc emulation is
+ *  what makes it necessary: AMSDOS reads &FB7E 63,851 times for one CAT, out
+ *  of a ROM this card is also serving, so it cannot hide behind software that
+ *  banks us out the way an Arkos replayer does.
+ *
+ *  SysTick rather than time_us_32(), because 1 us resolution cannot divide an
+ *  11 us pass into stages. It is a 24-bit DOWN counter at the core clock --
+ *  6.7 ns a tick at 150 MHz, wrapping every 112 ms -- it belongs to this core
+ *  alone, and nothing else in the firmware or the SDK uses it.
+ *
+ *  Armed from the console and self-stopping, because a profiler that runs for
+ *  ever perturbs what it measures: this costs a counter read per stage. */
+enum { PF_CONSOLE, PF_BUS, PF_TICKS, PF_COMMIT, PF_PROTO, PF_AUDIO, PF_N };
+
+static const char *const pf_name[PF_N] = {
+    "console (USB stdio)",
+    "cpc_bus_poll",
+    "serial + act + greet + drum",
+    "flash commit + rom_hw_poll",
+    "ls4_proto + LEDs",
+    "audio_mix_fill",
+};
+
+static struct {
+    uint32_t left;                  /* passes still to record; 0 is off */
+    uint32_t passes;
+    uint64_t sum[PF_N];
+    uint32_t max[PF_N];             /* cycles */
+    uint64_t pass_sum_all;
+    uint32_t pass_max, pass_cur;
+    uint32_t over;                  /* passes past the 10.25 us budget */
+    uint32_t hist[8];               /* 2 us a bucket, the last one open */
+    uint32_t cyc_us;                /* core cycles in a microsecond */
+} pf;
+
+static uint32_t pf_mark;
+
+/*  The counter counts DOWN, so elapsed is (then - now) masked to 24 bits --
+ *  which also makes the wrap come out right without a branch. */
+#define PF_TICK() (systick_hw->cvr)
+#define PF_ELAPSED(then, now) (((then) - (now)) & 0x00FFFFFFu)
+
+#define PF_STAGE(which)                                                      \
+    do { if (pf.left) {                                                       \
+        const uint32_t pf_t = PF_TICK();                                      \
+        const uint32_t pf_d = PF_ELAPSED(pf_mark, pf_t);                      \
+        pf.sum[which] += pf_d;                                                \
+        if (pf_d > pf.max[which]) pf.max[which] = pf_d;                       \
+        pf.pass_cur += pf_d;                                                  \
+        pf_mark = pf_t;                                                       \
+    } } while (0)
+
+static void pf_arm(uint32_t passes)
+{
+    memset(&pf, 0, sizeof pf);
+    pf.cyc_us = (uint32_t)(clock_get_hz(clk_sys) / 1000000u);
+    systick_hw->rvr = 0x00FFFFFFu;
+    systick_hw->cvr = 0;            /* any write clears it and reloads RVR */
+    systick_hw->csr = 0x5u;         /* enable, core clock, no interrupt */
+    pf.left = passes;
+    printf("loop: profiling %u passes (about %u ms) -- keep doing "
+           "whatever you want measured\n",
+           (unsigned)passes, (unsigned)(passes * 11u / 1000u));
+}
+
+static void pf_report(void)
+{
+    const double c = (double)pf.cyc_us;
+    unsigned i;
+
+    printf("\nloop profile: %u passes, %u cycles/us\n",
+           (unsigned)pf.passes, (unsigned)pf.cyc_us);
+    puts(  "  stage                          mean us   worst us");
+    for (i = 0; i < PF_N; i++)
+        printf("  %-28s %7.2f    %7.2f\n", pf_name[i],
+               (double)pf.sum[i] / (double)pf.passes / c,
+               (double)pf.max[i] / c);
+    printf("  %-28s %7.2f    %7.2f\n", "WHOLE PASS",
+           (double)pf.pass_sum_all / (double)pf.passes / c,
+           (double)pf.pass_max / c);
+
+    /*  The number that decides whether a disc controller can live here. One
+     *  pass past the budget is one byte the CPC did not get. */
+    printf("  passes past the 10.25 us budget: %u of %u (%.2f%%)\n",
+           (unsigned)pf.over, (unsigned)pf.passes,
+           100.0 * (double)pf.over / (double)pf.passes);
+    puts(  "  pass length:");
+    for (i = 0; i < 8; i++) {
+        if (!pf.hist[i]) continue;
+        if (i < 7) printf("    %2u-%2u us  %8u\n", i * 2u, i * 2u + 2u,
+                          (unsigned)pf.hist[i]);
+        else       printf("      14+ us  %8u\n", (unsigned)pf.hist[i]);
+    }
+}
+
+/*  Called once per pass, after the last stage. */
+static void pf_pass_end(void)
+{
+    uint32_t us2;
+    if (!pf.left) return;
+    pf.passes++;
+    pf.pass_sum_all += pf.pass_cur;
+    if (pf.pass_cur > pf.pass_max) pf.pass_max = pf.pass_cur;
+    /*  10.25 us in cycles, without floating point in the hot path. */
+    if (pf.pass_cur * 100u > pf.cyc_us * 1025u) pf.over++;
+    us2 = pf.pass_cur / (pf.cyc_us * 2u);
+    pf.hist[us2 > 7u ? 7u : us2]++;
+    pf.pass_cur = 0;
+    if (--pf.left == 0) pf_report();
+}
 #include "ls4_leds.h"
 
 void rom_hw_init(void);
@@ -202,7 +325,8 @@ int main(void)
     puts("         'P' pause  'p' resume  '<' '>' previous and next");
     puts("  speech 'v' cycle the &ED/&EC allophone timing");
     puts("         'l' print every DECtalk line the card builds");
-    puts("  other  'n' ROM slots  'T' clock  'ROM' upload a ROM  'BL' bootsel");
+    puts("  other  'f' profile the main loop -- worst pass, and where it went");
+    puts("         'n' ROM slots  'T' clock  'ROM' upload a ROM  'BL' bootsel");
     puts("         'M' probe the PSRAM -- CPC off, it leaves the bus");
 
     uint32_t loops = 0, loop_t0 = to_ms_since_boot(get_absolute_time());
@@ -215,6 +339,7 @@ int main(void)
             loop_us = (now - loop_t0) * 1000.0f / (float)loops;
             loops = 0; loop_t0 = now;
         }
+        if (pf.left) { pf_mark = PF_TICK(); pf.pass_cur = 0; }
         {   /* A console, because bringing the bus up without one means
                guessing. Non-blocking, so it costs the bus nothing. */
             const int c = getchar_timeout_us(0);
@@ -232,6 +357,7 @@ int main(void)
                 printf("speak: %s -> %d\n", line, ls4_speak_line(line));
             }
             if (c == 'a') audio_mix_probe();
+            if (c == 'f') pf_arm(200000u);
             if (c == 'h') cpc_bus_ald_test();
             if (c == 'k') drum_kit_build();
             if (c == 't') drum_kit_play(0);
@@ -469,11 +595,14 @@ int main(void)
                 }
             }
         }
+        PF_STAGE(PF_CONSOLE);
         cpc_bus_poll();
+        PF_STAGE(PF_BUS);
         ls4_serial_poll();      /* MIDI and MP3 bytes out, without blocking */
         cpc_bus_act_tick();     /* D4/D5 on GP45: blips on any matched cycle */
         greet_tick();           /* the boot announcement, a slice at a time */
         drum_kit_tick();        /* and the stage-5 drum patterns, likewise */
+        PF_STAGE(PF_TICKS);
 
         /*  Flash writes wait for the bus to go quiet.
          *
@@ -517,6 +646,7 @@ int main(void)
 #ifndef NO_ROM_EMU
         rom_hw_poll();          /* no-op unless the bring-up responder is in */
 #endif
+        PF_STAGE(PF_COMMIT);
         /* Drives the &ED / &EC flush timer: an allophone stream is spoken
            once the CPC stops writing to it. */
         {
@@ -528,7 +658,10 @@ int main(void)
                thing that ever happened. */
             if ((uint32_t)(now - led_at) >= 33u) { led_at = now; ls4_leds_tick(); }
         }
+        PF_STAGE(PF_PROTO);
         audio_mix_direct(ls4_proto_wants_direct_audio());
         if (audio_mix_needs_fill()) audio_mix_fill();
+        PF_STAGE(PF_AUDIO);
+        pf_pass_end();
     }
 }

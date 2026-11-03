@@ -145,6 +145,9 @@ traps that cost time building it. The gerbers as ordered are committed at
 `6d308fd`.
 
 **Six more AY channels — PlayCity, playing on the 464.**
+On video: [the feature test](https://youtu.be/MEFUrOFwrFc), and
+[ReSeT #10 — the author's own music disc — on a 464 with Revaldhino's RAM
+expansion](https://youtu.be/uOQfZ--aUxk).
 [`sp0256/src/psg.c`](sp0256/src/psg.c) is the sound chip and
 [`playcity.c`](sp0256/src/playcity.c) the board: two PSGs, the CTC channel
 that sets their clock, and the port decode. **Every PlayCity port is a

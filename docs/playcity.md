@@ -383,6 +383,13 @@ Reproduce with:
     DSK=/path/to/ReSeT10.dsk tools/run_reset10.sh
     sp0256/host/pcreplay emu/traces/reset10.txt ours.wav 48000
 
+**It needs 128K, and that is now confirmed on hardware.** ReSeT #10 selects
+RAM banks `$C0` and `$C4`-`$C7`, which is 6128-style expansion RAM — so on a
+464 it needs an expansion and will not run on the bare machine. It plays
+correctly on a 464 with [Revaldhino's RAM
+expansion](https://youtu.be/uOQfZ--aUxk) and this card's PlayCity emulation:
+real third-party software, on real hardware, through the firmware's chips.
+
 ## Under speech
 
 PlayCity and speech play **together**, and the reason is worth stating because
@@ -428,6 +435,13 @@ aborts the mixer's DMA so the bus ISR can write the PWM compare register at
 the instant of the CPC's write. Nothing is being mixed then, PlayCity included.
 
 ## On the card
+
+**On video:**
+
+* [The PlayCity feature test](https://youtu.be/MEFUrOFwrFc) — the RSXs, the
+  clock, six channels, and the two BASIC demos.
+* [ReSeT #10 on a 464](https://youtu.be/uOQfZ--aUxk) — the author's own music
+  disc, with Revaldhino's RAM expansion supplying the banks it needs.
 
 It works. `ARKOSPC.DSK` from the author's own archive -- a machine-code Arkos
 player driving the PlayCity chips -- plays correctly through the emulation on
