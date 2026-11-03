@@ -228,6 +228,68 @@ Instruction space is not the constraint — `pio0` holds 31 of 32 instructions,
 but more responders are more *instances* of a program already loaded, costing
 none.
 
+### What the main loop can be asked to do, measured
+
+Before writing any of this, the obvious worry was the main loop: it was
+running at 13.7 us a pass with PlayCity sounding, against the 10.25 us the
+CPC's fastest `in a,(c)` polling loop comes round in, and AMSDOS reads `&FB7E`
+**63,851 times for one `CAT`** out of a ROM this card is also serving. So the
+loop was profiled per stage on the card, with console `f`. SysTick rather than
+`time_us_32()`, because 1 us resolution cannot divide an 11 us pass into six.
+
+With the CPC switched off -- no bus traffic at all, so this is the floor:
+
+| stage | mean us | worst us |
+|---|---:|---:|
+| console (USB stdio) | **4.01** | **293.32** |
+| `cpc_bus_poll` | 6.40 | 42.83 |
+| serial + act + greet + drum | 1.06 | 5.35 |
+| flash commit + `rom_hw_poll` | 1.13 | 6.95 |
+| `ls4_proto` + LEDs | 0.72 | 5.59 |
+| `audio_mix_fill` | 1.09 | 51.59 |
+| **whole pass** | **14.42** | **358.98** |
+
+**The largest stage was the console.** `getchar_timeout_us(0)` took the stdio
+lock and walked the driver list on every pass -- 83,000 times a second, to
+notice a key a human pressed. Its comment said "non-blocking, so it costs the
+bus nothing", which is how it survived this long. Looking once a millisecond
+instead took the pass from 14.42 to **11.92 us**, and the share of passes over
+10.25 us from **100% to 4.9%**, with 95% of them now landing in the 8-10 us
+bucket. Nothing else in the loop had to change.
+
+(The profiler costs about 2.4 us of the figures above, which is why the
+unprofiled mean reads 12.03 us where the profile totals 14.42. Stage *ratios*
+are what it is for.)
+
+**But the interesting result is that the budget was never the right question.**
+Every pass, on a card that works, was over 10.25 us -- and `rd_starved` is
+zero across every hardware test. The reason is in `cpc_bus.c` already, written
+down when the vector head's download path was built:
+
+> the FIFO is four deep, the loop comes round about every nine microseconds,
+> and a ROM reading in tight machine code empties four bytes in twelve.
+> Measured on the vector head's &E9 reply, with the FIFO kept full in
+> software, 13 of 42 reads still starved.
+
+A port the loop tops up by hand cannot survive a tight reader at *any*
+plausible loop time, and a port backed by DMA does not care what the loop
+does. So loop time does not decide whether the FDC works. **What decides it is
+whether the CPU is in the per-read path at all**, and for 63,851 status reads
+it must not be.
+
+That is an argument for the page responder below rather than a worry about it,
+and it settles the one open design question in its favour:
+
+**The responder has to do the RQM handshake itself.** The alternative was to
+let the CPU notice a data read from the pushed address and update the table
+before the next poll. The worst pass measured here is **358 us** -- with the
+CPC off, so it is the card's own floor and not something a quiet bus avoids.
+A CPC polling the Main Status Register every 10 us gets round thirty-five
+times inside one of those. Thirty-five reads of a stale "ready, take this
+byte" is a corrupted sector, not a slow one. So on a read of `&FB7F` the state
+machine advances its own pointer and clears RQM in the table without waking
+anybody, and the CPU's update is allowed to be late.
+
 ### The way out: one responder for a whole page
 
 Matching one address per state machine is what runs it out of them. The ROM

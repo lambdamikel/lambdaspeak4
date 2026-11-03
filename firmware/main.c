@@ -341,8 +341,28 @@ int main(void)
         }
         if (pf.left) { pf_mark = PF_TICK(); pf.pass_cur = 0; }
         {   /* A console, because bringing the bus up without one means
-               guessing. Non-blocking, so it costs the bus nothing. */
-            const int c = getchar_timeout_us(0);
+               guessing.
+ 
+               "Non-blocking, so it costs the bus nothing" was wrong, and the
+               profiler said so: getchar_timeout_us(0) was the LARGEST stage
+               of the loop at 4.01 us of a 14.42 us pass, with a worst case of
+               293 us. It takes the stdio lock and walks the driver list on
+               every pass -- 83,000 times a second, to notice a key a human
+               pressed.
+ 
+               So look once a millisecond. A keypress is still answered in
+               well under the time it takes to lift a finger, and the
+               multi-character sequences below are unaffected: 'ROM', 'KIT'
+               and 'BL' read their remaining bytes inline with a one-second
+               timeout, not through this poll. USB itself does not depend on
+               us calling in -- the SDK services TinyUSB from its own timer.  */
+            static uint32_t con_at;
+            const uint32_t con_now = time_us_32();
+            int c = PICO_ERROR_TIMEOUT;
+            if ((uint32_t)(con_now - con_at) >= 1000u) {
+                con_at = con_now;
+                c = getchar_timeout_us(0);
+            }
             if (c == 'd') cpc_bus_debug();
             /*  Speak one line, so the DECtalk path can be driven from here
                 instead of from a CPC. |SAY speaks on alternate calls and
