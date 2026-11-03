@@ -359,6 +359,27 @@ static inline int is_lent(uint k) { return (lent >> k) & 1u; }
  *  So the rule lives in one place and the call sites cannot get it wrong.
  *  repoint() and cpc_bus_fdc_msr() call pio_sm_clear_fifos() directly,
  *  because clearing a lent machine is exactly their job. */
+/*  Enable or disable a read machine -- but NEVER a lent one.
+ *
+ *  The third thing the speech path did to a borrowed responder, after
+ *  refilling its FIFO and clearing it: a mode change DISABLES the machine
+ *  that serves &FBFE whenever no DK'tronics mode is selected, and that
+ *  machine is the disc controller's data register while it is on loan. A
+ *  disabled responder answers nothing, so the CPC read the data register
+ *  16,882 times off a bus nobody was driving -- a screen of garbage and a
+ *  crash -- while two staged bytes sat in a FIFO it could not reach, and we
+ *  published "data ready" for 1,895,549 passes because they never left.
+ *
+ *  `read SM 3 (port fb7f ON LOAN to the FDC): tx=2 [disabled]` said all of
+ *  that in one line, which is the only reason it took minutes instead of an
+ *  evening. */
+static inline void set_read_enabled(uint sm, bool on)
+{
+    if (sm >= SM_READ0 && sm < SM_READ0 + N_PORTS && is_lent(sm - SM_READ0))
+        return;
+    pio_sm_set_enabled(pio, sm, on);
+}
+
 static inline void clear_read_fifos(uint sm)
 {
     if (sm >= SM_READ0 && sm < SM_READ0 + N_PORTS && is_lent(sm - SM_READ0))
@@ -955,14 +976,30 @@ void cpc_bus_fdc_msr(uint8_t msr)
      *
      *  One byte also means the value the CPC reads is never more than a
      *  single pass old, which is the whole point. */
-    if (pio_sm_is_tx_fifo_empty(pio, sm)) {
-        if (ever && msr == held) { pio_sm_put(pio, sm, msr); return; }
-    } else if (ever && msr == held) {
-        return;                         /* the right value is already there */
-    } else {
-        pio_sm_clear_fifos(pio, sm);    /* stale: drop it at once */
+    if (ever && msr == held) {
+        /*  Unchanged: top the FIFO up. Four deep, because the CPC polls this
+         *  far faster than the loop comes round -- at one byte a pass it read
+         *  &7E instead of a status 850,839 times out of 1,132,003, three
+         *  quarters of them, and the machine got less far than it had with a
+         *  full FIFO.
+         *
+         *  Depth was tried at one on the theory that a queued copy could go
+         *  stale and deadlock Parados's byte-sender, which abandons a write
+         *  if DIO is set. That theory was wrong: the clear below runs in the
+         *  same pass that computes the new value, so no stale byte outlives
+         *  a change at ANY depth -- the window is one pass either way. Depth
+         *  one bought nothing and cost twenty times the starvation.
+         *
+         *  (What actually fixed that deadlock was set_read_enabled(): a mode
+         *  change had DISABLED this responder's neighbour. Two things changed
+         *  in one go and the credit went to the wrong one.) */
+        while (!pio_sm_is_tx_fifo_full(pio, sm)) pio_sm_put(pio, sm, msr);
+        return;
     }
-    pio_sm_put(pio, sm, msr);
+    /*  Changed: the queued copies are the OLD value, and a CPC waiting on
+     *  RQM or DIO must not see them. Drop them and refill now. */
+    pio_sm_clear_fifos(pio, sm);
+    while (!pio_sm_is_tx_fifo_full(pio, sm)) pio_sm_put(pio, sm, msr);
     held = msr;
     ever = 1;
 }
@@ -1208,7 +1245,7 @@ void cpc_bus_poll(void)
             for (uint i = 0; i < N_PORTS; i++) {
                 /* ports[] is { &FBEE, &FAEE, &FBFE } */
                 const bool own = (ssa1 || dk) ? ((i < 2) ? ssa1 : dk) : true;
-                pio_sm_set_enabled(pio, SM_READ0 + i, own);
+                set_read_enabled(SM_READ0 + i, own);
             }
             /* Disabling a state machine does not empty its FIFO, so whatever
                the previous mode queued is still there -- and the new mode

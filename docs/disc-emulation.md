@@ -440,6 +440,115 @@ hardware rather than a protocol check. The watcher flushes immediately on a
 read, so it samples too early; changing that means touching the one PIO
 program every I/O write goes through. Worth knowing it is possible.
 
+## The read path on the bus: one sector, accepted
+
+2026-11-03, with the DDI-1 removed and Parados in slot 0 as ROM 7. The
+controller answers reads by **borrowing two responders** from the speech path
+-- `&FAEE` becomes `&FB7E` and `&FBFE` becomes `&FB7F` -- because `pio0` holds
+`rom_read` and three `cpc_io_read` instances and every responder must live in
+`pio0`, all of them driving `D0`-`D7` and `DIR`, and a GPIO has one owner.
+
+A `CAT` now produces this, read off console `F`:
+
+    &FB7E reads served : 1091   starved: 27          (2.5%)
+    &FB7F reads served : 528    starved: 0
+    last result        : cmd 66 00 00 00 c1 02 c1 2a ff
+                         -> 40 80 00 00 00 c1 02
+                         End of Cylinder -- a NORMAL single-sector read
+
+    status we published, in order (value x passes):
+      80  90 x3  80  90 x1  80  d0 x2      SPECIFY, RECALIBRATE, SENSE INT
+      80  90 x4  d0 x16                    READ ID, seven result bytes
+      80  90 x116  f0 x724  50 x1  d0 x9   READ DATA: execution, then result
+
+**528 is exactly one round** -- 2 + 7 + 512 + 7 -- where the run before it did
+two. That is the measurement that says Parados *accepted* the sector rather
+than retrying it, and the data is right: fed the identical command on the
+host, the controller serves `00 41 4c 46 45 41 ... 42 41 53`, user 0,
+`ALFEA   BAS`, byte-for-byte the image's track 0 sector C1.
+
+It then issues SPECIFY twice and the machine resets. That is where this stops.
+
+### Seven faults, and what each one taught
+
+Reasoning about what a driver "should" want was wrong every time. What worked
+was instrumenting until the card could say what happened, and disassembling
+the ROM when it could not.
+
+1. **A four-deep lookahead hung it.** The Main Status Register and the data
+   stream come out of one state: queueing a byte means calling
+   `upd765_read()`, which advances the phase. Staging SENSE INT's two result
+   bytes took the controller to IDLE, so the status said "ready for a
+   command" with the bytes unread. 1,467,412 polls, zero data reads.
+
+2. **One byte at a time starved.** The justification was the measured 30:1
+   status-to-data ratio -- but that ratio is for SECTOR data. Result bytes
+   come in a tight seven-byte loop. READ ID answered correctly and four of
+   thirteen reads were still starved, so Parados read `&7F` inside the CHRN
+   and concluded the disk used IBM sector numbering, asked for sector `01`,
+   and got a legitimate No Data.
+
+3. **The observer double-advanced.** `fdc_bus_read_seen()` follows reads
+   somebody ELSE answers. Once we answered them, every read advanced the
+   controller twice and SENSE INT's second result byte was retired into
+   nowhere. The two paths are mutually exclusive.
+
+4. **The peripheral reset emptied the drive.** `&F8FF` resets the controller;
+   it does not eject a floppy. Parados writes it at boot, so READ ID answered
+   Not Ready with an image sitting in PSRAM -- every byte right, the question
+   wrong.
+
+5. **SENSE INT with nothing pending is an INVALID COMMAND** -- ST0 = `80`, one
+   result byte. The ROM drains interrupts the documented way, at `&C948`:
+
+       ld a,&08 / call send / call read / cp &80 / jr nz,back
+
+   We returned `st0_int` and zeroed it, so a second call answered `00 00` and
+   the loop had no exit. **No capture contains this**, because MAME's run
+   issued SENSE INT once and moved on.
+
+6. **The speech path owned the borrowed responders three different ways**, and
+   guarding call sites by hand failed twice. It refilled their FIFOs (six
+   loops), cleared them (two bare calls that do not match those loops'
+   shape -- `staged / in fifo : 2 / 0`, zero reads served), and finally
+   DISABLED one: a mode change turns off whichever machine serves `&FBFE`
+   when no DK'tronics mode is selected, and that machine is the data
+   register while on loan. The CPC then read it 16,882 times off a bus
+   nobody drove -- a screen of garbage. `read SM 3 (port fb7f ON LOAN to the
+   FDC): tx=2 [disabled]` named it in one line. The rules now live in
+   `clear_read_fifos()` and `set_read_enabled()`, where a call site cannot
+   get them wrong.
+
+7. **Never stage across a phase change.** One status is published for
+   everything in the FIFO, so everything in it must belong to one phase. The
+   512th sector byte and the first result byte were staged together, and the
+   whole result phase went out under the execution phase's status -- `f0
+   x1214  80 x39151`, no `d0` anywhere, EXM claiming "still sending sector
+   data" about bytes that exist because the sector ended.
+
+**And one fix that was not one.** The status FIFO was cut to a single byte on
+the theory that a queued copy could go stale and deadlock the byte-sender,
+which abandons a write when DIO is set. The theory was wrong -- the clear runs
+in the same pass that computes the new value, so no stale byte outlives a
+change at any depth. Depth one bought nothing and took starvation from 4% to
+**75%**, and the machine got less far. Two things had changed in one go and
+the credit went to the wrong one; the actual fix was fault 6's enable guard.
+
+### What to do next
+
+The machine resets after one accepted sector, having issued two SPECIFYs. The
+cheap measurement first: the ROM fetch offsets in console `n` decode straight
+to an address in the Parados image -- `+2345` is `&C929`, the `jr` inside the
+result reader's `cp &C0` wait -- so where it dies can be read rather than
+guessed.
+
+Worth knowing before more guessing: `emu/traces/parados-save.txt` was captured
+on a `cpc6128`, and this is a 464 whose Parados came from a different image
+(`roms/known.json` records `01 00 05 00|c075`). A fresh capture with the DDI-1
+refitted, taken through the write-half observation path on THIS machine, would
+say what Parados really does after the first sector here -- the same move that
+found the PlayCity `$77`.
+
 ## Still to measure
 
 * **FORMAT TRACK is implemented but NOT measured**, and it is the only part

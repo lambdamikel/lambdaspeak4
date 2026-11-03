@@ -84,6 +84,7 @@ static uint8_t   reads_on;
  *  why they exist is above fdc_data_ready(). */
 static uint8_t   staged_msr;            /* status for the oldest unread */
 static uint8_t   staged;                /* how many staged and unread   */
+static int       staged_phase = -1;     /* the phase those bytes belong to */
 static uint32_t  seen_data_reads;
 
 /*  The last command that reached a result phase, with its parameters and the
@@ -375,6 +376,23 @@ int fdc_reads_on(void) { return reads_on; }
  *  meaningful to return. */
 int fdc_data_ready(void)
 {
+    /*  **Never stage across a phase change.**
+     *
+     *  One status is published for everything in the FIFO, so everything in
+     *  the FIFO has to belong to one phase. Without this, the 512th byte of a
+     *  sector and the first of the seven result bytes were staged together,
+     *  and the whole result phase went out under the EXECUTION phase's
+     *  status -- the log read `f0 x1214  80 x39151` with no d0 anywhere, and
+     *  `staged msr f0`. EXM set says "still handing over sector data" about
+     *  bytes that exist because the sector finished.
+     *
+     *  Parados survived it, because its result reader only tests CB. A driver
+     *  that tested EXM would have taken seven result bytes as sector data.
+     *
+     *  Stopping here lets the FIFO drain first; the next pass stages the new
+     *  phase's bytes and captures the status that belongs with them. */
+    if (staged && staged_phase != (int)the_fdc.phase) return 0;
+
     switch (the_fdc.phase) {
         case UPD_EXEC_READ:
         case UPD_RESULT:   return 1;
@@ -386,7 +404,10 @@ uint8_t fdc_next_byte(void)
 {
     /*  Capture the status for the OLDEST unread byte only. Before the read,
      *  because the read is what advances the phase. */
-    if (!staged) staged_msr = upd765_msr(&the_fdc);
+    if (!staged) {
+        staged_msr   = upd765_msr(&the_fdc);
+        staged_phase = (int)the_fdc.phase;
+    }
     if (staged < 0xFFu) staged++;
     n_served++;
     return upd765_read(&the_fdc);
