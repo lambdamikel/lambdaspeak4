@@ -207,25 +207,25 @@ typedef struct {
  *  the amplitude drops between them. Hence a short break after each
  *  syllable, and the melody matches the words:
  *
- *      lam  bda  speak    A    I     rea  dy
- *      G3   G3   C4       E4   G4    E4   C4
- *      1    1    1        1    1.5   0.5  1      <- the beat
+ *      lam  bda  speak    A    I    rea  dy
+ *      G3   G3   C4       E4   G4   E4   C4
+ *      1    1    1        1    2    1    1      <- the beat
  *
- *  The beat is one 400 ms unit, four even notes, then a DOTTED "I" -- half
- *  again -- a half-length "rea" running into it, and a full "dy" to land on.
- *  Each note sounds for its unit minus the break, so the break comes out of
- *  the note rather than adding to it and the beat stays even.
+ *  The beat is one 400 ms unit: four even notes, then "I" held for two of
+ *  them and "rea-dy" even behind it. Each note sounds for its unit minus the
+ *  break, so the break comes out of the note rather than adding to it and
+ *  the beat stays even.
  *
  *  Being plain arithmetic rather than taste, the figures are worth stating:
- *  400, 400, 400, 400, 600, 200, 400 ms.
+ *  400, 400, 400, 400, 800, 400, 400 ms.
  */
 static const pc_step_t ready_seq[] = {
     { 319, 379, 478, 956, 360, 40, 12 },    /* "lam"    G3 over C major */
     { 319, 379, 478, 956, 360, 40, 12 },    /* "bda"    G3 again        */
     { 239, 319, 379, 956, 360, 40, 12 },    /* "speak"  C4              */
     { 190, 239, 319, 758, 360, 40, 12 },    /* "A"      E4, bass to E2  */
-    { 159, 190, 239, 638, 560, 40, 13 },    /* "I"      G4 dotted       */
-    { 190, 239, 319, 638, 160, 40, 11 },    /* "rea-"   E4, half length */
+    { 159, 190, 239, 638, 760, 40, 13 },    /* "I"      G4, held: two   */
+    { 190, 239, 319, 638, 360, 40, 11 },    /* "rea-"   E4              */
     { 239, 319, 478, 956, 400,  0, 10 },    /* "-dy"    C4, back home   */
     { 239, 319, 478, 956, 160,  0,  6 },    /* and ringing out, so it   */
     { 239, 319, 478, 956, 160,  0,  3 },    /* does not stop at a wall  */
