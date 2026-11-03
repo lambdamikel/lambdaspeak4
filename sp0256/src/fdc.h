@@ -63,6 +63,26 @@ int  fdc_bus_write(uint16_t addr, uint8_t data);
  *  boot. A real controller is reset by it and so is this one. */
 void fdc_bus_reset(void);
 
+/*  A read of &FB7F that the CPC made and somebody ELSE answered.
+ *
+ *  This is what keeps the observation path honest. The controller's state
+ *  advances on reads as well as writes -- a result byte is handed over and
+ *  the phase moves on -- so watching only writes desynchronises at the first
+ *  command that has a result phase. On the first live CAT that happened at
+ *  SENSE INT: the real DDI's result bytes were read by Parados, our copy
+ *  never had its taken, it sat in RESULT, and the 41 writes that followed
+ *  were framed as parameters of a command that had already finished. Four
+ *  commands recorded out of a whole directory read.
+ *
+ *  The write watcher already queues these, because its filter matches on
+ *  address alone and &FB7F is in it -- the drain was simply dropping
+ *  anything with /WR high. The DATA is not usable (the watcher samples at
+ *  /IORQ time, before the answering card drives the bus) but the data is not
+ *  what is needed: only the fact that a byte was taken. &FB7E is deliberately
+ *  NOT watched -- reading the Main Status Register has no side effect, and
+ *  there are 63,851 of those in a CAT against a 256-entry queue.  */
+void fdc_bus_read_seen(uint16_t addr);
+
 void fdc_enable(int on);
 
 /*  What the console prints: writes seen, the phase the controller reached,

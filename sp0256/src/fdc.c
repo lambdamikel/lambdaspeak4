@@ -10,13 +10,17 @@ static uint8_t   enabled = 1;
 /*  Counters, because the first question about a new device on this bus is
  *  always "did anything reach it at all", and the PlayCity fault is what
  *  taught that the device's own state cannot answer that question. */
-static uint32_t  n_data, n_motor, n_cmd, n_reset;
+static uint32_t  n_data, n_motor, n_cmd, n_reset, n_read;
 
 /*  The last few commands, by opcode, for the report. A ring rather than a
  *  single value: AMSDOS issues SPECIFY, RECALIBRATE, SENSE INT, SEEK and
  *  READ ID in a burst at boot, and seeing the sequence is the whole point --
  *  a single "last command" would only ever show the last of them. */
-#define SEEN_N 12
+/*  Big enough for a whole directory read, not just the boot handshake: a
+ *  CAT is SPECIFY, RECALIBRATE, SENSE INT, then a READ ID and a READ DATA per
+ *  directory sector. Twelve truncated it in the middle of the interesting
+ *  part. */
+#define SEEN_N 32
 static uint8_t   seen[SEEN_N];
 static uint8_t   seen_n, seen_at;
 
@@ -47,7 +51,7 @@ void fdc_init(void)
      *  upd765.c implements it, so the controller behaves correctly rather
      *  than undefinedly while the drive is empty. */
     upd765_reset(&the_fdc, NULL, 0);
-    n_data = n_motor = n_cmd = n_reset = 0;
+    n_data = n_motor = n_cmd = n_reset = n_read = 0;
     seen_n = seen_at = 0;
 }
 
@@ -58,6 +62,17 @@ void fdc_bus_reset(void)
     if (!enabled) return;
     n_reset++;
     upd765_reset(&the_fdc, NULL, 0);
+}
+
+void fdc_bus_read_seen(uint16_t addr)
+{
+    if (!enabled || addr != FDC_DATA) return;
+    n_read++;
+    /*  The byte is discarded: somebody else answered this read and we cannot
+     *  see what they said. Calling through upd765_read() is the point --
+     *  it advances the phase, steps the sector pointer and retires a result
+     *  byte exactly as it would if we had served it. */
+    (void)upd765_read(&the_fdc);
 }
 
 int fdc_bus_write(uint16_t addr, uint8_t data)
@@ -101,6 +116,8 @@ void fdc_report(void)
     printf("emulation          : %s\n", enabled ? "on" : "off");
     printf("writes to &FB7F    : %u   of which commands: %u\n",
            (unsigned)n_data, (unsigned)n_cmd);
+    printf("reads of &FB7F seen: %u   (answered by whoever else is on the "
+           "bus; we follow the state)\n", (unsigned)n_read);
     printf("writes to &FA7E    : %u   motor now: %s\n",
            (unsigned)n_motor, the_fdc.motor ? "on" : "off");
     printf("peripheral resets  : %u\n", (unsigned)n_reset);
@@ -118,11 +135,11 @@ void fdc_report(void)
         return;
     }
 
-    printf("commands, oldest first:");
+    printf("commands, oldest first (%u):\n ", (unsigned)seen_n);
     for (unsigned i = 0; i < seen_n; i++) {
         const unsigned k = (seen_at + SEEN_N - seen_n + i) % SEEN_N;
-        printf(" %02x %s", seen[k], cmd_name(seen[k]));
-        if (i + 1 < seen_n) printf(" |");
+        printf(" %02x %-12s", seen[k], cmd_name(seen[k]));
+        if ((i + 1) % 4 == 0 && i + 1 < seen_n) printf("\n ");
     }
     puts("");
 }

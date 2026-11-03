@@ -890,8 +890,14 @@ void cpc_bus_poll(void)
         if (iorq) continue;                          /* memory write, not ours */
         /* An I/O read trips the same /IORQ trigger: /WR is already high, so
            the program flushes on its first pass. The read responders handle
-           those, so drop them here. */
-        if ((w >> (CPC_WR_PIN - CPC_D0_PIN)) & 1u) continue;
+           those, so drop them here -- except that the disc controller has to
+           KNOW about a read of its data register even when something else
+           answered it, because that is what advances its phase. See
+           fdc_bus_read_seen(). */
+        if ((w >> (CPC_WR_PIN - CPC_D0_PIN)) & 1u) {
+            fdc_bus_read_seen(addr);
+            continue;
+        }
 
         if ((addr >> 8) == 0xFF) {          /* &FFxx: an Amdrum sample */
             ls4_proto_amdrum(data);
