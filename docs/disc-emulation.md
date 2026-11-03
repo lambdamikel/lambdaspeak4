@@ -319,6 +319,82 @@ part of this card where every fault so far has lived. It should be done with
 the card on the bench, not blind — so it is written down here and not
 started.
 
+## The write half, on real hardware
+
+Done on 2026-11-03, on the 464, with the DDI-1 still fitted and Parados V1.1
+in its ROM 7 -- the same configuration `parados-save.txt` was captured from.
+
+**The point of doing it this way round:** the card answers no reads, so the
+real controller serves the disc exactly as it always did while the write
+watcher sees the same command stream go past. Nothing the machine can observe
+changes, so there is no way for this test to break a working disc, and the
+command stream can be checked against the capture before anything starts
+driving the data bus.
+
+`CAT`, with the demo disk in the drive:
+
+    writes to &FB7F    : 44   of which commands: 8
+    reads of &FB7F seen: 2085
+    writes to &FA7E    : 4   motor now: off
+    phase              : IDLE   msr would be 80
+    commands, oldest first (8):
+      03 SPECIFY      07 RECALIBRATE  08 SENSE INT    4a READ ID
+      66 READ DATA    66 READ DATA    66 READ DATA    66 READ DATA
+
+Two numbers make this a verification rather than an encouraging sign.
+
+**44 is exactly right.** SPECIFY takes 2 parameters, RECALIBRATE 1, SENSE INT
+0, READ ID 1, READ DATA 8 -- so that sequence is 3 + 2 + 1 + 2 + 4x9 = 44
+writes. Every parameter byte was framed as a parameter and every opcode as an
+opcode. READ DATA is the one where this is worth something: eight parameters
+means a framing error would show up as a run of nonsense opcodes rather than
+as something plausible.
+
+**2085 is the capture's own figure**, from the decode table at the top of this
+document, measured in MAME on a `cpc6128`. A real 464 with a real DDI-1 made
+the identical number of data-register accesses for the same directory read.
+That is independent confirmation of the port decode -- and that the watcher
+catches every single one of them.
+
+Four READ DATAs is the two directory blocks, four 512-byte sectors.
+`phase: IDLE` at the end says the emulation was still in step when the CPC
+finished, rather than having drifted and resynchronised by luck.
+
+### Reads have to be followed even when somebody else answers them
+
+The first attempt at this recorded 50 writes and framed **4** commands from
+them, all four being the boot handshake, with 41 bytes unaccounted for. The
+cause is structural rather than a decode fault, and it is worth stating
+because it applies to any device observed this way: **the controller's state
+advances on reads as well as writes.** Parados read SENSE INT's two result
+bytes off the real DDI; our copy never had its taken, so it stayed in RESULT
+and framed everything after as parameters of a command that had already
+finished.
+
+The watcher was already queueing those reads -- its filter matches on address
+alone -- and the drain was discarding them with every other I/O read. They
+now go through `upd765_read()` with the byte thrown away. The byte is
+unusable regardless: the watcher samples D0-D7 at `/IORQ` time, before the
+answering card drives the bus.
+
+`&FB7E` is deliberately **not** followed. Reading the Main Status Register has
+no side effect, and a `CAT` makes 63,851 of those against a 256-entry queue.
+That asymmetry is the only reason this is affordable.
+
+### What this does NOT verify
+
+The **execution phases**, because the drive our controller knows about is
+empty: `fdc_init()` passes a NULL disc, since nothing uploads an image yet.
+So each READ DATA aborted in our copy as Not Ready while the real controller
+streamed 512 bytes, and only the command framing ran in step. Comparing
+sector payloads needs the image in PSRAM first.
+
+And a read sampled late in the cycle would hold **the real controller's
+answer**, which would make this a byte-for-byte comparison against real
+hardware rather than a protocol check. The watcher flushes immediately on a
+read, so it samples too early; changing that means touching the one PIO
+program every I/O write goes through. Worth knowing it is possible.
+
 ## Still to measure
 
 * **FORMAT TRACK is implemented but NOT measured**, and it is the only part
