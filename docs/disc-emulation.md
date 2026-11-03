@@ -629,6 +629,43 @@ If that is the fault then it is **not in the disc emulation at all**: it is in
 how our ROM 7 initialises and claims its workspace, which is the ROM-serving
 side. Worth testing before any more work on the controller.
 
+### The crash is Parados's error exit, not the transfer
+
+Two things are stacked here and they were being treated as one. The sector is
+read correctly -- 512 bytes verified against the image, result `40 80 00`,
+zero starvation -- and then Parados decides the operation FAILED, takes its
+error exit, and the error exit takes the machine down.
+
+The card's `n` report names the second half. With every other ROM silenced so
+the offsets map unambiguously to Parados, the last code the CPC fetched was
+`&CDAB`-`&CDC0`:
+
+    CDAC: ld a,&04 / call &DBCA        ; an error code
+    CDB6: ld l,(iy+6)
+    CDB9: ld h,(iy+7)
+    CDBC: ld sp,hl                     ; restore SP from its workspace
+    CDBD: ret                          ; and return through it
+
+`&C97C: ld (&BE64),sp` is the matching save. If the restored value is wrong,
+`ld sp,hl` followed by `ret` is a wild jump -- and the next thing the card
+records is `last numbers asked for: ... 7 0 7 0 4 38 0 0`. **A ROM select for
+number 38**, which no software asks for: the CPU was executing rubbish.
+
+So "it crashes" is a consequence. The question is why a successful sector read
+is followed by the error path at all.
+
+### Ruled out, cleanly
+
+* **Workspace contention.** The card serves four other background ROMs, each
+  claiming firmware workspace at init, and Parados keeps its variables from
+  `&BE4C` up -- a good suspect. Console `N<slot><number>` was added to
+  renumber a slot without touching its image, every other slot was silenced,
+  and the failure is identical with Parados as the only ROM served.
+* **The ROM image.** `emu/traces/parados-cat-ourrom.txt` is the exact image
+  the card serves, running in MAME, doing a clean four-sector CAT.
+* **The data and the protocol.** Verified byte-for-byte on the host, and the
+  published status sequence matches the capture.
+
 ### What to do next
 
 The machine resets after one accepted sector, having issued two SPECIFYs. The

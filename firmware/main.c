@@ -322,6 +322,7 @@ int main(void)
     puts("  speech 'v' cycle the &ED/&EC allophone timing");
     puts("         'l' print every DECtalk line the card builds");
     puts("  disc   'F' what the FDC has been sent   'GO' answer its reads");
+    puts("         'N'<slot><num> renumber a slot (255 = silent)");
     puts("         'DSK' upload a .dsk into PSRAM   'M' PSRAM fitted");
     puts("  other  'f' profile the main loop -- worst pass, and where it went");
     puts("         'n' ROM slots  'T' clock  'ROM' upload a ROM  'BL' bootsel");
@@ -377,6 +378,30 @@ int main(void)
             if (c == 'a') audio_mix_probe();
             if (c == 'f') pf_arm(200000u);
             if (c == 'F') fdc_report();
+
+            /*  Change which ROM number a slot answers to, without touching
+             *  its image.  N<slot><number>, 255 for silent.
+             *
+             *  Every background ROM the card serves claims firmware workspace
+             *  when the CPC initialises it, and this machine carries four of
+             *  them beside Parados. Workspace is the one resource a 464 has
+             *  less of than the arithmetic suggests, and Parados keeps its
+             *  variables at &BE4C upwards -- so being able to take ROMs out
+             *  of the scan and put them back, reversibly and without erasing
+             *  anybody's image, is how to find out whether that is the
+             *  problem. ld_rom_set_number() was already there; it just had
+             *  no way in from the console. */
+            if (c == 'N') {
+                const int slot = getchar_timeout_us(1000000);
+                const int num  = getchar_timeout_us(1000000);
+                if (slot < 0 || num < 0 || slot >= (int)ROM_SLOTS) {
+                    puts("rom: N<slot><number> -- 255 means answer to nothing");
+                } else {
+                    ld_rom_set_number((unsigned)slot, (uint8_t)num);
+                    printf("rom: slot %d now answers to %d%s\n", slot, num,
+                           num == 255 ? " (silent)" : "");
+                }
+            }
 
             /*  Answer the disc controller's reads -- spelled out, because it
              *  is the one switch on this card that can put two devices on the
