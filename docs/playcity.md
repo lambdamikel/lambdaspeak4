@@ -461,11 +461,40 @@ every run was paying the full six-channel cost for silence.
 **Still not heard:** PlayCity under speech, which is what those two changes
 are for.
 
-**Earlier note, kept for the figures.** The firmware builds with it — RAM unchanged — but
-no CPC has played a PlayCity tune through it. The thing to watch when one does
-is **cost**: six channels rendered per sample is real work in
-`audio_mix_fill()`, and the console's `main loop: N us a pass` is where it
-would show.
+**Earlier note, kept for the figures.** The firmware builds with it — RAM
+unchanged — but at the time of writing no CPC had played a PlayCity tune
+through it. The cost question that note raised turned out to be the real one,
+and the section above answers it with measurements.
+
+## Under speech, and what |SPO actually does
+
+`PCDTALK.BAS` and `PCSPO.BAS` on the demo disc put PlayCity and speech
+together. They have to be written differently, and the difference was settled
+on the card rather than by reading the code:
+
+* **`|SAY` returns immediately** and DECtalk goes on talking on core 1, so
+  BASIC can play notes while the words come out.
+* **`|SPO` also returns before the word is spoken.** Its `waitidle` gives up
+  as soon as the status bit reads ready, which in SSA-1 mode is almost at
+  once. The program's first version assumed it blocked and let the loop run
+  at its own speed, so the whole arpeggio was over while the speech was still
+  queued. Both demos now pace their notes explicitly — `nd` at the top of
+  `PCSPO.BAS` is the one number to turn.
+
+A PlayCity note **sustains** until it is changed, so a chord under speech
+costs three writes and then nothing at all.
+
+**Headroom is the limit, not cycles.** Each mixer source alone nearly fills
+the range before `audio_mix_fill()` clips — speech peaks at 32,193 of 32,767,
+LambdaDrum 32,512, ReSeT #10 31,581 — so music at amplitude 13 under speech
+clips on the loud syllables where 8 does not. Option 4 of `PCDTALK.BAS` plays
+the same line both ways. `audio_mix_probe()` (console `a`) reports PlayCity
+beside the other three, because it is the one source the CPC can start
+*without the card being told*.
+
+One exception: **Amdrum direct mode silences it.** `audio_mix_direct(true)`
+aborts the mixer's DMA so the bus ISR can write the PWM compare register at
+the instant of the CPC's write; nothing is mixed then, PlayCity included.
 
 ## Sources
 

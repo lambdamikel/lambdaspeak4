@@ -20,6 +20,7 @@ SEC_BASE = 0xC1                 # DATA format sector ids are C1..C9
 BLOCK    = 1024                 # two sectors
 DIR_BLOCKS = 2                  # 64 entries
 FILLER   = 0xE5
+TOTAL_BLOCKS = TRACKS * SPT * SECSZ // BLOCK    # 180 of 1 KB, 178 for files
 
 def lsec_count():
     return TRACKS * SPT
@@ -29,6 +30,17 @@ def build_filesystem(files):
     data = bytearray([FILLER]) * (lsec_count() * SECSZ)
 
     def put_block(bno, payload):
+        #  A bytearray slice assignment past the end GROWS it, so an
+        #  overflowing disk would come out silently oversized and broken
+        #  rather than refused. The disk reached 178 of 178 blocks on
+        #  2026-11-02, so this is now the live edge rather than a
+        #  hypothetical one.
+        if bno >= TOTAL_BLOCKS:
+            raise SystemExit(
+                "disk full: %d KB of files will not fit in %d KB. Move a "
+                "payload off (the PCM samples and TEST.ROM are the big ones) "
+                "or build a second image."
+                % (bno, TOTAL_BLOCKS - DIR_BLOCKS))
         off = bno * BLOCK
         data[off:off + len(payload)] = payload
 
@@ -82,6 +94,11 @@ def build_filesystem(files):
             if not blocks:
                 break
 
+    if len(dir_entries) > DIR_BLOCKS * BLOCK // 32:
+        raise SystemExit("too many directory entries: %d of %d. A file over "
+                         "16 KB takes one entry per extent, so this can run "
+                         "out before the space does."
+                         % (len(dir_entries), DIR_BLOCKS * BLOCK // 32))
     directory = bytearray([FILLER]) * (DIR_BLOCKS * BLOCK)
     for i, e in enumerate(dir_entries):
         directory[i * 32:(i + 1) * 32] = e

@@ -138,23 +138,36 @@ parts list, with the bring-up order that was actually followed.
 
 **Rev 1 went to the fab on 2026-10-02 and board 1 has been running in a CPC
 464 since.** Speech, the four voice modes, the clock, LambdaDrum, the sampler,
-MIDI, MP3, eight ROM slots and the expansion ROM all work on it, with two
-bodges. [`docs/rev2.md`](docs/rev2.md) lists what rev 2 needs — a Schottky on
+MIDI, MP3, PlayCity, eight ROM slots and the expansion ROM all work on it,
+with two bodges. [`docs/rev2.md`](docs/rev2.md) lists what rev 2 needs — a Schottky on
 `ROMDIS`, a pull-up on the level shifter's `DIR`, and silkscreen — and the
 traps that cost time building it. The gerbers as ordered are committed at
 `6d308fd`.
 
-**Six more AY channels — PlayCity, written and in tune.**
+**Six more AY channels — PlayCity, playing on the 464.**
 [`sp0256/src/psg.c`](sp0256/src/psg.c) is the sound chip and
 [`playcity.c`](sp0256/src/playcity.c) the board: two PSGs, the CTC channel
-that sets their clock, and the port decode. It joins the card in two lines,
-because **every PlayCity port is a write** — the bus interface's write
-watcher already catches those, so no PIO state machine is needed at all.
-Pitch is checked by rendering and counting edges against the CPC's own note
-table, and the clock is a parameter because a PlayCity powers up at 2 MHz
-and sounds like an Atari ST until software programs it down.
-No hardware change, no board space, no port conflict — and no CPC has played
-a tune through it yet. [`docs/playcity.md`](docs/playcity.md).
+that sets their clock, and the port decode. **Every PlayCity port is a
+write**, so the bus interface's write watcher already catches them and no PIO
+state machine is needed at all — no hardware change, no board space, no port
+conflict.
+
+What proves it is not our own test pattern but the card author's own
+software: `ARKOSPC.DSK`, a machine-code Arkos player, plays correctly through
+the emulation with 45,504 matched writes and no starved reads. Replaying its
+register stream through `playcity.c` on the host agrees with MAME's own
+PlayCity device to **0 cents** of pitch offset over 27 seconds of six-channel
+music.
+
+Getting there cost three faults worth knowing about — the watcher's ISR
+dropped every `&F8xx` write before the drain saw it; `|PCCLOCK` alone made
+the mixer render six *silent* channels; and the per-sample path had to be
+pinned in SRAM, because moving it in flash alone swung the main loop by 5 µs
+against a 10.25 µs budget. [`docs/playcity.md`](docs/playcity.md) has all
+three, with the measurements.
+
+The boot greeting now doubles its sung "LambdaSpeak A I ready" on the chips,
+in chords over a bass; console `C` plays it on demand.
 
 ## What it replaces
 
@@ -370,7 +383,7 @@ tools/romloader.sh [port]        # checks tkinter and pyserial first, then start
 python3 tools/romloader.py [port]
 ```
 
-Four slots, one pulldown each. Changing a pulldown changes the slot, there and
+Eight slots, one pulldown each. Changing a pulldown changes the slot, there and
 then — there is no image to pick first, no slot to pick afterwards, and no
 upload button:
 
@@ -436,7 +449,7 @@ FutureOS has 4 going spare and that is not this tool's business to forbid.
 
 A slot keeps the number it already answers to, so re-loading an image never
 moves it. A silent slot takes the first free number that nothing else wants —
-1, 2, 3, 5 for four empty slots — and setting its number before choosing an
+1, 2, 3, 5, 6, 8, 9, 10 as slots come free — and setting its number before choosing an
 image is how you decide where that image lands.
 
 Changing the number of a slot that already holds an image re-stores the image

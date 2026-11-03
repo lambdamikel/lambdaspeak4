@@ -10,6 +10,21 @@ which writes both `lambdaspeak-ai.dsk` (for MAME) and `lambdaspeak-ai.hfe`
 (for a hardware floppy emulator). Both are committed, so the disc can be run
 without a toolchain. BASIC goes on as plain ASCII, which `RUN"` handles.
 
+## It is full
+
+Measured on 2026-11-02: **178 of 178 KB allocated**, 43 of 64 directory
+entries, 39 files. 159 KB of that is records and the rest is block rounding,
+which is what 39 files on a 1 KB allocation unit costs.
+
+So the next program needs room made for it. Four payloads are 100 KB of the
+178 — `GHOST1.WAV` and `GHOST2.WAV` 17.5 KB each, `PIANO.WAV` and `TEST.ROM`
+16.5 KB each, `ALF.BIN` 16 KB — and a second image is the obvious answer,
+since none of them is a program anyone runs directly.
+
+`mkcpcdisk.py` now **refuses** an overflow rather than producing one. It had
+no bounds check at all, and a bytearray slice assignment past the end grows
+it, so an oversized disk would have come out silently broken.
+
 ## Programs
 
 | | |

@@ -172,7 +172,7 @@ for it.
 
 ## Our own ROM, and the one bug blocking it
 
-`rom/lsairom.asm` -> `roms/LSAI.ROM`, 52 RSXs. First tried on hardware
+`rom/lsairom.asm` -> `roms/LSAI.ROM`, 68 RSXs. First tried on hardware
 2026-10-22 evening: `|LSAIHELP`, `|LSINFO` and the mode switches work;
 `|SAY` speaks **every second call** and resets the card in between.
 

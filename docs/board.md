@@ -2318,7 +2318,7 @@ side to check against.
    boot**, so its init runs and returns properly, and `|FROSTBYTE` still
    works beside it. Both images went over USB in about a second each.
 
-   That is four slots of expansion ROM on a card bought for speech, with no
+   That is eight slots of expansion ROM on a card bought for speech, with no
    programmer, no EPROM and no opening the case -- and nothing else in the
    LambdaSpeak line can do it.
 

@@ -124,7 +124,7 @@ FS's echo-byte mode -- an earlier draft spent it on a ROM enable, which was
 both a collision and redundant, since a slot with no number assigned already
 answers to nothing.
 
-Four slots live in flash just below the sample store, so both survive a power
+Eight slots live in flash just below the sample store, so both survive a power
 cycle and neither costs any RAM. A protocol reset clears the ROM *number*
 assignments but deliberately leaves the images alone — a reset should not
 cost a 16 KB upload.
