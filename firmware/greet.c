@@ -3,8 +3,9 @@
  * Three engines in turn, because the point is to show what the card is:
  * DECtalk speaks, then the SP0256-AL2 emulation says the same thing in its
  * own 1985 voice, then a synthesised gong goes through the PCM path. The
- * clock joins in too, so a cold start reads out the time, the date and the
- * temperature.
+ * clock joins in too, so a cold start reads out the time -- the time only.
+ * It used to say the date and the temperature as well, which was three
+ * sentences of clock on a boot nobody is waiting to hear the weather from.
  *
  * It is a state machine driven from the main loop rather than a blocking
  * sequence, because it lasts the better part of ten seconds and the CPC bus
@@ -152,14 +153,10 @@ static int say_next(void)
         if (!ls4_rtc_say_time(buf, sizeof buf)) { line++; return 1; }
         if (!dectalk_say(buf)) return 0;
         break;
-    case 2:
-        if (!ls4_rtc_say_date(buf, sizeof buf)) { line++; return 1; }
-        if (!dectalk_say(buf)) return 0;
-        break;
-    case 3:
-        if (!ls4_rtc_say_temp(buf, sizeof buf)) { line++; return 1; }
-        if (!dectalk_say(buf)) return 0;
-        break;
+    /*  The date and the temperature used to be cases 2 and 3 here.
+     *  ls4_rtc_say_date() and ls4_rtc_say_temp() are still there and the
+     *  CLOCK.BAS demo and console 'T' still use them -- it is only the boot
+     *  announcement that is shorter. */
     default:
         return -1;                      /* nothing left to queue */
     }
@@ -311,7 +308,7 @@ void greet_tick(void)
          *  of seconds off the boot. So it is now chosen rather than suffered.
          *  Waiting for the queue to empty -- not for playback to finish --
          *  starts the allophones as the last line begins, which with a clock
-         *  fitted is the temperature.
+         *  fitted is the time.
          *
          *  This is safe where the gong is not. The allophones go through the
          *  SP0256's own queue and the mixer sums the two sources; the gong
