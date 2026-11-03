@@ -672,6 +672,21 @@ static const nrl_fix_t fixes[] = {
     {"ABOUT","ERBOUT"},      {"YOUR","YOR"},         {"VERY","VEHRY"},
     {"WANT","WAUNT"},        {"PROBLEM","PROBLUM"},
 
+    /*  CITY and PITY, which Mike heard as "play-SIGH-ty" out of PCSPO.BAS.
+     *
+     *  The rule is `" :I%" = AY`: at a word start, across any number of
+     *  consonants, I before a suffix is long. It is RIGHT for ICY, IDLY and
+     *  TIDY -- all of which this table must not break -- and wrong for CITY
+     *  and PITY, which are spelled identically and said the other way. The
+     *  report does not resolve it and nothing in the spelling can, so it is
+     *  an exception by nature rather than a rule waiting to be fixed.
+     *
+     *  Worth knowing: PLAYCITY as ONE word is already correct, because the
+     *  left context " :" cannot match in the middle of a word. It is only
+     *  the two-word "play city" that goes wrong, which is exactly how a demo
+     *  program would write it. */
+    {"CITY","SITTY"},        {"PITY","PITTY"},
+
     /*  Initialisms, which the rules cannot do anything sensible with.
      *
      *  The 1976 report's rules work letter by letter on ordinary spelling and
