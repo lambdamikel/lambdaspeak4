@@ -346,9 +346,29 @@ static uint read_prog_off;
 
 static inline int is_lent(uint k) { return (lent >> k) & 1u; }
 
+/*  Clear a read machine's FIFOs -- but NEVER a lent one.
+ *
+ *  A function rather than a guard at each call site, because guarding them by
+ *  hand has now failed twice. The first time, six loops that top up the
+ *  speech status were found and fixed and the data responder still came up
+ *  full of status bytes. The second time, two bare clears that do not match
+ *  the others' shape wiped two staged result bytes out of the FIFO before the
+ *  CPC could read them -- `staged / in fifo : 2 / 0`, zero reads served, and
+ *  Parados waiting for data that had been thrown away.
+ *
+ *  So the rule lives in one place and the call sites cannot get it wrong.
+ *  repoint() and cpc_bus_fdc_msr() call pio_sm_clear_fifos() directly,
+ *  because clearing a lent machine is exactly their job. */
+static inline void clear_read_fifos(uint sm)
+{
+    if (sm >= SM_READ0 && sm < SM_READ0 + N_PORTS && is_lent(sm - SM_READ0))
+        return;
+    pio_sm_clear_fifos(pio, sm);
+}
+
 static void __not_in_flash_func(prime_one)(uint sm, uint8_t byte)
 {
-    pio_sm_clear_fifos(pio, sm);
+    clear_read_fifos(sm);
     pio_sm_put(pio, sm, byte);
 }
 
@@ -363,7 +383,7 @@ static void __not_in_flash_func(prime_rest)(uint skip_sm, uint8_t byte)
         if (sm != skip_sm) {
             while (!pio_sm_is_rx_fifo_empty(pio, sm))
                 trc_put('R', (uint16_t)pio_sm_get(pio, sm), (uint8_t)k);
-            pio_sm_clear_fifos(pio, sm);
+            clear_read_fifos(sm);
         }
         while (!pio_sm_is_tx_fifo_full(pio, sm)) pio_sm_put(pio, sm, byte);
     }
@@ -382,7 +402,7 @@ static void __not_in_flash_func(prime_reads)(uint8_t byte)
         while (!pio_sm_is_rx_fifo_empty(pio, sm)) {
             trc_put('R', (uint16_t)pio_sm_get(pio, sm), (uint8_t)k);
         }
-        pio_sm_clear_fifos(pio, sm);
+        clear_read_fifos(sm);
         while (!pio_sm_is_tx_fifo_full(pio, sm)) pio_sm_put(pio, sm, byte);
     }
     for (uint k = 0; k < N_PORTS; k++)
@@ -913,17 +933,36 @@ void cpc_bus_fdc_msr(uint8_t msr)
     static uint8_t held = 0xFFu;
     static uint8_t ever;
     if (!lent) return;
-    if (ever && msr == held) {
-        /*  Unchanged, so just top up -- the CPC polls this far faster than
-         *  the loop comes round and the FIFO is only four deep. */
-        while (!pio_sm_is_tx_fifo_full(pio, sm)) pio_sm_put(pio, sm, msr);
-        return;
+    /*  **ONE byte, never four.** For this register staleness is fatal and
+     *  starvation is harmless, so it is right to prefer starvation.
+     *
+     *  Parados sends a command byte like this (disassembled at &C95C):
+     *
+     *      in a,(c) / add a,a / jr nc,back     ; wait for RQM
+     *      add a,a / jr nc,write               ; DIO clear -> write it
+     *      pop af / pop af / ret               ; DIO SET -> GIVE UP
+     *
+     *  It abandons the write if DIO is set, and its caller then waits for
+     *  MSR >= C0 for ever. So a single stale D0 queued behind the 80 that
+     *  follows the last result byte deadlocks the machine: no command is
+     *  written and the status is polled a million times. Four deep meant up
+     *  to four chances of that per phase change.
+     *
+     *  A starved read serves &7E instead -- bit 7 clear, so RQM clear -- and
+     *  BOTH of Parados's loops simply poll again: the sender waits on RQM
+     *  before it ever looks at DIO, and the reader wants >= C0. So an empty
+     *  FIFO costs a few microseconds and a stale one costs the session.
+     *
+     *  One byte also means the value the CPC reads is never more than a
+     *  single pass old, which is the whole point. */
+    if (pio_sm_is_tx_fifo_empty(pio, sm)) {
+        if (ever && msr == held) { pio_sm_put(pio, sm, msr); return; }
+    } else if (ever && msr == held) {
+        return;                         /* the right value is already there */
+    } else {
+        pio_sm_clear_fifos(pio, sm);    /* stale: drop it at once */
     }
-    /*  Changed: the queued copies are the OLD value and a CPC that is waiting
-     *  for RQM would see up to four stale answers before the new one. Same
-     *  reason the speech path clears on every write. */
-    pio_sm_clear_fifos(pio, sm);
-    while (!pio_sm_is_tx_fifo_full(pio, sm)) pio_sm_put(pio, sm, msr);
+    pio_sm_put(pio, sm, msr);
     held = msr;
     ever = 1;
 }
@@ -1113,7 +1152,7 @@ void cpc_bus_poll(void)
                    before its write, and concludes nothing reacted. Throw
                    them away; cpc_bus_poll refills below with the new value. */
                 for (uint k = 0; k < N_PORTS; k++)
-                    pio_sm_clear_fifos(pio, SM_READ0 + k);
+                    clear_read_fifos(SM_READ0 + k);
                 break;
             }
         }
@@ -1352,7 +1391,7 @@ void cpc_bus_poll(void)
                     if (sv > 0xFFu) rd_starved++;       /* served the address */
                     else            rd_predated++;
                 }
-                pio_sm_clear_fifos(pio, sm);
+                clear_read_fifos(sm);
             }
             /* No read event was applied, so `status` cannot have gone stale. */
             status_primed = false;    /* the deep copies are gone; re-prime */
@@ -1397,7 +1436,7 @@ void cpc_bus_poll(void)
                     trc_put('R', sv, (uint8_t)i);
                     rd_predated++;
                 }
-                pio_sm_clear_fifos(pio, sm);
+                clear_read_fifos(sm);
             }
             status_primed = false;
         }
@@ -1478,7 +1517,7 @@ void cpc_bus_poll(void)
                 for (uint i = 0; i < N_PORTS; i++)
                     status[i] = ls4_proto_status_at(ports[i]);
             trc_put('M', status[0], 0);            /* main loop reloaded them */
-            for (uint i = 0; i < N_PORTS; i++) pio_sm_clear_fifos(pio, SM_READ0 + i);
+            for (uint i = 0; i < N_PORTS; i++) clear_read_fifos(SM_READ0 + i);
         }
         for (uint i = 0; i < N_PORTS; i++) {
             uint sm = SM_READ0 + i;

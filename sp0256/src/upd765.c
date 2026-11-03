@@ -190,6 +190,37 @@ static void execute(upd765_t *u)
             return;
 
         case 0x08:                              /* SENSE INTERRUPT STATUS   */
+            /*  **With nothing pending, this is an INVALID COMMAND**: ST0 =
+             *  80, and ONE result byte rather than two. That is not a detail.
+             *
+             *  Parados drains pending interrupts the way the part's own
+             *  documentation says to -- re-issue SENSE INT until ST0 reads
+             *  80, which means "no interrupt left". Disassembled from the ROM
+             *  at &C948:
+             *
+             *      ld a,&08 / call send / call read / cp &80 / jr nz,back
+             *
+             *  This returned st0_int and then zeroed it, so a second SENSE
+             *  INT answered 00 00 -- never 80, so the loop could never end.
+             *  It cost a whole evening on the bench: Parados booted from our
+             *  ROM, every byte of the handshake matched the capture, SENSE
+             *  INT answered 20 00 exactly as the real part had, and the CPC
+             *  then polled the status 921,883 times and hung. Nothing was
+             *  wrong with any byte we sent; the sequence simply had no end.
+             *
+             *  The capture never showed it because MAME's run issued SENSE
+             *  INT once and moved on, so the second call -- the one that has
+             *  to answer 80 -- is not in any trace. Real software on real
+             *  hardware found it, which is where the PlayCity $77 came from
+             *  too.
+             *
+             *  st0_int doubles as the pending flag: RECALIBRATE and SEEK both
+             *  set SEEK_END in it, so a pending interrupt is never zero. */
+            if (!u->st0_int) {
+                u->res[0] = ST0_IC_INVALID;
+                to_result(u, 1);
+                return;
+            }
             u->res[0] = u->st0_int;
             u->res[1] = u->pcn;
             u->st0_int = 0;
