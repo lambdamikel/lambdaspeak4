@@ -381,13 +381,58 @@ answering card drives the bus.
 no side effect, and a `CAT` makes 63,851 of those against a 256-entry queue.
 That asymmetry is the only reason this is affordable.
 
-### What this does NOT verify
+### With a disc in our drive too: every byte accounted for
 
-The **execution phases**, because the drive our controller knows about is
-empty: `fdc_init()` passes a NULL disc, since nothing uploads an image yet.
-So each READ DATA aborted in our copy as Not Ready while the real controller
-streamed 512 bytes, and only the command framing ran in step. Comparing
-sector payloads needs the image in PSRAM first.
+The run above had a NULL disc, so each READ DATA aborted in our copy as Not
+Ready while the real controller streamed its 512 bytes -- only the command
+framing ran in step. With `disk/lambdaspeak-ai.dsk` uploaded into PSRAM, the
+same `CAT` gives:
+
+    writes to &FB7F    : 50   of which commands: 11
+    reads of &FB7F seen: 2087
+    phase              : IDLE   msr would be 80
+      03 SPECIFY      07 RECALIBRATE  08 SENSE INT    03 SPECIFY
+      07 RECALIBRATE  08 SENSE INT    4a READ ID      66 READ DATA
+      66 READ DATA    66 READ DATA    66 READ DATA
+
+Eleven commands rather than eight because the machine did the boot handshake
+twice -- once at power-on, once for the `CAT`. **Both totals follow from that
+list and nothing else:**
+
+| | parameters | result + data |
+|---|---:|---:|
+| SPECIFY x2 | 2 each | 0 |
+| RECALIBRATE x2 | 1 each | 0 |
+| SENSE INT x2 | 0 | 2 each |
+| READ ID | 1 | 7 |
+| READ DATA x4 | 8 each | 7 + **512** each |
+| **total** | **50 writes** | **2087 reads** |
+
+The card counted 50 and 2087.
+
+**2048 of those reads are sector data**, which is the part the previous run
+could not reach: four sectors of 512 means our copy entered `UPD_EXEC_READ`
+and handed over a whole sector each time, in step with the real controller,
+rather than aborting. The execution phases work.
+
+A prediction made before the run said 2085, on the assumption of one boot
+handshake. The machine did two, which is one more SENSE INT and two more
+result bytes. Being wrong by exactly the difference between the assumed and
+the actual command list is the useful kind of wrong: the model was right and
+the input was guessed.
+
+### What this still does NOT verify
+
+**The bytes themselves.** Our copy handed 512 bytes to nobody -- the CPC took
+the real controller's. The watcher samples D0-D7 at `/IORQ` time, before the
+answering card drives the bus, so there is nothing to compare against. A
+sample taken late in the read cycle would hold the real controller's answer
+and make this a byte-for-byte check against real hardware; that means
+changing the one PIO program every I/O write goes through, so it is written
+down and not done.
+
+What is verified is the protocol: every byte in both directions, in the right
+phase, for a whole directory read.
 
 And a read sampled late in the cycle would hold **the real controller's
 answer**, which would make this a byte-for-byte comparison against real
