@@ -427,7 +427,41 @@ One exception: **Amdrum direct mode silences it.** `audio_mix_direct(true)`
 aborts the mixer's DMA so the bus ISR can write the PWM compare register at
 the instant of the CPC's write. Nothing is being mixed then, PlayCity included.
 
-**Not tried on hardware.** The firmware builds with it — RAM unchanged — but
+## On the card
+
+It works. `ARKOSPC.DSK` from the author's own archive -- a machine-code Arkos
+player driving the PlayCity chips -- plays correctly through the emulation on
+a real 464, with 45,504 matched writes, `playcity peak 6793` and no starved
+reads. That is real PlayCity software, not our own test pattern.
+
+Two faults had to be fixed first, and both are worth keeping in mind.
+
+**The watcher's ISR dropped every &F8xx write.** `cpc_bus_poll()` called
+`playcity_bus_write()` faithfully and was never handed one, because the ISR
+only queues what the drain acts on and PlayCity was not in that list -- it is
+not in `ports[]`, since nothing reads it. The counters said so plainly
+(`foreign I/O filtered in the ISR: 523522` against `matched writes: 188`) but
+nothing in the PlayCity path could report a fault, because none of it ran.
+The ports now live in `playcity.h` behind `playcity_is_port()`, which the ISR
+and the decode share.
+
+**Six channels per sample costs more than the fill chunk was sized for.**
+Measured on the card: `main loop` 9.88 us idle, **13.10 us with one chord
+sounding** -- past the 10.25 us the CPC's fastest read loop comes round in.
+Whether that matters depends on something the emulation cannot see: *is the
+CPC fetching from the card?* The Arkos player disables the upper ROM and runs
+from RAM, so at 13.55 us it starved nothing and sounded perfect. BASIC with
+this ROM banked in fetches on every instruction, so `PCDTALK.BAS` crashed the
+CPC and then came back as stuttering speech with no music. Hence two changes:
+the fill chunk halves while PlayCity is contributing, and `playcity_mix()` now
+renders only when an amplitude register is actually non-zero -- `touched`
+alone was too generous, and since `PCDTALK.BAS` sets the clock in its header,
+every run was paying the full six-channel cost for silence.
+
+**Still not heard:** PlayCity under speech, which is what those two changes
+are for.
+
+**Earlier note, kept for the figures.** The firmware builds with it — RAM unchanged — but
 no CPC has played a PlayCity tune through it. The thing to watch when one does
 is **cost**: six channels rendered per sample is real work in
 `audio_mix_fill()`, and the console's `main loop: N us a pass` is where it

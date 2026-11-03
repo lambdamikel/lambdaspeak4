@@ -16,6 +16,42 @@
 #include <stdint.h>
 #include "psg.h"
 
+/*  The six addresses, here rather than in playcity.c because the bus
+ *  watcher's ISR needs the same test and must not carry a second copy of the
+ *  port map.
+ *
+ *      &F8FF   soft reset -- both PSGs, and the clock back to 2 MHz
+ *      &F880   CTC channel 0: the control word, then the time constant
+ *      &F988   left  PSG select      &F888   left  write
+ *      &F984   right PSG select      &F884   right write
+ */
+#define PC_RESET   0xF8FFu
+#define PC_CTC0    0xF880u
+#define PC_L_SEL   0xF988u
+#define PC_L_WR    0xF888u
+#define PC_R_SEL   0xF984u
+#define PC_R_WR    0xF884u
+
+/*  Is this address PlayCity's?
+ *
+ *  The ISR needs this separately from playcity_write(), because it decides
+ *  what earns a queue slot and drops everything else before the drain runs.
+ *  Leaving PlayCity out of that filter is what made the first card-side test
+ *  silent: cpc_bus_poll() called playcity_bus_write() faithfully on every
+ *  write it was handed, and was never handed an &F8xx one. The counter said
+ *  so -- half a million cycles "filtered in the ISR", 188 matched -- but
+ *  nothing in the PlayCity path could report a fault, because nothing in it
+ *  ever ran. */
+static inline int playcity_is_port(uint16_t addr)
+{
+    switch (addr) {
+        case PC_RESET: case PC_CTC0:
+        case PC_L_SEL: case PC_L_WR:
+        case PC_R_SEL: case PC_R_WR: return 1;
+        default: return 0;
+    }
+}
+
 typedef struct {
     psg_t   left, right;
     uint8_t ctc_armed;              /* a CTC control word said a constant follows */
@@ -42,6 +78,7 @@ static inline int playcity_active(const playcity_t *pc) { return pc->touched; }
 void    playcity_init(uint32_t out_hz);
 int     playcity_bus_write(uint16_t addr, uint8_t data);
 int16_t playcity_mix(void);
+int     playcity_mix_active(void);
 void    playcity_enable(int on);
 void    playcity_silence(void);
 uint8_t playcity_status(void);

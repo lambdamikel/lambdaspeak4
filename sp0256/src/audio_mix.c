@@ -191,8 +191,27 @@ static inline int16_t sp0256_pop(void)
    device is selected by the *high* address byte, which INIR uses as its
    counter, so the port moves every iteration.) A 32-sample chunk came out
    at 10.7 us, close enough to that read period to lose a byte; half of it
-   is comfortably clear. */
-#define FILL_CHUNK 16
+   is comfortably clear.
+
+   PLAYCITY MOVES THAT NUMBER, and this is not theory: measured on the card,
+   `main loop` went from 9.88 us idle to 13.10 us with one chord sounding --
+   past the read period, so reads starve and the Z80 is handed nonsense.
+   PCDTALK.BAS crashed the CPC outright the first time and came back as slow
+   stuttering speech with no music the second. Six channels per sample is
+   simply more work than the chunk was sized for, so when PlayCity is
+   contributing the chunk halves and the pass stays inside the budget.
+
+   WHAT DECIDES WHETHER IT MATTERS is whether the CPC is fetching from the
+   card. The Arkos PlayCity player disables the upper ROM and runs from RAM:
+   measured at 13.55 us a pass with the tune playing, 45504 matched writes,
+   2724 ROM reads of which the last was 31 seconds earlier, and ZERO starved
+   reads -- it sounded perfect. BASIC with this ROM banked in fetches from
+   the card on every instruction, so the same 13 us starves a read and the
+   Z80 executes nonsense. A machine-code player gets away with what BASIC
+   cannot, which is why the first card-side success and the first card-side
+   crash happened within minutes of each other. */
+#define FILL_CHUNK    16
+#define FILL_CHUNK_PC 8
 
 static int     fill_buf = -1;     /* buffer under construction, -1 if none */
 static int     fill_pos;
@@ -253,7 +272,7 @@ void audio_mix_fill(void)
         fill_peak = 0;
     }
     b   = fill_buf;
-    end = fill_pos + FILL_CHUNK;
+    end = fill_pos + (playcity_mix_active() ? FILL_CHUNK_PC : FILL_CHUNK);
     if (end > BUF_SAMPLES) end = BUF_SAMPLES;
 
     for (int i = fill_pos; i < end; i++) {

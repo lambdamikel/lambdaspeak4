@@ -18,12 +18,7 @@
 #include <string.h>
 #include "playcity.h"
 
-#define PC_RESET   0xF8FFu
-#define PC_CTC0    0xF880u
-#define PC_L_SEL   0xF988u
-#define PC_L_WR    0xF888u
-#define PC_R_SEL   0xF984u
-#define PC_R_WR    0xF884u
+/*  The port defines live in playcity.h: the ISR's filter needs them too. */
 
 void playcity_reset(playcity_t *pc, uint32_t out_hz)
 {
@@ -136,12 +131,32 @@ int playcity_bus_write(uint16_t addr, uint8_t data)
     return playcity_write(&the_card, addr, data);
 }
 
-/*  Zero, and cheaply, until something has actually written a register. Six
- *  channels rendered per sample is not free, and a CPC that has never heard
- *  of PlayCity should not pay for it. */
+/*  A chip with all three amplitude registers at zero cannot make a sound:
+ *  vol[0] is 0, and a channel following the envelope has bit 4 set in its
+ *  amplitude register, so this is exact rather than an approximation.
+ *
+ *  It matters because `touched` alone is too generous. |PCCLOCK writes the
+ *  CTC and nothing else, which marks the card used and made the mixer render
+ *  six silent channels for the rest of the session -- PCDTALK.BAS sets the
+ *  clock in its header, so every run paid the full cost before a note was
+ *  asked for. */
+static inline int psg_silent(const psg_t *p)
+{
+    return !(p->reg[8] | p->reg[9] | p->reg[10]);
+}
+
+/*  Is PlayCity actually contributing to this sample? The mixer asks because
+ *  rendering six channels changes how long a fill chunk takes, and that time
+ *  is bus latency as well as audio. */
+int playcity_mix_active(void)
+{
+    return enabled && playcity_active(&the_card)
+        && !(psg_silent(&the_card.left) && psg_silent(&the_card.right));
+}
+
 int16_t playcity_mix(void)
 {
-    return (enabled && playcity_active(&the_card)) ? playcity_sample(&the_card) : 0;
+    return playcity_mix_active() ? playcity_sample(&the_card) : 0;
 }
 
 /*  Silence without forgetting the clock -- what |PCOFF wants. A full reset

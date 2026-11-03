@@ -19,6 +19,7 @@
 #include "dectalk_speak.h"
 #include "greet.h"
 #include "lambdadrum.h"
+#include "playcity.h"
 #include "drum_kit.h"
 #include "ls4_rtc.h"
 #include "rom_emu.h"
@@ -385,6 +386,43 @@ int main(void)
                vanishingly unlikely, and a one-second timeout keeps a wrong
                guess cheap. */
             if (c == 'M') psram_probe();
+
+            /*  PlayCity without the CPC.
+             *
+             *  It drives the same playcity_bus_write() the bus drain calls,
+             *  so it exercises the port decode, both chips and the mixer --
+             *  everything except getting the write off the bus. That split
+             *  is the whole value of it: the first card-side test was silent
+             *  because the watcher's ISR dropped &F8xx before the drain ran,
+             *  and at that point nothing in the audio half had ever made a
+             *  sound either, so one silence meant two possible faults.
+             *
+             *  The chord sustains by itself -- the chips hold what they were
+             *  told -- so this needs no delay loop and does not hold up the
+             *  bus. Press C again to silence it. */
+            if (c == 'C') {
+                static bool pc_on = false;
+                pc_on = !pc_on;
+                if (!pc_on) {
+                    playcity_silence();
+                    printf("playcity: silenced, status %02x\n", playcity_status());
+                } else {
+                    static const uint8_t r[][2] = {
+                        {7, 0x38},                      /* three tones on   */
+                        {0, 239}, {1, 0}, {8, 13},      /* middle C         */
+                        {2, 190}, {3, 0}, {9, 13},      /* E                */
+                        {4, 159}, {5, 0}, {10, 13},     /* G                */
+                    };
+                    playcity_bus_write(0xF880u, 0x7Fu); /* constant follows */
+                    playcity_bus_write(0xF880u, 0x01u); /* 1 = the CPC clock */
+                    for (unsigned i = 0; i < sizeof r / sizeof r[0]; i++) {
+                        playcity_bus_write(0xF988u, r[i][0]);
+                        playcity_bus_write(0xF888u, r[i][1]);
+                    }
+                    printf("playcity: C major, left chip, status %02x"
+                           "  (C again to stop)\n", playcity_status());
+                }
+            }
 
             if (c == 'R') {
                 static uint8_t page[4096];

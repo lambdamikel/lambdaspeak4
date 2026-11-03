@@ -536,7 +536,12 @@ static void __isr __not_in_flash_func(cpc_write_isr)(void)
          *  are handled above and never reach here. Everything else falls
          *  through the drain doing nothing, so dropping it here costs
          *  nothing and leaves the queue for what matters. */
-        bool wanted = ((addr >> 8) == 0xFFu);        /* &FFxx: Amdrum */
+        /*  PlayCity's six ports have to be admitted here too. They are not
+         *  in `ports[]` because nothing reads them -- every PlayCity
+         *  register is write-only -- so there is no read state machine to
+         *  list them, and the filter below would drop every one. */
+        bool wanted = ((addr >> 8) == 0xFFu)         /* &FFxx: Amdrum */
+                   || playcity_is_port((uint16_t)addr);
         for (uint i = 0; i < N_PORTS && !wanted; i++)
             if (addr == ports[i]) wanted = true;
         if (!wanted) { wq_foreign++; continue; }
