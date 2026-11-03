@@ -21,6 +21,7 @@
 #include "greet.h"
 #include "lambdadrum.h"
 #include "playcity.h"
+#include "fdc.h"
 #include "drum_kit.h"
 #include "ls4_rtc.h"
 #include "rom_emu.h"
@@ -306,6 +307,11 @@ int main(void)
      *  worth a comment rather than a silent one-liner.  */
     ld_init(AUDIO_MIX_RATE);
 
+    /*  The disc controller, write half. No image yet, so the drive is
+     *  empty -- which upd765.c answers correctly rather than
+     *  undefinedly. See fdc.h for why the read half is not here.  */
+    fdc_init();
+
     /*  And the sample table, which note mode cannot work without. The sample
      *  data has always survived a power cycle, sitting in flash; what it said
      *  about itself did not, so a perfectly good kit looked empty after a
@@ -325,6 +331,7 @@ int main(void)
     puts("         'P' pause  'p' resume  '<' '>' previous and next");
     puts("  speech 'v' cycle the &ED/&EC allophone timing");
     puts("         'l' print every DECtalk line the card builds");
+    puts("  disc   'F' what the FDC has been sent (writes only so far)");
     puts("  other  'f' profile the main loop -- worst pass, and where it went");
     puts("         'n' ROM slots  'T' clock  'ROM' upload a ROM  'BL' bootsel");
     puts("         'M' probe the PSRAM -- CPC off, it leaves the bus");
@@ -378,6 +385,7 @@ int main(void)
             }
             if (c == 'a') audio_mix_probe();
             if (c == 'f') pf_arm(200000u);
+            if (c == 'F') fdc_report();
             if (c == 'h') cpc_bus_ald_test();
             if (c == 'k') drum_kit_build();
             if (c == 't') drum_kit_play(0);

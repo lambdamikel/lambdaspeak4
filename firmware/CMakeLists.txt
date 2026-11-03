@@ -45,6 +45,9 @@ add_executable(lambdaspeak4
     ${LS4}/src/audio_mix.c
     ${LS4}/src/psg.c
     ${LS4}/src/playcity.c
+    ${LS4}/src/upd765.c
+    ${LS4}/src/dsk.c
+    ${LS4}/src/fdc.c
     ${LS4}/src/sp0256_speak.c
     ${LS4}/src/sp0256_rom.cpp
     ${LS4}/src/ls4_proto.c

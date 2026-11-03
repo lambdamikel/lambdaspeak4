@@ -147,7 +147,14 @@ polling loop forever.
     amsdos-save.txt     11672 lines,  224 cmd/result, 11264 data -- match
     parados-save.txt    11674 lines,  227 cmd/result, 11264 data -- match
 
-    53690 comparisons, 0 failures -- every byte agreed
+    53698 comparisons, 0 failures -- every byte agreed
+
+**The image is part of the fixture**, which is why `emu/traces/fixture.dsk`
+exists and is never rebuilt: a trace records what the real part returned from
+the disk that was in the drive. Pointing the test at the live
+`disk/lambdaspeak-ai.dsk` worked until the demo disk was next rebuilt, and
+then reported 824 data-byte failures that looked like a broken controller.
+The test checks the image's sum and says which it is.
 
 Both write traces replay against a **pristine** copy of the demo disc, which
 is a result in itself: the emulation performs the same writes, in the same

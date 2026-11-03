@@ -53,6 +53,30 @@ static uint8_t *slurp(const char *p, uint32_t *len)
     fclose(f); *len = (uint32_t)n; return b;
 }
 
+/*  THE IMAGE IS PART OF THE FIXTURE, and that is easy to forget.
+ *
+ *  A trace records what the real controller returned from the disc that was
+ *  in the drive, so the sector payloads only replay against that exact
+ *  image. The traces used to be pointed at `disk/lambdaspeak-ai.dsk`, on the
+ *  reasoning that they were taken from it and nothing needed committing --
+ *  but the demo disk is rebuilt whenever a .BAS changes, and on 2026-11-03
+ *  two comment lines in PCSPO.BAS moved every file after it. The test then
+ *  reported 824 data-byte failures, which reads as a broken controller and
+ *  is nothing of the kind.
+ *
+ *  So `emu/traces/fixture.dsk` is the disk as it was when the traces were
+ *  captured, committed and never rebuilt, and this checks for it. A sum
+ *  rather than a hash because it only has to catch a different disk, not
+ *  resist one.  */
+#define FIXTURE_SUM 0x0137A87Du
+
+static uint32_t sum32(const uint8_t *b, uint32_t n)
+{
+    uint32_t s = 0, i;
+    for (i = 0; i < n; i++) s += b[i];
+    return s;
+}
+
 static int replay(const char *imgpath, const char *tracepath, int same_image)
 {
     dsk_t    d;
@@ -66,6 +90,13 @@ static int replay(const char *imgpath, const char *tracepath, int same_image)
 
     if (!img) { printf("  cannot read %s\n", imgpath); return 1; }
     if (dsk_open(&d, img, len) != DSK_OK) { printf("  bad image\n"); free(img); return 1; }
+    if (sum32(img, len) != FIXTURE_SUM) {
+        printf("  %s is not the image these traces were taken from\n"
+               "  (sum %08X, expected %08X) -- the sector payloads cannot\n"
+               "  match, and the failures below are the DISK differing, not\n"
+               "  the controller. Use emu/traces/fixture.dsk.\n",
+               imgpath, sum32(img, len), FIXTURE_SUM);
+    }
     upd765_reset(&u, &d, 1);
 
     f = fopen(tracepath, "r");

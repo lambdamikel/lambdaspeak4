@@ -16,12 +16,29 @@ separate command and result bytes from the 512-byte sector payloads.
 | `amsdos-save.txt` | `CAT`, a BASIC line, then `SAVE"ZZ`, cpc6128, AMSDOS |
 | `parados-save.txt` | the same, cpc464 + DDI-1 with PARADOS V1.1 at ROM 7 |
 
-All three were taken against `disk/lambdaspeak-ai.dsk`, and all three replay
-against a **pristine** copy of it -- including the two that write, because
-the emulation performs the same writes in the same order as the real
-controller did. That is why no extra fixture is committed.
+All three were taken against the demo disk, and all three replay against a
+**pristine** copy of it -- including the two that write, because the emulation
+performs the same writes in the same order as the real controller did.
 
-Recapture with `emu/fdctrace.lua`; replay with `sp0256/host/upd765_test`.
+**`fixture.dsk` is that disk, pinned.** It is the image as it was when the
+traces were captured, and it is never rebuilt. This file used to not exist,
+on the reasoning that the traces came from `disk/lambdaspeak-ai.dsk` and
+nothing needed committing -- but that disk is rebuilt whenever a `.BAS`
+changes, and on 2026-11-03 two comment lines added to `PCSPO.BAS` moved every
+file after it on the disk. `upd765_test` then reported **824 data-byte
+failures**, which reads exactly like a broken controller and was nothing of
+the kind. A trace records what the real part returned from the disk in the
+drive, so the disk is part of the fixture. The test now checks its sum and
+says so.
+
+Replay all three:
+
+    sp0256/host/upd765_test \
+        emu/traces/fixture.dsk emu/traces/amsdos-cat-run.txt \
+        emu/traces/fixture.dsk emu/traces/amsdos-save.txt \
+        emu/traces/fixture.dsk emu/traces/parados-save.txt
+
+Recapture with `emu/fdctrace.lua`.
 
 ## The PlayCity trace
 

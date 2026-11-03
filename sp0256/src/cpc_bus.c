@@ -24,6 +24,7 @@
 #include "hardware/sync.h"
 #include "audio_mix.h"
 #include "playcity.h"
+#include "fdc.h"
 #include "hardware/dma.h"
 #include "sp0256_speak.h"
 
@@ -540,8 +541,14 @@ static void __isr __not_in_flash_func(cpc_write_isr)(void)
          *  in `ports[]` because nothing reads them -- every PlayCity
          *  register is write-only -- so there is no read state machine to
          *  list them, and the filter below would drop every one. */
+        /*  And the disc controller's two write ports, for the same
+         *  reason: &FB7F and &FA7E are not in `ports[]` either, because the
+         *  read half of the controller is not on the bus yet. This filter is
+         *  the second place a new device must be listed, and the first one
+         *  anybody forgets. */
         bool wanted = ((addr >> 8) == 0xFFu)         /* &FFxx: Amdrum */
-                   || playcity_is_port((uint16_t)addr);
+                   || playcity_is_port((uint16_t)addr)
+                   || fdc_is_write_port((uint16_t)addr);
         for (uint i = 0; i < N_PORTS && !wanted; i++)
             if (addr == ports[i]) wanted = true;
         if (!wanted) { wq_foreign++; continue; }
@@ -892,12 +899,26 @@ void cpc_bus_poll(void)
             continue;
         }
 
+        /*  &F8FF is the CPC's generic peripheral reset and AMSDOS writes it
+         *  once at boot. MORE THAN ONE device answers it, so it must not be
+         *  dispatched like an address that belongs to somebody: the
+         *  controller is reset here and the write then falls through to
+         *  PlayCity, which resets its chips and claims it. */
+        if (addr == 0xF8FFu) fdc_bus_reset();
+
         /*  PlayCity: six more AY channels on &F8xx/&F9xx. Every one of its
          *  ports is write-only, so it needs nothing from the read path and
          *  no PIO state machine -- it rides on this watcher, which already
          *  catches every I/O write with its full address. Returns 0 for an
          *  address that is not its own, so nothing else is disturbed. */
         if (playcity_bus_write(addr, data)) { write_count++; continue; }
+
+        /*  The disc controller, write half. Command and parameter bytes to
+         *  &FB7F and the motor at &FA7E, straight into upd765.c. It answers
+         *  no reads yet, so the CPC sees nothing change -- this records the
+         *  command stream so it can be checked against the MAME captures
+         *  before anything starts driving the bus. */
+        if (fdc_bus_write(addr, data)) { write_count++; continue; }
 
         /* The upper-ROM select never reaches here any more -- cpc_write_isr
            acts on it the moment the PIO catches it, because the CPC reads

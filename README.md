@@ -283,7 +283,7 @@ sp0256/host/psg_test           # the PlayCity sound chip, by rendering and
                                #   measuring against the CPC's note table
 sp0256/host/playcity_test      # its port decode, driven as Arkos drives it
 sp0256/host/dsk_test --sweep ~/Downloads   # .dsk/.edsk reading, on real images
-sp0256/host/upd765_test disk/lambdaspeak-ai.dsk emu/traces/amsdos-cat-run.txt
+sp0256/host/upd765_test emu/traces/fixture.dsk emu/traces/amsdos-cat-run.txt
                                # the disc controller, replaying captures of a
                                #   real one, comparing every byte and the MSR
 
