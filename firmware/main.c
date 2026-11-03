@@ -385,10 +385,19 @@ int main(void)
              *  loop that also services the CPC bus, so one stray 'D' would
              *  start a transfer waiting for data nobody is sending.
              *
-             *  Unlike 'ROM' this writes no flash -- PSRAM is memory -- so it
-             *  parks no core and needs no quiet bus. It can be done with the
-             *  CPC running, which is the point: swapping discs should not
-             *  mean taking the machine down.  */
+             *  Unlike 'ROM' this writes no flash -- PSRAM is memory -- so
+             *  it parks no core. But "so it can be done with the CPC
+             *  running" was wrong as first written, and audibly so: the
+             *  194,816-byte loop sits INSIDE this console block, so for the
+             *  several seconds it runs, the loop below it does not. No
+             *  cpc_bus_poll, no audio refill, no greet_tick -- the bus
+             *  unserviced and the announcement frozen mid-word.
+             *
+             *  So the transfer services them itself, once per byte. That is
+             *  affordable by a wide margin: at 115200 baud a byte arrives
+             *  every 87 us and cpc_bus_poll costs about 5, so this polls the
+             *  bus MORE often during an upload than the main loop does
+             *  normally.  */
             if (c == 'D') {
                 const bool armed = (getchar_timeout_us(1000000) == 'S')
                                 && (getchar_timeout_us(1000000) == 'K');
@@ -423,6 +432,11 @@ int main(void)
                             break;
                         }
                         buf[off] = (uint8_t)v;
+                        /*  The loop below is not running while we are in
+                         *  here, so do its work. */
+                        cpc_bus_poll();
+                        greet_tick();
+                        if (audio_mix_needs_fill()) audio_mix_fill();
                     }
                 }
                 if (ok) {

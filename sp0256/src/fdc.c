@@ -7,7 +7,9 @@
 #ifdef PICO_ON_DEVICE
 #include "pico.h"
 #include "hardware/psram.h"
+#include "hardware/xip_cache.h"
 #else
+#define xip_cache_clean_all()
 #define __uninitialized_psram(g)
 static int  psram_is_available(void) { return 1; }
 #endif
@@ -45,6 +47,9 @@ static img_store_t __uninitialized_psram("dsk") store;
 
 static uint8_t  img_live;                   /* a disc is in the drive      */
 static uint8_t  img_recovered;              /* ...and it predates this boot */
+
+/*  What the store looked like at boot, kept for the report. */
+static uint32_t found_magic, found_len, found_sum, found_calc;
 
 static uint32_t sum32(const uint8_t *b, uint32_t n)
 {
@@ -119,9 +124,16 @@ void fdc_init(void)
      *  a sum as well. Cheap -- a 190 KB sum off memory-mapped PSRAM is well
      *  under a millisecond, once, at start-up. */
     if (!psram_is_available()) return;
+    /*  Keep what was found, so fdc_report() can say WHY a recovery failed.
+     *  "empty" on its own cannot distinguish a cold start from a store that
+     *  was there and got scrambled, and those want different answers. */
+    found_magic = store.hdr.magic;
+    found_len   = store.hdr.len;
     if (store.hdr.magic != DSK_MAGIC) return;
     if (store.hdr.len == 0u || store.hdr.len > DSK_CAP) return;
-    if (sum32(store.data, store.hdr.len) != store.hdr.sum) return;
+    found_sum  = store.hdr.sum;
+    found_calc = sum32(store.data, store.hdr.len);
+    if (found_calc != found_sum) return;
     if (attach(store.hdr.len)) img_recovered = 1;
 }
 
@@ -147,6 +159,23 @@ int fdc_image_commit(uint32_t len)
     store.hdr.len   = len;
     store.hdr.sum   = sum32(store.data, len);
     store.hdr.magic = DSK_MAGIC;            /* last: it is the valid flag */
+
+    /*  AND THEN PUSH IT TO THE CHIP, or none of the above outlives a reset.
+     *
+     *  PSRAM is reached through the XIP cache, which is write-back: a store
+     *  lands in a cache line and reaches the part only when that line is
+     *  evicted. A reset discards the cache, so a header written and never
+     *  evicted simply did not happen.
+     *
+     *  This was measured, not assumed. The first version wrote the header and
+     *  nothing else, and after a reflash the store read back `magic 00000000,
+     *  len 194816` -- the length right and the magic zero, both written by
+     *  this function two lines apart. The length was the value the DATA
+     *  writes had already flushed through; the magic was the later store,
+     *  still sitting dirty when the board rebooted. Which is also why it
+     *  failed SAFELY: the magic is written last precisely so that a
+     *  half-committed header is not mistaken for a disc.  */
+    xip_cache_clean_all();
     return 1;
 }
 
@@ -227,6 +256,11 @@ void fdc_report(void)
     printf("phase              : %s   msr would be %02x\n",
            phase[the_fdc.phase], upd765_msr(&the_fdc));
     printf("disc in the drive  : %s\n", fdc_image_status());
+    printf("store at boot      : magic %08x (want %08x), len %u",
+           (unsigned)found_magic, (unsigned)DSK_MAGIC, (unsigned)found_len);
+    if (found_calc || found_sum)
+        printf(", sum %08x vs %08x", (unsigned)found_calc, (unsigned)found_sum);
+    puts("");
 
     /*  Zero writes is the one result worth calling out, because it is the
      *  PlayCity fault's signature and it looks identical to a machine that
