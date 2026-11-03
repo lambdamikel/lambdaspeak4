@@ -928,22 +928,20 @@ void cpc_bus_fdc_msr(uint8_t msr)
     ever = 1;
 }
 
-/*  Keep the data register's FIFO stocked with the next bytes the controller
- *  would hand over.
+/*  Put the one byte the controller has ready in front of the data responder.
  *
- *  A FIFO is a LOOKAHEAD here, not a cache, and that distinction is what
- *  makes four deep correct rather than a bug: the data register serves
- *  successive bytes of a result or a sector, so queueing the next four in
- *  order is exactly what the CPC is about to ask for. It buys roughly 40 us
- *  of slack against a reader that polls the status between bytes, where one
- *  byte at a time would leave the FIFO empty the moment a pass ran long --
- *  and an empty FIFO serves the port address instead, which here would be
- *  &7F in the middle of a sector.
+ *  ONE, although the FIFO is four deep, and the loop below stops after one
+ *  because fdc_data_ready() goes false as soon as a byte is staged. Filling
+ *  it four deep was tried first and hung the CPC: queueing a byte means
+ *  advancing the controller, the Main Status Register comes out of the same
+ *  state, and so the status announced "command finished" while the result
+ *  bytes sat unread. fdc.c has the measurement -- 1,467,412 status polls and
+ *  zero reads of the data register.
  *
- *  The trade is that the controller is advanced before the CPC has taken the
- *  bytes. For a sector read that is safe, because a CPC that asks for a
- *  sector reads all 512; it is wrong only if a transfer is abandoned
- *  part-way, which is why the count is reported and not hidden. */
+ *  What makes one byte enough is a ratio measured long before this code
+ *  existed: a CPC polls the status about thirty times per data byte, 63,851
+ *  against 2,085 in a single CAT. Each of those polls is a pass of the main
+ *  loop in which the next byte can be staged. */
 /*  Reads the lent machines completed, and how many of those were served
  *  from an empty FIFO.
  *
@@ -976,6 +974,12 @@ static void fdc_drain_reads(void)
             if (sv > 0xFFu) fdc_rd_starved[j]++;
         }
     }
+}
+
+unsigned cpc_bus_fdc_data_level(void)
+{
+    if (!lent) return 0;
+    return pio_sm_get_tx_fifo_level(pio, SM_READ0 + LENT_DATA);
 }
 
 void cpc_bus_fdc_fill_data(void)

@@ -78,6 +78,55 @@ static uint32_t  n_data, n_motor, n_cmd, n_reset, n_read;
 static uint32_t  n_served;              /* bytes queued for the data port */
 static uint8_t   reads_on;
 
+/*  The one byte staged for the data responder, and the status that belongs
+ *  with it. Declared here rather than beside the functions that use them
+ *  because fdc_reads() has to clear them and comes first. The long version of
+ *  why they exist is above fdc_data_ready(). */
+static uint8_t   staged_msr;            /* status for the oldest unread */
+static uint8_t   staged;                /* how many staged and unread   */
+static uint32_t  seen_data_reads;
+
+/*  The last command that reached a result phase, with its parameters and the
+ *  bytes it answered with.
+ *
+ *  Every abnormal termination in upd765.c returns SEVEN bytes -- ST0 ST1 ST2
+ *  C H R N -- and so does a successful single-sector read, whose End of
+ *  Cylinder status is an abnormal termination by definition. So a count of
+ *  result bytes cannot tell a working transfer from a refused one, but ST0's
+ *  top bits and ST1 say exactly which it was. Guessing from the counts went
+ *  round in circles; this does not. */
+static uint8_t   last_cmd[9], last_ncmd, last_res[7], last_nres, last_pcn;
+static int       prev_phase = -1;
+
+/*  Every DISTINCT status value we have published, in order, with how many
+ *  passes each one lasted.
+ *
+ *  Three guesses about why Parados stops after SENSE INT have now been wrong,
+ *  and the reason is that "PUBLISHED 80" is only the value at the moment the
+ *  report runs. What the CPC acts on is the SEQUENCE. A machine waiting for
+ *  a status that went past in one pass, or that never appeared at all, looks
+ *  identical in a snapshot. */
+#define MSRLOG_N 24
+static uint8_t   msrlog[MSRLOG_N];
+static uint32_t  msrlog_passes[MSRLOG_N];
+static uint8_t   msrlog_n;
+static int       msrlog_last = -1;
+
+static void msrlog_put(uint8_t v)
+{
+    if (msrlog_last == (int)v) {
+        if (msrlog_n) msrlog_passes[msrlog_n - 1]++;
+        return;
+    }
+    msrlog_last = (int)v;
+    if (msrlog_n < MSRLOG_N) {
+        msrlog[msrlog_n] = v;
+        msrlog_passes[msrlog_n] = 1;
+        msrlog_n++;
+    }
+}
+static uint8_t   published_msr(void);
+
 /*  The last few commands, by opcode, for the report. A ring rather than a
  *  single value: AMSDOS issues SPECIFY, RECALIBRATE, SENSE INT, SEEK and
  *  READ ID in a burst at boot, and seeing the sequence is the whole point --
@@ -197,13 +246,42 @@ void fdc_bus_reset(void)
 {
     if (!enabled) return;
     n_reset++;
-    upd765_reset(&the_fdc, NULL, 0);
+    /*  **The disc stays in the drive.** &F8FF resets the CONTROLLER; it does
+     *  not eject a floppy, and a real machine does not lose its disk because
+     *  something wrote the peripheral reset port.
+     *
+     *  Passing NULL here is what made the first working CAT say "disc
+     *  missing" with an image sitting in PSRAM. Parados writes &F8FF once
+     *  during its boot, so the drive was emptied before it ever asked --
+     *  and then READ ID answered IC|NR, Not Ready, exactly as
+     *  docs/disc-emulation.md says an empty drive should. Every byte was
+     *  right; the question was wrong.  */
+    upd765_reset(&the_fdc, img_live ? &the_disc : NULL, img_live ? 1 : 0);
+    staged = 0;
 }
 
 void fdc_bus_read_seen(uint16_t addr)
 {
     if (!enabled || addr != FDC_DATA) return;
     n_read++;
+
+    /*  **ONLY WHEN SOMEBODY ELSE ANSWERED.** These two paths are mutually
+     *  exclusive and the hardware made that plain. This one exists because a
+     *  real controller was serving the disk and our copy had to follow along;
+     *  it advances the phase on a read it did not answer. Once we answer them
+     *  ourselves, fdc_next_byte() does the advancing, and doing it here as
+     *  well advances TWICE per read.
+     *
+     *  The second CAT said exactly that: one byte queued, four reads of the
+     *  data register, three of them starved, and the controller at UPD_IDLE.
+     *  SENSE INT returns two result bytes -- we staged the first, the CPC
+     *  took it, and the watcher then retired the second into nowhere, which
+     *  left the controller finished while Parados was still waiting for it.
+     *
+     *  The count is still kept, because "the CPC read our data register this
+     *  many times" is worth knowing either way. */
+    if (reads_on) return;
+
     /*  The byte is discarded: somebody else answered this read and we cannot
      *  see what they said. Calling through upd765_read() is the point --
      *  it advances the phase, steps the sector pointer and retires a result
@@ -249,12 +327,46 @@ void fdc_reads(int on)
     const uint8_t want = (uint8_t)(on ? 1 : 0);
     if (want == reads_on) return;
     reads_on = want;
+    staged = 0;
     cpc_bus_fdc_lend(want);
-    if (want) { cpc_bus_fdc_msr(upd765_msr(&the_fdc)); cpc_bus_fdc_fill_data(); }
+    cpc_bus_fdc_counts(0, 0, &seen_data_reads, 0);
+    if (want) { cpc_bus_fdc_fill_data(); cpc_bus_fdc_msr(published_msr()); }
 }
 
 int fdc_reads_on(void) { return reads_on; }
 
+/*  Stage bytes ahead, and publish the status that belongs with the oldest
+ *  one still unread. Two faults, in order, got this here.
+ *
+ *  **Filling the FIFO naively hung the CPC.** The Main Status Register and
+ *  the data stream come out of the same state: queueing a byte means calling
+ *  upd765_read(), which advances the phase. Staging SENSE INT's two result
+ *  bytes took the controller to UPD_IDLE, so the status said 80, "ready for a
+ *  command", while the two bytes sat unread. Parados waited for DIO to say "I
+ *  have something for you" and the status had already claimed the command was
+ *  over -- 1,467,412 status polls and ZERO reads of the data register.
+ *
+ *  **Then staging exactly ONE byte starved.** The justification was a
+ *  measured ratio -- a CPC polls the status about thirty times per data byte,
+ *  63,851 against 2,085 in a CAT -- so one pass of the main loop per byte
+ *  looked like thirty chances where one was needed. That ratio is for SECTOR
+ *  DATA. Result bytes are read in a tight seven-byte loop, and after each one
+ *  a whole pass is needed to notice the read and stage the next. READ ID
+ *  answered correctly (00 00 00 00 00 c1 02, a normal termination) and four
+ *  of thirteen reads were still starved, so Parados read &7F in the middle of
+ *  the seven and never issued READ DATA at all.
+ *
+ *  **What makes staging ahead safe is that the MSR is constant within a
+ *  phase**: D0 for every result byte, F0 for all 512 bytes of a sector. It
+ *  changes only when the phase does. So capture the status once, when the
+ *  first byte is staged, and publish it until every staged byte has been
+ *  taken -- then the CPC is always told the status that goes with the byte it
+ *  is about to read, however far ahead the controller has run. Four deep is
+ *  the FIFO's depth and about 40 us of slack.
+ *
+ *  The trade is that the controller advances before the CPC has taken the
+ *  bytes, so an abandoned transfer loses them. n_served is reported for
+ *  exactly that reason.  */
 /*  The controller has a byte to give only in a phase where it is talking.
  *  UPD_IDLE and UPD_CMD are the controller LISTENING -- it is collecting an
  *  opcode or its parameters, and the Main Status Register says so with RQM
@@ -272,19 +384,94 @@ int fdc_data_ready(void)
 
 uint8_t fdc_next_byte(void)
 {
+    /*  Capture the status for the OLDEST unread byte only. Before the read,
+     *  because the read is what advances the phase. */
+    if (!staged) staged_msr = upd765_msr(&the_fdc);
+    if (staged < 0xFFu) staged++;
     n_served++;
     return upd765_read(&the_fdc);
 }
 
+/*  What the status responder should be handing out: the status that belongs
+ *  with the oldest byte still waiting, the controller's own otherwise. */
+static uint8_t published_msr(void)
+{
+    /*  The FIFO's LEVEL decides, not the staged count.
+     *
+     *  Those differ for one pass after the CPC drains the FIFO, before the
+     *  release is noticed -- and in that pass the staged status was published
+     *  with RQM gated off, which put a `50` in the log between the last
+     *  result byte and the idle `80`. The real part goes straight from D0 to
+     *  80 there; 50 says "busy, will send, not ready" about a command that
+     *  has finished. One pass of a state the hardware never shows.
+     *
+     *  Asking the FIFO instead is both simpler and truthful: if a byte is
+     *  really waiting, publish the status that belongs with it; if not, the
+     *  controller's own status is the honest answer.  */
+    const unsigned level = cpc_bus_fdc_data_level();
+    uint8_t msr = level ? staged_msr : upd765_msr(&the_fdc);
+
+    /*  **RQM is the FIFO's to claim, not the controller's.**
+     *
+     *  The bit means "a byte is in the data register, come and get it". While
+     *  the controller is GIVING (DIO set), the byte is in the responder's
+     *  FIFO -- so if that is empty, RQM must be clear however far ahead the
+     *  controller has run.
+     *
+     *  Leaving it set is what survived two attempts at this. With one byte
+     *  staged, and then with four, the window between the CPC draining the
+     *  FIFO and the next pass noticing still advertised a byte that was not
+     *  there: Parados read 11 times for 9 bytes, got &7F twice inside READ
+     *  ID's CHRN, and concluded the disk had IBM sector numbering.
+     *
+     *  Clearing it is also the right failure: a CPC that polls and sees "not
+     *  ready" simply polls again, which is exactly what it does between bytes
+     *  on real hardware.
+     *
+     *  Only on the giving side. An idle controller reports 80 -- RQM set, DIO
+     *  clear -- meaning "ready to accept a command", and that has nothing to
+     *  do with this FIFO. */
+    if ((msr & MSR_DIO) && level == 0)
+        msr = (uint8_t)(msr & ~MSR_RQM);
+    return msr;
+}
+
 void fdc_tick(void)
 {
+    uint32_t dr;
     if (!reads_on) return;
-    /*  Order matters. The status is what a CPC polls before it reads, so a
-     *  stale MSR is what makes it read at the wrong moment; stocking the data
-     *  first means the byte is already there when the new status says it is
-     *  ready. */
+
+    /*  Has the staged byte been taken? The responder pushes an event for
+     *  every read it completes, and the bus layer counts them. */
+    cpc_bus_fdc_counts(0, 0, &dr, 0);
+    if (dr != seen_data_reads) {
+        const uint32_t took = dr - seen_data_reads;
+        seen_data_reads = dr;
+        staged = (uint8_t)(took >= staged ? 0 : staged - took);
+    }
+
+    /*  A command has just answered: keep what it said. */
+    if ((int)the_fdc.phase != prev_phase) {
+        if (the_fdc.phase == UPD_RESULT) {
+            unsigned i;
+            last_ncmd = the_fdc.ncmd; last_nres = the_fdc.nres;
+            last_pcn  = the_fdc.pcn;
+            for (i = 0; i < sizeof last_cmd && i < the_fdc.ncmd; i++)
+                last_cmd[i] = the_fdc.cmd[i];
+            for (i = 0; i < sizeof last_res && i < the_fdc.nres; i++)
+                last_res[i] = the_fdc.res[i];
+        }
+        prev_phase = (int)the_fdc.phase;
+    }
+
+    /*  Order matters. The status is what a CPC polls before it reads, so the
+     *  byte must be in place before the status announces it. */
     cpc_bus_fdc_fill_data();
-    cpc_bus_fdc_msr(upd765_msr(&the_fdc));
+    {
+        const uint8_t m = published_msr();
+        msrlog_put(m);
+        cpc_bus_fdc_msr(m);
+    }
 }
 
 void fdc_report(void)
@@ -316,8 +503,15 @@ void fdc_report(void)
     printf("writes to &FA7E    : %u   motor now: %s\n",
            (unsigned)n_motor, the_fdc.motor ? "on" : "off");
     printf("peripheral resets  : %u\n", (unsigned)n_reset);
-    printf("phase              : %s   msr would be %02x\n",
-           phase[the_fdc.phase], upd765_msr(&the_fdc));
+    /*  BOTH, because they can differ and only one of them is what the CPC
+     *  sees. The controller's own MSR is what upd765.c thinks; the published
+     *  one is what the status responder is handing out, after the staging
+     *  substitution and the RQM gate. A hang where these disagree is a
+     *  different fault from one where they do not. */
+    printf("phase              : %s   controller msr %02x, PUBLISHED %02x\n",
+           phase[the_fdc.phase], upd765_msr(&the_fdc), published_msr());
+    printf("staged / in fifo   : %u / %u   staged msr %02x\n",
+           (unsigned)staged, cpc_bus_fdc_data_level(), (unsigned)staged_msr);
     printf("disc in the drive  : %s\n", fdc_image_status());
     printf("store at boot      : magic %08x (want %08x), len %u",
            (unsigned)found_magic, (unsigned)DSK_MAGIC, (unsigned)found_len);
@@ -335,6 +529,34 @@ void fdc_report(void)
         return;
     }
 
+    if (last_nres) {
+        unsigned i;
+        printf("last result        : cmd");
+        for (i = 0; i < last_ncmd; i++) printf(" %02x", last_cmd[i]);
+        printf("  ->");
+        for (i = 0; i < last_nres; i++) printf(" %02x", last_res[i]);
+        printf("   (pcn %u)\n", (unsigned)last_pcn);
+        /*  Name it, because ST0 and ST1 are the whole answer and nobody
+         *  remembers the bits. */
+        if (last_nres == 7) {
+            const uint8_t st0 = last_res[0], st1 = last_res[1], st2 = last_res[2];
+            printf("                   : %s%s%s%s%s\n",
+                   (st0 & 0x08u) ? "NOT READY " : "",
+                   (st1 & 0x04u) ? "No Data (id not on the track) " : "",
+                   (st1 & 0x01u) ? "Missing Address Mark " : "",
+                   (st1 & 0x80u) ? "End of Cylinder -- a NORMAL single-sector read " : "",
+                   (st2 & 0x10u) ? "Wrong Cylinder " : "");
+        }
+    }
+    if (msrlog_n) {
+        unsigned i;
+        printf("status we published, in order (value x passes):\n ");
+        for (i = 0; i < msrlog_n; i++) {
+            printf(" %02x x%u", msrlog[i], (unsigned)msrlog_passes[i]);
+            if ((i + 1) % 6 == 0 && i + 1 < msrlog_n) printf("\n ");
+        }
+        puts(msrlog_n == MSRLOG_N ? "   (log full)" : "");
+    }
     printf("commands, oldest first (%u):\n ", (unsigned)seen_n);
     for (unsigned i = 0; i < seen_n; i++) {
         const unsigned k = (seen_at + SEEN_N - seen_n + i) % SEEN_N;

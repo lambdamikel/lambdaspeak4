@@ -61,4 +61,9 @@ void cpc_bus_fdc_fill_data(void);
 void cpc_bus_fdc_counts(uint32_t *msr_reads, uint32_t *msr_starved,
                         uint32_t *data_reads, uint32_t *data_starved);
 
+/*  How many bytes are actually sitting in front of the data responder. This
+ *  is the ground truth for RQM -- the bit means "a byte is in the register,
+ *  come and get it", and nothing else is entitled to claim it. */
+unsigned cpc_bus_fdc_data_level(void);
+
 #endif
