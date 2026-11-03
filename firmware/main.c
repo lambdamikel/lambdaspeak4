@@ -321,7 +321,7 @@ int main(void)
     puts("         'P' pause  'p' resume  '<' '>' previous and next");
     puts("  speech 'v' cycle the &ED/&EC allophone timing");
     puts("         'l' print every DECtalk line the card builds");
-    puts("  disc   'F' what the FDC has been sent (writes only so far)");
+    puts("  disc   'F' what the FDC has been sent   'GO' answer its reads");
     puts("         'DSK' upload a .dsk into PSRAM   'M' PSRAM fitted");
     puts("  other  'f' profile the main loop -- worst pass, and where it went");
     puts("         'n' ROM slots  'T' clock  'ROM' upload a ROM  'BL' bootsel");
@@ -377,6 +377,23 @@ int main(void)
             if (c == 'a') audio_mix_probe();
             if (c == 'f') pf_arm(200000u);
             if (c == 'F') fdc_report();
+
+            /*  Answer the disc controller's reads -- spelled out, because it
+             *  is the one switch on this card that can put two devices on the
+             *  data bus at once. With a DDI-1 fitted, &FB7E and &FB7F belong
+             *  to it, and both cards would drive D0-D7 on the same cycle. */
+            if (c == 'G') {
+                const bool armed = (getchar_timeout_us(1000000) == 'O');
+                if (!armed) {
+                    puts("fdc: 'GO' to answer reads -- and take the real disc "
+                         "interface out FIRST, or two cards drive the bus");
+                } else {
+                    fdc_reads(!fdc_reads_on());
+                    printf("fdc: answering reads %s\n",
+                           fdc_reads_on() ? "ON -- the mirror and DK ports are "
+                                            "on loan" : "off");
+                }
+            }
 
             /*  A .dsk into PSRAM.  DSK<4-byte little-endian length><bytes>
              *
@@ -686,6 +703,7 @@ int main(void)
         }
         PF_STAGE(PF_CONSOLE);
         cpc_bus_poll();
+        fdc_tick();             /* the disc controller's status and data */
         PF_STAGE(PF_BUS);
         ls4_serial_poll();      /* MIDI and MP3 bytes out, without blocking */
         cpc_bus_act_tick();     /* D4/D5 on GP45: blips on any matched cycle */

@@ -83,6 +83,30 @@ int  fdc_image_commit(uint32_t len);
  *  this session or survived a reflash. */
 const char *fdc_image_status(void);
 
+/*  ---- answering reads ------------------------------------------------
+ *
+ *  Off by default, and that default is not timidity: &FB7E and &FB7F are the
+ *  real disc interface's ports. With a DDI-1 fitted, two cards would drive
+ *  D0-D7 on the same read cycle, through nothing but the 100 ohm series
+ *  resistors. So this is switched on deliberately, once the interface is out.
+ *
+ *  Turning it on borrows two read responders from the speech path -- see
+ *  cpc_bus_fdc_lend() -- so the SSA-1 mirror at &FAEE and the DK'tronics port
+ *  at &FBFE stop answering while a disc is being served. */
+void fdc_reads(int on);
+int  fdc_reads_on(void);
+
+/*  Is there a byte for the data register, and what is it? The bus layer's
+ *  lookahead asks these to keep the responder's FIFO stocked. Separate
+ *  because "nothing to hand over" is a normal answer -- in a command phase
+ *  the controller is listening, not talking. */
+int     fdc_data_ready(void);
+uint8_t fdc_next_byte(void);
+
+/*  Called once a pass: keeps the status responder current and the data
+ *  responder stocked. */
+void fdc_tick(void);
+
 /*  Offer an I/O write. Non-zero if the address was ours, so the bus dispatch
  *  can stop looking -- the same contract as playcity_bus_write(). */
 int  fdc_bus_write(uint16_t addr, uint8_t data);

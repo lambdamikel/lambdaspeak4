@@ -329,6 +329,23 @@ static void __isr romen_isr(void)
  *
  *  So everything that is not those three writes -- the other ports, the
  *  trace, the statistics -- happens afterwards, in prime_rest().  */
+/*  Which read machines the disc controller has borrowed.
+ *
+ *  Indices into ports[], not state-machine numbers, because every loop that
+ *  primes the speech status walks ports[] -- and those loops must skip a lent
+ *  machine or they will overwrite the Main Status Register with an SSA-1
+ *  status byte. That is the whole reason this is a mask and not a bool. */
+#define LENT_MSR   1u                   /* ports[1], &FAEE -> &FB7E */
+#define LENT_DATA  2u                   /* ports[2], &FBFE -> &FB7F */
+static volatile uint8_t lent;           /* bit k set: ports[k] is on loan */
+
+/*  Where cpc_io_read was loaded, kept because repoint() has to send a
+ *  stopped machine back to the program's first instruction and the SDK has
+ *  no accessor for a state machine's load offset. */
+static uint read_prog_off;
+
+static inline int is_lent(uint k) { return (lent >> k) & 1u; }
+
 static void __not_in_flash_func(prime_one)(uint sm, uint8_t byte)
 {
     pio_sm_clear_fifos(pio, sm);
@@ -342,6 +359,7 @@ static void __not_in_flash_func(prime_rest)(uint skip_sm, uint8_t byte)
     for (uint k = 0; k < N_PORTS; k++) {
         const uint sm = SM_READ0 + k;
         if (!(pio->ctrl & (1u << sm))) continue;
+        if (is_lent(k)) continue;       /* the disc controller owns this one */
         if (sm != skip_sm) {
             while (!pio_sm_is_rx_fifo_empty(pio, sm))
                 trc_put('R', (uint16_t)pio_sm_get(pio, sm), (uint8_t)k);
@@ -349,7 +367,8 @@ static void __not_in_flash_func(prime_rest)(uint skip_sm, uint8_t byte)
         }
         while (!pio_sm_is_tx_fifo_full(pio, sm)) pio_sm_put(pio, sm, byte);
     }
-    for (uint k = 0; k < N_PORTS; k++) status_held[k] = byte;
+    for (uint k = 0; k < N_PORTS; k++)
+        if (!is_lent(k)) status_held[k] = byte;
     status_primed = true;
     ald_gen++;
 }
@@ -358,6 +377,7 @@ static void __not_in_flash_func(prime_reads)(uint8_t byte)
 {
     for (uint k = 0; k < N_PORTS; k++) {
         if (!(pio->ctrl & (1u << (SM_READ0 + k)))) continue;
+        if (is_lent(k)) continue;
         const uint sm = SM_READ0 + k;
         while (!pio_sm_is_rx_fifo_empty(pio, sm)) {
             trc_put('R', (uint16_t)pio_sm_get(pio, sm), (uint8_t)k);
@@ -365,7 +385,8 @@ static void __not_in_flash_func(prime_reads)(uint8_t byte)
         pio_sm_clear_fifos(pio, sm);
         while (!pio_sm_is_tx_fifo_full(pio, sm)) pio_sm_put(pio, sm, byte);
     }
-    for (uint k = 0; k < N_PORTS; k++) status_held[k] = byte;
+    for (uint k = 0; k < N_PORTS; k++)
+        if (!is_lent(k)) status_held[k] = byte;
     status_primed = true;
     ald_gen++;
 }
@@ -636,7 +657,12 @@ void cpc_bus_debug(void)
     }
     for (uint i = 0; i < N_PORTS; i++) {
         uint sm = SM_READ0 + i;
-        printf("read SM %u (port %04x): pc=%u  rx=%u  tx=%u%s\n", sm, ports[i],
+        /*  ports[i] is where this machine STARTED. A lent one answers the
+         *  disc controller now, and a dump that says otherwise is the kind
+         *  of diagnostic that costs an hour. */
+        printf("read SM %u (port %04x%s): pc=%u  rx=%u  tx=%u%s\n", sm,
+               is_lent(i) ? (i == LENT_MSR ? FDC_MSR : FDC_DATA) : ports[i],
+               is_lent(i) ? " ON LOAN to the FDC" : "",
                pio_sm_get_pc(pio, sm) ,
                pio_sm_get_rx_fifo_level(pio, sm),
                pio_sm_get_tx_fifo_level(pio, sm),
@@ -765,6 +791,7 @@ void cpc_bus_init(void)
 
     uint off_w = pio_add_program(wpio, &cpc_io_write_program);
     uint off_r = pio_add_program(pio, &cpc_io_read_program);
+    read_prog_off = off_r;
 
     /* Write watcher: samples everything from D0 up, jmp_pin on /WR. */
     pio_sm_config cw = cpc_io_write_program_get_default_config(off_w);
@@ -834,6 +861,131 @@ void cpc_bus_init(void)
         pio_sm_set_pins_with_mask(pio, sm, 1u << CPC_DIR_PIN, 1u << CPC_DIR_PIN);
         pio_sm_set_pindirs_with_mask(pio, sm, 1u << CPC_DIR_PIN, 1u << CPC_DIR_PIN);
         pio_sm_set_enabled(pio, sm, true);
+    }
+}
+
+/*  ---- the two responders on loan to the disc controller -------------- */
+
+/*  Point a read machine at a different address.
+ *
+ *  Y holds the address, loaded at init by pio_sm_exec, so this is the same
+ *  three instructions again -- with the machine stopped, because a mid-cycle
+ *  change would have it compare half of one address against half of another,
+ *  and because clearing the FIFOs is the point: whatever is queued belongs to
+ *  the port it is no longer answering for. */
+static void repoint(uint k, uint16_t addr)
+{
+    const uint sm = SM_READ0 + k;
+    pio_sm_set_enabled(pio, sm, false);
+    pio_sm_clear_fifos(pio, sm);
+    pio_sm_put_blocking(pio, sm, addr);
+    pio_sm_exec(pio, sm, pio_encode_pull(false, true));
+    pio_sm_exec(pio, sm, pio_encode_mov(pio_y, pio_osr));
+    /*  Back to the top, or it resumes wherever it was stopped -- possibly
+     *  half way through driving the bus for the old port. */
+    pio_sm_exec(pio, sm, pio_encode_jmp(read_prog_off));
+    pio_sm_set_enabled(pio, sm, true);
+}
+
+void cpc_bus_fdc_lend(int on)
+{
+    if (!!on == !!lent) return;
+    if (on) {
+        lent = (1u << LENT_MSR) | (1u << LENT_DATA);
+        repoint(LENT_MSR,  FDC_MSR);
+        repoint(LENT_DATA, FDC_DATA);
+    } else {
+        repoint(LENT_MSR,  ports[LENT_MSR]);
+        repoint(LENT_DATA, ports[LENT_DATA]);
+        lent = 0;
+        /*  The speech path's own status has to go back in front of them, or
+         *  the first SSA-1 read after the disc is done gets whatever the
+         *  controller last left there. */
+        status_primed = false;
+    }
+}
+
+int cpc_bus_fdc_lent(void) { return lent != 0; }
+
+void cpc_bus_fdc_msr(uint8_t msr)
+{
+    const uint sm = SM_READ0 + LENT_MSR;
+    static uint8_t held = 0xFFu;
+    static uint8_t ever;
+    if (!lent) return;
+    if (ever && msr == held) {
+        /*  Unchanged, so just top up -- the CPC polls this far faster than
+         *  the loop comes round and the FIFO is only four deep. */
+        while (!pio_sm_is_tx_fifo_full(pio, sm)) pio_sm_put(pio, sm, msr);
+        return;
+    }
+    /*  Changed: the queued copies are the OLD value and a CPC that is waiting
+     *  for RQM would see up to four stale answers before the new one. Same
+     *  reason the speech path clears on every write. */
+    pio_sm_clear_fifos(pio, sm);
+    while (!pio_sm_is_tx_fifo_full(pio, sm)) pio_sm_put(pio, sm, msr);
+    held = msr;
+    ever = 1;
+}
+
+/*  Keep the data register's FIFO stocked with the next bytes the controller
+ *  would hand over.
+ *
+ *  A FIFO is a LOOKAHEAD here, not a cache, and that distinction is what
+ *  makes four deep correct rather than a bug: the data register serves
+ *  successive bytes of a result or a sector, so queueing the next four in
+ *  order is exactly what the CPC is about to ask for. It buys roughly 40 us
+ *  of slack against a reader that polls the status between bytes, where one
+ *  byte at a time would leave the FIFO empty the moment a pass ran long --
+ *  and an empty FIFO serves the port address instead, which here would be
+ *  &7F in the middle of a sector.
+ *
+ *  The trade is that the controller is advanced before the CPC has taken the
+ *  bytes. For a sector read that is safe, because a CPC that asks for a
+ *  sector reads all 512; it is wrong only if a transfer is abandoned
+ *  part-way, which is why the count is reported and not hidden. */
+/*  Reads the lent machines completed, and how many of those were served
+ *  from an empty FIFO.
+ *
+ *  The speech path's drains now skip a lent machine, so somebody has to
+ *  collect these or the RX FIFO fills and the events are lost -- and they are
+ *  the most valuable number on this path. A machine that answers from an
+ *  empty TX FIFO serves the low byte of its own port address, which the
+ *  program pushes back, so a pushed value above 0xFF is a starved read. For
+ *  the status port that means the CPC read &7E instead of a status; for the
+ *  data port, &7F in the middle of a sector. */
+static uint32_t fdc_rd[2], fdc_rd_starved[2];
+
+void cpc_bus_fdc_counts(uint32_t *msr_reads, uint32_t *msr_starved,
+                        uint32_t *data_reads, uint32_t *data_starved)
+{
+    if (msr_reads)    *msr_reads    = fdc_rd[0];
+    if (msr_starved)  *msr_starved  = fdc_rd_starved[0];
+    if (data_reads)   *data_reads   = fdc_rd[1];
+    if (data_starved) *data_starved = fdc_rd_starved[1];
+}
+
+static void fdc_drain_reads(void)
+{
+    static const uint which[2] = { LENT_MSR, LENT_DATA };
+    for (unsigned j = 0; j < 2; j++) {
+        const uint sm = SM_READ0 + which[j];
+        while (!pio_sm_is_rx_fifo_empty(pio, sm)) {
+            const uint16_t sv = (uint16_t)pio_sm_get(pio, sm);
+            fdc_rd[j]++;
+            if (sv > 0xFFu) fdc_rd_starved[j]++;
+        }
+    }
+}
+
+void cpc_bus_fdc_fill_data(void)
+{
+    const uint sm = SM_READ0 + LENT_DATA;
+    if (!lent) return;
+    fdc_drain_reads();
+    while (!pio_sm_is_tx_fifo_full(pio, sm)) {
+        if (!fdc_data_ready()) break;   /* nothing to hand over yet */
+        pio_sm_put(pio, sm, fdc_next_byte());
     }
 }
 
@@ -1028,6 +1180,7 @@ void cpc_bus_poll(void)
     const bool midi_mode = ls4_proto_mode() == LS4_MODE_MIDI;
     for (uint i = 0; i < N_PORTS; i++) {
         uint sm = SM_READ0 + i;
+        if (is_lent(i)) continue;   /* on loan to the disc controller */
         while (!pio_sm_is_rx_fifo_empty(pio, sm)) {
             const uint16_t served = (uint16_t)pio_sm_get(pio, sm);
             /* Which port, not just that a read happened: we answer three
@@ -1188,6 +1341,7 @@ void cpc_bus_poll(void)
              *  ever does happen. */
             for (uint i = 0; i < N_PORTS; i++) {
                 uint sm = SM_READ0 + i;
+                if (is_lent(i)) continue;   /* on loan to the disc controller */
                 while (!pio_sm_is_rx_fifo_empty(pio, sm)) {
                     const uint16_t sv = (uint16_t)pio_sm_get(pio, sm);
                     trc_put('R', sv, (uint8_t)i);
@@ -1230,6 +1384,7 @@ void cpc_bus_poll(void)
             dl_dma_stop();
             for (uint i = 0; i < N_PORTS; i++) {
                 uint sm = SM_READ0 + i;
+                if (is_lent(i)) continue;   /* on loan to the disc controller */
                 /* Reads already taken belong to the stream that is going, not
                    to the one arriving, so they are dropped rather than applied
                    -- the same reasoning as the transition drain below. */
@@ -1249,6 +1404,7 @@ void cpc_bus_poll(void)
         const bool hs = ls4_proto_handshake() != 0;
         for (uint i = 0; i < N_PORTS; i++) {
             uint sm = SM_READ0 + i;
+            if (is_lent(i)) continue;   /* on loan to the disc controller */
             uint8_t b;
             if (dl_dma_live && sm == SM_READ0) continue;   /* the DMA owns it */
             /*  A download is a stream of bytes that are already known, so
@@ -1300,6 +1456,7 @@ void cpc_bus_poll(void)
             bool late = false;
             for (uint i = 0; i < N_PORTS; i++) {
                 uint sm = SM_READ0 + i;
+                if (is_lent(i)) continue;   /* on loan to the disc controller */
                 while (!pio_sm_is_rx_fifo_empty(pio, sm)) {
                     const uint16_t sv = (uint16_t)pio_sm_get(pio, sm);
                     trc_put('R', sv, (uint8_t)i);
@@ -1321,6 +1478,7 @@ void cpc_bus_poll(void)
         }
         for (uint i = 0; i < N_PORTS; i++) {
             uint sm = SM_READ0 + i;
+            if (is_lent(i)) continue;   /* on loan to the disc controller */
             while (!pio_sm_is_tx_fifo_full(pio, sm)) pio_sm_put(pio, sm, status[i]);
             status_held[i] = status[i];
         }

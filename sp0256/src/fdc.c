@@ -4,6 +4,7 @@
 #include "fdc.h"
 #include "upd765.h"
 #include "dsk.h"
+#include "cpc_bus.h"
 #ifdef PICO_ON_DEVICE
 #include "pico.h"
 #include "hardware/psram.h"
@@ -74,6 +75,8 @@ static int attach(uint32_t len)
  *  always "did anything reach it at all", and the PlayCity fault is what
  *  taught that the device's own state cannot answer that question. */
 static uint32_t  n_data, n_motor, n_cmd, n_reset, n_read;
+static uint32_t  n_served;              /* bytes queued for the data port */
+static uint8_t   reads_on;
 
 /*  The last few commands, by opcode, for the report. A ring rather than a
  *  single value: AMSDOS issues SPECIFY, RECALIBRATE, SENSE INT, SEEK and
@@ -117,6 +120,7 @@ void fdc_init(void)
     n_data = n_motor = n_cmd = n_reset = n_read = 0;
     seen_n = seen_at = 0;
     img_live = img_recovered = 0;
+    n_served = 0;
 
     /*  An image left in PSRAM by a previous boot. Checked rather than
      *  trusted: PSRAM comes up with whatever was in it, which after a cold
@@ -238,6 +242,51 @@ int fdc_bus_write(uint16_t addr, uint8_t data)
     }
 }
 
+/*  ---- answering reads ---------------------------------------------- */
+
+void fdc_reads(int on)
+{
+    const uint8_t want = (uint8_t)(on ? 1 : 0);
+    if (want == reads_on) return;
+    reads_on = want;
+    cpc_bus_fdc_lend(want);
+    if (want) { cpc_bus_fdc_msr(upd765_msr(&the_fdc)); cpc_bus_fdc_fill_data(); }
+}
+
+int fdc_reads_on(void) { return reads_on; }
+
+/*  The controller has a byte to give only in a phase where it is talking.
+ *  UPD_IDLE and UPD_CMD are the controller LISTENING -- it is collecting an
+ *  opcode or its parameters, and the Main Status Register says so with RQM
+ *  set and DIO clear. Handing a byte over then would be answering a question
+ *  nobody asked, and worse, upd765_read() in those phases has nothing
+ *  meaningful to return. */
+int fdc_data_ready(void)
+{
+    switch (the_fdc.phase) {
+        case UPD_EXEC_READ:
+        case UPD_RESULT:   return 1;
+        default:           return 0;
+    }
+}
+
+uint8_t fdc_next_byte(void)
+{
+    n_served++;
+    return upd765_read(&the_fdc);
+}
+
+void fdc_tick(void)
+{
+    if (!reads_on) return;
+    /*  Order matters. The status is what a CPC polls before it reads, so a
+     *  stale MSR is what makes it read at the wrong moment; stocking the data
+     *  first means the byte is already there when the new status says it is
+     *  ready. */
+    cpc_bus_fdc_fill_data();
+    cpc_bus_fdc_msr(upd765_msr(&the_fdc));
+}
+
 void fdc_report(void)
 {
     static const char *const phase[] = {
@@ -246,6 +295,20 @@ void fdc_report(void)
 
     printf("-- fdc (writes only; reads are not answered yet) --\n");
     printf("emulation          : %s\n", enabled ? "on" : "off");
+    printf("answering reads    : %s%s\n", reads_on ? "YES" : "no",
+           reads_on ? "  (&FAEE and &FBFE are on loan -- no mirror, no DK)"
+                    : "  (the real interface still owns &FB7E/&FB7F)");
+    if (reads_on) {
+        uint32_t mr, ms, dr, ds;
+        cpc_bus_fdc_counts(&mr, &ms, &dr, &ds);
+        printf("bytes we queued    : %u\n", (unsigned)n_served);
+        printf("&FB7E reads served : %u   starved: %u%s\n",
+               (unsigned)mr, (unsigned)ms,
+               ms ? "   <-- the CPC read &7E instead of a status" : "");
+        printf("&FB7F reads served : %u   starved: %u%s\n",
+               (unsigned)dr, (unsigned)ds,
+               ds ? "   <-- the CPC read &7F instead of data" : "");
+    }
     printf("writes to &FB7F    : %u   of which commands: %u\n",
            (unsigned)n_data, (unsigned)n_cmd);
     printf("reads of &FB7F seen: %u   (answered by whoever else is on the "
