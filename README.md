@@ -328,6 +328,7 @@ on a loop that is also servicing the CPC bus.
 | `h` | replay Roland in Space's three-read detection handshake, in all four speech modes, without the CPC |
 | `c` | re-arm the speech-port trace (`d` dumps it) |
 | `a` | audio probe: the mixer's sources and peak levels |
+| `C` | the PlayCity ready sequence — the greeting's sung melody doubled on the chips, with chords and bass. It drives `playcity_bus_write()` directly, so it tests the decode, both chips and the mixer without the CPC |
 | `o` | cycle the SP0256 release tail: sustain-until-next-allophone (what the real chip does), silence, 300 ms, 900 ms |
 | `v` | cycle the `&ED`/`&EC` allophone timing: `PAUSES` (default), `FULL` (native lengths), `NONE` (DECtalk chooses) |
 | `k` | build the five-voice kit into the sample store |

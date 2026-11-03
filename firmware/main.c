@@ -194,6 +194,7 @@ int main(void)
     puts("console -- one key, no Enter. README.md has the full table.");
     puts("  bus    'd' dump   'h' replay the handshake   'c' re-arm the trace");
     puts("  audio  'a' probe  'o' cycle the SP0256 sustain");
+    puts("         'C' the PlayCity ready sequence, chords and bass");
     puts("  drum   'k' build a kit  't' beat  'y' scale  'u' timing");
     puts("         '0'-'9' hit that sample  'KIT' receive a kit over USB");
     puts("  serial 's' UART report (funcsel 11 or it sends nothing)");
@@ -401,27 +402,15 @@ int main(void)
              *  told -- so this needs no delay loop and does not hold up the
              *  bus. Press C again to silence it. */
             if (c == 'C') {
-                static bool pc_on = false;
-                pc_on = !pc_on;
-                if (!pc_on) {
-                    playcity_silence();
-                    printf("playcity: silenced, status %02x\n", playcity_status());
-                } else {
-                    static const uint8_t r[][2] = {
-                        {7, 0x38},                      /* three tones on   */
-                        {0, 239}, {1, 0}, {8, 13},      /* middle C         */
-                        {2, 190}, {3, 0}, {9, 13},      /* E                */
-                        {4, 159}, {5, 0}, {10, 13},     /* G                */
-                    };
-                    playcity_bus_write(0xF880u, 0x7Fu); /* constant follows */
-                    playcity_bus_write(0xF880u, 0x01u); /* 1 = the CPC clock */
-                    for (unsigned i = 0; i < sizeof r / sizeof r[0]; i++) {
-                        playcity_bus_write(0xF988u, r[i][0]);
-                        playcity_bus_write(0xF888u, r[i][1]);
-                    }
-                    printf("playcity: C major, left chip, status %02x"
-                           "  (C again to stop)\n", playcity_status());
-                }
+                /*  The greeting's own ready flourish, on its own: the sung
+                 *  melody doubled on the chips, with chords and a bass.
+                 *  It drives playcity_bus_write(), the same entry the bus
+                 *  drain uses, so it exercises the decode, both chips and
+                 *  the mixer -- everything except getting a write off the
+                 *  CPC's bus, which is the half that was broken when
+                 *  PlayCity first went silent. */
+                greet_playcity();
+                puts("playcity: the ready sequence, in chords");
             }
 
             if (c == 'R') {

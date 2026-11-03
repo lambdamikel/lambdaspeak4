@@ -15,6 +15,7 @@
 #include <string.h>
 #include "pico/stdlib.h"
 #include "greet.h"
+#include "playcity.h"
 #include "audio_mix.h"
 #include "sp0256_speak.h"
 #include "ls4_rtc.h"
@@ -76,7 +77,7 @@ static const float par_t[NPART] = { 0.40f, 0.34f, 0.30f, 0.30f,
 static int16_t sine[256];
 static uint32_t phase[NPART], inc[NPART];
 
-enum { G_IDLE, G_SAY, G_SAY_WAIT, G_ALLO, G_ALLO_WAIT, G_GONG, G_DONE };
+enum { G_IDLE, G_SAY, G_SAY_WAIT, G_ALLO, G_ALLO_WAIT, G_GONG, G_PC, G_DONE };
 static int   st = G_IDLE;
 static int   line;
 static uint32_t gong_n;
@@ -166,6 +167,85 @@ static int say_next(void)
     return 1;
 }
 
+
+/*  The ready sequence on PlayCity: the same tune, in chords.
+ *
+ *  The greeting SINGS "LambdaSpeak A I ready" -- DECtalk's phoneme notation
+ *  carries a pitch per phoneme, so the melody is stated outright in the
+ *  string above: G3 G3, C4, E4, G4, E4, C4, with every duration given in
+ *  milliseconds. Those are the notes doubled here, harmonised as C major
+ *  with a bass an octave down, which is why the two halves agree rather
+ *  than merely following each other.
+ *
+ *  Periods are for the 1 MHz CPC clock, f = clock/(16*period):
+ *
+ *      G2 638   C3 478   E3 379   G3 319   C4 239   E4 190   G4 159
+ *      E2 758   C2 956
+ *
+ *  Amplitudes stay in the low teens on purpose. Each mixer source alone
+ *  nearly fills the range before the clip -- speech peaks at 32193 of
+ *  32767 -- and the gong is still fading as this starts.
+ *
+ *  It steps itself from the main loop on a timestamp. Nothing is held and
+ *  nothing sleeps, so a console command or |ROM can interrupt it, and the
+ *  chips are silenced rather than left sounding: a held chord was the first
+ *  version and it got left sounding twice in one evening. */
+typedef struct {
+    uint16_t top, mid, low;         /* the left chip's three voices */
+    uint16_t bass;                  /* the right chip's channel A   */
+    uint16_t ms;
+    uint8_t  amp;
+} pc_step_t;
+
+static const pc_step_t ready_seq[] = {
+    { 319, 379, 478, 956, 740, 12 },    /* "lambda"  G3 over C major  */
+    { 239, 319, 379, 956, 530, 12 },    /* "speak"   C4               */
+    { 190, 239, 319, 758, 380, 12 },    /* "A"       E4, bass to E2   */
+    { 159, 190, 239, 638, 480, 13 },    /* "I"       G4, bass to G2   */
+    { 190, 239, 319, 638, 300, 11 },    /* "rea-"    E4               */
+    { 239, 319, 478, 956, 580, 10 },    /* "-dy"     C4, back home    */
+    { 239, 319, 478, 956, 260,  6 },    /* and out, so it does not    */
+    { 239, 319, 478, 956, 260,  3 },    /* stop against a wall        */
+};
+#define READY_N (sizeof ready_seq / sizeof ready_seq[0])
+
+static uint8_t  pc_i;               /* 1-based; 0 = not running */
+static uint64_t pc_due;
+
+static void pc_left (uint8_t r, uint8_t v)
+{ playcity_bus_write(PC_L_SEL, r); playcity_bus_write(PC_L_WR, v); }
+static void pc_right(uint8_t r, uint8_t v)
+{ playcity_bus_write(PC_R_SEL, r); playcity_bus_write(PC_R_WR, v); }
+
+static void pc_play(const pc_step_t *s)
+{
+    const uint8_t a = s->amp;
+    const uint8_t h = (uint8_t)(a * 2 / 3);     /* the harmony voices sit  */
+    const uint8_t b = (uint8_t)(a * 3 / 4);     /* under the melody        */
+
+    pc_left(7, 0x38);                           /* three tones, no noise   */
+    pc_left(0, (uint8_t)(s->top  & 0xFFu)); pc_left(1, (uint8_t)(s->top  >> 8)); pc_left(8,  a);
+    pc_left(2, (uint8_t)(s->mid  & 0xFFu)); pc_left(3, (uint8_t)(s->mid  >> 8)); pc_left(9,  h);
+    pc_left(4, (uint8_t)(s->low  & 0xFFu)); pc_left(5, (uint8_t)(s->low  >> 8)); pc_left(10, h);
+
+    pc_right(7, 0x3E);                          /* channel A only          */
+    pc_right(0, (uint8_t)(s->bass & 0xFFu)); pc_right(1, (uint8_t)(s->bass >> 8));
+    pc_right(8, b);
+}
+
+void greet_playcity(void)
+{
+    /*  Programme the clock first: out of reset the chips run at the Atari ST
+     *  rate and the whole tune would come out an octave high. $7F is a CTC
+     *  control word saying a time constant follows; 1 selects the CPC's
+     *  1 MHz. */
+    playcity_bus_write(PC_CTC0, 0x7Fu);
+    playcity_bus_write(PC_CTC0, 0x01u);
+    pc_i   = 1;
+    pc_due = 0;
+    st     = G_PC;
+}
+
 void greet_tick(void)
 {
     switch (st) {
@@ -239,6 +319,19 @@ void greet_tick(void)
             st = G_GONG;
         return;
 
+    case G_PC:
+        if (time_us_64() < pc_due) return;
+        if (pc_i > READY_N) {
+            playcity_silence();
+            pc_i = 0;
+            st   = G_DONE;
+            return;
+        }
+        pc_play(&ready_seq[pc_i - 1]);
+        pc_due = time_us_64() + (uint64_t)ready_seq[pc_i - 1].ms * 1000u;
+        pc_i++;
+        return;
+
     case G_GONG: {
         /* 256 samples a tick. The envelope is recomputed once per chunk
            rather than per sample -- it moves far too slowly to care -- and
@@ -291,7 +384,7 @@ void greet_tick(void)
         }
         audio_mix_push_dectalk(chunk, n);
         gong_n += (uint32_t)n;
-        if (gong_n >= GONG_SAMPLES) st = G_DONE;
+        if (gong_n >= GONG_SAMPLES) greet_playcity();
         return;
     }
     }
@@ -311,6 +404,7 @@ int greet_busy(void) { return st != G_IDLE && st != G_DONE; }
 void greet_abort(void)
 {
     if (st == G_IDLE || st == G_DONE) return;
+    if (st == G_PC) { playcity_silence(); pc_i = 0; }
     dectalk_stop();                 /* and the allophone side has nothing to */
     st = G_DONE;                    /* abandon: it is queued, not in flight  */
 }

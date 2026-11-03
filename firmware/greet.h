@@ -6,4 +6,7 @@ void greet_tick(void);    /* call from the main loop until greet_busy() is 0 */
 int  greet_busy(void);
 void greet_abort(void);   /* before anything that writes flash */
 void greet_chime(void);  /* the chime alone -- |PCMTEST, &C2 */
+/*  The PlayCity ready flourish on its own, for the console's 'C'. */
+void greet_playcity(void);
+
 #endif
