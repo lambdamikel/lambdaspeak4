@@ -205,23 +205,34 @@ bool audio_mix_needs_fill(void)
 
 /* What is each source actually producing right now?
  *
- * audio_mix_fill sums three of them and clips, so one source sitting on a
+ * audio_mix_fill sums all four of them and clips, so one source sitting on a
  * noise floor both adds its own hiss AND eats the headroom the others need
  * -- which presents as speech that is faint and noisy at the same time,
  * with nothing wrong in the speech path at all. Measuring them separately
  * is the only way to tell which one it is. Costs a few hundred samples of
- * whatever is playing, so it is a diagnostic, not a monitor. */
+ * whatever is playing, so it is a diagnostic, not a monitor.
+ *
+ * PlayCity belongs here for a sharper reason than the others: it is the one
+ * source the CPC can start WITHOUT the card being told, since it answers
+ * &F8xx whatever mode the card is in. So music under speech is the one
+ * combination that can appear unannounced, and on the host each of these
+ * sources peaks near full scale on its own -- speech 32193, drum 32512,
+ * ReSeT #10 31581 of 32767. Two at once clip on the loud passages. This is
+ * where to look before blaming the speech path. */
 void audio_mix_probe(void)
 {
-    int32_t pd = 0, ps = 0, pl = 0;
+    int32_t pd = 0, ps = 0, pl = 0, pc = 0;
     for (int i = 0; i < 2000; i++) {
         int32_t d = dectalk_pop(), sp = sp0256_pop(), l = ld_next_sample();
+        int32_t p = playcity_mix();
         if (d  < 0) d  = -d;   if (d  > pd) pd = d;
         if (sp < 0) sp = -sp;  if (sp > ps) ps = sp;
         if (l  < 0) l  = -l;   if (l  > pl) pl = l;
+        if (p  < 0) p  = -p;   if (p  > pc) pc = p;
     }
     printf("audio over 2000 samples:  dectalk peak %5ld   sp0256 peak %5ld"
-           "   drum peak %5ld\n", (long)pd, (long)ps, (long)pl);
+           "   drum peak %5ld   playcity peak %5ld\n",
+           (long)pd, (long)ps, (long)pl, (long)pc);
     printf("  buffers played %lu, underruns %lu (%.2f%%)\n",
            (unsigned long)buffers, (unsigned long)underruns,
            buffers ? 100.0 * (double)underruns / (double)buffers : 0.0);

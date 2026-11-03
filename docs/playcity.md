@@ -383,6 +383,39 @@ Reproduce with:
     DSK=/path/to/ReSeT10.dsk tools/run_reset10.sh
     sp0256/host/pcreplay emu/traces/reset10.txt ours.wav 48000
 
+## Under speech
+
+PlayCity and speech play **together**, and the reason is worth stating because
+it is not a feature anyone added. `audio_mix_fill()` sums four sources per
+sample — DECtalk, the SP0256, LambdaDrum and PlayCity — so they mix by
+construction; and `|PLAYCITY` is *not a mode*, because the card answers
+`&F8xx` whatever mode it is in. So the CPC can be in DECtalk mode, speaking,
+while the chips hold a chord. Two further things make it easy from BASIC:
+`|SAY` hands the line over and **returns** (the card speaks on core 1), and a
+PlayCity note **sustains** until it is changed, so a chord costs three writes
+and then nothing. `disk/src/PCSPEAK.BAS` is the demo.
+
+**The catch is headroom, not cycles.** Each source on its own very nearly
+fills the mixer's range before the clip — measured on the host:
+
+| | peak of 32767 | rms |
+|---|---|---|
+| SP0256 speech | 32,193 | 2,627 |
+| LambdaDrum | 32,512 | 7,125 |
+| PlayCity, ReSeT #10 | 31,581 | 4,088 |
+
+The rms figures are what mix comfortably; the peaks are what collide. Music at
+amplitude 13 under speech clips on the loud syllables, and at 8 it does not,
+which is what `PCSPEAK.BAS` option 4 plays both ways. `audio_mix_probe()` now
+measures PlayCity beside the other three, because it is the one source the CPC
+can start *without the card being told* — so music under speech is the one
+combination that can appear unannounced, and the probe is where to look before
+blaming the speech path.
+
+One exception: **Amdrum direct mode silences it.** `audio_mix_direct(true)`
+aborts the mixer's DMA so the bus ISR can write the PWM compare register at
+the instant of the CPC's write. Nothing is being mixed then, PlayCity included.
+
 **Not tried on hardware.** The firmware builds with it — RAM unchanged — but
 no CPC has played a PlayCity tune through it. The thing to watch when one does
 is **cost**: six channels rendered per sample is real work in
