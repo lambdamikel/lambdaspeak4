@@ -589,6 +589,46 @@ still waiting, so CB must be *set*; after that byte is taken it must be
 one byte of two. A single CPU-refreshed status cannot serve both reads -- only
 being early enough can.
 
+### It is not the ROM, and it may not be the controller
+
+Our own `PARADOS.ROM` -- the image in slot 0, sum `001fca26` -- was run in MAME
+on a `cpc464` with a DDI-1 and the ROM box, and captured as
+`emu/traces/parados-cat-ourrom.txt`. It does a **clean four-sector CAT**:
+
+    motor 00 / SPECIFY a1 03 / motor 01 / SPECIFY b1 03
+    RECALIBRATE / SENSE INT -> 20 00 / READ ID -> ... c3 02
+    READ DATA c1 / c2 / c3 / c4, each 512 bytes, each 40 80 00
+
+Identical to the older `cpc6128` capture, and it replays through `upd765.c`
+with 4,225 comparisons and no failures. So the ROM behaves the same as the one
+the specification was taken from, and the controller answers it correctly.
+
+**What the card does differently is a gap, not a byte.** Its status log opens:
+
+    80 x522978   90 x4   80 x303151   90 x2   80 x15358   d0 x1 ...
+                 SPECIFY  ~2.7 seconds  RECALIBRATE
+
+Two command phases before SENSE INT where MAME has three: the **second
+SPECIFY never happens**, and in its place is roughly 2.7 seconds of idle. The
+write counts agree -- 37 writes for exactly the 11 commands recorded, so one
+SPECIFY per round and not a framing artifact.
+
+2.7 seconds of nothing is a timeout, and there is a candidate in the ROM.
+`&C992` writes motor-on, installs a timed event, and then spins:
+
+    C992: ld bc,&FA7E / ld a,1 / out (c),a      ; motor on
+    C999: ld de,(&BE44) / call &C9CD            ; install a timed event
+    C9A0: ld a,(&BE5F) / or a / jr z,C9A0       ; spin until a RAM flag is set
+
+`&BE5F` is set by a **CPC firmware ticker event**, not by anything on the disc
+interface. If that event does not fire, Parados waits, eventually gives up,
+and carries on down a path that re-does the whole handshake and abandons the
+CAT -- which is exactly the shape of what the card does.
+
+If that is the fault then it is **not in the disc emulation at all**: it is in
+how our ROM 7 initialises and claims its workspace, which is the ROM-serving
+side. Worth testing before any more work on the controller.
+
 ### What to do next
 
 The machine resets after one accepted sector, having issued two SPECIFYs. The

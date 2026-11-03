@@ -15,6 +15,7 @@ separate command and result bytes from the 512-byte sector payloads.
 | `amsdos-cat-run.txt` | `CAT` then `RUN"HELLO`, cpc6128, AMSDOS |
 | `amsdos-save.txt` | `CAT`, a BASIC line, then `SAVE"ZZ`, cpc6128, AMSDOS |
 | `parados-save.txt` | the same, cpc464 + DDI-1 with PARADOS V1.1 at ROM 7 |
+| `parados-cat-ourrom.txt` | a `CAT`, cpc464 + DDI-1, with **the exact PARADOS.ROM the card serves** (sum32 `001fca26`) in the ROM box at 7 -- taken to find out whether our ROM behaves like the one the specification came from. It does. |
 
 All three were taken against the demo disk, and all three replay against a
 **pristine** copy of it -- including the two that write, because the emulation
