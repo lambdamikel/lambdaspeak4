@@ -10,6 +10,11 @@ which writes both `lambdaspeak-ai.dsk` (for MAME) and `lambdaspeak-ai.hfe`
 (for a hardware floppy emulator). Both are committed, so the disc can be run
 without a toolchain. BASIC goes on as plain ASCII, which `RUN"` handles.
 
+Programs that are **typed in** rather than written to the disc live in
+[`typein/`](typein/) and are deliberately outside the `src/*.BAS` glob --
+`FDCTEST.BAS` tests the disc controller when `CAT` does not work, so a copy on
+the disc would be no use to anybody.
+
 ## It is full
 
 Measured on 2026-11-02: **178 of 178 KB allocated**, 43 of 64 directory

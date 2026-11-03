@@ -713,13 +713,16 @@ So the controller answers Parados exactly as the hardware does, and the fault
 is in something a capture cannot express: timing, or what else this card does
 to the machine while the transfer runs.
 
-### Taking Parados out of it: disk/src/FDCTEST.BAS
+### Taking Parados out of it: disk/typein/FDCTEST.BAS
 
 Since the controller's answers are not the problem, the next experiment should
 not involve the disc ROM at all. `FDCTEST.BAS` issues READ ID and READ DATA by
 hand with `OUT &FB7F` and `INP(&FB7E)`, counts the execution-phase bytes and
 prints the result -- 34 lines, typable, and it needs no disc to load because
-it is typed in.
+it is typed in. It lives in `disk/typein/` rather than `disk/src/`, outside the
+build's glob: a program for testing the disc controller when `CAT` does not
+work would be no use sitting on a disc, and the disc has no room for it
+anyway.
 
 It is also **slow**, which is the other half of the point: BASIC makes a bus
 access roughly every millisecond, so no race survives it. `fdcsim` at 1 ms per
