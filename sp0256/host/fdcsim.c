@@ -225,13 +225,36 @@ int main(int argc, char **argv)
             if (got < 0) { printf("%-13s %-5s %-7s %s\n", c->name, "ok", "-", fail); bad++; break; }
         }
         printf("%-13s %-5s %-7d ", c->name, "ok", got);
+        /*  For a sector read, check the BYTES and not just how many.
+         *
+         *  Counting alone would pass a staging bug that duplicated a byte or
+         *  delivered the FIFO out of order, and ordering is the one thing
+         *  four-deep staging could plausibly get wrong. The sector is
+         *  compared against dsk.c's own view of the image, which the trace
+         *  replay in upd765_test independently agrees with. */
+        if (c->expect == 519) {
+            dsk_track_t t; const dsk_sector_t *sec; const uint8_t *want;
+            if (dsk_track(&d, 0, 0, &t) == DSK_OK
+                && (sec = dsk_find(&t, c->b[4])) != 0
+                && (want = dsk_data(&d, sec)) != 0) {
+                unsigned k, wrong = 0, first = 0;
+                for (k = 0; k < 512; k++)
+                    if (buf[k] != want[k]) { if (!wrong) first = k; wrong++; }
+                if (wrong) {
+                    printf("*** %u of 512 sector bytes wrong, first at %u "
+                           "(got %02x, want %02x)\n",
+                           wrong, first, buf[first], want[first]);
+                    bad++; continue;
+                }
+            }
+        }
         if (c->expect && (unsigned)got != c->expect) {
             printf("*** WRONG: expected %u\n", c->expect); bad++;
         } else if (c->expect >= 7) {
             const unsigned r = (unsigned)got - 7;
             printf("%02x %02x %02x %02x %02x %02x %02x%s\n",
                    buf[r], buf[r+1], buf[r+2], buf[r+3], buf[r+4], buf[r+5], buf[r+6],
-                   c->expect == 519 ? "   (512 data + 7)" : "");
+                   c->expect == 519 ? "   512 data bytes all correct" : "");
         } else puts("");
     }
 
