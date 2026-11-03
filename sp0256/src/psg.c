@@ -10,9 +10,22 @@ static const uint16_t vol[16] = {
     609,  953,  1270, 1620, 2054, 2475, 3054, 3600
 };
 
-/*  The CTC clock index PlayCity takes. Decoded from Arkos Tracker's own
- *  PsgFrequenciesToYMZFlag table, so these are the real figures rather than
- *  the rounded megahertz quoted on the wiki. Index 1 is the CPC. */
+/*  The PSG clock a PlayCity CTC time constant selects. Decoded from Arkos
+ *  Tracker's own PsgFrequenciesToYMZFlag table, so these are the real figures
+ *  rather than the rounded megahertz quoted on the wiki -- and two entries are
+ *  confirmed independently by the card author's own examples:
+ *
+ *      constant 1 -> 1.00 MHz   "CPC frequency"  (PlayCity_examples/arkos_player)
+ *      constant 4 -> 1.75 MHz   "ZX frequency"   (ReSeT #10, the music disc)
+ *
+ *  These are AY-EQUIVALENT rates: f = clock/(16*period). TotO's comments give
+ *  the figure at the YMZ's clock pin, which is twice this, because a YMZ294
+ *  halves its input where an AY-3-8910 does not.
+ *
+ *  Only sixteen constants are tabulated and a larger one folds. Every constant
+ *  in this range is a usable audio clock and a bigger one is not, so no real
+ *  tune writes outside it -- but a fold is a wrong answer rather than a
+ *  refusal, which is worth knowing when a trace looks a semitone odd. */
 uint32_t psg_clock_for_index(uint8_t index)
 {
     static const uint32_t hz[16] = {

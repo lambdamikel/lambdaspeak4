@@ -18,9 +18,10 @@
 
 typedef struct {
     psg_t   left, right;
-    uint8_t ctc_armed;              /* &F880 saw $7F: the next byte is the index */
-    uint8_t clock_index;            /* what was last selected, 0xFF if never */
-    uint8_t touched;                /* has anything been written at all?     */
+    uint8_t ctc_armed;              /* a CTC control word said a constant follows */
+    uint8_t constant;               /* CTC ch0 time constant = the PSG clock      */
+    uint8_t clock_set;              /* has the constant ever been written?        */
+    uint8_t touched;                /* has anything been written at all?          */
 } playcity_t;
 
 void playcity_reset(playcity_t *pc, uint32_t out_hz);

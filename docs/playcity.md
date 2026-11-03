@@ -275,10 +275,12 @@ the chip, including the `dec b` that makes select and write one apart:
     &FBEE / &FF00 / &F881 are not PlayCity's                refused
     the boot peripheral reset alone does not look like use  still inactive
 
-Three of those guard against mistakes rather than check features. A bare
-`$01` to `&F880` must **not** be taken as a clock index — only the `$7F`
-that selects the clock generator arms it, or ordinary CTC traffic would
-retune the card mid-tune. `&FBEE` and `&FFxx` must be **refused**, or this
+Several of those guard against mistakes rather than check features. A bare
+`$01` to `&F880` must **not** be taken as a clock constant — `&F880` is a Z80
+CTC register, and the CTC's rule is that only a *control word* (bit 0 set)
+which also sets bit 2 says a time constant follows. Bit 0 clear is an
+interrupt vector. Get that wrong and ordinary CTC traffic retunes the card
+mid-tune. `&FBEE` and `&FFxx` must be **refused**, or this
 decode swallows the card's own port or Amdrum. And `&F8FF` is the CPC's
 *generic peripheral reset*, which AMSDOS writes once at boot — so it resets
 the PSGs but must not make the card look *used*, or every machine would
@@ -294,38 +296,113 @@ measured by counting zero crossings.
 
 | | MAME's PlayCity | `psg.c` |
 |---|---|---|
-| clock index 1, period 239 | **261.3 Hz** | **262.0 Hz** |
+| clock constant 1, period 239 | **261.3 Hz** | **262.0 Hz** |
 | clock left unprogrammed, period 239 | **1046.1 Hz** | 524.0 Hz |
 
 **The first line is the result**: two independent implementations, the same
 register writes, agreeing to 0.3% on the note a CPC would actually hear.
 
-**The second is a discrepancy and should not be glossed over.** With the clock
-never programmed, MAME behaves as though the PSGs run at **4 MHz** where this
-emulation uses the **2 MHz** that CPCWiki and Arkos's own frequency table both
-give for the power-up state. One of them is wrong about real hardware and
-nothing available here can say which — MAME may simply not be driving the CTC
-divider in an expansion slot with no `CLK4` wired.
+**The second is a discrepancy**, and the card author's own sources now explain
+where it comes from. `supergrafx.i` documents the CTC channel this hangs on:
 
-What makes it a footnote rather than a problem: **software that cares always
-sets the clock.** The Arkos player writes `$7F` then an index before it writes
-a note, and the un-programmed state is only what you hear if you poke
-registers by hand before doing so — which is exactly what `PLAYCITY.BAS`
-option 1 demonstrates. A tune sounds right either way. Worth settling against
-the real board when one is to hand.
+    CTC_TIM0  EQU $F880   ; Channel 0 (I: 4 MHz clock | O: YMZ clock)
 
-**Not tried on hardware.** The firmware builds with it — 873 KB, RAM
-unchanged — but no CPC has played a PlayCity tune through it. The thing to
-watch when one does is **cost**: six channels rendered per sample is real
-work in `audio_mix_fill()`, and the console's `main loop: N us a pass` is
-where it would show.
+The channel's **input is 4 MHz**, and its output is the YMZ clock. MAME's
+un-programmed figure is exactly what that input reaching the chips undivided
+would sound like; the 2 MHz used here comes from CPCWiki's description of the
+power-up state. So MAME's number has a mechanism behind it and this one has a
+document, which is not the same as knowing. It stays at 2 MHz until a real
+board settles it, and the consequence is confined to one case: **software
+always programs the clock before its first register write** — now not an
+assumption but a measurement, because ReSeT #10 does precisely that (below).
+The un-programmed pitch is only audible if you poke registers by hand first,
+which is what `PLAYCITY.BAS` option 1 deliberately does.
+
+## Verified against ReSeT #10, the PlayCity music disc
+
+Everything above drives the emulation with sequences *we* wrote. ReSeT #10 is
+the other thing: a PT3 TurboSound music disc by the card's own author, the
+only real PlayCity software obtainable, inside `Playcity_examples.zip` on
+CPCWiki. Played on `cpc6128 -exp playcity` under MAME with `emu/reset10.lua`
+tapping the I/O space, it yields **78,686 port writes over 52 seconds** —
+and that trace answers three questions no test of ours could.
+
+**It found a bug.** ReSeT #10 programs the clock like this:
+
+    LD   BC,CTC_TIM0
+    LD   HL,CTC_START_COUNTER * 256 + 4
+    OUT  (C),H          ; $77 -- control word, time constant follows
+    OUT  (C),L          ; $04 -- the ZX clock
+
+`$77`, where the Arkos example writes `$7F` — the same control word without
+`CLK_TRIGGER`. The decode here matched the literal byte `$7F`, so it ignored
+this, left the chips at the power-up clock and would have played the entire
+disc an octave out while reporting nothing wrong. Matching the CTC's actual
+rule — bit 0 for a control word, bit 2 for "constant follows" — fixes it, and
+both sequences now arm. *A hand-written test cannot find this, because the
+hand that writes the test is the hand that chose the byte.*
+
+**Nothing but our six ports, and no reads at all.** Every one of the 78,686
+writes is to an address this decode claims, and the read tap on `&F8xx`/`&F9xx`
+caught **zero** accesses across the whole run:
+
+    742  F988   left  select        690  F888   left  write
+    742  F984   right select        690  F884   right write
+      4  F8FF   peripheral reset      2  F880   CTC: $77 then $04
+
+That is the design assumption of `playcity.h` — *everything here is a write* —
+confirmed by real software rather than asserted. The selects outnumber the
+writes by 52 because the player skips register 13 when the envelope shape has
+not changed, selecting it and then not writing: a select with no write must be
+harmless, and is.
+
+**And it is the same tune.** `sp0256/host/pcreplay` feeds the captured stream
+back through `playcity.c` at its original timings and renders a WAV, which
+puts our rendering and MAME's side by side on the same 48 kHz timeline:
+
+| | |
+|---|---|
+| writes decoded by `playcity.c` | **78,686 of 78,686** |
+| clock constant latched | **4** — the ZX clock, as the source asks |
+| best-fit pitch offset against MAME | **0 cents** |
+| mean spectrum correlation, 60–4000 Hz | **0.972** |
+| loudness envelope correlation, 20 ms frames | **0.863** |
+
+Zero cents is the figure that matters: across 27 seconds of six-channel music
+there is no octave, no semitone and no drift between this chip emulation and
+MAME's YMZ294s fed through a real CTC — which also means the clock table's
+constant 4 is right, independently of how it was decoded.
+
+The residue is **amplitude, not pitch**. In about a fifth of the analysis
+windows a different one of the six simultaneous notes comes out loudest, which
+is what a different volume curve and a different stereo-to-mono fold do. Worth
+knowing before blaming the tune; not worth matching MAME byte for byte.
+
+Reproduce with:
+
+    DSK=/path/to/ReSeT10.dsk tools/run_reset10.sh
+    sp0256/host/pcreplay emu/traces/reset10.txt ours.wav 48000
+
+**Not tried on hardware.** The firmware builds with it — RAM unchanged — but
+no CPC has played a PlayCity tune through it. The thing to watch when one does
+is **cost**: six channels rendered per sample is real work in
+`audio_mix_fill()`, and the console's `main loop: N us a pass` is where it
+would show.
 
 ## Sources
 
 * [PlayCity, CPCWiki](https://www.cpcwiki.eu/index.php/PlayCity) — ports,
   CTC channel assignments, the detection routines, the CTC/YMZ clock table
 * [Software Supporting PlayCity](https://www.cpcwiki.eu/index.php/Software_Supporting_PlayCity)
-  — **not yet read**; this is what decides the detection question
+  — the software list; ReSeT #10 and Bad Arnold are the 6-channel ones
+* `Playcity_examples.zip`, linked from both pages: the card author's own CTC
+  examples, a PlayCity Arkos player, and **ReSeT #10** as `ReSeT10.dsk` with
+  full source. `supergrafx.i` in it is the authoritative port map and is the
+  only place the CTC channel 0 input frequency is stated. CPCWiki answers 403
+  to anything but a browser; the file is readable through the Wayback Machine
+  at `web.archive.org/web/20171022212710/http://cpcwiki.eu/imgs/1/1a/Playcity_examples.zip`
+  (take the 2017 revision — its changelog is "the ports were inverted in the
+  examples")
 * [Play2CPC, CPCWiki](https://www.cpcwiki.eu/index.php/Play2CPC)
 * Arkos Tracker 2, `players/serial/z80/sources/PsgCpc_PlayCity.asm` and
   `players/playerAky/sources/z80/tester/PlayerAkyTester9Channels_PlayCity_CPC.asm`

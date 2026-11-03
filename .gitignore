@@ -13,12 +13,17 @@ allo2dec
 cpc_stream
 drum_demo
 drumdef_test
+dsk_test
 hold_test
+pcreplay
+playcity_test
 proto_test
+psg_test
 render_wav
 say_rules
 sayspo_test
 second_utterance
+upd765_test
 
 # Rendered audio
 *.wav
@@ -63,3 +68,7 @@ rasmoutput.sym
 
 # Written by tools/romloader.py: local paths, so not shared
 roms/known.json
+
+# The uncompressed PlayCity trace; reset10.txt.xz is the committed one
+emu/traces/reset10.txt
+emu/traces/*.wav

@@ -22,3 +22,27 @@ the emulation performs the same writes in the same order as the real
 controller did. That is why no extra fixture is committed.
 
 Recapture with `emu/fdctrace.lua`; replay with `sp0256/host/upd765_test`.
+
+## The PlayCity trace
+
+`reset10.txt.xz` is a different kind of recording: **what real PlayCity
+software puts on the bus.** ReSeT #10 is the PT3 TurboSound music disc by the
+card's own author, played on `cpc6128 -exp playcity` under MAME, with every
+I/O access to `&F8xx`/`&F9xx` tapped — 78,686 writes and, significantly, zero
+reads. Lines are `seconds address byte`:
+
+    22.900416000 F880 77
+    22.900420000 F880 04
+    22.902981000 F988 00
+
+It is here because it is the only test material in the tree that we did not
+write ourselves, and it earned its place immediately: the `$77` on the first
+line is a CTC control word the decode used to ignore, which would have played
+the whole disc an octave out. Replay it through the emulation with
+
+    xz -dc emu/traces/reset10.txt.xz | sp0256/host/pcreplay - ours.wav 48000
+
+and recapture with `DSK=ReSeT10.dsk tools/run_reset10.sh`, which also writes
+MAME's own rendering beside it for comparison. `docs/playcity.md` has the
+measurements. The disc itself is in `Playcity_examples.zip` on CPCWiki and is
+not redistributed here.

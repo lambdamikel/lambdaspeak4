@@ -79,6 +79,39 @@ int main(void)
     ok("after the CTC clock sequence, middle C",
        measure(&pc, RATE, 0.5) > 255.0 && measure(&pc, RATE, 0.5) < 268.0, buf);
 
+    /*  **ReSeT #10's own sequence.** The PlayCity music disc writes $77, not
+     *  the $7F of the Arkos example: a CTC control word (bit 0) saying a time
+     *  constant follows (bit 2), without CLK_TRIGGER. A decode that matched
+     *  the literal $7F ignored this and played the entire disc an octave out.
+     *  Constant 4 is the ZX clock its own source comments ask for. */
+    playcity_reset(&pc, RATE);
+    playcity_write(&pc, 0xF880u, 0x77);
+    playcity_write(&pc, 0xF880u, 0x04);
+    tone(&pc, 1, 239);
+    snprintf(buf, sizeof buf, "%.0f Hz", measure(&pc, RATE, 0.5));
+    ok("ReSeT #10's $77/$04 selects the ZX clock (457 Hz)",
+       measure(&pc, RATE, 0.5) > 448.0 && measure(&pc, RATE, 0.5) < 468.0, buf);
+
+    /*  Bit 0 clear is an interrupt VECTOR, not a control word, and must not
+     *  arm the constant -- otherwise the byte after any vector write becomes
+     *  a clock change. */
+    playcity_reset(&pc, RATE);
+    playcity_write(&pc, 0xF880u, 0x00);
+    playcity_write(&pc, 0xF880u, 0x04);
+    tone(&pc, 1, 239);
+    snprintf(buf, sizeof buf, "%.0f Hz", measure(&pc, RATE, 0.5));
+    ok("a vector write does not arm the constant",
+       measure(&pc, RATE, 0.5) > 500.0, buf);
+
+    /*  A control word with bit 2 clear says no constant follows. */
+    playcity_reset(&pc, RATE);
+    playcity_write(&pc, 0xF880u, 0x03);
+    playcity_write(&pc, 0xF880u, 0x04);
+    tone(&pc, 1, 239);
+    snprintf(buf, sizeof buf, "%.0f Hz", measure(&pc, RATE, 0.5));
+    ok("a control word without CONSTANT does not arm either",
+       measure(&pc, RATE, 0.5) > 500.0, buf);
+
     /*  A lone $01 to &F880 without the $7F in front must do nothing: the
      *  CTC needs the clock generator selected first, and a decode that took
      *  any byte as a clock index would be reprogrammed by ordinary CTC

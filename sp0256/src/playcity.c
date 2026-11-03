@@ -32,7 +32,6 @@ void playcity_reset(playcity_t *pc, uint32_t out_hz)
      *  index can select it again -- a reset is the only way back. */
     psg_reset(&pc->left,  2000000u, out_hz);
     psg_reset(&pc->right, 2000000u, out_hz);
-    pc->clock_index = 0xFFu;
 }
 
 int playcity_write(playcity_t *pc, uint16_t addr, uint8_t data)
@@ -51,15 +50,28 @@ int playcity_write(playcity_t *pc, uint16_t addr, uint8_t data)
             return 1;
 
         case PC_CTC0:
-            /*  $7F selects the clock generator; the byte after it is the
-             *  index. Arkos writes exactly this pair and nothing else. */
+            /*  &F880 is a Z80 CTC channel-0 register, not a magic port, so
+             *  the CTC's own rule decides what a byte means: bit 0 set makes
+             *  it a CONTROL word, and bit 2 set within that control word says
+             *  the NEXT byte written here is the channel's time constant --
+             *  which on PlayCity is the PSG clock divider. Bit 0 clear is an
+             *  interrupt vector and must not arm anything.
+             *
+             *  This used to arm on the literal byte $7F, because $7F is what
+             *  Arkos's example writes. ReSeT #10 -- the PlayCity music disc,
+             *  from the card's own author -- writes **$77**: the same control
+             *  word without CLK_TRIGGER. Matching the byte instead of the rule
+             *  dropped its clock programming on the floor and played the whole
+             *  disc at the power-up clock, an octave out, with nothing to show
+             *  for it. Match the rule. */
             if (pc->ctc_armed) {
-                pc->ctc_armed   = 0;
-                pc->clock_index = (uint8_t)(data & 0x0Fu);
-                psg_set_clock(&pc->left,  psg_clock_for_index(pc->clock_index));
-                psg_set_clock(&pc->right, psg_clock_for_index(pc->clock_index));
+                pc->ctc_armed  = 0;
+                pc->constant   = data;
+                pc->clock_set  = 1;
+                psg_set_clock(&pc->left,  psg_clock_for_index(data));
+                psg_set_clock(&pc->right, psg_clock_for_index(data));
                 pc->touched = 1;
-            } else if (data == 0x7Fu) {
+            } else if ((data & 0x05u) == 0x05u) {
                 pc->ctc_armed = 1;
             }
             return 1;
@@ -106,8 +118,11 @@ void playcity_enable(int on) { enabled = (uint8_t)(on ? 1 : 0); }
  *  still at the 2 MHz power-up clock). */
 uint8_t playcity_status(void)
 {
-    const uint8_t idx = (uint8_t)(the_card.clock_index == 0xFFu
-                                  ? 0x0Fu : (the_card.clock_index & 0x0Fu));
+    /*  0xF means "never programmed", which is why `clock_set` exists rather
+     *  than a sentinel in the constant itself: a tune is free to write a
+     *  time constant of 15 and the display must not call that power-up. */
+    const uint8_t idx = (uint8_t)(the_card.clock_set
+                                  ? (the_card.constant & 0x0Fu) : 0x0Fu);
     return (uint8_t)((enabled ? 1u : 0u)
                    | (the_card.touched ? 2u : 0u)
                    | (uint8_t)(idx << 4));
