@@ -145,7 +145,7 @@ unsigned sp0256_speak_hold_ms(void)
          ? 0xFFFFu : (unsigned)(hold_max * 1000u / SP0256_SAMPLE_RATE);
 }
 
-int16_t sp0256_speak_next_sample(void)
+int16_t __not_in_flash_func(sp0256_speak_next_sample)(void)
 {
     /* Load the next allophone exactly when the chip raises LRQ, which is what
        the real SSA-1 and DK'tronics driver code does. */

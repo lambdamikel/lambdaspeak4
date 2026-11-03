@@ -23,6 +23,26 @@
 
 #include <stdint.h>
 
+/*  The mixer's per-sample path belongs in RAM, not in flash.
+ *
+ *  Everything audio_mix_fill() calls runs 22050 times a second through the
+ *  XIP cache, and that cache is small enough that a few hundred bytes of
+ *  code movement changes which lines alias. Measured on the card: the same
+ *  idle loop read 9.88 us a pass in one build and 15.3 us in the next, with
+ *  no change to the code the idle path executes -- only its address. A
+ *  5 us swing is not a detail here, because the number to stay under is the
+ *  10.25 us the CPC's fastest read loop comes round in.
+ *
+ *  Pinning these functions in SRAM takes the variable out. Guarded because
+ *  psg.c and playcity.c also build for the host tests, where there is no
+ *  such thing as flash. */
+#ifdef PICO_ON_DEVICE
+#include "pico.h"
+#define LS4_HOT(f) __not_in_flash_func(f)
+#else
+#define LS4_HOT(f) f
+#endif
+
 #define PSG_REGS 14                 /* 0-13; the YMZ has no I/O ports */
 
 typedef struct {

@@ -1,5 +1,6 @@
 /* LambdaDrum: polyphonic PCM sample playback. LambdaSpeak 4, GPL-3. */
 #include "lambdadrum.h"
+#include "psg.h"            /* LS4_HOT: the mixer path lives in SRAM */
 #include <string.h>
 
 /* LambdaSpeak 3's Timer 2 ran at F_CPU/8 = 20 MHz/8, and `speed` was the
@@ -199,7 +200,7 @@ void ld_trigger_note(unsigned voice, uint8_t sample, uint8_t note,
     trigger(voice, s->start_page, s->n_pages, (uint32_t)rate, velocity);
 }
 
-int16_t ld_next_sample(void)
+int16_t LS4_HOT(ld_next_sample)(void)
 {
     const uint8_t *store = ld_store();
     int32_t  sum = 0;

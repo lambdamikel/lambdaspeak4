@@ -81,7 +81,7 @@ int playcity_write(playcity_t *pc, uint16_t addr, uint8_t data)
     }
 }
 
-int16_t playcity_sample(playcity_t *pc)
+int16_t LS4_HOT(playcity_sample)(playcity_t *pc)
 {
     /*  One audio path on this card, so the two PSGs sum to mono. Halved
      *  because six channels at full amplitude would otherwise swamp
@@ -148,13 +148,13 @@ static inline int psg_silent(const psg_t *p)
 /*  Is PlayCity actually contributing to this sample? The mixer asks because
  *  rendering six channels changes how long a fill chunk takes, and that time
  *  is bus latency as well as audio. */
-int playcity_mix_active(void)
+int LS4_HOT(playcity_mix_active)(void)
 {
     return enabled && playcity_active(&the_card)
         && !(psg_silent(&the_card.left) && psg_silent(&the_card.right));
 }
 
-int16_t playcity_mix(void)
+int16_t LS4_HOT(playcity_mix)(void)
 {
     return playcity_mix_active() ? playcity_sample(&the_card) : 0;
 }

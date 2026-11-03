@@ -65,7 +65,7 @@ void psg_write(psg_t *p, uint8_t value)
     }
 }
 
-static uint32_t tone_period(const psg_t *p, unsigned ch)
+static uint32_t LS4_HOT(tone_period)(const psg_t *p, unsigned ch)
 {
     uint32_t v = (uint32_t)p->reg[ch * 2] | ((uint32_t)(p->reg[ch * 2 + 1] & 0x0Fu) << 8);
     return v ? v : 1u;              /* 0 behaves as 1 */
@@ -74,7 +74,7 @@ static uint32_t tone_period(const psg_t *p, unsigned ch)
 /*  The envelope is a 32-step ramp whose shape comes from the low four bits
  *  of register 13: CONTINUE, ATTACK, ALTERNATE and HOLD. Writing the
  *  register restarts it, which is how a tune gets a fresh decay per note. */
-static void env_advance(psg_t *p)
+static void LS4_HOT(env_advance)(psg_t *p)
 {
     const uint8_t shape = p->reg[13] & 0x0Fu;
     const uint8_t cont = (uint8_t)(shape & 8u), att = (uint8_t)(shape & 4u);
@@ -95,7 +95,7 @@ static void env_advance(psg_t *p)
     (void)att;
 }
 
-static uint8_t env_level(const psg_t *p)
+static uint8_t LS4_HOT(env_level)(const psg_t *p)
 {
     const uint8_t shape = p->reg[13] & 0x0Fu;
     const uint8_t att   = (uint8_t)(shape & 4u);
@@ -108,7 +108,7 @@ static uint8_t env_level(const psg_t *p)
     return att ? (uint8_t)(step >> 1) : (uint8_t)(15u - (step >> 1));
 }
 
-int16_t psg_sample(psg_t *p)
+int16_t LS4_HOT(psg_sample)(psg_t *p)
 {
     /*  Ticks of clock/8 that belong to this output sample, carried in 16.16
      *  so a 1 MHz part against 22050 Hz does not drift. */

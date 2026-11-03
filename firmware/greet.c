@@ -193,23 +193,47 @@ static int say_next(void)
 typedef struct {
     uint16_t top, mid, low;         /* the left chip's three voices */
     uint16_t bass;                  /* the right chip's channel A   */
-    uint16_t ms;
+    uint16_t ms;                    /* how long the syllable sounds */
+    uint16_t gap;                   /* and the break after it       */
     uint8_t  amp;
 } pc_step_t;
 
+/*  One entry per SYLLABLE, which is the whole reason for the `gap`.
+ *
+ *  "lam" and "bda" are both G3 in the sung line, so writing them as one
+ *  740 ms note -- which is what the first version did -- gives a single long
+ *  tone where the voice articulates twice. The chips sustain whatever they
+ *  were last told, so two notes at the same pitch only become two notes if
+ *  the amplitude drops between them. Hence a short break after each
+ *  syllable, and the melody matches the words:
+ *
+ *      lam  bda  speak    A    I     rea  dy
+ *      G3   G3   C4       E4   G4    E4   C4
+ *      1    1    1        1    1.5   0.5  1      <- the beat
+ *
+ *  The beat is one 400 ms unit, four even notes, then a DOTTED "I" -- half
+ *  again -- a half-length "rea" running into it, and a full "dy" to land on.
+ *  Each note sounds for its unit minus the break, so the break comes out of
+ *  the note rather than adding to it and the beat stays even.
+ *
+ *  Being plain arithmetic rather than taste, the figures are worth stating:
+ *  400, 400, 400, 400, 600, 200, 400 ms.
+ */
 static const pc_step_t ready_seq[] = {
-    { 319, 379, 478, 956, 740, 12 },    /* "lambda"  G3 over C major  */
-    { 239, 319, 379, 956, 530, 12 },    /* "speak"   C4               */
-    { 190, 239, 319, 758, 380, 12 },    /* "A"       E4, bass to E2   */
-    { 159, 190, 239, 638, 480, 13 },    /* "I"       G4, bass to G2   */
-    { 190, 239, 319, 638, 300, 11 },    /* "rea-"    E4               */
-    { 239, 319, 478, 956, 580, 10 },    /* "-dy"     C4, back home    */
-    { 239, 319, 478, 956, 260,  6 },    /* and out, so it does not    */
-    { 239, 319, 478, 956, 260,  3 },    /* stop against a wall        */
+    { 319, 379, 478, 956, 360, 40, 12 },    /* "lam"    G3 over C major */
+    { 319, 379, 478, 956, 360, 40, 12 },    /* "bda"    G3 again        */
+    { 239, 319, 379, 956, 360, 40, 12 },    /* "speak"  C4              */
+    { 190, 239, 319, 758, 360, 40, 12 },    /* "A"      E4, bass to E2  */
+    { 159, 190, 239, 638, 560, 40, 13 },    /* "I"      G4 dotted       */
+    { 190, 239, 319, 638, 160, 40, 11 },    /* "rea-"   E4, half length */
+    { 239, 319, 478, 956, 400,  0, 10 },    /* "-dy"    C4, back home   */
+    { 239, 319, 478, 956, 160,  0,  6 },    /* and ringing out, so it   */
+    { 239, 319, 478, 956, 160,  0,  3 },    /* does not stop at a wall  */
 };
 #define READY_N (sizeof ready_seq / sizeof ready_seq[0])
 
 static uint8_t  pc_i;               /* 1-based; 0 = not running */
+static uint8_t  pc_rest;            /* in the break after the syllable */
 static uint64_t pc_due;
 
 static void pc_left (uint8_t r, uint8_t v)
@@ -233,6 +257,13 @@ static void pc_play(const pc_step_t *s)
     pc_right(8, b);
 }
 
+/*  Amplitudes to zero without touching the periods: the syllable break. */
+static void pc_quiet(void)
+{
+    pc_left(8, 0); pc_left(9, 0); pc_left(10, 0);
+    pc_right(8, 0);
+}
+
 void greet_playcity(void)
 {
     /*  Programme the clock first: out of reset the chips run at the Atari ST
@@ -241,9 +272,10 @@ void greet_playcity(void)
      *  1 MHz. */
     playcity_bus_write(PC_CTC0, 0x7Fu);
     playcity_bus_write(PC_CTC0, 0x01u);
-    pc_i   = 1;
-    pc_due = 0;
-    st     = G_PC;
+    pc_i    = 1;
+    pc_rest = 0;
+    pc_due  = 0;
+    st      = G_PC;
 }
 
 void greet_tick(void)
@@ -327,9 +359,16 @@ void greet_tick(void)
             st   = G_DONE;
             return;
         }
-        pc_play(&ready_seq[pc_i - 1]);
-        pc_due = time_us_64() + (uint64_t)ready_seq[pc_i - 1].ms * 1000u;
-        pc_i++;
+        if (!pc_rest) {
+            pc_play(&ready_seq[pc_i - 1]);
+            pc_due  = time_us_64() + (uint64_t)ready_seq[pc_i - 1].ms * 1000u;
+            pc_rest = 1;
+        } else {
+            pc_quiet();
+            pc_due  = time_us_64() + (uint64_t)ready_seq[pc_i - 1].gap * 1000u;
+            pc_rest = 0;
+            pc_i++;
+        }
         return;
 
     case G_GONG: {
@@ -404,7 +443,7 @@ int greet_busy(void) { return st != G_IDLE && st != G_DONE; }
 void greet_abort(void)
 {
     if (st == G_IDLE || st == G_DONE) return;
-    if (st == G_PC) { playcity_silence(); pc_i = 0; }
+    if (st == G_PC) { playcity_silence(); pc_i = 0; pc_rest = 0; }
     dectalk_stop();                 /* and the allophone side has nothing to */
     st = G_DONE;                    /* abandon: it is queued, not in flight  */
 }

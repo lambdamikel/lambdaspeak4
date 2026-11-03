@@ -260,7 +260,7 @@ void audio_mix_probe(void)
            (int)direct);
 }
 
-void audio_mix_fill(void)
+void __not_in_flash_func(audio_mix_fill)(void)
 {
     int b, end;
 
