@@ -183,6 +183,8 @@ static const cmd_t script[] = {
     { "READ DATA",   9, {0x66,0,0,0,0xC4,0x02,0xC4,0x2A,0xFF},   519 },
 };
 
+static int trace_mode(const char *path, dsk_t *disc);
+
 int main(int argc, char **argv)
 {
     dsk_t d; uint8_t *img; long n; FILE *f;
@@ -201,6 +203,11 @@ int main(int argc, char **argv)
     if (fread(img, 1, (size_t)n, f) != (size_t)n) { puts("short read"); return 1; }
     fclose(f);
     if (dsk_open(&d, img, (uint32_t)n) != DSK_OK) { puts("bad image"); return 1; }
+
+    if (argc > 2 && argv[2][0] == '-' && argv[2][1] == 't') {
+        if (argc < 4) { puts("usage: fdcsim <image.dsk> -t <trace.txt>"); return 2; }
+        return trace_mode(argv[3], &d);
+    }
 
     fdc_init();
     fdc_image_attach_for_test(&d);
@@ -267,5 +274,75 @@ int main(int argc, char **argv)
                        "for a byte"); bad++; }
     }
     printf("\n%s\n", bad ? "*** FAILED ***" : "the whole sequence went through");
+    return bad ? 1 : 0;
+}
+
+/*  ---- trace mode -----------------------------------------------------
+ *
+ *  Replay a capture's accesses and compare, at EVERY ONE, the status this
+ *  card would be showing against the status the real controller showed.
+ *
+ *  The captures in emu/traces record the Main Status Register beside each access to
+ *  the data register -- the tap on &FB7E keeps the last value read, so the
+ *  figure in each line is what the CPC had just been told. That makes the
+ *  capture a per-access oracle for the status and not only for the bytes,
+ *  which is the one comparison that can distinguish "we answer differently"
+ *  from "something went wrong somewhere".
+ *
+ *  Driven by the trace rather than by the Parados model: the point here is
+ *  agreement with real hardware, so the accesses are the real ones.
+ */
+static int trace_mode(const char *path, dsk_t *disc)
+{
+    FILE *f = fopen(path, "r");
+    char line[64];
+    unsigned ln = 0, checks = 0, bad = 0, msr_bad = 0, byte_bad = 0;
+
+    if (!f) { printf("cannot read %s\n", path); return 1; }
+    fdc_init();
+    fdc_image_attach_for_test(disc);
+    fdc_reads(1);
+
+    printf("replaying %s and comparing the status at every access\n\n", path);
+    while (fgets(line, sizeof line, f)) {
+        unsigned v, msr;
+        char k;
+        ln++;
+        if (sscanf(line, "%c %x %x", &k, &v, &msr) != 3) continue;
+
+        /*  Let the card settle, as it would between two CPC accesses. */
+        fdc_tick();
+
+        if (k == 'M') { fdc_bus_write(FDC_MOTOR, (uint8_t)v); continue; }
+
+        {   const uint8_t ours = fdc_published_msr_for_test();
+            checks++;
+            if (ours != (uint8_t)msr) {
+                if (msr_bad < 6)
+                    printf("  line %-6u status: real %02x, ours %02x   (%c %02x)\n",
+                           ln, msr, ours, k, v);
+                msr_bad++; bad++;
+            }
+        }
+        if (k == 'W') { fdc_bus_write(FDC_DATA, (uint8_t)v); continue; }
+        if (k == 'R') {
+            uint8_t got;
+            cpc_bus_fdc_fill_data();
+            if (!fifo_get(&f_data, &got)) got = 0x7F;
+            rd[1]++;
+            fdc_isr_after_data_read();
+            if (got != (uint8_t)v) {
+                if (byte_bad < 6)
+                    printf("  line %-6u byte  : real %02x, ours %02x\n",
+                           ln, v, got);
+                byte_bad++; bad++;
+            }
+        }
+    }
+    fclose(f);
+    printf("\n%u accesses compared: %u status mismatches, %u byte mismatches\n",
+           checks, msr_bad, byte_bad);
+    puts(bad ? "*** the card answers differently from the real controller ***"
+             : "every status and every byte matches the real controller");
     return bad ? 1 : 0;
 }

@@ -640,19 +640,34 @@ The card's `n` report names the second half. With every other ROM silenced so
 the offsets map unambiguously to Parados, the last code the CPC fetched was
 `&CDAB`-`&CDC0`:
 
-    CDAC: ld a,&04 / call &DBCA        ; an error code
-    CDB6: ld l,(iy+6)
-    CDB9: ld h,(iy+7)
-    CDBC: ld sp,hl                     ; restore SP from its workspace
-    CDBD: ret                          ; and return through it
+    CDAA: ld a,&0E       ; error code 14 -- and this is the path that ran
+    CDAC: or a
+    CDAD: jr &CDB9
+    CDB9: ld l,(iy+6)
+    CDBC: ld h,(iy+7)
+    CDBF: ld sp,hl       ; restore SP from its own workspace
+    CDC0: ret            ; and return through it
 
-`&C97C: ld (&BE64),sp` is the matching save. If the restored value is wrong,
-`ld sp,hl` followed by `ret` is a wild jump -- and the next thing the card
-records is `last numbers asked for: ... 7 0 7 0 4 38 0 0`. **A ROM select for
-number 38**, which no software asks for: the CPU was executing rubbish.
+(The first version of this note said error 4, from a decode that was one byte
+out of step. The fetched addresses `&CDAB`-`&CDAE` are the `0E` operand, the
+`or a` and the `jr` -- so `ld a,&04` at `&CDAF` was jumped over, never run.)
 
-So "it crashes" is a consequence. The question is why a successful sector read
-is followed by the error path at all.
+**The unwind is Parados's own and it is sound.** `&CD77` is what stores that
+target -- `ld hl,6 / add hl,sp / ld (iy+6),l / ld (iy+7),h` -- so `&CDB9`
+restores exactly what was saved. What follows is a `ret` into a caller that
+the error path has already abandoned, and the card duly recorded `last numbers
+asked for: ... 7 0 7 0 4 38 0 0`. **A ROM select for number 38**, which no
+software asks for: by then the CPU was executing rubbish.
+
+**And error 14 is about drive log-in, not about a bad sector.** `(iy+8)` and
+`(iy+&2C)` are set to `&FF` together at init (`&CCA0`), and `&CE16` compares a
+drive number against both -- they are the logged-in drive numbers, `&FF`
+meaning "none". Logging a drive in *is* reading its directory, which is the
+four sectors `C1`-`C4`. So Parados abandoned the log-in after the first
+sector and then reported the drive as not logged in.
+
+So "it crashes" is two consequences deep. The question is still why a correct
+first sector is not followed by a second.
 
 ### Ruled out, cleanly
 
@@ -665,6 +680,60 @@ is followed by the error path at all.
   the card serves, running in MAME, doing a clean four-sector CAT.
 * **The data and the protocol.** Verified byte-for-byte on the host, and the
   published status sequence matches the capture.
+
+### The controller is indistinguishable from the real one
+
+`fdcsim`'s trace mode replays a capture's accesses and compares, at every one,
+the status this card would be showing against the status the real controller
+showed. The captures record the Main Status Register beside each access, which
+makes them a per-access oracle for the status and not only for the bytes.
+
+Against `parados-cat-ourrom.txt` -- a full CAT on a `cpc464` with a DDI-1 and
+the exact ROM image the card serves:
+
+    2132 accesses compared: 0 status mismatches, 1 byte mismatch
+      line 21   byte: real c3, ours c1
+
+**Zero status mismatches**, and the single byte is READ ID's `R` -- the
+rotational one this emulation deliberately does not reproduce, because it is a
+function of which header is passing under a head we do not have.
+
+**And that difference is provably harmless.** `&C598` is the format decision:
+
+    C598: ld de,&C5CA      ; the DATA-format descriptor
+    C59B: cp &C0           ; R's top nibble
+    C59D: jr z,&C5A2       ; ...is C0, so DATA
+    C5A2: (copy the descriptor into the workspace)
+
+`&C5CA` begins `24 00 b3 00 00 00 c1 09` -- first sector `C1`, nine per track,
+a **fixed table**. The sector base is never derived from READ ID's `R`; only
+its top nibble is used, and `c1` and `c3` share it.
+
+So the controller answers Parados exactly as the hardware does, and the fault
+is in something a capture cannot express: timing, or what else this card does
+to the machine while the transfer runs.
+
+### Taking Parados out of it: disk/src/FDCTEST.BAS
+
+Since the controller's answers are not the problem, the next experiment should
+not involve the disc ROM at all. `FDCTEST.BAS` issues READ ID and READ DATA by
+hand with `OUT &FB7F` and `INP(&FB7E)`, counts the execution-phase bytes and
+prints the result -- 34 lines, typable, and it needs no disc to load because
+it is typed in.
+
+It is also **slow**, which is the other half of the point: BASIC makes a bus
+access roughly every millisecond, so no race survives it. `fdcsim` at 1 ms per
+access completes the whole four-sector sequence with or without the
+interrupt-side status refresh, so if the controller is sound this program must
+work.
+
+Two outcomes, both decisive:
+
+* **512 bytes and `40 80 00`** -- the controller is proven end to end from the
+  CPU's side, and the fault is in Parados's interaction with the card: the ROM
+  serving, or timing that only the real driver's speed provokes.
+* **It stalls or miscounts** -- then the fault is in the card after all, at a
+  speed slow enough to debug comfortably.
 
 ### What to do next
 

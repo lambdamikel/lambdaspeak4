@@ -120,6 +120,13 @@ void fdc_tick(void);
  *  prime_one() uses for the speech handshake, and for the same reason. */
 void fdc_isr_after_data_read(void);
 
+/*  The status this card would be showing right now, after the staging
+ *  substitution and the RQM gate. For sp0256/host/fdcsim's trace mode, which
+ *  compares it against the value the REAL controller showed beside every
+ *  access in a capture -- the one comparison that can say "we answer
+ *  differently" rather than "something went wrong". */
+uint8_t fdc_published_msr_for_test(void);
+
 /*  Put a disc in the drive from a dsk_t the caller owns.
  *
  *  For sp0256/host/fdcsim, which drives this very file against a model of

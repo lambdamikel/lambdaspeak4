@@ -466,6 +466,8 @@ static uint8_t published_msr(void)
     return msr;
 }
 
+uint8_t fdc_published_msr_for_test(void) { return published_msr(); }
+
 void fdc_isr_after_data_read(void)
 {
     uint32_t dr;
