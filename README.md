@@ -301,6 +301,8 @@ sp0256/host/upd765_test emu/traces/fixture.dsk emu/traces/amsdos-cat-run.txt
                                #   real one, comparing every byte and the MSR
 sp0256/host/geometry_test      # every sector of 40- and 80-track, one- and
                                #   two-sided discs, through the controller
+sp0256/host/sector_test        # what copy protection asks: dumped CRC errors,
+                               #   weak sectors, ids with no data, FORMAT
 sp0256/host/fdcsim emu/traces/fixture.dsk   # the card's disc path, driven by
                                #   a model of Parados's own access routines
 
@@ -380,11 +382,12 @@ on a loop that is also servicing the CPC bus.
 | `ROM` | upload a 16 KB ROM image — `tools/romloader.py` drives this |
 | `N` | `N<slot><number>`: give a ROM slot a number (255 silences it) without re-uploading it |
 | `F` | the disc controller: whether it answers reads, counters, the last command and result, the status it published |
-| `GO` | answer the controller's reads (on/off). Remembered in flash, on by default -- see the 664/6128 note above |
+| `GO` | the card is the disc drive (on/off). Remembered in flash, on by default -- see the 664/6128 note above. It lends &FAEE/&FBFE to the controller only while the CPC is using the drive |
 | `DSK` | `DSK<4-byte length><bytes>`: a `.dsk` straight into the drive (PSRAM) — `tools/dskloader.py` drives this |
 | `LL` | the flash disc library: which disc is in the drive, the job running, what the card is waiting on before it may erase, and every used slot |
 | `LG`/`LW`/`LX` | `LG<n>` puts flash disc n in the drive, `LW<n>` saves the drive into slot n (`0`: back where it came from), `LX<n>` erases slot n |
 | `LS` | `LS<slot><length><label length><label><bytes>`: a `.dsk` straight into a flash slot — `tools/dskloader.py --slot` and the loader's disc tab drive this |
+| `LR` | `LR<slot>`: a disc back to the PC as hex lines, `LR` 0 the drive's working copy — `tools/dskloader.py --get` and the disc tab's *save to the PC…* drive this |
 | `Y` / `Z` | dump / re-arm the execution trace: the last 8192 addresses the CPC fetched from our ROMs, with ROM selects, ROM enables, controller writes and interrupt acknowledges interleaved. How the disc bug was found |
 | `M` | probe the PSRAM: GP47 into its QMI CS1 function, read-ID, and report the size. Needs the CPC off, since it leaves the bus for the duration |
 | `BL` | reboot into BOOTSEL — `tools/flash.sh` prefers the 1200-baud touch, which works whatever is already flashed |
@@ -462,8 +465,11 @@ Flash discs — 54 slots of 256 KB
 
 A slot's pulldown offers `empty` (erase it), `the drive's disc` (save what the
 CPC has been writing to), every `.dsk` found in `disk/`, `emu/traces/` and
-`~/Downloads`, and `file…` for any other -- there are a lot of images, so they
-are a pulldown rather than buttons. Anything that would destroy a disc asks
+`~/Downloads`, `file…` for any other -- there are a lot of images, so they
+are a pulldown rather than buttons -- and `save to the PC…`, which copies the
+disc in that slot back into a file. The drive line has the same for the
+drive's working copy, the only place a disc the CPC saved to exists until it
+goes back to a slot. Anything that would destroy a disc asks
 first, because a flash disc can hold the only copy of what the CPC saved.
 
 A slot is named by **measurement**: its header holds the image's length and
@@ -511,6 +517,7 @@ The same from the command line, which the tab uses underneath:
 tools/dskloader.py game.dsk --slot 3      tools/dskloader.py --list
 tools/dskloader.py --load 3               tools/dskloader.py --save 0
 tools/dskloader.py --erase 3              tools/dskloader.py game.dsk   (the drive only)
+tools/dskloader.py --get 3 my.dsk         tools/dskloader.py --get 0 drive.dsk
 ```
 
 #### Recognising what is in a slot

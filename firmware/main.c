@@ -421,8 +421,8 @@ int main(void)
                     if (fdc_reads_on()) rom_trace_init();
                     flashdisc_set_go(fdc_reads_on());   /* and remember it */
                     printf("fdc: answering reads %s\n",
-                           fdc_reads_on() ? "ON -- the mirror and DK ports are "
-                                            "on loan" : "off");
+                           fdc_reads_on() ? "ON -- &FAEE/&FBFE lent to the drive "
+                                            "while the CPC uses it" : "off");
                 }
             }
 
@@ -502,6 +502,8 @@ int main(void)
              *      LX<slot>                    erase a slot
              *      LS<slot><4-byte LE length><label length><label><bytes>
              *                                  a .dsk straight into a slot
+             *      LR<slot>                    a disc back to the PC, as hex;
+             *                                  LR 0 is the drive's working copy
              *
              *  Slots are raw bytes, 1-54; LW 0 means "back where it came from".
              *  Load, save and erase return at once and run from the main loop
@@ -514,6 +516,10 @@ int main(void)
                 const int sub = getchar_timeout_us(1000000);
                 if (sub == 'L') {
                     flashdisc_list();
+                } else if (sub == 'R') {
+                    const int n = getchar_timeout_us(1000000);
+                    const uint8_t r = n >= 0 ? flashdisc_download((unsigned)n) : 3;
+                    if (r) printf("fd: R %d -> %s\n", n, r < 11 ? res[r] : "?");
                 } else if (sub == 'G' || sub == 'W' || sub == 'X') {
                     const int n = getchar_timeout_us(1000000);
                     uint8_t r = 3;
@@ -567,7 +573,7 @@ int main(void)
                         }
                     }
                 } else {
-                    puts("fd: LL | LG<n> | LW<n> | LX<n> | LS<n><len><label>...");
+                    puts("fd: LL | LG<n> | LW<n> | LX<n> | LR<n> | LS<n><len><label>...");
                 }
             }
             if (c == 'h') cpc_bus_ald_test();

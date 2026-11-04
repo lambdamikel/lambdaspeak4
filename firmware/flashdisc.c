@@ -42,6 +42,8 @@
  *  being erased underneath. Core 1 is still parked, because DECtalk runs from
  *  flash -- hence the wait for speech to be idle.
  */
+#include "tusb.h"
+#include "pico/stdio_usb.h"
 #include <stdio.h>
 #include <string.h>
 #include "pico/stdlib.h"
@@ -121,6 +123,13 @@ static struct {
     char     label[48];
 } job;
 static fd_hdr_t job_hdr;            /* built once per save, in SRAM */
+
+/*  A disc on its way back to the PC: console LR<n>, tools/dskloader.py --get. */
+static struct {
+    const uint8_t *src;
+    uint32_t len, pos, sum, gen;
+    uint8_t  slot, on;
+} dl;
 static uint8_t  status = FD_OK;
 
 /*  ---- the flash -------------------------------------------------------- */
@@ -482,7 +491,7 @@ uint8_t flashdisc_load(unsigned n)
 {
     uint8_t own[FD_SLOTS + 1];
     if (!lib_ok) return FD_NOLIB;
-    if (job.op != J_NONE) return FD_BUSY;
+    if (job.op != J_NONE || dl.on) return FD_BUSY;
     if (n < 1 || n > FD_SLOTS) return FD_BADSLOT;
     owners(own);
     if (own[n] != n) return own[n] ? FD_BADSLOT : FD_EMPTY;
@@ -510,7 +519,7 @@ uint8_t flashdisc_load(unsigned n)
 uint8_t flashdisc_save(unsigned n)
 {
     if (!lib_ok) return FD_NOLIB;
-    if (job.op != J_NONE) return FD_BUSY;
+    if (job.op != J_NONE || dl.on) return FD_BUSY;
     const uint32_t len = fdc_image_len();
     if (!len) return FD_NODISC;
     const unsigned home = flashdisc_drive_slot();
@@ -532,7 +541,7 @@ uint8_t flashdisc_erase(unsigned n)
 {
     uint8_t own[FD_SLOTS + 1];
     if (!lib_ok) return FD_NOLIB;
-    if (job.op != J_NONE) return FD_BUSY;
+    if (job.op != J_NONE || dl.on) return FD_BUSY;
     if (n < 1 || n > FD_SLOTS) return FD_BADSLOT;
     owners(own);
     if (own[n] != n) return own[n] ? FD_BADSLOT : FD_EMPTY;
@@ -552,7 +561,7 @@ uint8_t *flashdisc_stage(uint32_t *cap)
 uint8_t flashdisc_store(unsigned n, uint32_t len, const char *label)
 {
     if (!lib_ok) return FD_NOLIB;
-    if (job.op != J_NONE) return FD_BUSY;
+    if (job.op != J_NONE || dl.on) return FD_BUSY;
     const uint8_t r = room(n, len);
     if (r) return r;
     xip_cache_clean_all();              /* the stage is PSRAM too */
@@ -589,7 +598,7 @@ uint32_t flashdisc_slot_len(unsigned n)
     return (lib_ok && n >= 1 && n <= FD_SLOTS && hdr_valid(n)) ? hdr_of(n)->len : 0u;
 }
 
-/*  ---- the CPC's side: &F2 sub n, and &F3 (ls4_proto.c) ------------------ */
+/*  ---- the CPC's side: &D0, &80+sub, n (ls4_proto.c); sub 0 is the job ----- */
 
 static uint8_t label_slot, label_i;
 
@@ -628,8 +637,83 @@ uint8_t ls4_flashdisc_status(void) { return flashdisc_status(); }
 
 /*  ---- the main loop ------------------------------------------------------- */
 
+/*  ---- a disc back to the PC ------------------------------------------------
+ *
+ *  LR<n> on the console: flash disc n, or with 0 the drive's working copy --
+ *  which is the one place a disc the CPC saved to exists until it goes back
+ *  to a slot. As hex, because the console turns \n into \r\n and a binary
+ *  stream would not survive it:
+ *
+ *      fd: R <n> <length> <label>
+ *      fd: x <48 hex digits>          24 bytes a line, as many lines as needed
+ *      fd: R end <byte sum> <ok | changed>
+ *
+ *  One line per main-loop pass, and only when the USB transmit buffer -- 64
+ *  bytes at full speed -- has room for all of it: a console nobody is reading
+ *  would otherwise hold the loop that serves the CPC for half a second a
+ *  line. "changed" means the CPC wrote to the drive while it was being read.
+ *  Flash jobs wait while it runs, so a slot cannot change underneath it. */
+#define DL_LINE 24u
+
+uint8_t flashdisc_download(unsigned n)
+{
+    const char *label = "";
+    if (dl.on) return FD_BUSY;
+    if (n == 0) {
+        if (!fdc_image_len()) return FD_NODISC;
+        dl.src = fdc_image_data();
+        dl.len = fdc_image_len();
+        dl.gen = fdc_write_gen();
+        label  = "the drive";
+    } else {
+        uint8_t own[FD_SLOTS + 1];
+        if (!lib_ok) return FD_NOLIB;
+        if (job.op != J_NONE || dl.on) return FD_BUSY;
+        if (n > FD_SLOTS) return FD_BADSLOT;
+        owners(own);
+        if (own[n] != n) return own[n] ? FD_BADSLOT : FD_EMPTY;
+        dl.src = data_of(n);
+        dl.len = hdr_of(n)->len;
+        label  = flashdisc_label(n);
+    }
+    dl.slot = (uint8_t)n; dl.pos = 0; dl.sum = 0; dl.on = 1;
+    printf("fd: R %u %u %s\n", n, (unsigned)dl.len, label);
+    return FD_OK;
+}
+
+static void dl_step(void)
+{
+    static const char hex[] = "0123456789abcdef";
+    char line[8 + 2 * DL_LINE];
+    if (!dl.on) return;
+    if (dl.pos >= dl.len) {
+        const int changed = dl.slot == 0 && fdc_write_gen() != dl.gen;
+        printf("fd: R end %08x %s\n", (unsigned)dl.sum, changed ? "changed" : "ok");
+        dl.on = 0;
+        return;
+    }
+    if (!stdio_usb_connected() || tud_cdc_write_available() < (uint32_t)(sizeof line + 2u))
+        return;
+    uint32_t k = dl.len - dl.pos;
+    if (k > DL_LINE) k = DL_LINE;
+    unsigned at = 0;
+    line[at++] = 'f'; line[at++] = 'd'; line[at++] = ':'; line[at++] = ' ';
+    line[at++] = 'x'; line[at++] = ' ';
+    for (uint32_t i = 0; i < k; i++) {
+        const uint8_t b = dl.src[dl.pos + i];
+        dl.sum += b;
+        line[at++] = hex[b >> 4]; line[at++] = hex[b & 15u];
+    }
+    line[at] = 0;
+    puts(line);
+    dl.pos += k;
+}
+
+int flashdisc_downloading(void) { return dl.on; }
+
 void flashdisc_tick(void)
 {
+    dl_step();
     if (!lib_ok) return;
     if (ls4_proto_getter_gen() != seen_getter_gen) {
         seen_getter_gen = ls4_proto_getter_gen();

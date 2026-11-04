@@ -58,4 +58,9 @@ int      flashdisc_drive_changed(void);        /* written since it was loaded */
 
 void    flashdisc_list(void);           /* the console's listing, for the GUI */
 
+/*  A disc back to the PC over the console, as hex: slot n, or 0 for the
+ *  drive's working copy. Starts it; flashdisc_tick() sends it. */
+uint8_t flashdisc_download(unsigned n);
+int     flashdisc_downloading(void);
+
 #endif

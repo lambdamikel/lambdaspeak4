@@ -16,6 +16,7 @@ drumdef_test
 dsk_test
 fdcsim
 geometry_test
+sector_test
 hold_test
 pcreplay
 playcity_test

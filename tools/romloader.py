@@ -335,6 +335,22 @@ class Card:
             self._say('dphase', 'writing the changed disc back to its slot first')
         self._follow(s, what)
 
+    def download_disc(self, name, slot, path):
+        """A disc back to the PC: flash disc `slot`, or 0 for the drive."""
+        s = self._open(name)
+        what = "the drive's disc" if slot == 0 else 'flash disc %d' % slot
+        try:
+            data, label, changed = dskloader.download(
+                s, slot, lambda f: self._say('dprogress', f))
+        except IOError as e:
+            self._say('ddone', '%s: %s' % (what, e))
+            return
+        with open(path, 'wb') as f:
+            f.write(data)
+        self._say('ddone', '%s -> %s, %d bytes%s' % (
+            what, path, len(data),
+            ' -- the CPC wrote to it meanwhile, so save it again' if changed else ''))
+
     def drive_disc(self, name, data):
         s = self._open(name)
         out = dskloader.upload_drive(s, data, lambda f: self._say('dprogress', f))
@@ -352,6 +368,7 @@ DISC_DIRS = [os.path.join(ROOT, 'disk'), os.path.join(ROOT, 'emu', 'traces'),
              os.path.expanduser('~/Downloads')]
 KNOWN_DISCS = os.path.join(ROOT, 'disk', 'known.json')
 DRIVE = 'the drive\u2019s disc'
+TO_PC = 'save to the PC\u2026'
 
 
 def known_discs_load():
@@ -810,7 +827,7 @@ class DiscPanel(ttk.Frame):
         self.by_mark = {}
         for d in self.images:
             self.by_mark.setdefault((d['len'], d['sum']), d)
-        self.values = [EMPTY, DRIVE] + [d['name'] for d in self.images] + [FILE]
+        self.values = [EMPTY, DRIVE] + [d['name'] for d in self.images] + [FILE, TO_PC]
         self.columnconfigure(0, weight=1)
         self.rowconfigure(1, weight=1)
 
@@ -829,6 +846,9 @@ class DiscPanel(ttk.Frame):
         self.only_btn = ttk.Button(drv, text='A .dsk into the drive only\u2026',
                                    command=self.drive_only)
         self.only_btn.grid(row=1, column=3, pady=(6, 0))
+        self.topc_btn = ttk.Button(drv, text='Save the drive\u2019s disc to the PC\u2026',
+                                   command=lambda: self.to_pc(0))
+        self.topc_btn.grid(row=2, column=2, columnspan=2, sticky='e', pady=(6, 0))
 
         lf = ttk.LabelFrame(self, text='Flash discs \u2014 54 slots of 256 KB', padding=4)
         lf.grid(row=1, column=0, sticky='nsew', pady=(10, 0))
@@ -869,6 +889,7 @@ class DiscPanel(ttk.Frame):
                  '  one of the %d .dsk images found here, or file\u2026 for any other\n'
                  '  %s   saves what the CPC has been writing to\n'
                  '  empty   erases the slot (it asks first)\n'
+                 '  save to the PC\u2026   copies that disc back into a file\n'
                  'The CPC can stay on. The card writes flash only while the CPC is not\n'
                  'running code from one of its ROMs, so a store may wait for that.'
                  % (len(self.images), DRIVE))
@@ -900,6 +921,7 @@ class DiscPanel(ttk.Frame):
         self.drive_box.config(state=st)
         self.save_btn.config(state='disabled' if (on or not self.home()) else 'normal')
         self.only_btn.config(state='disabled' if on else 'normal')
+        self.topc_btn.config(state='disabled' if on else 'normal')
 
     def slots(self):
         return {s['slot']: s for s in (self.state or {}).get('slots', [])}
@@ -1026,6 +1048,13 @@ class DiscPanel(ttk.Frame):
             return
         port = self.port.get()
 
+        if pick == TO_PC:
+            self.revert(n)                  # an action, not something to show
+            if n not in self.slots():
+                self.say(f'flash disc {n} is empty -- nothing to save')
+                return
+            return self.to_pc(n)
+
         if pick == EMPTY:
             if n not in self.slots() or not self.confirm(n, 'It will be erased'):
                 return self.revert(n)
@@ -1107,6 +1136,28 @@ class DiscPanel(ttk.Frame):
             return
         self.go(f'{os.path.basename(path)} \u2192 the drive only')
         self.card.submit(Card.drive_disc, self.port.get(), data)
+
+    def to_pc(self, n):
+        """Flash disc n, or 0 for the drive's working copy, into a file."""
+        if self.busy:
+            return
+        r = self.state or {}
+        if n == 0 and r.get('empty', True):
+            self.say('the drive is empty -- nothing to save')
+            return
+        s = self.slots().get(n if n else r.get('drive', 0))
+        base = (self.describe(s)[0] if s else ('drive' if n == 0 else f'flashdisc-{n}'))
+        base = re.sub(r'[^\w.+-]+', '_', base).strip('_') or 'disc'
+        if not base.lower().endswith('.dsk'):
+            base += '.dsk'
+        path = filedialog.asksaveasfilename(
+            title="The drive's disc, to a file" if n == 0 else f'Flash disc {n}, to a file',
+            initialfile=base, defaultextension='.dsk',
+            filetypes=[('CPC disc images', '*.dsk *.DSK'), ('All files', '*')])
+        if not path:
+            return
+        self.go(("the drive's disc" if n == 0 else f'flash disc {n}') + f' \u2192 {path}')
+        self.card.submit(Card.download_disc, self.port.get(), n, path)
 
     def go(self, what):
         self.say(what + '\u2026')

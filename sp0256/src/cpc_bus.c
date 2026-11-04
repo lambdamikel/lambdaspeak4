@@ -562,6 +562,14 @@ static void __isr __not_in_flash_func(cpc_write_isr)(void)
             }
         }
 
+        /*  GO's loan follows the CPC: the drive's ports claim the two
+         *  responders, the speech path's &FBFE/&FAEE take them back. An exact
+         *  16-bit match, so an interrupt acknowledge would need its PC to be
+         *  one of these five addresses to be mistaken for one. */
+        if (!iorq && (addr == FDC_MSR || addr == FDC_DATA || addr == FDC_MOTOR
+                      || addr == LS4_ADDR_DK || addr == LS4_ADDR_MIRROR))
+            fdc_isr_port_seen((uint16_t)addr);
+
         /* The one thing that cannot wait. A13 low is the CPC's own decode
            for the upper-ROM select; it broadcasts the number to every
            expansion and each answers only for its own. */

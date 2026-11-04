@@ -78,6 +78,7 @@ int dsk_track(const dsk_t *d, unsigned track, unsigned side, dsk_track_t *out)
     const uint8_t *t;
     uint32_t base, at;
     unsigned i, idx;
+    int lengths_recorded;
 
     memset(out, 0, sizeof *out);
     if (!d->img || track >= d->tracks || side >= d->sides) return DSK_E_GEOMETRY;
@@ -101,6 +102,18 @@ int dsk_track(const dsk_t *d, unsigned track, unsigned side, dsk_track_t *out)
      *  is the order they physically pass the head -- so this walk must not be
      *  sorted. An interleaved or deliberately out-of-order track depends on
      *  it, and so does READ ID, whose whole job is to report that order. */
+    /*  An extended image records each sector's length, and 0 is a real
+     *  answer: an id with no data field behind it, which protection uses.
+     *  But extended images written before the field was defined leave it 0
+     *  everywhere. So a track trusts the field if any sector on it uses it,
+     *  and only an all-zero track falls back to the size code -- otherwise
+     *  one empty sector hands out the next one's bytes and shifts the rest. */
+    {
+        int any = 0;
+        for (i = 0; d->extended && i < out->count; i++)
+            if (rd16(t + 0x18 + i * 8 + 6)) any = 1;
+        lengths_recorded = any;
+    }
     at = base + TRACK_HDR;
     for (i = 0; i < out->count; i++) {
         const uint8_t *e = t + 0x18 + i * 8;
@@ -111,7 +124,7 @@ int dsk_track(const dsk_t *d, unsigned track, unsigned side, dsk_track_t *out)
         s->st1 = e[4]; s->st2 = e[5];
 
         actual = d->extended ? rd16(e + 6) : 0;
-        s->len = actual ? actual : (uint32_t)128u << (e[3] & 7u);
+        s->len = lengths_recorded ? actual : (uint32_t)128u << (e[3] & 7u);
         s->off = at;
         at += s->len;
         if (at > d->len) { out->count = (uint8_t)i; break; }  /* truncated */

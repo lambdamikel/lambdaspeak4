@@ -47,7 +47,34 @@ side. `sp0256/host/geometry_test` reads every sector of a 40x1, 42x1, 80x1 and
 80x2 disc through the controller, and a real 80x2 image (1440 sectors) read
 back byte for byte on the host. An 80x2 disc is 760-840 KB and takes three or
 four flash slots. The card is one drive: it ignores the drive-select bits, so
-drive B answers with drive A's disc.
+drive B answers with drive A's disc -- though ST0 reports the unit and head
+the command named, as the real part does (`44` for a read on side 1), and a
+result's H is the id's, not the head's.
+
+**Copy protection that an extended image records** is replayed (2026-11-04).
+Such an image keeps, per sector, the ST1/ST2 its dumper's controller
+reported, and protection checks read exactly those. A sector marked with a
+data CRC error or a deleted mark hands over its bytes and then ends the
+command on itself with those bits (`40 20 20` for a CRC error); an id with no
+data behind it answers at once, with no execution phase; a weak sector
+stored as several copies hands out the next copy on every read. The EN bit
+is masked off, since nearly every dump records it on good sectors. And an
+extended sector of length 0 now means no data, as the format says, unless
+the whole track records 0s -- an image older than the field.
+`sp0256/host/sector_test` builds one of each in memory. Ballblazer's original
+disc is the case that asked for it: its track 20 is sixteen sectors flagged
+`ST1 = ST2 = &20`. Not yet tried on the CPC.
+
+**GO lends the speech path's ports only while the CPC uses the drive**
+(2026-11-04). Answering &FB7E/&FB7F takes two of the speech path's three read
+responders, &FAEE and &FBFE, because `pio0` has no fifth state machine. Until
+then GO took them for as long as it was on, and GO is on by default -- so the
+DK'tronics status port and the Ultimate MIDI Card's "byte waiting" flag at
+&FBFE silently stopped answering. Now the bus watcher's interrupt notices the
+CPC touching the drive's ports and claims them, and notices it touching &FBFE
+or &FAEE and hands them back once the controller is between commands. The
+first status read after a switch goes unanswered, and every disc routine
+seen so far simply reads again. Console `F` counts the claims and returns.
 
 **On the CPC, 2026-11-04: Batman Forever's one-disc version runs.** It is an
 80x2 extended image, 858 KB, stored in flash discs 10-13. Tracks 0-1 are AMSDOS
@@ -900,13 +927,31 @@ and then the image.
     |SAVEFLASHDISC,n    the drive's disc into slot n        console LW<n>
     |FLASHDISC          back into the slot it came from     console LW 0
     |ERASEFLASHDISC,n   delete flash disc n                 console LX<n>
-                                                            console LL, LX<n>, LS<n>...
+                                                            console LL, LS<n>..., LR<n>
     tools/dskloader.py game.dsk --slot 3 | --list | --load 3 | --save 0 | --erase 3
+    tools/dskloader.py --get 3 out.dsk | --get 0 drive.dsk     a disc back to the PC
 
-On the CPC side the commands are `&F2 sub n`, answered as a getter, and `&F3`,
-the job's status. Not `&DE`/`&DF`: those are `LS4_CB_FLUSH` and
-`LS4_CB_STOP`, which a grep for `case 0x..` missed and the compiler's
-"duplicate case value" did not.
+On the CPC side the commands are `&D0, &80+sub, n`, answered as a getter, and
+`&D0, &80, 0` for the job's status. `&D0`'s first byte is otherwise a ROM slot,
+0-7, so its top bit was free -- and it had to be there, because for a day they
+were `&F2`/`&F3`, chosen as "absent from LambdaSpeak 3's command set". They are
+not: TFM's `|GETFMODE` and `|BIGWATCH` send `&F2` and `|XBLKON` sends `&F3`,
+as `docs/ls3-rom-commands.md` already said. `|GETFMODE` sends `&F2` and reads
+once, so the program's next two bytes became the request -- and a speech
+program's PA1-PA5 pauses are bytes 0-4: `&F2, 4, n` erased flash disc n. No
+control byte is free in both command sets. `proto_test` now checks both that
+`&D0, &84, 3` reaches the erase and that `|GETFMODE` followed by a pause
+reaches nothing. (Before that: not `&DE`/`&DF` either, which are
+`LS4_CB_FLUSH` and `LS4_CB_STOP`, missed by a grep for `case 0x..` and caught
+by the compiler's "duplicate case value".)
+
+**A disc back to the PC.** `LR<n>` sends flash disc n, or the drive's working
+copy for 0, as hex lines with a byte sum at the end -- the console turns `\n`
+into `\r\n`, so binary would not survive it. One line per main-loop pass, and
+only when the USB transmit buffer has room for all of it, so the CPC keeps its
+card and a console nobody reads cannot stall the loop. A drive download that
+the CPC wrote to meanwhile says `changed`. The loader's *Flash discs* tab has
+it as *save to the PC...* on each disc and a button on the drive line.
 
 What it does, all measured on the card on 2026-11-03:
 
@@ -986,7 +1031,11 @@ controller goes idle the sum is updated and the cache cleaned.
   for its motor-off timer before erasing.
 
 * **FORMAT TRACK is implemented but NOT measured**, and it is the only part
-  of this that is a guess. Worth saying why it stayed one.
+  of this that is a guess. Worth saying why it stayed one. (Until 2026-11-04
+  it could not even be reached: `param_count()` had no entry for `&0D`, so
+  every format was answered Invalid Command and the code below never ran.
+  `sp0256/host/sector_test` now formats a track and reads the new ids and
+  the filler back.)
 
   Neither disc ROM ever issues it — zero occurrences across all three traces
   — so it needs a formatter program. Driving the controller directly does not

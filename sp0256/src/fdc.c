@@ -105,7 +105,27 @@ static int attach(uint32_t len)
  *  taught that the device's own state cannot answer that question. */
 static uint32_t  n_data, n_motor, n_cmd, n_reset, n_read;
 static uint32_t  n_served;              /* bytes queued for the data port */
-static uint8_t   reads_on;
+static uint8_t   reads_on;              /* answering &FB7E/&FB7F right now */
+
+/*  GO, and the loan it makes on demand.
+ *
+ *  Answering the controller's reads takes two of the speech path's three
+ *  read responders -- &FAEE and &FBFE -- because pio0 has no fifth state
+ *  machine. Until 2026-11-04 GO took them for as long as it was on, and GO
+ *  is on by default, so the DK'tronics status port and the Ultimate MIDI
+ *  Card's "byte waiting" flag at &FBFE simply stopped answering.
+ *
+ *  Now the CPC's own accesses decide. Touching &FB7E, &FB7F or the motor
+ *  claims the responders; touching &FBFE or &FAEE gives them back, once the
+ *  controller is between commands. The bus watcher's interrupt only raises
+ *  the request -- repointing a state machine is main-loop work -- so the
+ *  first status read after a switch goes unanswered. Every disc routine
+ *  seen so far polls the status until RQM, and reads it again.
+ *  Writes never needed the loan: they reach the controller through the
+ *  queue whoever holds the responders. */
+static uint8_t   go;
+static volatile uint8_t claim_req, release_req;
+static uint32_t  n_claims, n_releases;
 
 /*  The one byte staged for the data responder, and the status that belongs
  *  with it. Declared here rather than beside the functions that use them
@@ -476,7 +496,8 @@ int fdc_bus_write(uint16_t addr, uint8_t data)
 
 /*  ---- answering reads ---------------------------------------------- */
 
-void fdc_reads(int on)
+/*  Take the two responders, or give them back. */
+static void answer(int on)
 {
     const uint8_t want = (uint8_t)(on ? 1 : 0);
     if (want == reads_on) return;
@@ -487,7 +508,27 @@ void fdc_reads(int on)
     if (want) { cpc_bus_fdc_fill_data(); cpc_bus_fdc_msr(published_msr()); }
 }
 
-int fdc_reads_on(void) { return reads_on; }
+void fdc_reads(int on)
+{
+    go = (uint8_t)(on ? 1 : 0);
+    claim_req = release_req = 0;
+    if (!go) answer(0);
+}
+
+int fdc_reads_on(void) { return go; }
+int fdc_answering(void) { return reads_on; }
+
+/*  From the bus watcher's interrupt, for an access to one of the five ports
+ *  the loan is about. A flag and nothing else: see `go`. */
+void LS4_HOT(fdc_isr_port_seen)(uint16_t addr)
+{
+    if (!go) return;
+    if (addr == FDC_MSR || addr == FDC_DATA || addr == FDC_MOTOR) {
+        if (!reads_on) claim_req = 1;
+    } else if (reads_on) {
+        release_req = 1;                /* &FBFE / &FAEE: the speech path's */
+    }
+}
 
 /*  Stage bytes ahead, and publish the status that belongs with the oldest
  *  one still unread. Two faults, in order, got this here.
@@ -694,7 +735,23 @@ static void image_writeback(void)
 
 void fdc_tick(void)
 {
-    if (!reads_on) return;
+    /*  The loan. Claimed at once; given back only between commands, and
+     *  only once every queued write has reached the controller, so nothing
+     *  the CPC sent is mid-flight across the switch. */
+    if (go) {
+        if (claim_req) {
+            claim_req = 0;
+            if (!reads_on) { answer(1); n_claims++; }
+        }
+        if (release_req && reads_on && the_fdc.phase == UPD_IDLE && wr_done == wr_seen) {
+            release_req = 0;
+            answer(0); n_releases++;
+        }
+    }
+    /*  The light, the write-back and the phase bookkeeping run whenever the
+     *  card is the drive, loan or no loan: the responders can go back to the
+     *  speech path a moment after a SAVE, and the disc must still be kept. */
+    if (!go) return;
     disc_light();
     image_writeback();
 
@@ -722,6 +779,8 @@ void fdc_tick(void)
         prev_phase = (int)the_fdc.phase;
     }
 
+    if (!reads_on) return;
+
     /*  Order matters. The status is what a CPC polls before it reads, so the
      *  byte must be in place before the status announces it. */
     cpc_bus_fdc_fill_data();
@@ -747,9 +806,12 @@ void fdc_report(void)
 
     printf("-- fdc (writes only; reads are not answered yet) --\n");
     printf("emulation          : %s\n", enabled ? "on" : "off");
+    printf("GO                 : %s   claimed %u times, given back %u\n",
+           go ? "on" : "off", (unsigned)n_claims, (unsigned)n_releases);
     printf("answering reads    : %s%s\n", reads_on ? "YES" : "no",
-           reads_on ? "  (&FAEE and &FBFE are on loan -- no mirror, no DK)"
-                    : "  (the real interface still owns &FB7E/&FB7F)");
+           reads_on ? "  (&FAEE and &FBFE on loan until the CPC next uses them)"
+                    : go ? "  (the speech path has them until the CPC next uses the drive)"
+                         : "  (GO off: a real interface owns &FB7E/&FB7F)");
     if (reads_on) {
         uint32_t mr, ms, dr, ds;
         cpc_bus_fdc_counts(&mr, &ms, &dr, &ds);

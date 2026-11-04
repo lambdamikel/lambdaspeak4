@@ -37,6 +37,13 @@
 /*  Status register 2 */
 #define ST2_WC          0x10u       /* Wrong Cylinder                      */
 
+/*  Which of a dump's recorded ST1/ST2 bits are errors worth replaying: DE,
+ *  OR, ND and MA in ST1, everything in ST2. Not EN -- a dumper reads one
+ *  sector at a time, so every sector it saw ended at EOT and nearly every
+ *  extended image records ST1 = 80 on perfectly good sectors. */
+#define ST1_DUMPED      0x35u
+#define ST2_DUMPED      0x7Fu
+
 /*  How many parameter bytes each command takes, by opcode masked to 5 bits.
  *  Only the seven a CPC uses are served; anything else gets the invalid
  *  command response, which is what the real part does and is better than
@@ -51,6 +58,7 @@ static uint8_t param_count(uint8_t op)
         case 0x07: return 1;        /* RECALIBRATE                         */
         case 0x08: return 0;        /* SENSE INTERRUPT STATUS              */
         case 0x0A: return 1;        /* READ ID                             */
+        case 0x0D: return 5;        /* FORMAT TRACK                        */
         case 0x0F: return 2;        /* SEEK                                */
         default:   return 0xFFu;    /* not ours                            */
     }
@@ -111,17 +119,61 @@ void upd765_motor(upd765_t *u, uint8_t b) { u->motor = b; }
  *  next one -- which is what both disc ROMs were observed to be told. */
 static void data_result(upd765_t *u, uint8_t st0, uint8_t st1, uint8_t st2)
 {
-    u->res[0] = st0; u->res[1] = st1; u->res[2] = st2;
-    u->res[3] = u->cyl; u->res[4] = u->head;
+    /*  ST0 carries the head and unit the command named, as the part's does:
+     *  44 rather than 40 for a read on side 1. Every capture was drive 0,
+     *  head 0, so none of them could show it. */
+    u->res[0] = (uint8_t)(st0 | (u->cmd[1] & 0x07u));
+    u->res[1] = st1; u->res[2] = st2;
+    u->res[3] = u->cyl; u->res[4] = u->id_h;
     u->res[5] = u->cur_r; u->res[6] = u->sizecode;
     to_result(u, 7);
 }
 
+/*  Point the execution phase at a sector. 0 if it has no data to move.
+ *
+ *  Two things a copy-protected disc depends on happen here. A sector the dump
+ *  recorded as bad -- a data CRC error, a deleted mark -- still hands over its
+ *  bytes, as the real part hands over what it read, and the command then ends
+ *  on it with those status bits (finish_sector()). And a weak sector, stored
+ *  as several copies, hands out the next copy on every read, which is the
+ *  only thing a "read it twice, they must differ" check can be told. */
+static int begin_sector(upd765_t *u, const dsk_sector_t *s, int writing)
+{
+    const uint32_t size = s->n < 8u ? 128u << s->n : s->len;
+    uint32_t off = 0, len = s->len;
+
+    if (size && len > size && len % size == 0u) {       /* weak: copies */
+        if (!writing) off = (u->weak_turn++ % (len / size)) * size;
+        len = size;
+    }
+    u->sec_st1 = writing ? 0u : (uint8_t)(s->st1 & ST1_DUMPED);
+    u->sec_st2 = writing ? 0u : (uint8_t)(s->st2 & ST2_DUMPED);
+    u->xfer = (uint8_t *)(uintptr_t)dsk_data(u->disc, s);
+    if (u->xfer) u->xfer += off;
+    u->xlen = len;
+    u->xpos = 0;
+    return u->xfer != 0 && len != 0u;
+}
+
+/*  A sector with nothing behind its id: the dump's own verdict if it has
+ *  one, otherwise Missing Address Mark in the data field. */
+static void no_data(upd765_t *u)
+{
+    data_result(u, ST0_IC_ABNORMAL,
+                (uint8_t)(u->sec_st1 | (u->sec_st1 | u->sec_st2 ? 0u : ST1_MA)),
+                u->sec_st2);
+}
+
 /*  A sector has finished moving. Either step on to the next one, or stop --
  *  and stopping at EOT is an End of Cylinder termination, which is the status
- *  every ordinary CPC disc access actually receives. */
+ *  every ordinary CPC disc access actually receives. A sector the dump marked
+ *  bad stops it first, with the dump's bits instead. */
 static void finish_sector(upd765_t *u)
 {
+    if (u->sec_st1 | u->sec_st2) {
+        data_result(u, ST0_IC_ABNORMAL, u->sec_st1, u->sec_st2);
+        return;
+    }
     if (u->cur_r >= u->eot) {
         data_result(u, ST0_IC_ABNORMAL, ST1_EN, 0);
         return;
@@ -135,10 +187,7 @@ static void finish_sector(upd765_t *u)
             data_result(u, ST0_IC_ABNORMAL, ST1_ND, 0);
             return;
         }
-        u->xfer = (uint8_t *)(uintptr_t)dsk_data(u->disc, s);
-        u->xlen = s->len;
-        u->xpos = 0;
-        if (!u->xfer) data_result(u, ST0_IC_ABNORMAL, ST1_ND, 0);
+        if (!begin_sector(u, s, u->phase == UPD_EXEC_WRITE)) no_data(u);
     }
 }
 
@@ -150,6 +199,7 @@ static void start_transfer(upd765_t *u, int writing)
     const dsk_sector_t *s;
 
     u->head     = (uint8_t)(u->cmd[1] & 0x04u ? 1u : 0u);
+    u->id_h     = u->cmd[3];
     u->cyl      = u->cmd[2];
     u->cur_r    = u->cmd[4];
     u->sizecode = u->cmd[5];
@@ -175,10 +225,7 @@ static void start_transfer(upd765_t *u, int writing)
          *  40 04 00 for the read, 40 01 00 for the write. */
         data_result(u, ST0_IC_ABNORMAL, writing ? ST1_MA : ST1_ND, 0); return;
     }
-    u->xfer = (uint8_t *)(uintptr_t)dsk_data(u->disc, s);
-    u->xlen = s->len;
-    u->xpos = 0;
-    if (!u->xfer) { data_result(u, ST0_IC_ABNORMAL, ST1_ND, 0); return; }
+    if (!begin_sector(u, s, writing)) { no_data(u); return; }
     u->phase = writing ? UPD_EXEC_WRITE : UPD_EXEC_READ;
 }
 
@@ -251,12 +298,12 @@ static void execute(upd765_t *u)
             dsk_track_t t;
             u->head = (uint8_t)(u->cmd[1] & 0x04u ? 1u : 0u);
             if (!u->disc) {                 /* nothing in the drive     */
-                u->cyl = 0; u->head = 0; u->cur_r = 0; u->sizecode = 0;
+                u->cyl = 0; u->head = 0; u->id_h = 0; u->cur_r = 0; u->sizecode = 0;
                 data_result(u, ST0_NOTREADY, 0, 0);
                 return;
             }
             if (dsk_track(u->disc, u->pcn, u->head, &t) != DSK_OK || t.count == 0) {
-                u->cyl = u->pcn; u->cur_r = 0; u->sizecode = 0;
+                u->cyl = u->pcn; u->id_h = u->head; u->cur_r = 0; u->sizecode = 0;
                 data_result(u, ST0_IC_ABNORMAL, ST1_ND, 0);
                 return;
             }
@@ -267,7 +314,7 @@ static void execute(upd765_t *u)
             if (u->readid_at >= t.count) u->readid_at = 0;
             {
                 const dsk_sector_t *s = &t.s[u->readid_at++];
-                u->cyl = s->c; u->head = s->h;
+                u->cyl = s->c; u->head = s->h; u->id_h = s->h;
                 u->cur_r = s->r; u->sizecode = s->n;
             }
             data_result(u, 0, 0, 0);            /* READ ID ends normally    */
@@ -304,6 +351,7 @@ static void execute(upd765_t *u)
                 data_result(u, ST0_IC_ABNORMAL, ST1_NW, 0); return;
             }
             u->head     = (uint8_t)(u->cmd[1] & 0x04u ? 1u : 0u);
+            u->id_h     = u->head;
             u->sizecode = u->cmd[2];
             u->fmt_sc   = u->cmd[3];
             u->fmt_fill = u->cmd[5];

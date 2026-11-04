@@ -97,16 +97,21 @@ void           fdc_image_eject(void);
 
 /*  ---- answering reads ------------------------------------------------
  *
- *  Off by default, and that default is not timidity: &FB7E and &FB7F are the
- *  real disc interface's ports. With a DDI-1 fitted, two cards would drive
+ *  GO. A switch at all, rather than always on, because &FB7E and &FB7F are the
+ *  real disc interface's ports -- the flash disc library remembers it and
+ *  defaults it on, for a machine with the interface taken out. With a DDI-1 fitted, two cards would drive
  *  D0-D7 on the same read cycle, through nothing but the 100 ohm series
  *  resistors. So this is switched on deliberately, once the interface is out.
  *
- *  Turning it on borrows two read responders from the speech path -- see
- *  cpc_bus_fdc_lend() -- so the SSA-1 mirror at &FAEE and the DK'tronics port
- *  at &FBFE stop answering while a disc is being served. */
+ *  Answering takes two read responders from the speech path -- see
+ *  cpc_bus_fdc_lend() -- and since 2026-11-04 only while the CPC is using the
+ *  drive: its first access to &FB7E/&FB7F/&FA7E claims them, its next access
+ *  to &FBFE or &FAEE hands them back between commands. fdc_reads_on() is GO;
+ *  fdc_answering() is whether the loan is out right now. */
 void fdc_reads(int on);
 int  fdc_reads_on(void);
+int  fdc_answering(void);
+void fdc_isr_port_seen(uint16_t addr);  /* the bus watcher's interrupt, SRAM */
 
 /*  Is there a byte for the data register, and what is it? The bus layer's
  *  lookahead asks these to keep the responder's FIFO stocked. Separate

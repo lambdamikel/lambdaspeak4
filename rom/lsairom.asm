@@ -2724,14 +2724,18 @@ msg_romnum:
 ;; disc writes the one in the drive back first if it has changed, the way
 ;; ejecting a real disc keeps what was written to it.
 ;;
-;;   &F2 sub n   ask; answered as a getter, 0 accepted, else the reason
+;;   &D0 &80+sub n   ask; answered as a getter, 0 accepted, else the reason
 ;;               1 load  2 save  3 slot info  4 erase  5 label length
 ;;               6 next char
 ;;               7 the drive's slot  8 has it changed
-;;   &F3         how the job is going: 0 done, 1 working, else the reason
+;;   &D0 &80 0   how the job is going: 0 done, 1 working, else the reason
+;;
+;; Under &D0 -- whose first byte is otherwise a ROM slot, 0-7 -- because &F2
+;; and &F3, which this used for a day, are LambdaSpeak 3 commands: TFM's
+;; |GETFMODE sends &F2, and the bytes after it became "erase flash disc n".
 ;;
 ;; The job runs on the card and these wait for it, and the two take turns:
-;; this polls &F3 every 100 ms, and the card starts a sector erase only in the
+;; this polls the job every 100 ms, and the card starts a sector erase only in the
 ;; 5-30 ms after a poll, so the erase is over before the next one. A poll that
 ;; collides anyway can time out (255) or read a leftover byte of an earlier
 ;; reply -- |SAVEFLASHDISC,5 once read "9" over a save that had worked. So a
@@ -2763,9 +2767,9 @@ fd_dr:
 fd_ask:
     call fd_drain
     push de
-    ld a,#F2 : call send
+    ld a,#D0 : call send
     pop de : push de
-    ld a,e   : call send
+    ld a,e   : or #80 : call send
     pop de : push de
     ld a,d   : call getter
     pop de
@@ -2832,7 +2836,9 @@ fd_wait:
     push de
     call MC_WAIT_FLYBACK
     call fd_drain
-    ld a,#F3 : call getter
+    ld a,#D0 : call send
+    ld a,#80 : call send
+    xor a    : call getter
     pop de
     pop bc
     pop hl

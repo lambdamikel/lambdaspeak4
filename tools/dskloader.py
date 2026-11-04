@@ -5,6 +5,8 @@
     tools/dskloader.py disk/game.dsk --slot 3             into flash disc 3
     tools/dskloader.py --list                             what the slots hold
     tools/dskloader.py --load 3 | --save 3 | --erase 3    drive <-> slot, or delete
+    tools/dskloader.py --get 3 [out.dsk]                  flash disc 3 back to the PC
+    tools/dskloader.py --get 0 [out.dsk]                  the drive's working copy
     ... [--port /dev/ttyACM1]
 
 The drive is a working copy in PSRAM: it survives a reflash but not a power
@@ -13,7 +15,8 @@ with |LOADFLASHDISC,n on the CPC, --load n here, or the "Flash discs" tab of
 tools/romloader.py, which uses this file. See firmware/flashdisc.c.
 
 Console protocol: DSK + 4-byte LE length + bytes for the drive; LS + slot +
-length + label length + label + bytes for a slot; LL, LG, LW, LX for the rest.
+length + label length + label + bytes for a slot; LR + slot for a disc back
+from the card, as hex lines; LL, LG, LW, LX for the rest.
 Neither upload writes flash while the bytes arrive -- the drive is PSRAM, and a
 slot upload goes to a PSRAM staging area and is written to flash afterwards,
 a sector at a time, while the card keeps serving the CPC.
@@ -186,6 +189,47 @@ def wait_job(p, progress=None, limit=300.0):
     return -1
 
 
+def download(p, slot, progress=None, limit=300.0):
+    """A disc back from the card: flash disc `slot`, or 0 for the drive's
+    working copy -- the only place a disc the CPC saved to exists until it
+    goes back to a slot. Returns (bytes, label, changed); `changed` means the
+    CPC wrote to the drive while it was being read, so read it again.
+
+    The card sends `fd: R n len label`, then `fd: x <hex>` lines, then
+    `fd: R end <sum> ok|changed`, one line per main-loop pass so the CPC keeps
+    its card. Raises IOError with the card's reason if it refuses, and if the
+    length or the byte sum do not come out right."""
+    p.reset_input_buffer()
+    p.write(b'LR' + bytes([slot & 0xFF])); p.flush()
+    buf, data, length, label = b'', bytearray(), None, ''
+    t0 = last = time.time()
+    while time.time() - last < 5.0 and time.time() - t0 < limit:
+        chunk = p.read(4096)
+        if chunk:
+            last = time.time(); buf += chunk
+        while b'\n' in buf:
+            raw, buf = buf.split(b'\n', 1)
+            line = raw.rstrip(b'\r').decode('latin1', 'replace')
+            if line.startswith('fd: x ') and length is not None:
+                data += bytes.fromhex(line[6:])
+                if progress and length:
+                    progress(min(1.0, len(data) / length))
+            elif line.startswith('fd: R end '):
+                f = line.split()
+                if length is None or len(data) != length:
+                    raise IOError('got %d of %s bytes' % (len(data), length))
+                if sum32(data) != int(f[3], 16):
+                    raise IOError('the byte sum does not match -- try again')
+                return bytes(data), label, f[4] == 'changed'
+            elif line.startswith('fd: R ') and ' -> ' in line:
+                raise IOError(line.split(' -> ', 1)[1])
+            elif line.startswith('fd: R '):
+                f = line.split(None, 4)
+                length = int(f[3]); label = f[4] if len(f) > 4 else ''
+    raise IOError('the card stopped sending' if length is not None
+                  else 'no answer -- is this firmware older than LR?')
+
+
 def upload_slot(p, slot, img, label, progress=None):
     """Store img in a flash slot. Returns the card's reply; on '-> ok' the
     store is running, and wait_job() follows it."""
@@ -217,6 +261,8 @@ def main():
     ap.add_argument('--load', type=int, metavar='N', help='put flash disc N in the drive')
     ap.add_argument('--save', type=int, metavar='N', help='save the drive into slot N (0: its own)')
     ap.add_argument('--erase', type=int, metavar='N', help='delete flash disc N')
+    ap.add_argument('--get', type=int, metavar='N',
+                    help="flash disc N back to the PC (0: the drive's working copy)")
     ap.add_argument('--port', default='/dev/ttyACM0')
     # The old form was `dskloader.py image [port]`; keep it working.
     args, extra = ap.parse_known_args()
@@ -224,6 +270,12 @@ def main():
         args.port = extra[0]
 
     p = open_card(args.port)
+
+    def bytes_back(f, last=[-1]):
+        k = int(f * 10)
+        if k != last[0]:
+            last[0] = k
+            print('  %d%%' % (k * 10))
 
     def show(r, last=[None]):
         if r['job'] == 'saving' and r['job_done'] != last[0]:
@@ -242,6 +294,17 @@ def main():
         if not r['slots']:
             print("  (no discs in flash)")
         return
+
+    if args.get is not None:
+        out = args.image or ('drive.dsk' if args.get == 0 else 'flashdisc-%d.dsk' % args.get)
+        try:
+            data, label, changed = download(p, args.get, bytes_back)
+        except IOError as e:
+            sys.exit('get: %s' % e)
+        open(out, 'wb').write(data)
+        print('%s: %d bytes%s -> %s' % (label or 'disc', len(data),
+              ' (the CPC wrote to it meanwhile -- read it again)' if changed else '', out))
+        sys.exit(1 if changed else 0)
 
     for flag, cmd, what in ((args.load, b'LG', 'load'), (args.save, b'LW', 'save'),
                             (args.erase, b'LX', 'erase')):

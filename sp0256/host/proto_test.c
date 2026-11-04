@@ -33,6 +33,12 @@ static char last_line[512];
 int ls4_speak_line(const char *t) { snprintf(last_line,sizeof last_line,"%s",t); return 1; }
 int ls4_speak_idle(void) { return 1; }
 
+/* The flash disc library, recorded rather than run: which requests reached
+   it, with what. ls4_proto.c's own versions are weak. */
+static int fd_calls, fd_status_calls; static uint8_t fd_sub, fd_n;
+uint8_t ls4_flashdisc_cmd(uint8_t sub, uint8_t n) { fd_calls++; fd_sub = sub; fd_n = n; return 0; }
+uint8_t ls4_flashdisc_status(void) { fd_status_calls++; return 1; }
+
 static uint8_t ser[64]; static int ser_n;
 void ls4_serial_write(uint8_t b) { if (ser_n < (int)sizeof ser) ser[ser_n++] = b; }
 
@@ -473,6 +479,27 @@ int main(void)
     check("reset keeps the image",      ld_rom_image(1)[100], (uint8_t)(100*7));
     ld_rom_select(6);
     check("and it still answers",       ld_rom_active_slot(), 1);
+
+    printf("\nflash discs (&D0, &80+sub, n -- and never &F2/&F3):\n");
+    ls4_proto_reset();
+    ls4_proto_write(0xD0); ls4_proto_write(0x84); ls4_proto_write(3);
+    check("&D0 &84 3 asks for erase", fd_calls == 1 && fd_sub == 4 && fd_n == 3, 1);
+    check("  and answers as a getter", read_getter(), 0);
+    ls4_proto_write(0xD0); ls4_proto_write(0x80); ls4_proto_write(0);
+    check("&D0 &80 0 is the job's status", fd_status_calls, 1);
+    check("  as a getter", read_getter(), 1);
+    check("&D0 &80 did not touch slot 0's number", ld_rom_number(0), ROM_NUM_NONE);
+    /* TFM's |GETFMODE: &F2, one read, then whatever the program says next --
+       here a PA5 pause and allophone 3, which &F2-as-a-command took for
+       "erase flash disc 3" for a day. */
+    ls4_proto_reset();
+    {   int before = fd_calls, sbefore = fd_status_calls;
+        ls4_proto_write(0xF2); (void)read_handshake();
+        ls4_proto_write(0x04); ls4_proto_write(0x03);
+        ls4_proto_write(0xF3); (void)read_handshake();
+        check("|GETFMODE then PA5, 3 reaches no flash disc", fd_calls - before, 0);
+        check("&F3 (|XBLKON) asks the library nothing", fd_status_calls - sbefore, 0);
+    }
 
     printf("\nLED bar -- ten segments: meter on 0-4, mode on 5-9:\n");
     ls4_proto_reset();

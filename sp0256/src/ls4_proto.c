@@ -901,7 +901,6 @@ void ls4_proto_write(uint8_t b)
             if (param_buf[0] == 2u) playcity_silence();
             else                    playcity_enable(param_buf[0] ? 1 : 0);
             break;
-        case 0xF2: getter(ls4_flashdisc_cmd(param_buf[0], param_buf[1])); break;
         /*  &DA takes YEAR, MONTH, DATE, WEEKDAY -- in that order, which is
             the reverse of this function's argument list.
 
@@ -918,7 +917,17 @@ void ls4_proto_write(uint8_t b)
             agree on. */
         case 0xDA: ls4_rtc_set_date(param_buf[3], param_buf[2],
                                     param_buf[1], param_buf[0]);              break;
-        case 0xD0: ld_rom_set_number(param_buf[0], param_buf[1]);             break;
+        case 0xD0:
+            /*  A slot is 0-7, so bit 7 of the first byte is free, and that is
+                where the flash disc library lives: &D0, &80+sub, n, answered
+                as a getter -- sub 0 is how the job is going. See the &D0 case
+                below for why not a control byte of its own. */
+            if (param_buf[0] & 0x80u)
+                getter(param_buf[0] == 0x80u ? ls4_flashdisc_status()
+                       : ls4_flashdisc_cmd((uint8_t)(param_buf[0] & 0x7Fu), param_buf[1]));
+            else
+                ld_rom_set_number(param_buf[0], param_buf[1]);
+            break;
         case LS4_CB_ACTLED: ls4_act_leds(param_buf[0] != 0);                 break;
         }
         return;
@@ -1059,6 +1068,15 @@ void ls4_proto_write(uint8_t b)
             up_stage = 1;
             up_test  = 3;
             return;
+        /*  &D0 also carries the flash disc library (firmware/flashdisc.c), in
+            its slot byte's top bit. It had &F2/&F3 for a day, on the strength
+            of "absent from LambdaSpeak 3's command set" -- and they are not:
+            &F2 is |GETFMODE and |BIGWATCH in TFM's LS3.ROM, &F3 is |XBLKON,
+            and docs/ls3-rom-commands.md said so. |GETFMODE sends &F2 and reads
+            once, so the program's next two bytes became sub and slot, and a
+            PA1-PA5 pause allophone is 0-4: &F2, 4, n erased flash disc n.
+            No control byte is free in both sets, so the library went where
+            only LambdaSpeak AI's own ROM can reach it. */
         case 0xD0: param_want = 2; param_n = 0; param_for = 0xD0; return;
 
         /*  PlayCity. &C3 takes one byte -- 0 off, 1 on, 2 silence -- and
@@ -1067,15 +1085,6 @@ void ls4_proto_write(uint8_t b)
          *  through here; these two exist only because "is it on, and what
          *  clock is it at" has no port of its own to ask. */
         case 0xC3: param_want = 1; param_n = 0; param_for = 0xC3; return;
-        /*  The flash disc library (firmware/flashdisc.c): &F2 sub n, and &F3
-            for how the job behind it is going. Both answer as getters.
-
-            Not &DE/&DF, which looked free to a grep for `case 0x..` and are
-            LS4_CB_FLUSH and LS4_CB_STOP -- the compiler's "duplicate case
-            value" is what said so. &F2/&F3 are free here AND absent from
-            LambdaSpeak 3's command set, so its ROM cannot reach them. */
-        case 0xF2: param_want = 2; param_n = 0; param_for = 0xF2; return;
-        case 0xF3: getter(ls4_flashdisc_status()); return;
         case 0xC6: getter(playcity_status()); return;
 
         /*  The bus activity LEDs, on or off. One parameter byte rather than

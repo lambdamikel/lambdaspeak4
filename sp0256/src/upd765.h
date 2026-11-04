@@ -69,6 +69,18 @@ typedef struct {
     unsigned    fmt_i;              /* FORMAT TRACK: ids taken so far      */
     uint8_t     readid_at;          /* which sector READ ID reports next   */
 
+    /*  What the dump recorded for the sector being transferred, masked to
+     *  real errors -- nonzero ends the command on this sector. And which
+     *  copy of a weak sector the next read hands out. */
+    uint8_t     sec_st1, sec_st2;
+    uint8_t     weak_turn;
+
+    /*  The H a result reports: the id's, not the head's. A CPC disc whose
+     *  second side carries head-0 ids (Batman Forever's does) is read with
+     *  HD = 1 in the command's unit byte and H = 0 in its id bytes, and the
+     *  result says 0 as the real part's does. `head` stays the physical one. */
+    uint8_t     id_h;
+
     dsk_t      *disc;               /* NULL = no disc in the drive         */
     int         writable;
 } upd765_t;

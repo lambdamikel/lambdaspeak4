@@ -221,8 +221,11 @@ that creeps back one helpful clarification at a time.
 
 The card keeps up to 54 disc images in flash, and the drive is a working copy
 of one of them in PSRAM; `firmware/flashdisc.c` has the design. The commands
-are `&F2 sub n`, answered as a getter, and `&F3`, the job's status -- not
-`&DE`/`&DF`, which are FLUSH and STOP.
+are `&D0, &80+sub, n`, answered as a getter, and `&D0, &80, 0` for the job's
+status -- in the top bit of `&D0`'s slot byte, because no control byte is free
+in both this card's and LambdaSpeak 3's sets. They were `&F2`/`&F3` for a day,
+and TFM's `|GETFMODE` sends `&F2`: the bytes after it could erase a disc.
+`docs/disc-emulation.md` has the story.
 
 **A save is started, not waited for.** The card must not erase flash while the
 CPC is running code out of one of its ROMs: 48 erases with this ROM's own wait

@@ -185,6 +185,7 @@ static uint8_t cpc_in(uint16_t port)
     uint8_t v;
     const int which = (port == FDC_DATA);
     fifo_t *f = which ? &f_data : &f_msr;
+    fdc_isr_port_seen(port);              /* the watcher sees every access */
     advance(ACCESS_US);
     rx_event(which);
     if (!fifo_get(f, &v)) {
@@ -200,6 +201,7 @@ static uint8_t cpc_in(uint16_t port)
 
 static void cpc_out(uint16_t port, uint8_t v)
 {
+    fdc_isr_port_seen(port);
     advance(ACCESS_US);
     if (wq_n < WQ) { wq[wq_n].port = port; wq[wq_n].v = v; wq_n++; }
     /*  The watcher's interrupt sees the write the moment it happens, even
@@ -435,7 +437,9 @@ static int trace_mode(const char *path, dsk_t *disc)
         ln++;
         if (sscanf(line, "%c %x %x", &k, &v, &msr) != 3) continue;
 
-        /*  Let the card settle, as it would between two CPC accesses. */
+        /*  The watcher sees the access -- which is what claims the loan --
+         *  then the card settles, as it would between two CPC accesses. */
+        fdc_isr_port_seen(k == 'M' ? FDC_MOTOR : FDC_DATA);
         fdc_tick();
 
         if (k == 'M') { fdc_bus_write(FDC_MOTOR, (uint8_t)v); continue; }
