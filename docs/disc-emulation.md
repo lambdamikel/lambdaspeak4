@@ -63,7 +63,8 @@ extended sector of length 0 now means no data, as the format says, unless
 the whole track records 0s -- an image older than the field.
 `sp0256/host/sector_test` builds one of each in memory. Ballblazer's original
 disc is the case that asked for it: its track 20 is sixteen sectors flagged
-`ST1 = ST2 = &20`. Not yet tried on the CPC.
+`ST1 = ST2 = &20`. **On the 464 the same day it loads and plays** from flash
+disc 2 -- 127 commands, 73,057 data bytes served, none starved.
 
 **GO lends the speech path's ports only while the CPC uses the drive**
 (2026-11-04). Answering &FB7E/&FB7F takes two of the speech path's three read
@@ -75,6 +76,15 @@ CPC touching the drive's ports and claims them, and notices it touching &FBFE
 or &FAEE and hands them back once the controller is between commands. The
 first status read after a switch goes unanswered, and every disc routine
 seen so far simply reads again. Console `F` counts the claims and returns.
+
+Measured on the 464 the same day: Ballblazer's loader claimed them once;
+`PRINT INP(&FBFE)` then read **120** -- &78, what an unanswered read returns
+on this machine -- and handed them back, and the next read was **191**, the
+speech path's idle &BF. `F` said `claimed 1 times, given back 1`. &78 has RQM
+clear, so a disc routine waits for the real status; to a DK'tronics program
+polling &FBFE it reads as ready, and to an Ultimate MIDI Card program as "a
+byte waiting" -- one spurious read at a switch, the price of having no fifth
+state machine.
 
 **On the CPC, 2026-11-04: Batman Forever's one-disc version runs.** It is an
 80x2 extended image, 858 KB, stored in flash discs 10-13. Tracks 0-1 are AMSDOS
