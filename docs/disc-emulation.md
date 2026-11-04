@@ -27,8 +27,9 @@ slots as ROM 7.
    disc is one slot, and bigger images run on into the next. The README's
    *The ROM and disc loader* describes the tab in full.
 3. **A disc into the drive.** `|LOADFLASHDISC,3` on the CPC, the tab's drive
-   line, or `tools/dskloader.py --load 3`. `|FLASHDISCS` lists the slots,
-   and `|ERASEFLASHDISC,3` deletes one.
+   line, or `tools/dskloader.py --load 3`. `|FLASHDISCS` lists the slots
+   a screen at a time (SPACE for more, ESC stops), and `|ERASEFLASHDISC,3`
+   deletes one.
 4. **Keep what the CPC writes.** `SAVE` writes to the drive's working copy in
    PSRAM, which survives a reflash or a card reset but **not a power cut**.
    `|FLASHDISC` writes it back to its slot -- only the sectors that changed --

@@ -41,7 +41,8 @@ TXT_CLEAR_WINDOW equ #BB6C
 SCR_SET_MODE    equ #BC0E
 KM_READ_CHAR    equ #BB09       ; carry set and A = the key, if one is waiting
 KM_TEST_KEY     equ #BB1E       ; A = the key NUMBER; Zero false if it is down
-TXT_GET_CURSOR  equ #BB78       ; H = column, L = row, both 1-based
+TXT_GET_CURSOR  equ #BB78       ; H = column, L = row, both 1-based; A = roll count
+TXT_GET_WINDOW  equ #BB69       ; L = top row, E = bottom row, 0-based
 TXT_RD_CHAR     equ #BB60       ; A = the character at the cursor, carry set
 SCR_GET_MODE    equ #BC11       ; A = 0, 1 or 2
 KM_WAIT_CHAR    equ #BB06       ; blocks in the CPC's own ROM until a key
@@ -2987,8 +2988,33 @@ msg_fd_ebg:     db "Erasing it in the background;",13,10
 
 ;; |FLASHDISCS -- the list. One getter per slot to ask what is there, then the
 ;; label a character at a time; about a second for a full library.
+;;
+;; Thirty discs is more than a screen, so it pages: SPACE held holds the list,
+;; ESC stops it, and a full window waits for SPACE. Like r_spscreen, the page
+;; state lives in bytes carved off the stack, SP lowered first:
+;;   +0 the row this page began on  +1 the roll count then  +2 lines a page
+;;   +3 ESC seen: a line takes a quarter of a second, the label being read a
+;;      character at a time, and a tap of ESC fitted between two looks at the
+;;      key in MAME. So it is looked at after every character, and remembered.
 r_flashdiscs:
     ld c,0 : call needc
+    push iy
+    ld hl,-4
+    add hl,sp
+    ld sp,hl
+    push hl
+    pop iy
+    call fds_mark
+    push iy
+    call TXT_GET_WINDOW         ; L = top row, E = bottom row
+    pop iy
+    ld a,e
+    sub l                       ; the height less one: room for the prompt
+    jr nz,fds_tall
+    inc a                       ; a one-row window still has to move on
+fds_tall:
+    ld (iy+2),a
+    ld (iy+3),0
     ld e,9 : ld d,0 : call fd_ask       ; a job running?
     or a
     jr z,fds_drive
@@ -3087,12 +3113,15 @@ fds_ch:
     push bc
     ld e,6 : ld d,0 : call fd_ask
     call TXT_OUTPUT
+    call fds_esc
     pop bc
     djnz fds_ch
 fds_eol:
     call crlf
     pop de
     pop bc
+    call fds_more
+    jr c,fds_out                ; ESC
 fds_next:
     inc d
     ld a,d
@@ -3100,7 +3129,98 @@ fds_next:
     jr c,fds_slot
     ld a,b : call putdec
     ld hl,msg_fds_free
-    jp puts
+    call puts
+    ;;  ESC also kicked BASIC's break event, from the firmware's own key scan.
+    ;;  At the Ready prompt BASIC drops it; in a program it pauses, as for any
+    ;;  ESC -- ESC again is Break, any other key carries on (MAME, 464 and
+    ;;  6128). Wait for the key to be let go, or that pause would see it still
+    ;;  down. Then empty the key buffer: SPACE held went in there too, and
+    ;;  would turn up at the Ready prompt.
+fds_out:
+    call waitframe
+    ld a,66 : call KM_TEST_KEY  ; ESC
+    jr nz,fds_out
+fds_drain:
+    call KM_READ_CHAR
+    jr c,fds_drain
+    ld hl,4
+    add hl,sp
+    ld sp,hl
+    pop iy
+    ret
+
+;; After each line. Carry set: ESC, stop. The keys come from KM TEST KEY --
+;; the key map the firmware's scan keeps, not the key buffer.
+fds_more:
+    push bc
+    push de
+fdm_hold:
+    call fds_esc
+    ld a,(iy+3)
+    or a
+    scf
+    jr nz,fdm_done              ; ESC, now or during the line
+    ld a,47 : call KM_TEST_KEY  ; SPACE: held, the list waits
+    jr z,fdm_page
+    call waitframe
+    jr fdm_hold
+fdm_page:
+    ;;  Lines since the page began: the rows the cursor moved down, plus the
+    ;;  times the window scrolled -- which TXT GET CURSOR counts in A, one
+    ;;  down for each scroll up. That way a label too long for the row,
+    ;;  which wraps, counts as the two lines it takes.
+    push iy
+    call TXT_GET_CURSOR         ; L = row, A = roll count
+    pop iy
+    ld h,a
+    ld a,(iy+1)
+    sub h                       ; scrolls since
+    add a,l
+    sub (iy+0)                  ; plus rows moved
+    cp (iy+2)
+    ccf
+    jr nc,fdm_done              ; not full yet; carry clear, go on
+    ld hl,msg_fds_more
+    call puts
+fdm_wait:
+    call waitframe
+    ld a,66 : call KM_TEST_KEY  ; ESC
+    scf
+    jr nz,fdm_clear
+    ld a,47 : call KM_TEST_KEY  ; SPACE
+    jr z,fdm_wait
+    or a                        ; carry clear: the next page
+fdm_clear:
+    push af
+    ld a,13 : call TXT_OUTPUT
+    ld a,18 : call TXT_OUTPUT   ; clear to the end of the line: the prompt off
+    call fds_mark               ; and the next page starts on this row
+    pop af
+fdm_done:
+    pop de
+    pop bc
+    ret
+
+;; ESC down: remember it. Keeps BC and DE, which the label loop needs.
+fds_esc:
+    push bc
+    push de
+    ld a,66 : call KM_TEST_KEY
+    jr z,fde_up
+    ld (iy+3),1
+fde_up:
+    pop de
+    pop bc
+    ret
+
+;; Where a page begins: this row, and the roll count now.
+fds_mark:
+    push iy
+    call TXT_GET_CURSOR
+    pop iy
+    ld (iy+0),l
+    ld (iy+1),a
+    ret
 
 msg_fds_busy:    db "Busy: ",0
 msg_fds_saving:  db "saving flash disc ",0
@@ -3114,6 +3234,7 @@ msg_fds_changed: db " (changed)",0
 msg_fds_open:    db " (",0
 msg_fds_slots:   db " slots) ",0
 msg_fds_free:    db " of 54 slots free.",13,10,0
+msg_fds_more:    db "SPACE=more ESC=stop",0  ; 19: fits MODE 0's twenty
 
 
 ;; --------------------------------------------------------------- big clock

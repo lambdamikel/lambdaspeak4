@@ -216,7 +216,7 @@ that creeps back one helpful clarification at a time.
     |SAVEFLASHDISC,n    the drive's disc into slot n
     |FLASHDISC          the drive's disc back into the slot it came from
     |FLASHDISCS         what the slots hold, which one is in the drive, and
-                        how far a save has got
+                        how far a save has got -- a page at a time
     |ERASEFLASHDISC,n   delete flash disc n, and free every slot it used
 
 The card keeps up to 54 disc images in flash, and the drive is a working copy
@@ -235,6 +235,15 @@ the CPC at BASIC's prompt did nothing. So `|SAVEFLASHDISC`, `|FLASHDISC` and
 `|FLASHDISCS` says how far it has got -- running it pauses the save, harmlessly.
 A plain `|LOADFLASHDISC` does wait, because a load writes no flash; one that
 must first write a changed disc back says so and returns.
+
+**`|FLASHDISCS` pages.** Thirty discs are more than a screen, so a full
+window stops at `SPACE=more ESC=stop`; holding SPACE holds the list anywhere,
+and ESC stops it. The keys are read with KM TEST KEY, from the key map the
+firmware's scan keeps, and ESC is looked at after every character of a label
+and remembered -- a line takes a quarter of a second, and a tap fitted between
+two looks. ESC also kicks BASIC's break event: at the Ready prompt BASIC drops
+it, in a program it pauses as for any ESC (ESC again is Break). Checked in
+MAME on a 464 and a 6128, with a 40 ms tap.
 
 **`|ERASEFLASHDISC` asks first**: `Erase flash disc 3: my games? (Y/N)`, and
 only Y erases. It waits in KM WAIT CHAR, in the CPC's own ROM, so nothing is
