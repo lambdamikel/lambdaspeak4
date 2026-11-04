@@ -44,9 +44,19 @@ controller follows the head bit, so side 1 is read from the image's second
 side. `sp0256/host/geometry_test` reads every sector of a 40x1, 42x1, 80x1 and
 80x2 disc through the controller, and a real 80x2 image (1440 sectors) read
 back byte for byte on the host. An 80x2 disc is 760-840 KB and takes three or
-four flash slots. **This has not been tried on the CPC yet.** The card is
-one drive: it ignores the drive-select bits, so drive B answers with drive A's
-disc.
+four flash slots. The card is one drive: it ignores the drive-select bits, so
+drive B answers with drive A's disc.
+
+**On the CPC, 2026-11-04: Batman Forever's one-disc version runs.** It is an
+80x2 extended image, 858 KB, stored in flash discs 10-13. Tracks 0-1 are AMSDOS
+data format and hold `DISC`; tracks 2-79 have ten 512-byte sectors, ids 01-0A,
+and side 1's ids say head 0. `RUN"DISC` starts a loader that moves itself to
+&F08F, takes over the interrupt vector, and programs the controller directly:
+SEEK, SENSE INT and single-sector READ DATA, with the demo's music running off
+interrupts between sectors. The demo plays, loading its parts as it goes. Part
+way through, the card had served 330 commands and 128 KB of sectors, all from
+side 0 up to track 25. 31 status reads found nothing staged; that answers with
+RQM clear, and every loop in this loader just reads again.
 
 **`GO`** -- whether the card answers the controller's reads -- is remembered
 in flash and on by default. **The CPC 664 and 6128 have a controller built in**
