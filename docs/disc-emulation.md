@@ -916,6 +916,17 @@ controller goes idle the sum is updated and the cache cleaned.
 
 ## Still to measure
 
+* **The CPC 664 and 6128 need a build with the disc emulation off.** They
+  have the uPD765 built in at `&FB7E`/`&FB7F` and AMSDOS as ROM 7, and since
+  the flash disc library this firmware defaults `GO` to on when its settings
+  sector is blank -- in one of those machines that is two drivers on the data
+  bus. The plan is a separate firmware build that compiles the controller's
+  read responders out (writes are only observed, and harmless), and keeps the
+  card's ROM slots off number 7.
+* **Parados, verified 2026-11-03** with the RQM fix: CAT, `RUN "ALFEA"` and
+  SAVE all work, served from the card as ROM 7, and a flash disc save waits
+  for its motor-off timer before erasing.
+
 * **FORMAT TRACK is implemented but NOT measured**, and it is the only part
   of this that is a guess. Worth saying why it stayed one.
 
