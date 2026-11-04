@@ -770,8 +770,8 @@ class App(ttk.Frame):
 
     def disc_rom_changed(self):
         """Make one disc ROM the CPC's, or none. Reuses a slot already holding
-        it -- only its number changes -- and otherwise stores it, into the slot
-        answering to 7, else an empty one, else a silent one."""
+        it -- only its number changes -- and otherwise stores it, into an empty
+        slot, else the slot answering to 7, else a silent one."""
         pick = self.disc_box.get()
         if self.busy:
             return self.show_disc_rom()
@@ -791,7 +791,10 @@ class App(ttk.Frame):
         at7   = [n for n in sorted(self.row) if self.slot_rom.get(n) == DISC_ROM]
         empty = [n for n in sorted(self.row) if self.shown.get(n) == EMPTY]
         quiet = [n for n in sorted(self.row) if self.slot_rom.get(n) is None]
-        target = (at7 or empty or quiet or [None])[0]
+        #  An empty slot first, so the disc ROM it displaces stays resident
+        #  (silenced) and switching back later is only a renumbering. The slot
+        #  at 7 -- replacing its ROM, after asking -- only when none is empty.
+        target = (empty or at7 or quiet or [None])[0]
         if target is None:
             self.say(f'no slot for {pick}: every slot answers to a ROM number. '
                      f'Set one to empty first.')

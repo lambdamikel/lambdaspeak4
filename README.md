@@ -445,9 +445,10 @@ itself.
 replaces it there; two at once would both patch the cassette jumpblock and
 both claim memory. So the top of the tab has **Disc ROM, answering to 7:
 none / amsdos / parados**. Choosing one renumbers the slot that already holds
-it, or stores it -- into the slot answering to 7, else an empty one, else a
+it, or stores it -- into an empty slot, else the slot answering to 7, else a
 silent one, asking before it replaces anything -- and silences any other disc
-ROM, keeping its image. `none` silences them all. A disc ROM picked in a slot's
+ROM, keeping its image. So with a slot free, AMSDOS and Parados both stay on
+the card and switching between them is only a renumbering. `none` silences them all. A disc ROM picked in a slot's
 own pulldown also goes in as 7, and 7 is not offered to anything else.
 AMSDOS and Parados are read straight out of `~/Downloads/CPC SYSTEM ROMS/`'s
 zips; `roms/README.md` has the paths. Note that CP/M 2.2's BIOS lives in the
