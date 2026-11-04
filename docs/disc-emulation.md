@@ -38,6 +38,16 @@ bar. Writing flash waits while the CPC is running code out of one of the
 card's ROMs (that would corrupt what it fetches), so a save started from the
 CPC runs once it is back in BASIC; `|FLASHDISCS` shows how far it has got.
 
+**80-track and double-sided discs** work, for Parados's big formats. The drive
+mounts any CPCEMU or extended image up to 1 MB and 85 tracks a side, and the
+controller follows the head bit, so side 1 is read from the image's second
+side. `sp0256/host/geometry_test` reads every sector of a 40x1, 42x1, 80x1 and
+80x2 disc through the controller, and a real 80x2 image (1440 sectors) read
+back byte for byte on the host. An 80x2 disc is 760-840 KB and takes three or
+four flash slots. **This has not been tried on the CPC yet.** The card is
+one drive: it ignores the drive-select bits, so drive B answers with drive A's
+disc.
+
 **`GO`** -- whether the card answers the controller's reads -- is remembered
 in flash and on by default. **The CPC 664 and 6128 have a controller built in**
 and must not run with it on: they need a firmware build that compiles it out,

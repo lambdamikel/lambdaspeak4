@@ -87,7 +87,10 @@ def open_card(port):
     if serial is None:
         sys.exit("needs pyserial: pip install pyserial")
     #  write_timeout: if the card ever stops reading, say so rather than hang.
-    p = serial.Serial(port, 115200, timeout=0.3, write_timeout=5)
+    try:
+        p = serial.Serial(port, 115200, timeout=0.3, write_timeout=5)
+    except serial.SerialException:
+        sys.exit("no card on %s -- is its USB plugged in? (--port picks another)" % port)
     time.sleep(0.3)
     p.reset_input_buffer()
     return p

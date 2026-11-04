@@ -297,11 +297,12 @@ sp0256/host/psg_test           # the PlayCity sound chip, by rendering and
 sp0256/host/playcity_test      # its port decode, driven as Arkos drives it
 sp0256/host/dsk_test --sweep ~/Downloads   # .dsk/.edsk reading, on real images
 sp0256/host/upd765_test emu/traces/fixture.dsk emu/traces/amsdos-cat-run.txt
-sp0256/host/fdcsim     emu/traces/fixture.dsk   # the card's disc path, driven
-                                               # by a model of Parados's own
-                                               # access routines
                                # the disc controller, replaying captures of a
                                #   real one, comparing every byte and the MSR
+sp0256/host/geometry_test      # every sector of 40- and 80-track, one- and
+                               #   two-sided discs, through the controller
+sp0256/host/fdcsim emu/traces/fixture.dsk   # the card's disc path, driven by
+                               #   a model of Parados's own access routines
 
 ./tools/run_rom.sh             # the expansion ROM in MAME, against a stub card
 ./tools/run_midipiano.sh       # |MIDIPIANO, decoding the MIDI it puts on the bus
