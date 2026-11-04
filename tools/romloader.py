@@ -32,7 +32,7 @@ in disk/, emu/traces/ and ~/Downloads, `the drive's disc`, `empty` and
 `file...`. It talks the protocol in tools/dskloader.py, on the same worker
 thread, so a ROM upload and a disc store can never interleave.
 """
-import os, sys, re, json, time, threading, queue
+import os, sys, re, json, time, threading, queue, zipfile
 import tkinter as tk
 from tkinter import ttk, filedialog, messagebox
 
@@ -70,7 +70,21 @@ BUILTINS = [
      ['../LambdaSpeak3/cpc/dktronics/DKSPEECH.ROM', 'roms/DKSPEECH.ROM']),
     ('lsai', 'LambdaSpeak AI', ['roms/LSAI.ROM']),
     ('ssa1', 'SSA-1',          ['roms/SSA1.ROM']),
+    #  The disc ROMs. A path may name a ROM inside a zip, `archive.zip::MEMBER`,
+    #  because that is how system ROMs are distributed and kept.
+    ('amsdos',  'AMSDOS 0.5, the disc ROM',
+     ['roms/AMSDOS.ROM', '~/Downloads/CPC SYSTEM ROMS/AMSDOS_0.5.zip::AMSDOS_0.5.ROM']),
+    ('parados', 'Parados, the disc ROM',
+     ['roms/PARADOS.ROM', '~/Downloads/CPC SYSTEM ROMS/Parados.zip::PARADOS.ROM']),
 ]
+
+#  **One disc ROM, at 7.** Every CPC with a drive has its disc ROM there --
+#  AMSDOS in the DDI-1, the 664 and the 6128 -- and Parados is made to replace
+#  it there. Two at once both patch the cassette jumpblock and both claim
+#  memory, so the loader enforces it: a disc ROM always goes in as 7, choosing
+#  one silences any other, and 7 is not offered to anything else.
+DISC_ROMS = ('amsdos', 'parados')
+DISC_ROM  = 7
 EMPTY = 'empty'
 FILE  = 'file\u2026'
 
@@ -144,12 +158,33 @@ def fingerprint(data):
 
 
 def builtin_path(cands):
-    """The first of a built-in's candidate paths that is actually there."""
+    """The first of a built-in's candidate paths that is actually there --
+    for `archive.zip::MEMBER`, a zip that holds that member."""
     for c in cands:
-        full = c if os.path.isabs(c) else os.path.normpath(os.path.join(ROOT, c))
-        if os.path.isfile(full):
+        zpart, _, member = os.path.expanduser(c).partition('::')
+        full = zpart if os.path.isabs(zpart) else os.path.normpath(os.path.join(ROOT, zpart))
+        if not os.path.isfile(full):
+            continue
+        if not member:
             return full
+        try:
+            with zipfile.ZipFile(full) as zf:
+                if any(n.lower() == member.lower() for n in zf.namelist()):
+                    return full + '::' + member
+        except (OSError, zipfile.BadZipFile):
+            pass
     return None
+
+
+def read_rom(path):
+    """An image's bytes, from a file or from inside a zip (`archive.zip::MEMBER`)."""
+    if '::' in path:
+        z, member = path.split('::', 1)
+        with zipfile.ZipFile(z) as zf:
+            name = next((n for n in zf.namelist() if n.lower() == member.lower()), member)
+            return zf.read(name)
+    with open(path, 'rb') as f:
+        return f.read()
 
 
 def ports():
@@ -282,6 +317,18 @@ class Card:
             time.sleep(0.3)
         return False
 
+    def set_number(self, name, slot, number):
+        """N<slot><number>: what a slot answers to, without re-sending 16 KB."""
+        import time
+        s = self._open(name)
+        s.reset_input_buffer()
+        s.write(b'N' + bytes([slot & 0xFF, number & 0xFF])); s.flush()
+        t0, out = time.time(), b''
+        while time.time() - t0 < 2.0 and b'\n' not in out:
+            out += s.read(256)
+        self._say('note', out.decode('utf-8', 'replace').strip()
+                  or f'slot {slot}: no answer to N')
+
     def send_rom(self, name, slot, number, data):
         import time
         s = self._open(name)
@@ -367,6 +414,27 @@ class Card:
 DISC_DIRS = [os.path.join(ROOT, 'disk'), os.path.join(ROOT, 'emu', 'traces'),
              os.path.expanduser('~/Downloads')]
 KNOWN_DISCS = os.path.join(ROOT, 'disk', 'known.json')
+
+#  Discs offered by name, first in every pulldown: the speech software and
+#  games this card exists for, from the LambdaSpeak 3 repo beside this one,
+#  and the CP/M system discs. Paths only, like the ROM built-ins -- an entry
+#  whose file is not there is simply left out.
+DISC_BUILTINS = [
+    ('SSA-1 software',                 '../LambdaSpeak3/cpc/ssa1/SSA-1.DSK'),
+    ('DK\u2019tronics speech software', '../LambdaSpeak3/cpc/dktronics/SPEECH.DSK'),
+    ('Roland in Space, SSA-1, side A', '../LambdaSpeak3/cpc/ssa1/speechgames/Roland in Space (Side A).dsk'),
+    ('Roland in Space, SSA-1, side B', '../LambdaSpeak3/cpc/ssa1/speechgames/Roland in Space (Side B).dsk'),
+    ('Roland in Space, DK, side A',    '../LambdaSpeak3/cpc/dktronics/speechgames/Roland in Space (Side A).dsk'),
+    ('Roland in Space, DK, side B',    '../LambdaSpeak3/cpc/dktronics/speechgames/Roland in Space (Side B).dsk'),
+    ('Alex Higgins World Pool, SSA-1', '../LambdaSpeak3/cpc/ssa1/speechgames/Alex Higgins World Pool (UK) (1985) [Original].dsk'),
+    ('Alex Higgins World Pool, DK',    '../LambdaSpeak3/cpc/dktronics/speechgames/Alex Higgins World Pool (UK) (1985) [Original].dsk'),
+    ('Jump Jet, DK',                   '../LambdaSpeak3/cpc/dktronics/speechgames/jumpjet.dsk'),
+    ('3D Stunt Rider, SSA-1',          '../LambdaSpeak3/cpc/ssa1/speechgames/3D_STUNT.DSK'),
+    ('Tubaruba, SSA-1',                '../LambdaSpeak3/cpc/ssa1/speechgames/Tubaruba (UK) (1986) [Original].dsk'),
+    ('CP/M 2.2 system disc (|CPM)',    '~/Downloads/DSK/CPM4.DSK'),
+    ('CP/M Plus system disc 1 (6128)', '~/Downloads/DSK/CPM1.DSK'),
+    ('CP/M Plus system disc 2 (6128)', '~/Downloads/DSK/CPM2.DSK'),
+]
 DRIVE = 'the drive\u2019s disc'
 TO_PC = 'save to the PC\u2026'
 
@@ -399,7 +467,13 @@ def find_discs():
     are what identifies a slot's contents -- by measurement, the way the ROM
     tab names an image by its header rather than by remembering. Names are
     the file names, with the folder added where two would read the same."""
-    paths = []
+    named = {}
+    for name, rel in DISC_BUILTINS:
+        p = os.path.expanduser(rel)
+        p = p if os.path.isabs(p) else os.path.normpath(os.path.join(ROOT, p))
+        if os.path.isfile(p):
+            named[os.path.realpath(p)] = name
+    paths = [p for p in named]
     for top in DISC_DIRS:
         if not os.path.isdir(top):
             continue
@@ -426,7 +500,7 @@ def find_discs():
             continue
         if not dskloader.check_image(data)[0]:
             continue
-        out.append({'name': os.path.basename(p), 'path': p,
+        out.append({'name': named.get(real, os.path.basename(p)), 'path': p,
                     'len': len(data), 'sum': dskloader.sum32(data)})
     count = {}
     for d in out:
@@ -476,6 +550,14 @@ class App(ttk.Frame):
         self.port = port_box               # shared with the disc tab
         bar = ttk.Frame(self); bar.grid(row=0, column=0, sticky='ew', pady=(0, 10))
         ttk.Button(bar, text='Read card', command=self.refresh).pack(side='left')
+        ttk.Label(bar, text='      Disc ROM, answering to 7:').pack(side='left')
+        self.disc_box = ttk.Combobox(
+            bar, width=10, state='readonly',
+            values=['none'] + [k for k in DISC_ROMS if k in self.paths])
+        self.disc_box.pack(side='left', padx=6)
+        self.disc_box.bind('<<ComboboxSelected>>', lambda e: self.disc_rom_changed())
+        self.disc_note = ttk.Label(bar, text='', foreground='#666')
+        self.disc_note.pack(side='left')
 
         slots = ttk.LabelFrame(self, text='Slots', padding=8)
         slots.grid(row=1, column=0, sticky='ew')
@@ -507,7 +589,10 @@ class App(ttk.Frame):
                  '  empty   silences the slot -- the gentle way out of a ROM\n'
                  '          that hangs the CPC at boot\n'
                  '  ' + ', '.join(k for k, _, _ in self.have) +
-                 '   the images in the sibling repos\n'
+                 '   the images it knows -- sibling repos, roms/,\n'
+                 '          and the disc ROMs from the system-ROM zips\n'
+                 'Disc ROM above puts AMSDOS or Parados at 7 and silences\n'
+                 '  the other: one disc ROM at a time, and 7 is only for it.\n'
                  '  ' + FILE + '    any 16 KB CPC ROM on disk\n'
                  'Reset the CPC afterwards: it reads the ROM list only at boot.\n')
         self.after(80, self.pump)
@@ -534,11 +619,11 @@ class App(ttk.Frame):
         next image will land -- and on one holding an image we can re-send.
         It is locked only on a slot holding an image we cannot reproduce,
         because the console stores a number only together with 16 KB."""
-        return (self.slot_rom.get(slot) is not None
-                and not self.path.get(slot))
+        return False      # N<slot><number> needs no image: nothing is locked
 
     def lock(self, on):
         self.busy = on
+        self.disc_box.config(state='disabled' if on else 'readonly')
         for n in range(SLOTS):
             self.row[n]['box'].config(state='disabled' if on else 'readonly')
             self.row[n]['num'].config(
@@ -579,8 +664,8 @@ class App(ttk.Frame):
             path = self.paths[pick]
 
         try:
-            data = open(path, 'rb').read()
-        except OSError as e:
+            data = read_rom(path)
+        except (OSError, KeyError, zipfile.BadZipFile) as e:
             self.say(f'!! {e}')
             self.row[slot]['box'].set(self.shown.get(slot, ''))
             return
@@ -593,7 +678,16 @@ class App(ttk.Frame):
         if len(names) > 1:
             self.say('  ' + '  '.join('|' + n for n in names[1:12])
                      + ('  \u2026' if len(names) > 12 else ''))
-        self.start(slot, data, self.number_for(slot), pick, path)
+        if pick in DISC_ROMS:
+            #  A disc ROM goes in as 7, and nothing else may stay there.
+            self.silence_disc_roms(keep=slot)
+            number = DISC_ROM
+        else:
+            number = self.number_for(slot)
+            if number == DISC_ROM:          # 7 is the disc ROM's
+                taken = {v for k, v in self.want.items() if k != slot and v is not None}
+                number = self.propose(slot, taken | {DISC_ROM})
+        self.start(slot, data, number, pick, path)
 
     def num_changed(self, slot):
         """A ROM number moved. The console only stores a number together with
@@ -619,24 +713,14 @@ class App(ttk.Frame):
                 text=f'{self.shown.get(slot) or "empty"} \u2014 silent, '
                      f'would be stored as ROM {num}')
             return
-        path = self.path.get(slot)
         if num == self.slot_rom.get(slot):
             return                           # already there; nothing to do
-        try:
-            data = open(path, 'rb').read()
-        except OSError as e:
-            self.say(f'!! {e}')
-            self.row[slot]['num'].set(str(self.slot_rom.get(slot) or slot + 1))
-            return
-        names, note = rom_info(data)
-        if not names:
-            self.say(f'{os.path.basename(path)}: {note} -- not sending it')
-            return
+        #  The console's N moves a number without the image, so any slot can
+        #  be renumbered -- including one holding an image nobody recognises.
         label = self.shown.get(slot, '')
-        self.say(f'slot {slot}: moving '
-                 f'{os.path.basename(path) if label == FILE else (label or "it")}'
-                 f' to ROM {num}')
-        self.start(slot, data, num, self.shown.get(slot, os.path.basename(path)), path)
+        self.say(f'slot {slot}: {label or "its ROM"} now answers to ROM {num}')
+        self.card.submit(Card.set_number, self.port.get(), slot, num)
+        self.refresh()
 
     def start(self, slot, data, number, label, path=None):
         nice = os.path.basename(path) if label == FILE and path else label
@@ -649,6 +733,74 @@ class App(ttk.Frame):
         self.bar['value'] = 0
         self.lock(True)
         self.card.submit(Card.send_rom, self.port.get(), slot, number, data)
+
+    # ---- the disc ROM ----------------------------------------------------
+    def silence_disc_roms(self, keep=None):
+        """Every slot but `keep` that answers to 7, or holds an armed disc
+        ROM, goes silent -- its image stays, only its number goes."""
+        for n in sorted(self.row):
+            if n == keep or self.slot_rom.get(n) is None:
+                continue
+            if self.slot_rom.get(n) == DISC_ROM or self.shown.get(n) in DISC_ROMS:
+                self.say(f'slot {n}: silencing {self.shown.get(n) or "its ROM"} '
+                         f'-- one disc ROM at a time')
+                self.card.submit(Card.set_number, self.port.get(), n, NONE)
+                self.slot_rom[n] = None
+
+    def show_disc_rom(self):
+        at7 = [n for n in sorted(self.row) if self.slot_rom.get(n) == DISC_ROM]
+        if not at7:
+            self.disc_box.set('none')
+            self.disc_note.config(text='no disc ROM -- the CPC has no AMSDOS')
+            return
+        n = at7[0]
+        pick = self.shown.get(n)
+        self.disc_box.set(pick if pick in DISC_ROMS else '')
+        self.disc_note.config(
+            text=f'slot {n}' + ('' if pick in DISC_ROMS else
+                                f' -- {pick or "an image this tool does not recognise"}')
+                 + ('   (several slots answer to 7!)' if len(at7) > 1 else ''))
+
+    def disc_rom_changed(self):
+        """Make one disc ROM the CPC's, or none. Reuses a slot already holding
+        it -- only its number changes -- and otherwise stores it, into the slot
+        answering to 7, else an empty one, else a silent one."""
+        pick = self.disc_box.get()
+        if self.busy:
+            return self.show_disc_rom()
+        if pick == 'none':
+            self.silence_disc_roms()
+            self.refresh()
+            return
+        have = [n for n in sorted(self.row) if self.shown.get(n) == pick]
+        if have:
+            n = have[0]
+            self.silence_disc_roms(keep=n)
+            if self.slot_rom.get(n) != DISC_ROM:
+                self.say(f'slot {n}: {pick} now answers to ROM {DISC_ROM}')
+                self.card.submit(Card.set_number, self.port.get(), n, DISC_ROM)
+            self.refresh()
+            return
+        at7   = [n for n in sorted(self.row) if self.slot_rom.get(n) == DISC_ROM]
+        empty = [n for n in sorted(self.row) if self.shown.get(n) == EMPTY]
+        quiet = [n for n in sorted(self.row) if self.slot_rom.get(n) is None]
+        target = (at7 or empty or quiet or [None])[0]
+        if target is None:
+            self.say(f'no slot for {pick}: every slot answers to a ROM number. '
+                     f'Set one to empty first.')
+            return self.show_disc_rom()
+        if target not in empty and not messagebox.askyesno(
+                'Replace a ROM?', f'Slot {target} holds '
+                f'{self.shown.get(target) or "a ROM"}. Put {pick} there instead?'):
+            return self.show_disc_rom()
+        try:
+            data = read_rom(self.paths[pick])
+        except (OSError, KeyError, zipfile.BadZipFile) as e:
+            self.say(f'!! {e}')
+            return self.show_disc_rom()
+        self.silence_disc_roms(keep=target)
+        self.row[target]['box'].set(pick)
+        self.start(target, data, DISC_ROM, pick, self.paths[pick])
 
     # ---- what came back --------------------------------------------------
     def propose(self, slot, taken):
@@ -667,7 +819,10 @@ class App(ttk.Frame):
         holds. Its own stays, so re-reading the card never empties its box."""
         taken = {v for k, v in self.want.items() if k != slot and v is not None}
         mine  = self.want.get(slot)
-        return [str(n) for n in range(16) if n not in taken or n == mine]
+        if self.shown.get(slot) in DISC_ROMS:
+            return [str(DISC_ROM)]           # a disc ROM answers to 7, only
+        return [str(n) for n in range(16)
+                if (n not in taken and n != DISC_ROM) or n == mine]
 
     def mine(self, slot, r):
         """True if the file this session loaded into that slot is still what
@@ -709,8 +864,8 @@ class App(ttk.Frame):
     @staticmethod
     def matches(path, r):
         try:
-            return fingerprint(open(path, 'rb').read()) == (r['header'], r['table'])
-        except OSError:
+            return fingerprint(read_rom(path)) == (r['header'], r['table'])
+        except (OSError, KeyError, zipfile.BadZipFile):
             return False
 
     def show_slots(self, rows):
@@ -721,8 +876,8 @@ class App(ttk.Frame):
         marks = {}
         for k, _, full in self.have:
             try:
-                marks[fingerprint(open(full, 'rb').read())] = k
-            except OSError:
+                marks[fingerprint(read_rom(full))] = k
+            except (OSError, KeyError, zipfile.BadZipFile):
                 pass
 
         by_slot = {r['slot']: r for r in rows if r['slot'] in self.row}
@@ -756,13 +911,14 @@ class App(ttk.Frame):
             self.row[n]['num'].set(str(self.want[n]))
             self.row[n]['num'].config(
                 state='disabled' if self.num_locked(n) else 'readonly')
-            why = RESERVED.get(self.want[n])
+            why = None if pick in DISC_ROMS else RESERVED.get(self.want[n])
             self.row[n]['what'].config(
                 text=(f'{note} \u2014 silent, would be stored as ROM '
                       f'{self.want[n]}' if silent else
                       f'{note} \u2014 answers to ROM {r["rom"]}')
                      + (f'  ({why} wants {self.want[n]})' if why else ''),
                 foreground='#666' if silent else 'black')
+        self.show_disc_rom()
 
     def pump(self):
         try:
@@ -775,6 +931,8 @@ class App(ttk.Frame):
                         self.say(f'ROM numbers the CPC has asked for: {sel}')
                 elif kind == 'progress':
                     self.bar['value'] = payload
+                elif kind == 'note':
+                    self.say(payload)
                 elif kind == 'done':
                     self.bar['value'] = 1.0
                     self.say(payload.strip())

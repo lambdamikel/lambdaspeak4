@@ -11,8 +11,15 @@ usual jobs:
 | `head` | `../animated-speaking-cpc-vector-head/rom/VHLSAI.ROM` |
 | `ls3` | `../LambdaSpeak3/cpc/tfm/LS3.ROM` |
 | `dk` | `../LambdaSpeak3/cpc/dktronics/DKSPEECH.ROM` |
-| `lsai` | `roms/LSAI.ROM` — not written yet |
+| `lsai` | `roms/LSAI.ROM` |
 | `ssa1` | `roms/SSA1.ROM` — see below |
+| `amsdos` | `roms/AMSDOS.ROM`, else `~/Downloads/CPC SYSTEM ROMS/AMSDOS_0.5.zip` |
+| `parados` | `roms/PARADOS.ROM`, else `~/Downloads/CPC SYSTEM ROMS/Parados.zip` |
+
+A path may name a ROM inside a zip -- `archive.zip::MEMBER` in `BUILTINS` --
+because that is how system ROMs are kept. `amsdos` and `parados` are the
+**disc ROMs**: the loader puts either one in as ROM 7, silences the other,
+and offers 7 to nothing else. See the README's *The ROM and disc loader*.
 
 An image that is not there is left out of the pulldown rather than offered
 and broken — changing a pulldown is what triggers the load, so a dead entry

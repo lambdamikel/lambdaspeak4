@@ -441,6 +441,22 @@ Each pulldown comes up showing what is actually in its slot. A programmatic
 set does not fire the load, so reading the card back never uploads anything by
 itself.
 
+**One disc ROM, at 7.** AMSDOS is ROM 7 in every CPC with a drive, and Parados
+replaces it there; two at once would both patch the cassette jumpblock and
+both claim memory. So the top of the tab has **Disc ROM, answering to 7:
+none / amsdos / parados**. Choosing one renumbers the slot that already holds
+it, or stores it -- into the slot answering to 7, else an empty one, else a
+silent one, asking before it replaces anything -- and silences any other disc
+ROM, keeping its image. `none` silences them all. A disc ROM picked in a slot's
+own pulldown also goes in as 7, and 7 is not offered to anything else.
+AMSDOS and Parados are read straight out of `~/Downloads/CPC SYSTEM ROMS/`'s
+zips; `roms/README.md` has the paths. Note that CP/M 2.2's BIOS lives in the
+disc ROM -- `|CPM` needs AMSDOS (or Parados) at 7.
+
+Renumbering a slot uses the console's `N<slot><number>`, which needs no image,
+so every slot's ROM box works -- including one holding a ROM nobody
+recognises.
+
 #### Flash discs
 
 The second tab does for the 54 flash disc slots what the first does for ROMs:
@@ -464,7 +480,10 @@ Flash discs — 54 slots of 256 KB
 ```
 
 A slot's pulldown offers `empty` (erase it), `the drive's disc` (save what the
-CPC has been writing to), every `.dsk` found in `disk/`, `emu/traces/` and
+CPC has been writing to), the speech discs by name -- the SSA-1 and
+DK'tronics software, Roland in Space (both versions, both sides) and the other
+speech games, from the LambdaSpeak 3 repo -- and the CP/M 2.2 and CP/M Plus
+system discs, then every `.dsk` found in `disk/`, `emu/traces/` and
 `~/Downloads`, `file…` for any other -- there are a lot of images, so they
 are a pulldown rather than buttons -- and `save to the PC…`, which copies the
 disc in that slot back into a file. The drive line has the same for the

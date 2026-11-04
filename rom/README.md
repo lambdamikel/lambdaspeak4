@@ -236,9 +236,10 @@ the CPC at BASIC's prompt did nothing. So `|SAVEFLASHDISC`, `|FLASHDISC` and
 A plain `|LOADFLASHDISC` does wait, because a load writes no flash; one that
 must first write a changed disc back says so and returns.
 
-**`|ERASEFLASHDISC` does not ask** -- nor do `|SAVEFLASHDISC` and `|PCMERASE`
--- but it prints the slot and its label before the card erases anything, so
-a wrong number shows. It erases the slot's header, which frees a disc that
+**`|ERASEFLASHDISC` asks first**: `Erase flash disc 3: my games? (Y/N)`, and
+only Y erases. It waits in KM WAIT CHAR, in the CPC's own ROM, so nothing is
+fetched from the card while it waits. An empty slot, or one inside a bigger
+disc, is refused before the question. It erases the slot's header, which frees a disc that
 spans several slots all at once. If that disc is in the drive it stays
 there, with no slot any more: `|SAVEFLASHDISC,n` gives it a new one.
 

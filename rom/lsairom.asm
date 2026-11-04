@@ -2916,8 +2916,13 @@ msg_fd_indrive: db " is in the drive.",13,10,0
 
 ;; |ERASEFLASHDISC,n -- delete flash disc n. A disc using several slots goes
 ;; as a whole: the card erases the slot's header, and the slots after it were
-;; only ever "part of" it. It does not ask, like |SAVEFLASHDISC and |PCMERASE,
-;; but it says what it is erasing, label and all, so a wrong number shows.
+;; only ever "part of" it.
+;;
+;; It asks first, with the slot and its label -- a flash disc can hold the
+;; only copy of something the CPC saved -- and waits in KM WAIT CHAR, which
+;; runs in the CPC's own ROM, so nothing is fetched from this card meanwhile.
+;; Only Y erases. An empty slot, or one inside a bigger disc, is refused
+;; before the question.
 ;;
 ;; Started, not waited for, for the same reason as a save: it is a flash
 ;; erase, so the card makes it once the CPC is back in BASIC. The drive is not
@@ -2926,34 +2931,59 @@ msg_fd_indrive: db " is in the drive.",13,10,0
 r_erasefd:
     ld c,1 : call needc
     ld d,(ix+0)
-    ld e,4 : call fd_ask        ; refused at once: empty, inside another disc
+    ld e,3 : call fd_ask        ; 0 free, 254 inside another disc, k = its slots
     or a
-    jp nz,fd_err
-    ld hl,msg_fd_erasing
+    jr nz,fde_some
+    ld a,2 : jp fd_err          ; "that slot is empty"
+fde_some:
+    cp 254
+    jr nz,fde_ask
+    ld a,3 : jp fd_err          ; "no such slot": inside a bigger disc
+fde_ask:
+    ld hl,msg_fd_eraseq
     call puts
     push de
     ld a,d : call putdec
-    ld a,':' : call TXT_OUTPUT
-    ld a,' ' : call TXT_OUTPUT
+    ld a,#3A : call TXT_OUTPUT  ; ':'
+    ld a,#20 : call TXT_OUTPUT
     pop de
-    ld e,5 : call fd_ask        ; the label, while it is still there
+    push de                     ; the slot, kept for the erase
+    ld e,5 : call fd_ask        ; the label's length, then its characters
     ld b,a
     or a
-    jr z,fde_bg
+    jr z,fde_q
 fde_ch:
     push bc
     ld e,6 : ld d,0 : call fd_ask
     call TXT_OUTPUT
     pop bc
     djnz fde_ch
-fde_bg:
+fde_q:
+    ld hl,msg_fd_yn
+    call puts
+    call KM_WAIT_CHAR
+    call TXT_OUTPUT             ; echo the key
+    push af
     call crlf
+    pop af
+    pop de
+    and #DF                     ; y -> Y
+    cp #59                      ; 'Y'
+    jr z,fde_go
+    ld hl,msg_fd_kept
+    jp puts
+fde_go:
+    ld e,4 : call fd_ask
+    or a
+    jp nz,fd_err
     ld hl,msg_fd_ebg
     jp puts
 
-msg_fd_erasing: db "Erasing flash disc ",0
-msg_fd_ebg:     db "in the background; |FLASHDISCS says",13,10
-                db "when it is done.",13,10,0
+msg_fd_eraseq:  db "Erase flash disc ",0
+msg_fd_yn:      db "? (Y/N) ",0
+msg_fd_kept:    db "Not erased.",13,10,0
+msg_fd_ebg:     db "Erasing it in the background;",13,10
+                db "|FLASHDISCS says when it is done.",13,10,0
 
 ;; |FLASHDISCS -- the list. One getter per slot to ask what is there, then the
 ;; label a character at a time; about a second for a full library.
