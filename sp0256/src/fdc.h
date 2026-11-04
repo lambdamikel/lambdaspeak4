@@ -86,6 +86,14 @@ int  fdc_image_commit(uint32_t len);
  *  this session or survived a reflash. */
 const char *fdc_image_status(void);
 
+/*  For the flash disc library: what it needs to know about the drive. */
+uint32_t       fdc_write_gen(void);     /* +1 per write command completed  */
+uint32_t       fdc_image_gen(void);     /* +1 per disc put in the drive    */
+uint32_t       fdc_image_len(void);     /* 0 = the drive is empty          */
+const uint8_t *fdc_image_data(void);
+int            fdc_image_busy(void);    /* mid-command, or a write in flight */
+void           fdc_image_eject(void);
+
 /*  ---- answering reads ------------------------------------------------
  *
  *  Off by default, and that default is not timidity: &FB7E and &FB7F are the

@@ -201,6 +201,36 @@ void ls4_act_leds(int on)
     if (!act_enabled) act_off();
 }
 
+/*  The emulated drive's light: D4 READ while a sector comes off the disc, D5
+ *  WRITE while one goes on, held ACT_MS past the last call.
+ *
+ *  Deliberately NOT governed by &C5. That switch exists because &FBEE is
+ *  polled constantly and the blips never stop; a drive light only moves when
+ *  the disc does, and it is the thing you want to see.
+ *
+ *  And it counts as bus activity. cpc_bus_idle_ms() is what the main loop
+ *  asks before it erases flash, and it used to hear only the speech ports --
+ *  so a CPC halfway through a LOAD from our drive looked idle. */
+void cpc_bus_disc_act(bool write)
+{
+    bus_last_ms = to_ms_since_boot(get_absolute_time());
+    gpio_put(CPC_ACT_PIN, write);
+    gpio_set_dir(CPC_ACT_PIN, GPIO_OUT);
+    act_until = bus_last_ms + ACT_MS;
+}
+
+/*  The interrupts that may keep running while flash is being erased: the ones
+ *  whose handlers, and everything they reach, are in SRAM -- checked from the
+ *  binary, code and data both. The watcher and the latch alarm are this
+ *  file's; flashdisc.c adds the ROM DMA counter. Anything else is in flash and
+ *  must be masked, or it faults the moment it fires with XIP off. */
+uint64_t cpc_bus_sram_irqs(void)
+{
+    uint64_t m = 1ull << PIO2_IRQ_0;
+    if (ald_alarm >= 0) m |= 1ull << (TIMER0_IRQ_0 + (unsigned)ald_alarm);
+    return m;
+}
+
 void cpc_bus_act_tick(void)
 {
     if (act_until && to_ms_since_boot(get_absolute_time()) >= act_until) act_off();

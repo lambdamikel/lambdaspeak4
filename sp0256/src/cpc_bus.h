@@ -15,6 +15,8 @@
 void cpc_bus_init(void);
 void cpc_bus_poll(void);              /* drain writes, refresh the status byte */
 void cpc_bus_act_tick(void);          /* clears the GP45 activity LED */
+void cpc_bus_disc_act(bool write);   /* the drive light: D4 READ, D5 WRITE */
+uint64_t cpc_bus_sram_irqs(void);     /* may run while flash is being written */
 uint32_t cpc_bus_idle_ms(void);       /* since the CPC last touched us */
 void cpc_bus_debug(void);             /* what the PIO can actually see */
 uint32_t cpc_bus_writes(void);        /* counter, for the console */

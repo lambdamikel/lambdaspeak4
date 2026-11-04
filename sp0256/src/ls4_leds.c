@@ -7,6 +7,8 @@ static uint8_t  meter_val;      /* bar graph, segments 0-4                 */
 static uint8_t  peak;           /* decays, so the meter reads as a meter   */
 static uint8_t  showing_byte;   /* a byte is up, from &F0 or echo-byte     */
 static uint8_t  echo;           /* echo-byte mode: the CPC owns the port   */
+static uint8_t  disc_val;       /* a byte passing to or from the disc      */
+static uint8_t  showing_disc;   /* the drive is transferring               */
 
 __attribute__((weak)) void ls4_leds_write(uint16_t b) { (void)b; }
 
@@ -23,6 +25,11 @@ static void refresh(void)
         /* A byte covers segments 0-7, so the two top mode lights survive
            and the other three are lent out for the duration. */
         v = (uint16_t)byte_val | ((uint16_t)(mode_val & 0x18u) << LS4_LED_MODE_SHIFT);
+    } else if (showing_disc && !echo) {
+        /* The disc's bytes, the same way. Below &F0 and echo mode and never
+           in echo mode at all: there the bar is the CPC's output port, and
+           a sector going past must not drive whatever is wired to it. */
+        v = (uint16_t)disc_val | ((uint16_t)(mode_val & 0x18u) << LS4_LED_MODE_SHIFT);
     } else {
         v = (uint16_t)meter_val
           | ((uint16_t)(mode_val & 0x1Fu) << LS4_LED_MODE_SHIFT);
@@ -85,9 +92,19 @@ void ls4_leds_tick(void)
     refresh();
 }
 
+/*  The drive is transferring: show b, or with on == 0 give the bar back. */
+void ls4_leds_disc(int on, uint8_t b)
+{
+    showing_disc = on ? 1u : 0u;
+    disc_val     = b;
+    refresh();
+}
+
 uint16_t ls4_leds_get(void)
 {
     if (showing_byte)
         return (uint16_t)byte_val | ((uint16_t)(mode_val & 0x18u) << LS4_LED_MODE_SHIFT);
+    if (showing_disc && !echo)
+        return (uint16_t)disc_val | ((uint16_t)(mode_val & 0x18u) << LS4_LED_MODE_SHIFT);
     return (uint16_t)meter_val | ((uint16_t)(mode_val & 0x1Fu) << LS4_LED_MODE_SHIFT);
 }

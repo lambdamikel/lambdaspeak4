@@ -830,6 +830,63 @@ PC `&283F` with the lower ROM disabled -- the CPC executing RAM.
   for 0.84 s. Backed out; staging now trusts the data FIFO's level instead of
   a counter reconciled against those events.
 
+## A disc that survives a power cut: flash discs
+
+The drive's disc is a working copy in PSRAM, which survives a reflash and a
+card reset but not a power cut. `firmware/flashdisc.c` keeps up to **54 discs
+in flash**, 256 KB a slot, from 2.24 MB to just below the ROM slot map: a
+standard 178K disc (a 190 KB `.dsk`) is one slot, and a bigger image runs on
+into the next ones. Each slot is a header sector (magic, length, sum, label)
+and then the image.
+
+    |LOADFLASHDISC,n    flash disc n into the drive         console LG<n>
+    |SAVEFLASHDISC,n    the drive's disc into slot n        console LW<n>
+    |FLASHDISC          back into the slot it came from     console LW 0
+                                                            console LL, LX<n>, LS<n>...
+    tools/dskloader.py game.dsk --slot 3 | --list | --load 3 | --save 0 | --erase 3
+
+On the CPC side the commands are `&F2 sub n`, answered as a getter, and `&F3`,
+the job's status. Not `&DE`/`&DF`: those are `LS4_CB_FLUSH` and
+`LS4_CB_STOP`, which a grep for `case 0x..` missed and the compiler's
+"duplicate case value" did not.
+
+What it does, all measured on the card on 2026-11-03:
+
+* **A save writes only the 4 KB sectors that differ.** Saving the drive into
+  an empty slot took 48 data sectors and the header; `|FLASHDISC` on an
+  unchanged disc took **none**. The header goes last, with the sum of the
+  bytes as they now are in flash, so a save cut off half way leaves a slot
+  that reads as damaged rather than wrong.
+* **A swap writes the old disc back first**, like ejecting a real one. After
+  a `SAVE "SWAP"` the card reported `flash disc 2, changed`, and loading disc
+  1 cost four sector writes -- directory, data, header, the setting -- not 48.
+  Disc 2 came back with `SWAP` on it.
+* **A power cut reloads the disc the drive held.** With USB unplugged long
+  enough for PSRAM to decay (`magic 354b5355`), the card booted, rejected the
+  image and loaded flash disc 2 from flash; `CAT` listed `SWAP`.
+* **`GO` is remembered**, on by default: the card answers the controller's
+  reads from power-up.
+
+**The bus keeps running through a flash write.** The ROM and drum commits
+disable every interrupt for each 45 ms erase and so must wait for the CPC to
+look idle -- which a CPC running AMSDOS from this card never does for 45 ms.
+The library masks only the interrupts that live in flash and leaves the bus
+watcher, the ROM DMA counter and the latch alarm running, which is safe
+because everything those reach is in SRAM (see "What was ruled out" above).
+Core 1 is still parked, since DECtalk runs from flash; hence saves wait for
+speech to be idle. And it masks through `nvic_hw->icer/iser` directly, because
+`irq_set_enabled()` cost an evening: it clears the pending bit as it enables,
+and stdio_usb's repeating timer cancels itself for good if it fires while its
+worker interrupt is masked. Re-enabling in numeric order did exactly that, and
+the USB console wedged after every save.
+
+**A SAVE has to be made permanent in PSRAM too.** Before the library existed
+the drive already took writes, but the boot check's sum still described the
+uploaded image and PSRAM sits behind the write-back XIP cache; a reboot then
+called the disc corrupt (`sum 0136ee26 vs 0137a87d`) and came up empty. Now a
+write command marks the image dirty, and a quarter of a second after the
+controller goes idle the sum is updated and the cache cleaned.
+
 ## Still to measure
 
 * **FORMAT TRACK is implemented but NOT measured**, and it is the only part

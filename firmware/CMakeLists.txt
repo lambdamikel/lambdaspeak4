@@ -36,6 +36,7 @@ add_executable(lambdaspeak4
     main.c
     dectalk_speak.c
     greet.c
+    flashdisc.c
     ls4_rtc_ds3231.c
     drum_store.c
     drum_kit.c

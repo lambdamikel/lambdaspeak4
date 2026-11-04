@@ -22,6 +22,7 @@
 #include "lambdadrum.h"
 #include "playcity.h"
 #include "fdc.h"
+#include "flashdisc.h"
 #include "drum_kit.h"
 #include "ls4_rtc.h"
 #include "rom_emu.h"
@@ -301,6 +302,7 @@ int main(void)
      *  empty -- which upd765.c answers correctly rather than
      *  undefinedly. See fdc.h for why the read half is not here.  */
     fdc_init();
+    flashdisc_init();       /* GO as it was left, and the disc it held */
 
     /*  And the sample table, which note mode cannot work without. The sample
      *  data has always survived a power cycle, sitting in flash; what it said
@@ -417,6 +419,7 @@ int main(void)
                 } else {
                     fdc_reads(!fdc_reads_on());
                     if (fdc_reads_on()) rom_trace_init();
+                    flashdisc_set_go(fdc_reads_on());   /* and remember it */
                     printf("fdc: answering reads %s\n",
                            fdc_reads_on() ? "ON -- the mirror and DK ports are "
                                             "on loan" : "off");
@@ -490,6 +493,80 @@ int main(void)
                     else
                         puts("dsk: dsk.c does not recognise those bytes -- "
                              "is it a CPCEMU or EXTENDED .dsk?");
+                }
+            }
+            /*  The flash disc library, for tools/romloader.py and by hand:
+             *
+             *      LL                          list the slots and the drive
+             *      LG<slot> / LW<slot>         load into / save from the drive
+             *      LX<slot>                    erase a slot
+             *      LS<slot><4-byte LE length><label length><label><bytes>
+             *                                  a .dsk straight into a slot
+             *
+             *  Slots are raw bytes, 1-54; LW 0 means "back where it came from".
+             *  Load, save and erase return at once and run from the main loop
+             *  -- LL says how far they have got. */
+            if (c == 'L') {
+                static const char *res[] = { "ok", "busy", "empty slot",
+                    "bad slot", "no disc in the drive", "the disc has no slot",
+                    "damaged", "no room", "no library", "too big" };
+                const int sub = getchar_timeout_us(1000000);
+                if (sub == 'L') {
+                    flashdisc_list();
+                } else if (sub == 'G' || sub == 'W' || sub == 'X') {
+                    const int n = getchar_timeout_us(1000000);
+                    uint8_t r = 3;
+                    if (n >= 0) r = sub == 'G' ? flashdisc_load((unsigned)n)
+                                  : sub == 'W' ? flashdisc_save((unsigned)n)
+                                               : flashdisc_erase((unsigned)n);
+                    printf("fd: %c %d -> %s\n", sub, n, r < 10 ? res[r] : "?");
+                } else if (sub == 'S') {
+                    uint32_t cap = 0, len = 0;
+                    char label[48];
+                    const int n = getchar_timeout_us(1000000);
+                    bool ok = n >= 1 && n <= (int)FD_SLOTS;
+                    for (unsigned i = 0; i < 4u && ok; i++) {
+                        const int v = getchar_timeout_us(1000000);
+                        if (v < 0) ok = false;
+                        else len |= (uint32_t)(v & 0xFF) << (8u * i);
+                    }
+                    int ll = ok ? getchar_timeout_us(1000000) : -1;
+                    ok = ok && ll >= 0 && ll < (int)sizeof label;
+                    for (int i = 0; ok && i < ll; i++) {
+                        const int v = getchar_timeout_us(1000000);
+                        if (v < 0) ok = false; else label[i] = (char)v;
+                    }
+                    if (ok) label[ll] = 0;
+                    uint8_t *buf = ok ? flashdisc_stage(&cap) : 0;
+                    if (!ok) {
+                        puts("fd: spell it -- LS<slot><4-byte LE length><label length><label><bytes>");
+                    } else if (!buf) {
+                        puts("fd: busy, or no library -- nothing stored");
+                    } else if (!len || len > cap) {
+                        printf("fd: length %u, capacity %u -- nothing stored\n",
+                               (unsigned)len, (unsigned)cap);
+                    } else {
+                        printf("fd: %u bytes -> stage, for slot %d\n", (unsigned)len, n);
+                        for (uint32_t off = 0; off < len && ok; off++) {
+                            const int v = getchar_timeout_us(2000000);
+                            if (v < 0) {
+                                printf("fd: the stream stopped at %u of %u -- nothing "
+                                       "stored\n", (unsigned)off, (unsigned)len);
+                                ok = false;
+                                break;
+                            }
+                            buf[off] = (uint8_t)v;
+                            cpc_bus_poll();         /* as the DSK upload does */
+                            greet_tick();
+                            if (audio_mix_needs_fill()) audio_mix_fill();
+                        }
+                        if (ok) {
+                            const uint8_t r = flashdisc_store((unsigned)n, len, label);
+                            printf("fd: store in slot %d -> %s\n", n, r < 10 ? res[r] : "?");
+                        }
+                    }
+                } else {
+                    puts("fd: LL | LG<n> | LW<n> | LX<n> | LS<n><len><label>...");
                 }
             }
             if (c == 'h') cpc_bus_ald_test();
@@ -736,6 +813,7 @@ int main(void)
         PF_STAGE(PF_CONSOLE);
         cpc_bus_poll();
         fdc_tick();             /* the disc controller's status and data */
+        flashdisc_tick();       /* saves and loads, a sector at a time */
         PF_STAGE(PF_BUS);
         ls4_serial_poll();      /* MIDI and MP3 bytes out, without blocking */
         cpc_bus_act_tick();     /* D4/D5 on GP45: blips on any matched cycle */

@@ -43,6 +43,7 @@ void     ls4_leds_byte(uint8_t b);       /* &F0, and echo-byte mode      */
 void     ls4_leds_echo(int on);          /* &C4 in and out               */
 void     ls4_leds_mode(uint8_t pattern); /* five mode bits, see leds.txt */
 void     ls4_leds_level(int16_t sample); /* fed from the mixer           */
+void     ls4_leds_disc(int on, uint8_t b);/* the drive's bytes, 0-7      */
 uint16_t ls4_leds_get(void);             /* what the ten lines show      */
 void     ls4_leds_tick(void);            /* decays the meter             */
 

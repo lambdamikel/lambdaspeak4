@@ -10,16 +10,24 @@
 /*  The execution trace lives with the ROM emulation on the card; the host
  *  harnesses that build this file have neither. */
 __attribute__((weak)) void rom_trace_trigger(void) {}
+
+/*  Likewise the drive light and the LED bar (cpc_bus.c, ls4_leds.c). */
+#include "ls4_leds.h"
+__attribute__((weak)) void cpc_bus_disc_act(bool write) { (void)write; }
+__attribute__((weak)) void ls4_leds_disc(int on, uint8_t b) { (void)on; (void)b; }
 #ifdef PICO_ON_DEVICE
 #include "pico.h"
 #include "hardware/sync.h"
 #include "hardware/psram.h"
 #include "hardware/xip_cache.h"
+#include "hardware/timer.h"
 #define FDC_IRQ_SAVE()      save_and_disable_interrupts()
 #define FDC_IRQ_RESTORE(s)  restore_interrupts(s)
+#define FDC_NOW_US()        time_us_32()
 #else
 #define FDC_IRQ_SAVE()      0u
 #define FDC_IRQ_RESTORE(s)  ((void)(s))
+#define FDC_NOW_US()        0u
 #define xip_cache_clean_all()
 #define __uninitialized_psram(g)
 static int  psram_is_available(void) { return 1; }
@@ -57,6 +65,17 @@ typedef struct {
 static img_store_t __uninitialized_psram("dsk") store;
 
 static uint8_t  img_live;                   /* a disc is in the drive      */
+
+/*  A write's bytes still waiting to be made permanent -- see image_writeback(). */
+static uint8_t  img_dirty;
+static uint32_t img_dirty_at, n_writebacks;
+
+/*  For the flash disc library (firmware/flashdisc.c), which has to know two
+ *  things it cannot see from outside: that the CPC has written to the disc
+ *  in the drive, and that the disc in the drive has been replaced by
+ *  somebody else -- an upload from the PC. Counters rather than flags, so
+ *  that it can tell "since I last looked" without anyone clearing anything. */
+static uint32_t write_gen, image_gen;
 static uint8_t  img_recovered;              /* ...and it predates this boot */
 
 /*  What the store looked like at boot, kept for the report. */
@@ -126,6 +145,37 @@ static int       staged_phase = -1;     /* the phase those bytes belong to */
  *  counts the ones it takes (wr_done). While they differ, a byte is in
  *  flight and the published status has RQM clear -- see published_msr(). */
 static volatile uint32_t wr_seen, wr_done;
+
+/*  The drive light, and the drive's bytes on the LED bar.
+ *
+ *  D4 READ or D5 WRITE while a sector is in the execution phase (FORMAT
+ *  counts as a write), held 100 ms past it so a single sector is a visible
+ *  blink and a LOAD is a steady light. The bar shows whatever byte is passing
+ *  at about 30 frames a second: they move every 18 us or so, far too fast to
+ *  read, so showing every one would only be a uniform glow -- this is data
+ *  going past instead. */
+static uint8_t  light_byte, light_on;
+static uint32_t light_at, light_hold;
+
+static void disc_light(void)
+{
+    const int rd = the_fdc.phase == UPD_EXEC_READ;
+    const int wr = the_fdc.phase == UPD_EXEC_WRITE
+                || the_fdc.phase == UPD_EXEC_FORMAT;
+    const uint32_t now = FDC_NOW_US();
+    if (rd || wr) {
+        if (!light_on || (uint32_t)(now - light_at) >= 33000u) {
+            light_at = now;
+            light_on = 1;
+            cpc_bus_disc_act(wr != 0);
+            ls4_leds_disc(1, light_byte);
+        }
+        light_hold = now;
+    } else if (light_on && (uint32_t)(now - light_hold) >= 100000u) {
+        light_on = 0;
+        ls4_leds_disc(0, 0);
+    }
+}
 
 /*  **How many bytes are queued and not yet taken is the FIFO's LEVEL, and
  *  nothing else.**
@@ -286,6 +336,7 @@ int fdc_image_commit(uint32_t len)
 {
     if (!psram_is_available() || !len || len > DSK_CAP) return 0;
     if (!attach(len)) return 0;
+    image_gen++;
     store.hdr.len   = len;
     store.hdr.sum   = sum32(store.data, len);
     store.hdr.magic = DSK_MAGIC;            /* last: it is the valid flag */
@@ -318,6 +369,27 @@ const char *fdc_image_status(void)
 }
 
 void fdc_enable(int on) { enabled = (uint8_t)(on ? 1 : 0); }
+
+uint32_t fdc_write_gen(void) { return write_gen; }
+uint32_t fdc_image_gen(void) { return image_gen; }
+uint32_t fdc_image_len(void) { return img_live ? store.hdr.len : 0u; }
+const uint8_t *fdc_image_data(void) { return store.data; }
+
+/*  Between commands, and nothing of the last write still waiting to reach the
+ *  chip: the moment a snapshot of the disc means anything. */
+int fdc_image_busy(void)
+{
+    return the_fdc.phase != UPD_IDLE || img_dirty;
+}
+
+/*  Take the disc out of the drive, leaving its bytes where they are. A swap
+ *  still has to write them back to flash, and while it does the CPC must see
+ *  an empty drive -- not the old disc, which it could go on writing to. */
+void fdc_image_eject(void)
+{
+    img_live = 0;
+    upd765_reset(&the_fdc, NULL, 0);
+}
 
 void fdc_bus_reset(void)
 {
@@ -386,6 +458,7 @@ int fdc_bus_write(uint16_t addr, uint8_t data)
                 if (seen_n < SEEN_N) seen_n++;
                 n_cmd++;
             }
+            if (the_fdc.phase == UPD_EXEC_WRITE) light_byte = data;
             upd765_write(&the_fdc, data);
             n_data++;
             return 1;
@@ -489,7 +562,12 @@ uint8_t fdc_next_byte(void)
         staged_phase = (int)the_fdc.phase;
     }
     n_served++;
-    return upd765_read(&the_fdc);
+    {
+        const int sector = the_fdc.phase == UPD_EXEC_READ;
+        const uint8_t b  = upd765_read(&the_fdc);
+        if (sector) light_byte = b;         /* for the LED bar */
+        return b;
+    }
 }
 
 /*  What the status responder should be handing out: the status that belongs
@@ -583,12 +661,49 @@ void LS4_HOT(fdc_isr_after_data_read)(void)
     cpc_bus_fdc_msr(published_msr());
 }
 
+/*  **A SAVE has to outlive a reboot**, and on its own it did not.
+ *
+ *  A sector write goes straight into the PSRAM image, which is right -- but
+ *  two things were left behind that only the upload path took care of. The
+ *  header's sum, checked at boot, still described the image as uploaded, so
+ *  the next boot called the disc corrupt and came up with the drive empty.
+ *  And PSRAM sits behind the write-back XIP cache, so the new sector could
+ *  still be in a dirty cache line, not in the chip, when the card rebooted --
+ *  see fdc_image_commit() for the measurement that proved that one.
+ *
+ *  So a write command marks the image dirty, and once the controller has
+ *  been idle for a quarter of a second the sum is brought up to date and the
+ *  cache is cleaned, exactly as an upload ends. A SAVE writes several
+ *  sectors and then the directory; waiting for quiet does that once rather
+ *  than once a sector. The sum is a few milliseconds of main loop over
+ *  190 KB, which the CPC cannot notice between commands: its next command
+ *  byte is acknowledged from the bus interrupt either way. */
+
+
+static void image_writeback(void)
+{
+    if (!img_dirty || the_fdc.phase != UPD_IDLE) return;
+    if ((uint32_t)(FDC_NOW_US() - img_dirty_at) < 250000u) return;
+    img_dirty = 0;
+    if (store.hdr.magic != DSK_MAGIC || !store.hdr.len) return;   /* not ours */
+    store.hdr.sum = sum32(store.data, store.hdr.len);
+    xip_cache_clean_all();
+    n_writebacks++;
+}
+
 void fdc_tick(void)
 {
     if (!reads_on) return;
+    disc_light();
+    image_writeback();
 
     /*  A command has just answered: keep what it said. */
     if ((int)the_fdc.phase != prev_phase) {
+        if (prev_phase == UPD_EXEC_WRITE || prev_phase == UPD_EXEC_FORMAT) {
+            img_dirty    = 1;
+            img_dirty_at = FDC_NOW_US();
+            write_gen++;
+        }
         /*  The end of a READ DATA's result phase is the execution trace's
          *  trigger: every disc ROM so far has died within moments of it. */
         if (prev_phase == UPD_RESULT && the_fdc.phase == UPD_IDLE
@@ -662,6 +777,9 @@ void fdc_report(void)
     printf("queued in fifo     : %u   its phase %d   staged msr %02x\n",
            cpc_bus_fdc_data_level(), staged_phase, (unsigned)staged_msr);
     printf("disc in the drive  : %s\n", fdc_image_status());
+    printf("written back       : %u time%s since boot%s\n", (unsigned)n_writebacks,
+           n_writebacks == 1 ? "" : "s",
+           img_dirty ? "   (a write is waiting to be written back)" : "");
     printf("store at boot      : magic %08x (want %08x), len %u",
            (unsigned)found_magic, (unsigned)DSK_MAGIC, (unsigned)found_len);
     if (found_calc || found_sum)

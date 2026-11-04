@@ -116,6 +116,8 @@ void greet_chime(void)
     has no PCM hardware, links without it. */
 void ls4_pcm_test(void) { greet_chime(); }
 
+static void duet_start(void);           /* the chords under the singing */
+
 /* One DECtalk line per call, and only when the queue will take it, so a
  * full queue costs a tick rather than a stall. */
 static int say_next(void)
@@ -148,6 +150,7 @@ static int say_next(void)
                 "s<110,25>p<60,25>iy<270,25>k<90,25>"
                 "ey<380,29>ay<480,32>"
                 "r<90,29>eh<210,29>d<60,25>iy<520,25>]")) return 0;
+        duet_start();                   /* the chords come in with the voice */
         break;
     case 1:
         if (!ls4_rtc_say_time(buf, sizeof buf)) { line++; return 1; }
@@ -261,6 +264,93 @@ static void pc_quiet(void)
     pc_right(8, 0);
 }
 
+/*  ---- the duet: the same chords, WITH the singing ---------------------
+ *
+ *  ready_seq above plays the tune on its own beat, after the gong. At boot it
+ *  now plays under DECtalk instead, and that needs the chords on DECtalk's
+ *  clock rather than one of their own.
+ *
+ *  So the times below are not the phoneme string's durations: they are where
+ *  the notes are HEARD, measured by rendering that exact string with the
+ *  native DECtalk and tracking its pitch in 10 ms frames. Each note lands
+ *  30-50 ms after its nominal time, DECtalk glides between the notes of
+ *  "A I" and "I rea-", and the voice goes silent on the stops -- b d, s p,
+ *  k, d. The chords change at the middle of each glide and rest where the
+ *  voice rests, which is what makes them sound like one performer:
+ *
+ *      measured  G3 108-437 | G3 567-766 | C4 936-1215 | E4 1285-1694
+ *                G4 1764-2163 | E4 2283-2463 | C4 2592-3061  (ms of audio)
+ *
+ *  Zero is audio_mix_duet_ms()'s onset, the first sample above 1024, which
+ *  the same render puts at 28 ms; every figure here is the measured one less
+ *  28. The clock is DECtalk samples the mixer has taken, so it cannot drift
+ *  against the voice however late core 1 starts singing. */
+typedef struct {
+    uint16_t on, off;                   /* ms from DECtalk's onset */
+    uint16_t top, mid, low, bass;
+    uint8_t  amp;
+} duet_t;
+
+static const duet_t duet[] = {
+    {    0,  420, 319, 379, 478, 956, 12 },     /* "lam"    G3            */
+    {  540,  740, 319, 379, 478, 956, 12 },     /* "bda"    G3 again      */
+    {  910, 1195, 239, 319, 379, 956, 12 },     /* "speak"  C4            */
+    { 1260, 1700, 190, 239, 319, 758, 12 },     /* "A"      E4, glides up */
+    { 1700, 2195, 159, 190, 239, 638, 13 },     /* "I"      G4            */
+    { 2195, 2435, 190, 239, 319, 638, 11 },     /* "rea-"   E4            */
+    { 2540, 3030, 239, 319, 478, 956, 10 },     /* "-dy"    C4, home      */
+    { 3030, 3190, 239, 319, 478, 956,  6 },     /* ringing out, so it     */
+    { 3190, 3350, 239, 319, 478, 956,  3 },     /* does not stop at a wall */
+};
+#define DUET_N ((int)(sizeof duet / sizeof duet[0]))
+
+static int      du_next = -1;           /* -1 = not running */
+static int      du_cur  = -1;           /* the chord sounding now */
+static uint64_t du_started;
+
+static void duet_start(void)
+{
+    /*  The clock first, as in greet_playcity(): out of reset the chips run at
+     *  the Atari ST rate and every chord would be an octave high. */
+    playcity_bus_write(PC_CTC0, 0x7Fu);
+    playcity_bus_write(PC_CTC0, 0x01u);
+    audio_mix_duet_arm();
+    du_next    = 0;
+    du_cur     = -1;
+    du_started = time_us_64();
+}
+
+static void duet_stop(void)
+{
+    playcity_silence();
+    audio_mix_duet_end();
+    du_next = -1;
+    du_cur  = -1;
+}
+
+/*  Every tick, whatever the greeting's own state: the duet runs alongside the
+ *  SP0256 hand-over rather than inside any one stage of it. */
+static void duet_step(void)
+{
+    if (du_next < 0) return;
+    const int32_t ms = audio_mix_duet_ms();
+    if (ms < 0) {
+        /*  DECtalk has not made a sound yet. It can take a while on a cold
+         *  boot -- the dictionary comes out of flash -- so be patient, but
+         *  not for ever: a card with no DECtalk must not hold PlayCity. */
+        if (time_us_64() - du_started > 10000000u) duet_stop();
+        return;
+    }
+    if (du_cur >= 0 && ms >= duet[du_cur].off) { pc_quiet(); du_cur = -1; }
+    if (du_next < DUET_N && ms >= duet[du_next].on) {
+        const duet_t *d = &duet[du_next];
+        const pc_step_t s = { d->top, d->mid, d->low, d->bass, 0, 0, d->amp };
+        pc_play(&s);
+        du_cur = du_next++;
+    }
+    if (du_next >= DUET_N && du_cur < 0) duet_stop();
+}
+
 void greet_playcity(void)
 {
     /*  Programme the clock first: out of reset the chips run at the Atari ST
@@ -277,6 +367,7 @@ void greet_playcity(void)
 
 void greet_tick(void)
 {
+    duet_step();
     switch (st) {
     case G_IDLE:
     case G_DONE:
@@ -420,13 +511,16 @@ void greet_tick(void)
         }
         audio_mix_push_dectalk(chunk, n);
         gong_n += (uint32_t)n;
-        if (gong_n >= GONG_SAMPLES) greet_playcity();
+        /*  It used to hand over to the PlayCity tune here. The tune now
+         *  plays WITH the singing (duet_step), so the gong is the end. The
+         *  solo version is still greet_playcity(), for the console. */
+        if (gong_n >= GONG_SAMPLES) st = G_DONE;
         return;
     }
     }
 }
 
-int greet_busy(void) { return st != G_IDLE && st != G_DONE; }
+int greet_busy(void) { return (st != G_IDLE && st != G_DONE) || du_next >= 0; }
 
 /*  Give up on the announcement, for a console command that is about to write
  *  flash.
@@ -439,6 +533,7 @@ int greet_busy(void) { return st != G_IDLE && st != G_DONE; }
  *  makes a board look broken when it is not. */
 void greet_abort(void)
 {
+    if (du_next >= 0) duet_stop();
     if (st == G_IDLE || st == G_DONE) return;
     if (st == G_PC) { playcity_silence(); pc_i = 0; pc_rest = 0; }
     dectalk_stop();                 /* and the allophone side has nothing to */

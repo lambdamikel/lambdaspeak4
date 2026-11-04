@@ -156,12 +156,52 @@ int audio_mix_dectalk_space(void)
     return (int)((dr_tail - dr_head - 1u) & (DECTALK_RING - 1u));
 }
 
-static int16_t dectalk_pop_raw(void)
+/*  The boot duet's clock: DECtalk samples the MIXER has taken, which is the
+ *  one place DECtalk and PlayCity meet. Wall-clock time from when the text
+ *  was queued would be wrong by however long DECtalk took to start and the
+ *  ring held -- tens of milliseconds, never the same twice. Counting here
+ *  puts the two voices in the same output buffer to within a fill chunk,
+ *  under a millisecond.
+ *
+ *  The onset is the first sample louder than DUET_ONSET after arming: the
+ *  native renderer puts that 28 ms into the sung line, and greet.c's
+ *  timings are measured from it. */
+#define DUET_ONSET 1024
+static volatile uint32_t dt_played, duet_onset;
+static volatile uint8_t  duet_armed, duet_latched, duet_duck;
+
+static int16_t __not_in_flash_func(dectalk_pop_raw)(void)
 {
     if (dr_tail == dr_head) return 0;
     int16_t v = dring[dr_tail];
     dr_tail = (dr_tail + 1u) & (DECTALK_RING - 1u);
+    dt_played++;
+    if (duet_armed && (v > DUET_ONSET || v < -DUET_ONSET)) {
+        duet_onset   = dt_played;
+        duet_latched = 1;
+        duet_armed   = 0;
+    }
     return v;
+}
+
+void audio_mix_duet_arm(void)
+{
+    duet_latched = 0;
+    duet_armed   = 1;
+    duet_duck    = 1;
+}
+
+/*  Milliseconds of DECtalk played since the onset, or -1 if it has not come. */
+int32_t audio_mix_duet_ms(void)
+{
+    if (!duet_latched) return -1;
+    return (int32_t)(((dt_played - duet_onset) * 1000u) / 11025u);
+}
+
+void audio_mix_duet_end(void)
+{
+    duet_armed = 0;
+    duet_duck  = 0;
 }
 
 /* DECtalk still arrives at 11025 and is interpolated up, using the same
@@ -276,7 +316,12 @@ void __not_in_flash_func(audio_mix_fill)(void)
     if (end > BUF_SAMPLES) end = BUF_SAMPLES;
 
     for (int i = fill_pos; i < end; i++) {
-        int32_t v = (int32_t)dectalk_pop() + (int32_t)sp0256_pop()
+        /*  Ducked to three quarters during the boot duet: each source was
+         *  tuned to play alone and they are summed then clipped, so singing
+         *  at 32193 under 6300 of chords would clip on every loud vowel. */
+        int32_t d = (int32_t)dectalk_pop();
+        if (duet_duck) d = (d * 3) >> 2;
+        int32_t v = d + (int32_t)sp0256_pop()
                   + (int32_t)ld_next_sample() + (int32_t)playcity_mix();
         if (v >  32767) v =  32767;
         if (v < -32768) v = -32768;

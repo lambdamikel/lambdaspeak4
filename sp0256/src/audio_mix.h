@@ -40,6 +40,10 @@ void audio_mix_flush_dectalk(void);     /* drop what is queued, on stop */
    used: 10000 for the usual 3.12 MHz part, 12820 for DK'tronics' 4 MHz. */
 void audio_mix_set_sp0256_hz(unsigned hz);
 void audio_mix_probe(void);             /* what each source is producing */
+/* The boot duet: arm before queuing the song, then read its clock. */
+void    audio_mix_duet_arm(void);
+int32_t audio_mix_duet_ms(void);     /* ms of DECtalk since its onset, or -1 */
+void    audio_mix_duet_end(void);
 int  audio_mix_dectalk_space(void);     /* room now; ask before pushing
                                            from core 0, which must not block */
 

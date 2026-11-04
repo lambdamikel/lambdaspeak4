@@ -275,6 +275,12 @@ __attribute__((weak)) void ls4_pcm_test(void) { }
     owns, and the host tests link this file without it. */
 __attribute__((weak)) void ls4_act_leds(int on) { (void)on; }
 
+/*  The flash disc library lives in the firmware; the host harnesses that build
+ *  this file have none, and say so with 8, FD_NOLIB. */
+__attribute__((weak)) uint8_t ls4_flashdisc_cmd(uint8_t sub, uint8_t n)
+{ (void)sub; (void)n; return 8u; }
+__attribute__((weak)) uint8_t ls4_flashdisc_status(void) { return 8u; }
+
 static void getter(uint8_t v)
 {
     get_value = v;
@@ -888,6 +894,7 @@ void ls4_proto_write(uint8_t b)
             if (param_buf[0] == 2u) playcity_silence();
             else                    playcity_enable(param_buf[0] ? 1 : 0);
             break;
+        case 0xF2: getter(ls4_flashdisc_cmd(param_buf[0], param_buf[1])); break;
         /*  &DA takes YEAR, MONTH, DATE, WEEKDAY -- in that order, which is
             the reverse of this function's argument list.
 
@@ -1053,6 +1060,15 @@ void ls4_proto_write(uint8_t b)
          *  through here; these two exist only because "is it on, and what
          *  clock is it at" has no port of its own to ask. */
         case 0xC3: param_want = 1; param_n = 0; param_for = 0xC3; return;
+        /*  The flash disc library (firmware/flashdisc.c): &F2 sub n, and &F3
+            for how the job behind it is going. Both answer as getters.
+
+            Not &DE/&DF, which looked free to a grep for `case 0x..` and are
+            LS4_CB_FLUSH and LS4_CB_STOP -- the compiler's "duplicate case
+            value" is what said so. &F2/&F3 are free here AND absent from
+            LambdaSpeak 3's command set, so its ROM cannot reach them. */
+        case 0xF2: param_want = 2; param_n = 0; param_for = 0xF2; return;
+        case 0xF3: getter(ls4_flashdisc_status()); return;
         case 0xC6: getter(playcity_status()); return;
 
         /*  The bus activity LEDs, on or off. One parameter byte rather than
