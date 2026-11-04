@@ -81,6 +81,7 @@ void ld_rom_select(uint8_t rom_number);
 int  ld_rom_active_slot(void);
 /* Selects of the ROM that was already being served -- a no-op now. */
 unsigned ld_rom_reselects(void);
+uint32_t ld_rom_served_count(void);     /* bytes served, ever */
 
 /* The execution trace, firmware only -- see rom_hw.c. */
 void rom_trace_event(uint8_t kind, uint16_t addr, uint8_t data);

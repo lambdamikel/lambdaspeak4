@@ -281,8 +281,15 @@ __attribute__((weak)) uint8_t ls4_flashdisc_cmd(uint8_t sub, uint8_t n)
 { (void)sub; (void)n; return 8u; }
 __attribute__((weak)) uint8_t ls4_flashdisc_status(void) { return 8u; }
 
+/*  How many getters have been set up. The flash disc library holds a sector
+ *  write back for a moment after each one, so the CPC is not left waiting on
+ *  a reply the main loop is too busy to serve. */
+static uint32_t getter_gen;
+uint32_t ls4_proto_getter_gen(void) { return getter_gen; }
+
 static void getter(uint8_t v)
 {
+    getter_gen++;
     get_value = v;
     if (handshake) { get_state = GET_BUSY; return; }
     get_buf[0] = 0u;

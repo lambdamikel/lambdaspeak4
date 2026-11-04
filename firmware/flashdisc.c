@@ -109,11 +109,15 @@ static uint8_t  page[FLASH_PAGE_SIZE];
 
 static uint32_t last_write_us, n_sector_writes, n_saves, n_loads;
 static uint32_t seen_write_gen, seen_image_gen;
+static uint32_t seen_getter_gen, getter_at;    /* when the last getter was set up */
+static uint32_t seen_served, fetch_at;          /* the last ROM byte served to the CPC */
+static uint8_t  motor_was;
+static uint32_t motor_at;                       /* when the motor went on */
 
 enum { J_NONE, J_SAVE, J_LOAD, J_ERASE };
 static struct {
-    uint8_t  op, slot, then_load, from_stage, hdr_ready;
-    uint32_t len, sec, gen;
+    uint8_t  op, slot, then_load, from_stage, hdr_ready, verify;
+    uint32_t len, sec, gen, acc;
     char     label[48];
 } job;
 static fd_hdr_t job_hdr;            /* built once per save, in SRAM */
@@ -230,7 +234,47 @@ static int sector_same(uint32_t off, const uint8_t *src, uint32_t n)
 static int quiet(void)
 {
     if (!ls4_speak_idle() || greet_busy()) return 0;
-    if (ls4_proto_read_pending()) return 0;
+
+    /*  **Never while the CPC is running code out of one of our ROMs.**
+     *
+     *  Measured on 2026-11-03, and it is the rule everything else here bends
+     *  around: 48 erases with the CPC sitting at BASIC's prompt, running its
+     *  own ROM, left the screen untouched; the same 48 with the CPC waiting
+     *  in |SAVEFLASHDISC's loop, fetching it from this card, garbled the
+     *  screen and froze the machine -- twice. Each erase draws enough current
+     *  to be heard on the card's audio output, and what reaches the CPC's
+     *  data bus while it happens cannot be trusted. Whatever the mechanism,
+     *  the answer is to erase only while nobody is fetching.
+     *
+     *  So: no ROM byte served for 20 ms, and the drive's motor off -- AMSDOS
+     *  turns it off from a ticker event that far-calls into ROM 7, so while
+     *  it is on, AMSDOS is due to jump into us. (Capped at ten seconds, in
+     *  case something leaves a motor on for good.) */
+    if ((uint32_t)(time_us_32() - fetch_at) < 20000u) return 0;
+    if (fdc_motor_on() && (uint32_t)(time_us_32() - motor_at) < 10000000u) return 0;
+    /*  NOT "is a getter in flight". That was the first version, and it hung
+     *  |FLASHDISC: a reply counts as in flight until the CPC has read all
+     *  four of its bytes, and a CPC can stop short -- one starved read of the
+     *  trailing zero is enough -- after which it stays in flight until the
+     *  next getter replaces it. The RSX polls once a frame, so the save found
+     *  a getter "in flight" at every look, waited for ever, and the CPC had
+     *  to be reset. Even then it stayed stuck, with nothing reading at all.
+     *
+     *  And a collision is worse than a timeout. A getter's reply advances as
+     *  the main loop drains the read events, four at a time; freeze the loop
+     *  for 45 ms while the CPC keeps reading and events are lost, the card's
+     *  idea of how far the reply got falls behind, and it can serve bytes the
+     *  CPC already had. |SAVEFLASHDISC,5 read one as its status and printed
+     *  "too big for the drive" over a save that had worked.
+     *
+     *  So the two take turns. The LSAI ROM polls every 100 ms, and a sector
+     *  may start only in the window 5-30 ms after a getter -- after the CPC
+     *  has its reply, and early enough that the erase is over before it asks
+     *  again. If nobody has asked for 200 ms, nobody is polling, and the
+     *  window is always open. */
+    const uint32_t since = time_us_32() - getter_at;
+    if (since < 5000u) return 0;
+    if (since > 30000u && since < 200000u) return 0;
     return (uint32_t)(time_us_32() - last_write_us) >= 40000u;
 }
 
@@ -302,14 +346,22 @@ static void begin_save(unsigned n, int from_stage, uint32_t len, const char *lab
     status = FD_BUSY;
 }
 
+/*  A load checks the slot BEFORE the drive gives up its disc: it copies into
+ *  the drive's own PSRAM, so a slot found damaged afterwards would already
+ *  have cost the working copy, unsaved changes and all -- and a save cut off
+ *  between its data and its header leaves exactly such a slot.
+ *
+ *  As part of the job, a slice a pass, and NOT in the request. It was in the
+ *  request first, and reading 190 KB of flash there took longer than the
+ *  LSAI ROM's getter waits for an answer: the getter timed out, the RSX read
+ *  255 as "this card has no flash discs", and the load went ahead anyway. */
 static void begin_load(unsigned n)
 {
-    uint32_t cap;
     memset(&job, 0, sizeof job);
     job.op = J_LOAD;
     job.slot = (uint8_t)n;
     job.len = hdr_of(n)->len;
-    (void)fdc_image_buffer(&cap);       /* the drive is empty from here */
+    job.verify = 1;
     status = FD_BUSY;
 }
 
@@ -385,6 +437,19 @@ static void step_save(void)
 
 static void step_load(void)
 {
+    if (job.verify) {
+        uint32_t k = job.len - job.sec;
+        if (k > 32768u) k = 32768u;
+        job.acc += sum32(data_of(job.slot) + job.sec, k);
+        job.sec += k;
+        if (job.sec < job.len) return;
+        if (job.acc != hdr_of(job.slot)->sum) { finish(FD_DAMAGED); return; }
+        uint32_t cap;
+        (void)fdc_image_buffer(&cap);   /* the drive is empty from here */
+        job.verify = 0;
+        job.sec = 0;
+        return;
+    }
     uint8_t *dst = (uint8_t *)(uintptr_t)fdc_image_data();
     uint32_t n = job.len - job.sec;
     if (n > 32768u) n = 32768u;         /* a slice a pass */
@@ -436,7 +501,7 @@ uint8_t flashdisc_load(unsigned n)
         fdc_image_eject();              /* empty while it goes back */
         begin_save(home, 0, len, label);
         job.then_load = (uint8_t)n;
-        return FD_OK;
+        return FD_WRITEBACK;            /* so the RSX does not wait on it */
     }
     begin_load(n);
     return FD_OK;
@@ -546,6 +611,15 @@ uint8_t ls4_flashdisc_cmd(uint8_t sub, uint8_t n)
     }
     case 7: return (uint8_t)flashdisc_drive_slot();
     case 8: return (uint8_t)flashdisc_drive_changed();
+    case 9: return job.op;              /* 0 none, 1 saving, 2 loading, 3 erasing */
+    case 10: return job.slot;
+    case 11: {                          /* how far, in percent */
+        const uint32_t total = job.op == J_SAVE ? (job.len + 4095u) / 4096u
+                             : job.op == J_LOAD ? job.len : 0u;
+        if (!total) return 0;
+        const uint32_t pct = (job.sec * 100u) / total;
+        return (uint8_t)(pct > 100u ? 100u : pct);
+    }
     default: return FD_NOLIB;
     }
 }
@@ -557,6 +631,16 @@ uint8_t ls4_flashdisc_status(void) { return flashdisc_status(); }
 void flashdisc_tick(void)
 {
     if (!lib_ok) return;
+    if (ls4_proto_getter_gen() != seen_getter_gen) {
+        seen_getter_gen = ls4_proto_getter_gen();
+        getter_at = time_us_32();
+    }
+    if (ld_rom_served_count() != seen_served) {
+        seen_served = ld_rom_served_count();
+        fetch_at = time_us_32();
+    }
+    if (fdc_motor_on() && !motor_was) motor_at = time_us_32();
+    motor_was = (uint8_t)fdc_motor_on();
     track();
     switch (job.op) {
     case J_SAVE:  step_save();  return;
@@ -630,6 +714,14 @@ void flashdisc_list(void)
                                  (unsigned)((job.len + 4095u) / 4096u));
     printf("; status %u; %u sector writes, %u saves, %u loads\n", status,
            (unsigned)n_sector_writes, (unsigned)n_saves, (unsigned)n_loads);
+    /*  What quiet() is looking at, so a job that will not move says why. */
+    printf("fd: gate: speech %s, greeting %s, ROM fetch %u ms ago, motor %s,"
+           " getter %u ms ago, last write %u ms ago\n",
+           ls4_speak_idle() ? "idle" : "BUSY", greet_busy() ? "BUSY" : "done",
+           (unsigned)((time_us_32() - fetch_at) / 1000u),
+           fdc_motor_on() ? "ON" : "off",
+           (unsigned)((time_us_32() - getter_at) / 1000u),
+           (unsigned)((time_us_32() - last_write_us) / 1000u));
     for (unsigned n = 1; n <= FD_SLOTS; n++) {
         if (own[n] != n) continue;
         const fd_hdr_t *h = hdr_of(n);

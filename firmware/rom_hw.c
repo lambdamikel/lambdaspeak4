@@ -284,6 +284,10 @@ void __not_in_flash_func(ld_rom_point_at)(const uint8_t *image)
 /* Bytes the DMA chain has handed to the CPC. */
 static volatile uint32_t rom_served;
 
+/*  Read by flashdisc.c: if this is moving, the CPC is running code out of one
+ *  of our ROMs, and an erase now would corrupt what it fetches. */
+uint32_t ld_rom_served_count(void) { return rom_served; }
+
 /* The addresses the DMA chain actually fetched from, which is the one
  * thing that says whether the pointer the PIO builds is right. The CPC
  * reads &C000 first, so the first entry of a probe should be the image base

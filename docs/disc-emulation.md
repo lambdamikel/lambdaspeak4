@@ -880,6 +880,33 @@ and stdio_usb's repeating timer cancels itself for good if it fires while its
 worker interrupt is masked. Re-enabling in numeric order did exactly that, and
 the USB console wedged after every save.
 
+**Never erase while the CPC is running code from one of our ROMs.** Measured
+on the card: 48 sector erases with the CPC at BASIC's prompt, running its own
+ROM, left the screen untouched; the same 48 with the CPC waiting in an RSX
+loop fetched from the card garbled the screen and froze it, twice. Each erase
+draws enough current to be heard on the audio output, and the bytes the CPC
+fetches from us during one cannot be trusted. So `quiet()` also requires no
+ROM byte served for 20 ms and the drive motor off (AMSDOS turns it off from a
+ticker event that far-calls into ROM 7) -- and the RSXs no longer wait for a
+save: `|SAVEFLASHDISC` and `|FLASHDISC` start it and return to BASIC, where
+the card does the work, and `|FLASHDISCS` shows how far it has got. A plain
+`|LOADFLASHDISC` still waits, because a load writes no flash; one that must
+first write the changed disc back answers 10 and returns.
+
+Three more things the RSXs taught, each a hang or a wrong message first:
+
+* A getter counts as "in flight" until the CPC has read all four bytes of its
+  reply, and a CPC can stop short; waiting for no getter in flight waited for
+  ever. The card now holds a sector back only for the 5-30 ms after a poll.
+* A getter's reply advances only as the main loop drains read events, so a
+  45 ms erase while the CPC reads loses events and the card can serve bytes
+  twice. The ROM reads away leftovers before every request, ignores values
+  that are not a status, and needs two polls to agree before it believes a
+  final one.
+* Nothing slow may run in a request handler. Checking a slot's sum there (190
+  KB of flash) outlasted the ROM's getter timeout, which read as "this card
+  has no flash discs" over a load that then went ahead. It is a job step now.
+
 **A SAVE has to be made permanent in PSRAM too.** Before the library existed
 the drive already took writes, but the boot check's sum still described the
 uploaded image and PSRAM sits behind the write-back XIP cache; a reboot then

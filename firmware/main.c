@@ -509,7 +509,8 @@ int main(void)
             if (c == 'L') {
                 static const char *res[] = { "ok", "busy", "empty slot",
                     "bad slot", "no disc in the drive", "the disc has no slot",
-                    "damaged", "no room", "no library", "too big" };
+                    "damaged", "no room", "no library", "too big",
+                    "ok -- writing the old disc back first" };
                 const int sub = getchar_timeout_us(1000000);
                 if (sub == 'L') {
                     flashdisc_list();
@@ -519,7 +520,7 @@ int main(void)
                     if (n >= 0) r = sub == 'G' ? flashdisc_load((unsigned)n)
                                   : sub == 'W' ? flashdisc_save((unsigned)n)
                                                : flashdisc_erase((unsigned)n);
-                    printf("fd: %c %d -> %s\n", sub, n, r < 10 ? res[r] : "?");
+                    printf("fd: %c %d -> %s\n", sub, n, r < 11 ? res[r] : "?");
                 } else if (sub == 'S') {
                     uint32_t cap = 0, len = 0;
                     char label[48];

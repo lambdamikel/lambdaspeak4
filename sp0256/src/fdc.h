@@ -88,6 +88,7 @@ const char *fdc_image_status(void);
 
 /*  For the flash disc library: what it needs to know about the drive. */
 uint32_t       fdc_write_gen(void);     /* +1 per write command completed  */
+int            fdc_motor_on(void);      /* the CPC's motor line, as written */
 uint32_t       fdc_image_gen(void);     /* +1 per disc put in the drive    */
 uint32_t       fdc_image_len(void);     /* 0 = the drive is empty          */
 const uint8_t *fdc_image_data(void);

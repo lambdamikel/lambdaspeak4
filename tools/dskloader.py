@@ -73,13 +73,17 @@ def listing(p):
     p.write(b'LL'); p.flush()
     txt = collect(p, 4.0, b'fd end')
     head, slots = '', []
+    gate = ''
     for line in txt.splitlines():
-        if line.startswith('fd: '):
+        if line.startswith('fd: ') and 'slots of' in line:
             head = line[4:]
+        elif line.startswith('fd: gate:'):
+            gate = line[4:]
         m = re.match(r'fd (\d+) (\d+) (\d+) ([0-9a-f]{8}) (\d+) ?(.*)$', line)
         if m:
             slots.append((int(m.group(1)), int(m.group(2)), int(m.group(3)),
                           m.group(6)))
+    listing.gate = gate
     return head, slots
 
 
@@ -125,6 +129,8 @@ def main():
     if args.list:
         head, slots = listing(p)
         print(head)
+        if getattr(listing, 'gate', ''):
+            print(listing.gate)
         for n, span, ln, label in slots:
             print("  %2d  %s%6d bytes  %s" % (n, ('(%d slots) ' % span) if span > 1 else '',
                                             ln, label))
@@ -138,7 +144,7 @@ def main():
             p.write(cmd + bytes([flag & 0xFF])); p.flush()
             reply = collect(p, 1.5, b'\n')
             sys.stdout.write(reply)
-            if '-> ok' not in reply:
+            if '-> ok' not in reply:      # also matches "ok -- writing the old disc back first"
                 sys.exit(1)
             sys.exit(0 if wait_job(p, what) else 1)
 

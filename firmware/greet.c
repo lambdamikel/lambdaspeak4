@@ -333,14 +333,14 @@ static void duet_stop(void)
 static void duet_step(void)
 {
     if (du_next < 0) return;
+    /*  A hard cap, whatever happens. The duet's clock is DECtalk samples
+     *  PLAYED, and it stops when DECtalk does: a greeting whose voice ended
+     *  before the last chord's time would leave the duet running for ever --
+     *  and greet_busy() with it, which is what every flash commit waits on.
+     *  The whole greeting is under ten seconds. */
+    if (time_us_64() - du_started > 15000000u) { duet_stop(); return; }
     const int32_t ms = audio_mix_duet_ms();
-    if (ms < 0) {
-        /*  DECtalk has not made a sound yet. It can take a while on a cold
-         *  boot -- the dictionary comes out of flash -- so be patient, but
-         *  not for ever: a card with no DECtalk must not hold PlayCity. */
-        if (time_us_64() - du_started > 10000000u) duet_stop();
-        return;
-    }
+    if (ms < 0) return;                 /* DECtalk has not made a sound yet */
     if (du_cur >= 0 && ms >= duet[du_cur].off) { pc_quiet(); du_cur = -1; }
     if (du_next < DUET_N && ms >= duet[du_next].on) {
         const duet_t *d = &duet[du_next];

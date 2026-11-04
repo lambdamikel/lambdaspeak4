@@ -371,6 +371,7 @@ const char *fdc_image_status(void)
 void fdc_enable(int on) { enabled = (uint8_t)(on ? 1 : 0); }
 
 uint32_t fdc_write_gen(void) { return write_gen; }
+int      fdc_motor_on(void)  { return the_fdc.motor != 0; }
 uint32_t fdc_image_gen(void) { return image_gen; }
 uint32_t fdc_image_len(void) { return img_live ? store.hdr.len : 0u; }
 const uint8_t *fdc_image_data(void) { return store.data; }

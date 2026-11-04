@@ -145,6 +145,10 @@ CLKCOL          equ 7
 
     jp r_romup
     jp r_romnum
+    jp r_loadfd
+    jp r_savefd
+    jp r_flashdisc
+    jp r_flashdiscs
 
     jp r_reset
     jp r_led
@@ -229,6 +233,10 @@ names:
 
     db "ROMU","P"+#80
     db "ROMNU","M"+#80
+    db "LOADFLASHDIS","C"+#80
+    db "SAVEFLASHDIS","C"+#80
+    db "FLASHDIS","C"+#80
+    db "FLASHDISC","S"+#80
 
     db "RESE","T"+#80
     db "LE","D"+#80
@@ -2701,6 +2709,332 @@ msg_romnum:
     db "the ROM list only at boot.",13,10,0
 
 
+;; ------------------------------------------------------------ flash discs
+;; |LOADFLASHDISC,n  flash disc n into the drive
+;; |SAVEFLASHDISC,n  the drive's disc into slot n (1-54)
+;; |FLASHDISC        the drive's disc back into the slot it came from
+;; |FLASHDISCS       what the slots hold, and which one is in the drive
+;;
+;; The card keeps up to 54 disc images in its own flash, and the drive is a
+;; working copy of one of them in PSRAM: fast, written in place by SAVE, and
+;; lost in a power cut. firmware/flashdisc.c has the rest. Loading another
+;; disc writes the one in the drive back first if it has changed, the way
+;; ejecting a real disc keeps what was written to it.
+;;
+;;   &F2 sub n   ask; answered as a getter, 0 accepted, else the reason
+;;               1 load  2 save  3 slot info  5 label length  6 next char
+;;               7 the drive's slot  8 has it changed
+;;   &F3         how the job is going: 0 done, 1 working, else the reason
+;;
+;; The job runs on the card and these wait for it, and the two take turns:
+;; this polls &F3 every 100 ms, and the card starts a sector erase only in the
+;; 5-30 ms after a poll, so the erase is over before the next one. A poll that
+;; collides anyway can time out (255) or read a leftover byte of an earlier
+;; reply -- |SAVEFLASHDISC,5 once read "9" over a save that had worked. So a
+;; value that is not a status is noise, and a "done" or an error counts only
+;; when two polls in a row agree.
+
+;; Read away whatever an earlier, abandoned reply left queued in the card.
+;; A getter that times out part way leaves the tail of its reply in the FIFO,
+;; and the next getter reads that tail first and takes a leftover for its
+;; answer -- which is how |LOADFLASHDISC came to say "this card has no flash
+;; discs" after a save had collided with its polls. Eight reads, a pace
+;; apart, so the card can advance what it is serving between them.
+fd_drain:
+    push bc
+    ld bc,SSA1
+    ld a,8
+fd_dr:
+    push af
+    in a,(c)
+    call pace
+    pop af
+    dec a
+    jr nz,fd_dr
+    pop bc
+    ret
+
+;; E = sub, D = slot -> A = the card's answer. Everything else preserved
+;; except BC and HL, which send and getter use.
+fd_ask:
+    call fd_drain
+    push de
+    ld a,#F2 : call send
+    pop de : push de
+    ld a,e   : call send
+    pop de : push de
+    ld a,d   : call getter
+    pop de
+    ret
+
+r_loadfd:
+    ld c,1 : call needc
+    ld d,(ix+0)
+    ld e,1
+    jr fd_go
+r_savefd:
+    ld c,1 : call needc
+    ld d,(ix+0)
+    ld e,2
+    jr fd_go
+r_flashdisc:
+    ld c,0 : call needc
+    ld d,0                      ; 0: the slot it came from
+    ld e,2
+
+;; A SAVE IS STARTED, NOT WAITED FOR. The card must not erase while the CPC
+;; is running code out of one of its ROMs -- 48 erases with this very RSX
+;; waiting in its loop, fetched from the card, garbled the screen and froze
+;; the machine twice, where the same 48 with the CPC at BASIC's prompt did
+;; nothing at all. So a save hands over and returns to BASIC, which runs from
+;; the CPC's own ROM, and the card does its work there. |FLASHDISCS says how
+;; far it has got; any card command meanwhile just pauses it.
+;;
+;; A plain load IS waited for: it writes no flash, only copies flash into the
+;; drive. One that must first write the changed disc back is a save, and the
+;; card says so (10) rather than have this sit on it.
+fd_go:
+    call fd_ask
+    cp 10
+    jr z,fd_wb
+    or a
+    jp nz,fd_err
+    ld a,e
+    cp 1
+    jr z,fd_waitload
+    ld hl,msg_fd_saving         ; "Saving to flash disc n ..."
+    call puts
+    ld a,d
+    or a
+    jr nz,fd_saving_n
+    ld e,7 : ld d,0             ; |FLASHDISC: the slot it is going back to
+    call fd_ask
+    ld d,a
+fd_saving_n:
+    ld a,d
+    call putdec
+    ld hl,msg_fd_bg
+    jp puts
+fd_wb:
+    ld hl,msg_fd_wb
+    jp puts
+
+fd_waitload:
+    ld b,0                      ; consecutive polls with no answer
+    ld h,#FF                    ; the last answer, to confirm a final one
+fd_wait:
+    push hl
+    push bc
+    push de
+    call MC_WAIT_FLYBACK
+    call fd_drain
+    ld a,#F3 : call getter
+    pop de
+    pop bc
+    pop hl
+    cp 10                       ; 0-9 is a status; anything else is noise
+    jr c,fd_answered
+    djnz fd_wait                ; 256 polls, five seconds, without one
+    ld hl,msg_fd_gone
+    jp puts
+fd_answered:
+    ld b,0
+    cp 1
+    jr z,fd_busy
+    cp h                        ; final -- but only if the last poll agreed
+    ld h,a
+    jr nz,fd_wait
+    or a
+    jp nz,fd_err
+    ld hl,msg_fd_loaded
+    call puts
+    ld a,d
+    call putdec
+    ld hl,msg_fd_indrive
+    jp puts
+fd_busy:
+    ld h,a
+    jr fd_wait
+
+;; A = the reason, 2 to 9. Anything else is a card that is not this one.
+fd_err:
+    push af
+    ld hl,msg_fd
+    call puts
+    pop af
+    cp 10
+    jr c,fd_err_known
+    ld a,8
+fd_err_known:
+    add a,a
+    ld e,a
+    ld d,0
+    ld hl,fd_reasons
+    add hl,de
+    ld a,(hl)
+    inc hl
+    ld h,(hl)
+    ld l,a
+    call puts
+    jp crlf
+
+fd_reasons:
+    dw fdr_ok, fdr_busy, fdr_empty, fdr_badslot, fdr_nodisc
+    dw fdr_nohome, fdr_damaged, fdr_noroom, fdr_nolib, fdr_toobig
+fdr_ok:      db "done",0
+fdr_busy:    db "still busy with the last one",0
+fdr_empty:   db "that slot is empty",0
+fdr_badslot: db "no such slot (1-54)",0
+fdr_nodisc:  db "the drive is empty",0
+fdr_nohome:  db "this disc is from the PC; use |SAVEFLASHDISC,n",0
+fdr_damaged: db "that slot is damaged",0
+fdr_noroom:  db "no room there",0
+fdr_nolib:   db "this card has no flash discs",0
+fdr_toobig:  db "too big for the drive",0
+
+msg_fd:         db "Flash disc: ",0
+msg_fd_gone:    db "Flash disc: the card stopped answering.",13,10,0
+msg_fd_loaded:  db "Flash disc ",0
+msg_fd_saving:  db "Saving to flash disc ",0
+msg_fd_bg:      db " in the background;",13,10
+                db "|FLASHDISCS says when it is done.",13,10,0
+msg_fd_wb:      db "The disc in the drive has changed, so it",13,10
+                db "goes back to its slot first. The drive",13,10
+                db "is empty until the new disc is in;",13,10
+                db "|FLASHDISCS says when.",13,10,0
+msg_fd_indrive: db " is in the drive.",13,10,0
+
+;; |FLASHDISCS -- the list. One getter per slot to ask what is there, then the
+;; label a character at a time; about a second for a full library.
+r_flashdiscs:
+    ld c,0 : call needc
+    ld e,9 : ld d,0 : call fd_ask       ; a job running?
+    or a
+    jr z,fds_drive
+    cp 4
+    jr nc,fds_drive                     ; not an answer: say nothing
+    push af
+    ld hl,msg_fds_busy
+    call puts
+    pop af
+    ld hl,msg_fds_saving
+    cp 1
+    jr z,fds_what
+    ld hl,msg_fds_loading
+    cp 2
+    jr z,fds_what
+    ld hl,msg_fds_erasing
+fds_what:
+    call puts
+    ld e,10 : ld d,0 : call fd_ask      ; which slot
+    call putdec
+    ld a,',' : call TXT_OUTPUT
+    ld a,' ' : call TXT_OUTPUT
+    ld e,11 : ld d,0 : call fd_ask      ; how far
+    call putdec
+    ld hl,msg_fds_pct
+    call puts
+fds_drive:
+    ld hl,msg_fds_drive
+    call puts
+    ld e,7 : ld d,0 : call fd_ask       ; the drive's slot; 0 if it holds none
+    or a
+    jr z,fds_nohome
+    cp 255
+    jr z,fds_nohome
+    push af
+    ld hl,msg_fds_fd
+    call puts
+    pop af
+    call putdec
+    ld e,8 : ld d,0 : call fd_ask       ; changed?
+    or a
+    jr z,fds_head
+    ld hl,msg_fds_changed
+    call puts
+    jr fds_head
+fds_nohome:
+    ld hl,msg_fds_none
+    call puts
+fds_head:
+    call crlf
+    ld d,1                      ; the slot
+    ld b,0                      ; free slots, counted
+fds_slot:
+    push bc
+    push de
+    ld e,3 : call fd_ask        ; 0 free, 254 inside another disc, k = k slots
+    pop de
+    pop bc
+    or a
+    jr nz,fds_used
+    inc b
+    jr fds_next
+fds_used:
+    cp 254
+    jr z,fds_next
+    push bc
+    push de
+    push af
+    ld a,d : call putdec
+    pop af
+    pop de
+    push de
+    cp 2
+    jr c,fds_one
+    push af                     ; a disc using several slots says how many
+    ld hl,msg_fds_open
+    call puts
+    pop af
+    call putdec
+    ld hl,msg_fds_slots
+    call puts
+    jr fds_label
+fds_one:
+    ld a,' ' : call TXT_OUTPUT
+    ld a,' ' : call TXT_OUTPUT
+fds_label:
+    pop de
+    push de
+    ld e,5 : call fd_ask        ; the label's length; then its characters
+    pop de
+    push de
+    ld b,a
+    or a
+    jr z,fds_eol
+fds_ch:
+    push bc
+    ld e,6 : ld d,0 : call fd_ask
+    call TXT_OUTPUT
+    pop bc
+    djnz fds_ch
+fds_eol:
+    call crlf
+    pop de
+    pop bc
+fds_next:
+    inc d
+    ld a,d
+    cp 55
+    jr c,fds_slot
+    ld a,b : call putdec
+    ld hl,msg_fds_free
+    jp puts
+
+msg_fds_busy:    db "Busy: ",0
+msg_fds_saving:  db "saving flash disc ",0
+msg_fds_loading: db "loading flash disc ",0
+msg_fds_erasing: db "erasing flash disc ",0
+msg_fds_pct:     db "% done",13,10,0
+msg_fds_drive:   db "In the drive: ",0
+msg_fds_fd:      db "flash disc ",0
+msg_fds_none:    db "no flash disc",0       ; empty, or a disc from the PC
+msg_fds_changed: db " (changed)",0
+msg_fds_open:    db " (",0
+msg_fds_slots:   db " slots) ",0
+msg_fds_free:    db " of 54 slots free.",13,10,0
+
+
 ;; --------------------------------------------------------------- big clock
 ;; |BIGCLOCK -- the time in Michael's own 1987 digits, until a key is pressed.
 ;;
@@ -3068,6 +3402,8 @@ helptext:
     db "         |PIANO,sample  plays it; cursors transpose",13,10
     db "rom      |ROMUP,slot,addr  (not the slot you are running",13,10
     db "         from) |ROMNUM,slot,number",13,10
+    db "disc     |LOADFLASHDISC,n |SAVEFLASHDISC,n (1-54)",13,10
+    db "         |FLASHDISC saves it back  |FLASHDISCS lists them",13,10
     db "clock+   |BIGCLOCK   info |LSINFO",13,10
     db "other    |RESET (to power-up mode) |LED,n |ECHO",13,10
     db "         |BUSLED,n turns the bus activity LEDs off (0) and on",13,10

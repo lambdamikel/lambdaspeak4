@@ -30,6 +30,7 @@ enum {
     FD_NOROOM    = 7,   /* too big, or it would run over another disc     */
     FD_NOLIB     = 8,   /* the library is not available on this build     */
     FD_TOOBIG    = 9,   /* bigger than the drive can mount                */
+    FD_WRITEBACK = 10,  /* load accepted -- but the old disc goes back first */
 };
 
 void    flashdisc_init(void);           /* after fdc_init(): GO, and the disc */
