@@ -15,10 +15,11 @@ A ROM number of 255 is the firmware's "answer to nothing", which is how a
 slot is silenced -- and how a card that has hung a CPC is recovered without
 touching the hardware.
 
-Pick one image, then press Upload on the slot it should go into. There is no
-ROM-number field: a slot keeps the number it already answers to, and a silent
-slot takes its own number plus one. Both are shown on the slot's row, because
-the old box moved a working ROM from 1 to 6 without being asked to.
+One pulldown per slot: choosing an image there stores it there, at once --
+there is no upload button. A slot keeps the ROM number it already answers to,
+and a silent slot is offered the first free number nothing else wants; the
+number has its own pulldown on the row, because an old version of this tool
+moved a working ROM from 1 to 6 without being asked to.
 
 The images that live in the sibling repos are offered directly, so the usual
 job -- put the vector head back -- is two clicks and no file dialog.

@@ -411,7 +411,11 @@ tools/romloader.sh [port]        # checks tkinter and pyserial first, then start
 python3 tools/romloader.py [port]
 ```
 
-Two tabs, one card: **ROM slots**, below, and **Flash discs**, after it.
+Two tabs, one card: **ROM slots**, below, and **Flash discs**, after it. The
+port box and *Rescan* at the top serve both, and everything goes through one
+worker thread, so a ROM upload and a disc store can never interleave on the
+wire. `romloader.sh` checks for tkinter and pyserial first and says which
+port it will open, because those are the three reasons it does not start.
 
 Eight slots, one pulldown each. Changing a pulldown changes the slot, there and
 then — there is no image to pick first, no slot to pick afterwards, and no
@@ -448,7 +452,12 @@ Flash discs — 54 slots of 256 KB
   Disc 1    [lambdaspeak-ai.dsk   v]  191 KB
   Disc 2    [demo disc (fixture)  v]  191 KB — changed since it was a file here, or never was one
   Disc 3    [empty                v]  free
-  Disc 8 ◀  [my games             v]  191 KB   ← in the drive
+  Disc 8    [my games             v]  191 KB
+  Disc 10 ◀ [Batman Forever (One… v]  839 KB, 4 slots   ← in the drive
+  Disc 11   [                     v]  part of disc 10
+  Disc 12   [                     v]  part of disc 10
+  Disc 13   [                     v]  part of disc 10
+  Disc 14   [empty                v]  free
 ```
 
 A slot's pulldown offers `empty` (erase it), `the drive's disc` (save what the
@@ -464,8 +473,37 @@ that matches nothing shows the label it was stored with. Files picked with
 
 The drive line puts another disc in -- writing the old one back first if the
 CPC changed it, as `|LOADFLASHDISC` does -- and saves the drive back to its
-slot. The CPC can stay on throughout: the card writes flash only while the CPC
-is not running code out of one of its ROMs, so a store may simply wait.
+slot. *A .dsk into the drive only* skips flash altogether: the image goes
+straight into the drive's PSRAM, to try a disc without giving it a slot.
+
+**Where the images come from.** `disk/`, `emu/traces/` and `~/Downloads`,
+three folders deep, plus anything picked with `file…` before. Files over
+1 MB, and files that do not start `MV - CPC` or `EXTENDED`, are left out:
+the drive could not mount them. Two files with one name get their folder
+added, so the pulldown never shows two identical entries.
+
+**Big discs take several slots.** A slot is 256 KB including a 4 KB header,
+so an 80-track or double-sided image runs on into the slots after it -- an
+80x2 disc takes three or four. Those rows read `part of disc 10` and are
+locked; choosing `empty` on the first one frees them all. A disc is only
+stored where it fits: picking a big image for a slot whose next slots hold
+another disc is refused with `no room there`, and nothing is erased.
+
+**Progress and the log.** The bar's first half is the bytes going over USB,
+the second half the card writing (or comparing) flash sectors. The log
+underneath says what each step did. A job that stops moving says why after a
+few seconds, with the card's own gate line, for example
+`waiting — gate: speech idle, greeting done, ROM fetch 3 ms ago, motor ON, …`.
+The card erases flash only once the CPC has gone 20 ms without running code
+from one of its ROMs, with the drive motor off -- or on for more than ten
+seconds, a cap for software that leaves it on for good -- and nothing
+speaking. The CPC can stay on throughout; a store started while it is busy
+just runs a little later.
+
+**It reads the card when it opens, and after each of its own jobs.** A disc
+changed from the CPC with `|LOADFLASHDISC` shows up the next time the tab
+does something, or after restarting the tool -- the ROM tab's *Read card*
+button reads the ROM slots only.
 
 The same from the command line, which the tab uses underneath:
 

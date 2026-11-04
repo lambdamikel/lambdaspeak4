@@ -24,7 +24,8 @@ slots as ROM 7.
    to 7; the console's `N<slot><number>` swaps them without re-uploading.
 2. **Discs into flash.** The loader's *Flash discs* tab, or
    `tools/dskloader.py game.dsk --slot 3`. 54 slots of 256 KB: a standard 178K
-   disc is one slot, and bigger images run on into the next.
+   disc is one slot, and bigger images run on into the next. The README's
+   *The ROM and disc loader* describes the tab in full.
 3. **A disc into the drive.** `|LOADFLASHDISC,3` on the CPC, the tab's drive
    line, or `tools/dskloader.py --load 3`. `|FLASHDISCS` lists the slots.
 4. **Keep what the CPC writes.** `SAVE` writes to the drive's working copy in
