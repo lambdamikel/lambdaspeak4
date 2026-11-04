@@ -458,19 +458,87 @@ static void __isr __not_in_flash_func(ald_alarm_isr)(void)
  *
  *  It also explains why the ROM path has always been marginal: the CPC asks
  *  for the byte 17 us after the select, against an ISR that took 18.  */
+/*  How long a ROM select takes to APPLY, and how long after the interrupt
+ *  started.
+ *
+ *  This ISR lives in SRAM but the functions it calls first did not: the
+ *  select path is ld_rom_select -> ld_rom_image, ld_rom_point_at -> two SDK
+ *  pin helpers, every one of them in flash. That was survivable while the
+ *  only other XIP user was DECtalk. It may not be now, because the disc image
+ *  is in PSRAM behind the SAME cache, and one sector read streams 512 bytes
+ *  through it. Until the select is applied the card is still answering for
+ *  the previous ROM -- and a CPC that has just switched to BASIC is a few
+ *  microseconds from its next upper-ROM fetch.
+ *
+ *  Measured rather than argued, because that is a hypothesis: the histogram
+ *  is microseconds, buckets <1, 1, 2-3, 4-7, 8-15, 16+.  */
+static volatile uint32_t sel_apply_hist[6], sel_apply_max, sel_entry_max;
+static volatile uint32_t fdc_hook_max;
+/*  How long one invocation of the handler runs, and how many words it drains.
+ *  A select is applied only when the loop reaches it, so a long invocation
+ *  delays it however fast the select itself is. */
+static volatile uint32_t isr_us_max, isr_words_max;
+
+/*  gpio_set_irq_enabled(ROM_ROMEN_PIN, GPIO_IRQ_EDGE_FALL, true), as the SDK
+ *  does it (hardware_gpio/gpio.c, BSD-3) but from SRAM: the SDK's copy is in
+ *  flash, and this is called from the handler right after a select of ours,
+ *  ahead of whatever else is queued. */
+static inline void __not_in_flash_func(romen_irq_arm)(void)
+{
+    gpio_acknowledge_irq(ROM_ROMEN_PIN, GPIO_IRQ_EDGE_FALL);   /* stale edges */
+    hw_set_bits(&get_core_irq_ctrl(get_core_num())->inte[ROM_ROMEN_PIN / 8],
+                GPIO_IRQ_EDGE_FALL << (4 * (ROM_ROMEN_PIN % 8)));
+}
+
+static inline void sel_apply_note(uint32_t dt, uint32_t from_entry)
+{
+    const unsigned b = dt < 1u ? 0 : dt < 2u ? 1 : dt < 4u ? 2
+                     : dt < 8u ? 3 : dt < 16u ? 4 : 5;
+    sel_apply_hist[b]++;
+    if (dt > sel_apply_max)         sel_apply_max = dt;
+    if (from_entry > sel_entry_max) sel_entry_max = from_entry;
+}
+
 static void __isr __not_in_flash_func(cpc_write_isr)(void)
 {
+    const uint32_t t_isr = time_us_32();
+    uint32_t words = 0;
     while (!pio_sm_is_rx_fifo_empty(wpio, SM_WRITE)) {
         const uint32_t w    = pio_sm_get(wpio, SM_WRITE);
+        words++;
         const uint16_t addr = (uint16_t)((w >> 8) & 0xFFFFu);
         const bool iorq = (w >> (CPC_IORQ_PIN - CPC_D0_PIN)) & 1u;
         const bool wr   = (w >> (CPC_WR_PIN   - CPC_D0_PIN)) & 1u;
+
+        /*  The execution trace's events (rom_hw.c). Writes: ROM select,
+         *  gate-array RMR, the controller and the peripheral reset. Without
+         *  /WR: a PPI read is the firmware's keyboard or vsync poll; the FDC's
+         *  own ports are too frequent to keep; anything else is almost
+         *  certainly an interrupt acknowledge, whose address is the PC. */
+        if (!iorq) {
+            const uint8_t  d  = (uint8_t)(w & 0xFFu);
+            const uint8_t  hi = (uint8_t)(addr >> 8);
+            if (!wr) {
+                if (!(addr & 0x2000u))                           rom_trace_event('S', addr, d);
+                else if ((addr & 0xC000u) == 0x4000u && (d & 0xC0u) == 0x80u)
+                                                                  rom_trace_event('G', addr, d);
+                else if (addr == 0xFB7Fu)                         rom_trace_event('W', addr, d);
+                else if (addr == 0xFA7Eu)                         rom_trace_event('M', addr, d);
+                else if (addr == 0xF8FFu)                         rom_trace_event('R', addr, d);
+            } else if (hi >= 0xF4u && hi <= 0xF7u) {
+                rom_trace_event('K', addr, d);
+            } else if (addr != 0xFB7Eu && addr != 0xFB7Fu) {
+                rom_trace_event('I', addr, d);
+            }
+        }
 
         /* The one thing that cannot wait. A13 low is the CPC's own decode
            for the upper-ROM select; it broadcasts the number to every
            expansion and each answers only for its own. */
         if (!iorq && !wr && !(addr & 0x2000u)) {
+            const uint32_t t_sel = time_us_32();
             ld_rom_select((uint8_t)(w & 0xFFu));
+            sel_apply_note(time_us_32() - t_sel, time_us_32() - t_isr);
             /* Time it only when the select was ours. Arming on every select
                means arming on every ROM the CPC probes, which is most of
                them, and the handler below is far too hot to leave running
@@ -479,7 +547,7 @@ static void __isr __not_in_flash_func(cpc_write_isr)(void)
             if (rom_live && !gap_awaiting) {
                 sel_us = time_us_32();
                 gap_awaiting = 1;
-                gpio_set_irq_enabled(ROM_ROMEN_PIN, GPIO_IRQ_EDGE_FALL, true);
+                romen_irq_arm();
             }
             continue;
         }
@@ -599,8 +667,12 @@ static void __isr __not_in_flash_func(cpc_write_isr)(void)
          *  staging the next one to the loop, because staging means calling
          *  into flash.  */
         if (lent && (uint16_t)addr == FDC_DATA
-                 && ((w >> (CPC_WR_PIN - CPC_D0_PIN)) & 1u))
+                 && ((w >> (CPC_WR_PIN - CPC_D0_PIN)) & 1u)) {
+            const uint32_t t_hook = time_us_32();
             fdc_isr_after_data_read();
+            const uint32_t dt = time_us_32() - t_hook;
+            if (dt > fdc_hook_max) fdc_hook_max = dt;
+        }
 
         /*  Only what the main loop acts on earns a queue slot.
          *
@@ -644,6 +716,17 @@ static void __isr __not_in_flash_func(cpc_write_isr)(void)
         if (next == wq_tail) { wq_drops++; continue; }   /* queue full */
         wq[wq_head] = w;
         wq_head = next;
+
+        /*  A write to the controller's data register: it is busy from this
+         *  instant until the main loop hands it the byte. Called only once
+         *  the word is QUEUED, so the count it keeps can never get ahead of
+         *  the writes the controller will actually be given. See fdc.c. */
+        if (!wr && addr == FDC_DATA) fdc_isr_after_data_write();
+    }
+    {
+        const uint32_t dt = time_us_32() - t_isr;
+        if (dt > isr_us_max)       isr_us_max = dt;
+        if (words > isr_words_max) isr_words_max = words;
     }
 }
 
@@ -688,6 +771,15 @@ void cpc_bus_debug(void)
         been an inference from symptoms. A starved read is one the CPC made
         when our TX FIFO was empty: `pull noblock` served the sampled address
         instead, so it was handed &EE rather than a byte of ours. */
+    printf("ROM select, us to apply  <1:%u 1:%u 2-3:%u 4-7:%u 8-15:%u 16+:%u"
+           "   max %u (%u from ISR entry)\n",
+           (unsigned)sel_apply_hist[0], (unsigned)sel_apply_hist[1],
+           (unsigned)sel_apply_hist[2], (unsigned)sel_apply_hist[3],
+           (unsigned)sel_apply_hist[4], (unsigned)sel_apply_hist[5],
+           (unsigned)sel_apply_max, (unsigned)sel_entry_max);
+    printf("FDC hook in the ISR, max : %u us\n", (unsigned)fdc_hook_max);
+    printf("ISR invocation, max      : %u us, %u words   re-selects (no-op): %u\n",
+           (unsigned)isr_us_max, (unsigned)isr_words_max, ld_rom_reselects());
     printf("reads that starved (served &EE) : %u%s\n", (unsigned)rd_starved,
            rd_starved ? "   <-- the CPC read faster than we refilled" : "");
     if (gap_n)
@@ -973,7 +1065,7 @@ void cpc_bus_fdc_lend(int on)
 
 int cpc_bus_fdc_lent(void) { return lent != 0; }
 
-void cpc_bus_fdc_msr(uint8_t msr)
+void __not_in_flash_func(cpc_bus_fdc_msr)(uint8_t msr)
 {
     const uint sm = SM_READ0 + LENT_MSR;
     static uint8_t held = 0xFFu;
@@ -1022,7 +1114,17 @@ void cpc_bus_fdc_msr(uint8_t msr)
         return;
     }
     /*  Changed: the queued copies are the OLD value, and a CPC waiting on
-     *  RQM or DIO must not see them. Drop them and refill now. */
+     *  RQM or DIO must not see them. Drop them and refill now.
+     *
+     *
+     *  The clear empties the RX FIFO as well -- it toggles FJOIN_RX -- so it
+     *  throws away the record of the reads since the last drain. That made
+     *  the starve count read `1` out of 2150 and look like proof. The main
+     *  loop's path needs nothing extra: fdc_tick() calls fill_data(), which
+     *  drains, immediately before it publishes. Draining HERE was tried and
+     *  was wrong, because this also runs in the bus watcher's interrupt
+     *  (fdc_isr_after_data_read), and then the ISR and the main loop were
+     *  both popping the same RX FIFO and bumping the same counters. */
     pio_sm_clear_fifos(pio, sm);
     while (!pio_sm_is_tx_fifo_full(pio, sm)) pio_sm_put(pio, sm, msr);
     held = msr;
@@ -1077,7 +1179,7 @@ static void fdc_drain_reads(void)
     }
 }
 
-unsigned cpc_bus_fdc_data_level(void)
+unsigned __not_in_flash_func(cpc_bus_fdc_data_level)(void)
 {
     if (!lent) return 0;
     return pio_sm_get_tx_fifo_level(pio, SM_READ0 + LENT_DATA);

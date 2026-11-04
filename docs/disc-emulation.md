@@ -738,20 +738,97 @@ Two outcomes, both decisive:
 * **It stalls or miscounts** -- then the fault is in the card after all, at a
   speed slow enough to debug comfortably.
 
-### What to do next
+## CAT works: RQM has to drop the instant a byte is written
 
-The machine resets after one accepted sector, having issued two SPECIFYs. The
-cheap measurement first: the ROM fetch offsets in console `n` decode straight
-to an address in the Parados image -- `+2345` is `&C929`, the `jr` inside the
-result reader's `cp &C0` wait -- so where it dies can be read rather than
-guessed.
+**Fixed on 2026-11-03.** A CAT on the 464 with no disc interface fitted, AMSDOS
+0.5 served from the card at ROM 7 and the fixture image in PSRAM, lists the
+disc. The card's own record of it matches the real controller's exactly:
 
-Worth knowing before more guessing: `emu/traces/parados-save.txt` was captured
-on a `cpc6128`, and this is a 464 whose Parados came from a different image
-(`roms/known.json` records `01 00 05 00|c075`). A fresh capture with the DDI-1
-refitted, taken through the write-half observation path on THIS machine, would
-say what Parados really does after the first sector here -- the same move that
-found the PlayCity `$77`.
+    SPECIFY  RECALIBRATE  SENSE INT  READ ID  READ C1  READ C2  READ C3  READ C4
+    44 writes, 2085 bytes = 2 + 7 + 4 x (512 + 7), last result 40 80 00 00 00 c4 02
+
+-- the same 44 and 2,085 the DDI-3's real controller produced for this CAT.
+
+### The fault
+
+AMSDOS reads a sector like this (`&C6D1`, Parados has the same code):
+
+    C6D2  call &C95C          ; send the LAST command byte
+    C6E5  in a,(c)            ; first status poll, about 20 us later
+    C6E7  jp p,&C6E5          ;   wait for RQM
+    C6EA  and &20             ;   EXM?
+    C6EC  jr nz,&C6DF         ;   set: read a sector byte, loop
+    C6EE  ret                 ;   clear: the execution phase is over
+
+A real uPD765 has **RQM clear** at that first poll: it drops RQM the moment it
+accepts a byte. This card did not, because a write does not reach the
+controller when the CPC makes it. The bus watcher's interrupt queues it, the
+main loop applies it a pass or two later, and until then the status still says
+what it said before the write -- here the command phase's `90`, RQM set, EXM
+clear. So AMSDOS took **no** sector bytes, returned, and its caller handed the
+whole sector to the result reader (`&C91C`), which reads while CB is set and
+stores into a seven-byte buffer at `&BE4C`. 519 bytes later it had gone
+through the stack and into screen memory at `&C000`.
+
+That is every symptom at once: the dots on the screen were the sector, the
+crash was the `ret` into RAM, and it happened with any disc ROM and any
+directory -- an all-`E5` disc too -- right after the first sector, because READ
+DATA is the first command with an execution phase. It hit every time on the
+card because the 9th byte of a READ DATA is the slowest thing the controller
+does (locating the sector: flash code and the image's first PSRAM reads),
+inside exactly that window.
+
+**The fix is the hardware's rule.** The watcher's interrupt calls
+`fdc_isr_after_data_write()` for every data-register write it queues, which
+publishes RQM clear at once; the controller counts the writes it is handed,
+and while the two counts differ `published_msr()` reports busy. `fdc_tick()`
+computes and publishes the status with interrupts held off for a microsecond,
+so a write cannot land between the two and be overwritten by a status that
+predates it.
+
+### How it was found: an execution trace from the card's side
+
+Every byte the CPC fetches from one of our ROMs passes through the DMA chain,
+so the chain's read address is the Z80's program counter whenever it runs from
+that ROM. Console `Y` dumps the last 8,192 of them, interleaved with ROM
+selects, gate-array ROM enables, controller writes and interrupt acknowledges
+(an `/IORQ` cycle without `/WR` whose address is the interrupted PC); `Z`
+re-arms it. It triggers at the end of the first READ DATA result phase and
+freezes when the CPC stops fetching from us. It borrows the SRAM of two silent
+ROM slots, because the heap is DECtalk's -- a `malloc` of 40 KB made the card
+panic, `Out of memory`, rather than return NULL.
+
+The first trace settled it: the whole 8,192-fetch window was one loop,
+`&C924-&C93B`, the result reader, then `ret` and an interrupt acknowledge at
+PC `&283F` with the lower ROM disabled -- the CPC executing RAM.
+
+### Why nothing caught it before
+
+* **`fdcsim` applied writes instantly** and read READ DATA through the result
+  reader, expecting 519 bytes -- it was blessing the failure. It now queues
+  writes to the next pass, as the card does, and reads sectors with AMSDOS's
+  own loop (`am_read`). Before the fix that fails from 25 us passes; after it,
+  every timing passes, out to 100 us.
+* **The trace oracle cannot see it.** A capture records the accesses to
+  `&FB7F`, not the status polls between them, and the fatal one is a poll.
+
+### What was ruled out on the way, by measurement
+
+* **Starvation**: once the count stopped discarding its own evidence
+  (`pio_sm_clear_fifos()` empties the RX FIFO too), 4.4% of status polls
+  starved -- a starved `&7E` has RQM clear, so it costs one extra poll.
+* **The disc ROM**: AMSDOS 0.5 died exactly like Parados.
+* **The directory**: an all-`E5` copy of the fixture died the same way.
+* **ROM-select latency**: the select path ran from flash and took 2-30 us to
+  apply. It now runs from SRAM end to end (checked from the binary: nothing an
+  interrupt handler reaches is in flash, code or data), applies in at most
+  2 us, and a re-select of the active ROM is a no-op instead of stopping the
+  responder. That was a real hazard and the fix stays, but CAT still crashed
+  with it.
+* **A stall that was mine**: draining the read events from the interrupt as
+  well as the main loop raced them, and produced the one run that sat on `50`
+  for 0.84 s. Backed out; staging now trusts the data FIFO's level instead of
+  a counter reconciled against those events.
 
 ## Still to measure
 

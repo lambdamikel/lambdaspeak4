@@ -27,6 +27,7 @@
 #include "rom_emu.h"
 #include "lambdadrum.h"
 #include "rom_emu.pio.h"
+#include "cpc_bus.h"
 
 #define ROM_ROMEN_PIN   28      /* CPC pin 42, active low                    */
 #define ROM_ROMDIS_PIN  29      /* CPC pin 43, active high                   */
@@ -76,7 +77,7 @@ static uint     rom_sm;
 static uint     rom_offset;         /* where the program was loaded */
 static int      ch_addr = -1, ch_data = -1;
 
-const uint8_t *ld_rom_image(unsigned s)
+const uint8_t *__not_in_flash_func(ld_rom_image)(unsigned s)
 {
     return rom_ram[s % ROM_SLOTS];
 }
@@ -105,6 +106,7 @@ void ld_rom_write(unsigned s, uint32_t off, const uint8_t *d, uint32_t n)
 {
     if (s >= ROM_SLOTS || off >= ROM_SIZE) return;
     if (off + n > ROM_SIZE) n = ROM_SIZE - off;
+    rom_trace_release_slot(s);          /* the trace may be borrowing it */
 
     /*  Straight into the image the bus reads. The old version went to flash
      *  instead, a sector at a time as the bytes arrived -- 32 erases during a
@@ -203,7 +205,44 @@ void ld_rom_save_numbers(const uint8_t *numbers)
 /* Called whenever the selected slot changes. Stopping the machine when no
    slot matches is what keeps this card off the bus while another card's ROM
    is being read -- there is no other gate. */
-void ld_rom_point_at(const uint8_t *image)
+/*  pio_sm_set_pins_with_mask() and pio_sm_set_pindirs_with_mask(), copied
+ *  from the SDK (hardware_pio/pio.c, BSD-3) so they can run from SRAM.
+ *
+ *  ld_rom_point_at() is called from the bus watcher's interrupt on every ROM
+ *  select, and the SDK's versions live in flash. Together with the rest of
+ *  the select path that measured 2 to 30 us per select -- during which the
+ *  card is still answering for the previous ROM -- against a CPC that fetches
+ *  from the new one about 15 us after the OUT.
+ *
+ *  Same logic, pin for pin: one SET per pin with the SM's pinctrl borrowed
+ *  and put back. `dirs` picks SET PINDIRS over SET PINS. */
+static void __not_in_flash_func(rom_sm_set_masked)(uint32_t values,
+                                                   uint32_t mask, bool dirs)
+{
+#if PICO_PIO_USE_GPIO_BASE
+    const uint gb = pio_get_gpio_base(rom_pio);
+    values >>= gb;
+    mask   >>= gb;
+#endif
+    const uint32_t pinctrl_saved  = rom_pio->sm[rom_sm].pinctrl;
+    const uint32_t execctrl_saved = rom_pio->sm[rom_sm].execctrl;
+    hw_clear_bits(&rom_pio->sm[rom_sm].execctrl,
+                  1u << PIO_SM0_EXECCTRL_OUT_STICKY_LSB);
+    while (mask) {
+        const uint base = (uint)__builtin_ctz(mask);
+        rom_pio->sm[rom_sm].pinctrl =
+                (1u << PIO_SM0_PINCTRL_SET_COUNT_LSB) |
+                (base << PIO_SM0_PINCTRL_SET_BASE_LSB);
+        pio_sm_exec(rom_pio, rom_sm,
+                    pio_encode_set(dirs ? pio_pindirs : pio_pins,
+                                   (values >> base) & 0x1u));
+        mask &= mask - 1;
+    }
+    rom_pio->sm[rom_sm].pinctrl  = pinctrl_saved;
+    rom_pio->sm[rom_sm].execctrl = execctrl_saved;
+}
+
+void __not_in_flash_func(ld_rom_point_at)(const uint8_t *image)
 {
     pio_sm_set_enabled(rom_pio, rom_sm, false);
 
@@ -213,12 +252,11 @@ void ld_rom_point_at(const uint8_t *image)
      * through answering a read, with the data pins driven and ROMDIS
      * asserted by the side-set. Both have to be put back by hand, or the
      * card sits on the CPC's data bus while deselected. */
-    pio_sm_set_pindirs_with_mask(rom_pio, rom_sm, 0u, 0xFFu << ROM_D0_PIN);
+    rom_sm_set_masked(0u, 0xFFu << ROM_D0_PIN, true);
 
     /* Stopped mid-answer, the side-set may have left ROMDIS asserted. */
-    pio_sm_set_pins_with_mask(rom_pio, rom_sm,
-                              1u << ROM_DIR_PIN,
-                              (1u << ROM_ROMDIS_PIN) | (1u << ROM_DIR_PIN));
+    rom_sm_set_masked(1u << ROM_DIR_PIN,
+                      (1u << ROM_ROMDIS_PIN) | (1u << ROM_DIR_PIN), false);
     if (!image) return;
 
     /* And it RESUMES from where it stopped, which is the bug that made this
@@ -255,12 +293,226 @@ static volatile uint32_t rom_served;
 static volatile uint32_t served_at[SERVED_N];
 static volatile unsigned served_i;
 
-static void __isr rom_dma_isr(void)
+/*  ---- an execution trace, from the card's side of the bus -------------
+ *
+ *  Every byte the CPC fetches from one of our ROMs passes through the DMA
+ *  chain, so the chain's read address IS the Z80's program counter whenever
+ *  it is running from that ROM. That is a free instruction trace. Interleaved
+ *  with it, from the bus watcher's interrupt: ROM selects, gate-array ROM
+ *  enables, controller writes, and interrupt acknowledges -- which reach the
+ *  watcher as an /IORQ cycle without /WR, carrying the interrupted PC as
+ *  their address.
+ *
+ *  It exists because a disc ROM dies right after its first sector on this
+ *  card, with any ROM, any directory and a controller that matches the real
+ *  one byte for byte, and twelve addresses was not enough to see why.
+ *
+ *  Armed at boot. Triggered by the end of the first READ DATA result phase;
+ *  keeps about FT_N - FT_POST fetches before that and FT_POST after, then
+ *  freezes. It also freezes if the CPC re-reads &C000 after the trigger (a
+ *  reset is walking the ROMs again and would overwrite the crash), or if 512
+ *  events go by without a single fetch from us (the machine has left our ROM
+ *  for good). `Y` dumps it; `Z` re-arms it.
+ *
+ *  Limits worth knowing. The slot is kept in two bits, so slots 4-7 alias
+ *  0-3. And a fetch is recorded by an interrupt per byte, so fetches that
+ *  complete while that interrupt is held off -- by the watcher, which has
+ *  priority over it -- coalesce into one and the earlier ones are lost. The
+ *  trace has gaps; it does not have lies. */
+#define FT_N    8192u                   /* fetches, a power of two */
+#define FT_POST 6144u                   /* how many to keep after the trigger */
+#define EV_N    1024u                   /* events, a power of two */
+typedef struct { uint32_t at, us; uint16_t addr; uint8_t data, kind; } rt_ev_t;
+/*  BORROWED, not allocated. Static buffers come out of the gap the heap
+ *  lives in, and malloc() was worse: the card PANICKED, "Out of memory" --
+ *  the SDK's allocator panics rather than return NULL, and DECtalk had
+ *  already taken nearly all of the heap.
+ *
+ *  So the trace uses the SRAM of two SILENT ROM slots, 16 KB each, exactly
+ *  what the two logs need. A silent slot is never read by the bus, its image
+ *  is safe in flash, and a reboot mirrors it back. If anything writes or
+ *  renumbers a borrowed slot, the trace lets go first and restores it --
+ *  see rom_trace_release_slot(). */
+static uint16_t *rt_fetch;              /* (slot & 3) << 14 | offset */
+static rt_ev_t  *rt_ev;
+static uint8_t   rt_borrow[2] = { 0xFFu, 0xFFu };
+_Static_assert(FT_N * sizeof(uint16_t) <= ROM_SIZE, "fetch log fits a slot");
+_Static_assert(EV_N * sizeof(rt_ev_t)  <= ROM_SIZE, "event log fits a slot");
+static volatile uint32_t rt_n, rt_ev_n, rt_trig, rt_trig_us;
+static volatile uint32_t rt_quiet, rt_quiet_at;
+static volatile uint8_t  rt_trig_set, rt_frozen;   /* 1 count, 2 reset, 3 quiet */
+
+/*  Once per byte served -- a quarter of a million a second while the CPC runs
+ *  from one of our ROMs -- so not from flash. */
+static void __isr __not_in_flash_func(rom_dma_isr)(void)
 {
     dma_hw->ints1 = 1u << ch_data;
-    served_at[served_i % SERVED_N] = dma_hw->ch[ch_data].read_addr;
+    const uint32_t ra = dma_hw->ch[ch_data].read_addr;
+    served_at[served_i % SERVED_N] = ra;
     served_i++;
     rom_served++;
+    if (!rt_frozen && rt_fetch) {
+        const uint32_t off = ra - (uint32_t)(uintptr_t)rom_ram[0];
+        rt_fetch[rt_n & (FT_N - 1u)] =
+            (uint16_t)((((off >> 14) & 3u) << 14) | (off & 0x3FFFu));
+        rt_n++;
+        if (rt_trig_set) {
+            if ((off & 0x3FFFu) == 0 && rt_n - rt_trig > 16u) rt_frozen = 2;
+            else if (rt_n - rt_trig >= FT_POST)               rt_frozen = 1;
+        }
+    }
+}
+
+void __not_in_flash_func(rom_trace_event)(uint8_t kind, uint16_t addr, uint8_t data)
+{
+    if (rt_frozen || !rt_ev) return;
+    const uint32_t n = rt_n;
+    if (rt_trig_set) {
+        if (n == rt_quiet_at) {
+            if (++rt_quiet > 512u) { rt_frozen = 3; return; }
+        } else {
+            rt_quiet_at = n;
+            rt_quiet = 0;
+        }
+    }
+    rt_ev_t *e = &rt_ev[rt_ev_n & (EV_N - 1u)];
+    e->at = n; e->us = time_us_32(); e->addr = addr; e->data = data; e->kind = kind;
+    rt_ev_n++;
+}
+
+/*  From the main loop, which both writers can interrupt -- hence the mask. */
+void rom_trace_trigger(void)
+{
+    if (rt_trig_set) return;
+    const uint32_t irq = save_and_disable_interrupts();
+    rt_trig = rt_n;
+    rt_trig_us = time_us_32();
+    rt_trig_set = 1;
+    rt_quiet_at = rt_n;
+    rt_quiet = 0;
+    rom_trace_event('T', 0, 0);
+    restore_interrupts(irq);
+}
+
+static int slot_is_blank(unsigned s)
+{
+    const uint8_t *p = rom_ram[s];
+    for (unsigned i = 0; i < ROM_SIZE; i++) if (p[i] != 0xFFu) return 0;
+    return 1;
+}
+
+int rom_trace_borrows(unsigned s)
+{
+    return rt_fetch && (s == rt_borrow[0] || s == rt_borrow[1]);
+}
+
+/*  From the GO command: borrow two silent slots and arm. Blank slots first,
+ *  so the ones holding somebody's ROM are only used if they must be. */
+void rom_trace_init(void)
+{
+    if (rt_fetch) return;
+    unsigned got = 0;
+    for (int pass = 0; pass < 2 && got < 2; pass++)
+        for (unsigned s = ROM_SLOTS; s-- > 0 && got < 2; ) {
+            if (ld_rom_number(s) != ROM_NUM_NONE) continue;
+            if (rom_dirty & (1u << s)) continue;
+            if ((int)s == ld_rom_active_slot()) continue;
+            if (got && rt_borrow[0] == s) continue;
+            if (pass == 0 && !slot_is_blank(s)) continue;
+            rt_borrow[got++] = (uint8_t)s;
+        }
+    if (got < 2) {
+        rt_borrow[0] = rt_borrow[1] = 0xFFu;
+        puts("rom trace: needs two silent ROM slots to borrow -- disabled");
+        return;
+    }
+    const uint32_t irq = save_and_disable_interrupts();
+    rt_ev    = (rt_ev_t *)(void *)rom_ram[rt_borrow[1]];
+    rt_fetch = (uint16_t *)(void *)rom_ram[rt_borrow[0]];
+    restore_interrupts(irq);
+    printf("rom trace: using the SRAM of silent slots %u and %u "
+           "(their flash copies are untouched)\n", rt_borrow[0], rt_borrow[1]);
+    rom_trace_arm();
+}
+
+/*  Before anything writes or renumbers slot s: if the trace has it, give
+ *  both slots back and put their images back from flash. */
+void rom_trace_release_slot(unsigned s)
+{
+    if (!rom_trace_borrows(s)) return;
+    const uint32_t irq = save_and_disable_interrupts();
+    rt_fetch = 0;
+    rt_ev = 0;
+    restore_interrupts(irq);
+    rom_mirror(rt_borrow[0]);
+    rom_mirror(rt_borrow[1]);
+    printf("rom trace: slot %u is wanted -- trace stopped, slots %u and %u "
+           "restored from flash\n", s, rt_borrow[0], rt_borrow[1]);
+    rt_borrow[0] = rt_borrow[1] = 0xFFu;
+}
+
+/*  rom_emu.c calls this before it renumbers a slot. */
+void ld_rom_slot_touched(unsigned s) { rom_trace_release_slot(s); }
+
+void rom_trace_arm(void)
+{
+    const uint32_t irq = save_and_disable_interrupts();
+    rt_n = rt_ev_n = 0;
+    rt_trig = rt_trig_us = 0;
+    rt_trig_set = 0;
+    rt_quiet = rt_quiet_at = 0;
+    rt_frozen = 0;
+    restore_interrupts(irq);
+    puts("rom trace: re-armed -- triggers at the end of the next READ DATA");
+}
+
+/*  Runs of consecutive fetches are printed as ranges, which is what makes
+ *  8192 of them readable: straight-line code is one line, and every jump,
+ *  call or data read starts another. Events go in between, at the fetch
+ *  count they happened at. Format, one per line:
+ *
+ *      f <first index> <slot> <from>-<to> <count>
+ *      e <index> <us since trigger> <kind> <addr> <data>
+ */
+void rom_trace_dump(void)
+{
+    if (!rt_fetch || !rt_ev) { puts("rom trace: not running -- arm GO first"); return; }
+    static const char *why[] = { "still running", "full after the trigger",
+                                 "the CPC re-read &C000 (reset)",
+                                 "512 events with no fetch from us" };
+    const uint32_t n = rt_n, en = rt_ev_n;
+    const uint32_t first = n > FT_N ? n - FT_N : 0;
+    const uint32_t efirst = en > EV_N ? en - EV_N : 0;
+    printf("rom trace: %s; %u fetches logged, trigger at %u%s, %u events\n",
+           why[rt_frozen & 3u], (unsigned)n, (unsigned)rt_trig,
+           rt_trig_set ? "" : " (NOT triggered)", (unsigned)en);
+    uint32_t i = first, e = efirst;
+    while (i < n || e < en) {
+        /* events that happened before fetch i come first */
+        while (e < en && (rt_ev[e & (EV_N - 1u)].at <= i || i >= n)) {
+            const rt_ev_t *v = &rt_ev[e & (EV_N - 1u)];
+            if (v->at >= first || i >= n)
+                printf("e %u %ld %c %04x %02x\n", (unsigned)v->at,
+                       (long)(int32_t)(v->us - rt_trig_us), v->kind,
+                       v->addr, v->data);
+            e++;
+            cpc_bus_poll();
+        }
+        if (i >= n) break;
+        const uint16_t a0 = rt_fetch[i & (FT_N - 1u)];
+        uint32_t j = i + 1;
+        while (j < n && rt_fetch[j & (FT_N - 1u)] ==
+                        (uint16_t)(rt_fetch[(j - 1) & (FT_N - 1u)] + 1u)
+               && !(e < en && rt_ev[e & (EV_N - 1u)].at <= j))
+            j++;
+        const uint16_t a1 = rt_fetch[(j - 1) & (FT_N - 1u)];
+        printf("f %u %u %04x-%04x %u\n", (unsigned)i, (unsigned)(a0 >> 14),
+               0xC000u | (a0 & 0x3FFFu), 0xC000u | (a1 & 0x3FFFu),
+               (unsigned)(j - i));
+        i = j;
+        cpc_bus_poll();
+    }
+    puts("rom trace: end");
 }
 
 void rom_hw_debug(void)

@@ -14,6 +14,7 @@
  */
 #include <string.h>
 #include "upd765.h"
+#include "ls4_hot.h"
 
 /*  Status register 0 */
 #define ST0_IC_ABNORMAL 0x40u
@@ -79,16 +80,28 @@ void upd765_reset(upd765_t *u, dsk_t *disc, int writable)
     to_idle(u);
 }
 
-uint8_t upd765_msr(const upd765_t *u)
+/*  The status for each phase, as a table in RAM.
+ *
+ *  This is read from the bus watcher's interrupt, on every read of the data
+ *  register, so the function is pinned in SRAM. It was written as a switch,
+ *  and GCC turned the switch into a lookup table in .rodata, which is FLASH:
+ *  the code ran from SRAM and then fetched its answer through the XIP cache
+ *  anyway. Rewritten as a table, it went to flash AGAIN -- GCC promotes a
+ *  never-written static array to .rodata -- so it is forced into RAM. */
+static uint8_t LS4_HOT_DATA msr_of_phase[UPD_RESULT + 1] = {
+    [UPD_IDLE]        = MSR_RQM,                              /* 80 */
+    [UPD_CMD]         = MSR_RQM | MSR_CB,                     /* 90 */
+    [UPD_EXEC_READ]   = MSR_RQM | MSR_DIO | MSR_EXM | MSR_CB, /* F0 */
+    [UPD_EXEC_WRITE]  = MSR_RQM | MSR_EXM | MSR_CB,           /* B0 */
+    [UPD_EXEC_FORMAT] = MSR_RQM | MSR_EXM | MSR_CB,           /* B0 */
+    [UPD_RESULT]      = MSR_RQM | MSR_DIO | MSR_CB,           /* D0 */
+};
+
+uint8_t LS4_HOT(upd765_msr)(const upd765_t *u)
 {
-    switch (u->phase) {
-        case UPD_IDLE:       return MSR_RQM;                              /* 80 */
-        case UPD_CMD:        return MSR_RQM | MSR_CB;                     /* 90 */
-        case UPD_EXEC_WRITE:
-        case UPD_EXEC_FORMAT: return MSR_RQM | MSR_EXM | MSR_CB;          /* B0 */
-        case UPD_EXEC_READ:  return MSR_RQM | MSR_DIO | MSR_EXM | MSR_CB; /* F0 */
-        default:             return MSR_RQM | MSR_DIO | MSR_CB;           /* D0 */
-    }
+    const unsigned ph = (unsigned)u->phase;
+    return ph <= (unsigned)UPD_RESULT ? msr_of_phase[ph]
+                                      : (uint8_t)(MSR_RQM | MSR_DIO | MSR_CB);
 }
 
 void upd765_motor(upd765_t *u, uint8_t b) { u->motor = b; }

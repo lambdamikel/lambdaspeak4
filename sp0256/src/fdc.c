@@ -5,11 +5,21 @@
 #include "upd765.h"
 #include "dsk.h"
 #include "cpc_bus.h"
+#include "ls4_hot.h"
+
+/*  The execution trace lives with the ROM emulation on the card; the host
+ *  harnesses that build this file have neither. */
+__attribute__((weak)) void rom_trace_trigger(void) {}
 #ifdef PICO_ON_DEVICE
 #include "pico.h"
+#include "hardware/sync.h"
 #include "hardware/psram.h"
 #include "hardware/xip_cache.h"
+#define FDC_IRQ_SAVE()      save_and_disable_interrupts()
+#define FDC_IRQ_RESTORE(s)  restore_interrupts(s)
 #else
+#define FDC_IRQ_SAVE()      0u
+#define FDC_IRQ_RESTORE(s)  ((void)(s))
 #define xip_cache_clean_all()
 #define __uninitialized_psram(g)
 static int  psram_is_available(void) { return 1; }
@@ -83,9 +93,68 @@ static uint8_t   reads_on;
  *  because fdc_reads() has to clear them and comes first. The long version of
  *  why they exist is above fdc_data_ready(). */
 static uint8_t   staged_msr;            /* status for the oldest unread */
-static uint8_t   staged;                /* how many staged and unread   */
 static int       staged_phase = -1;     /* the phase those bytes belong to */
-static uint32_t  seen_data_reads;
+
+/*  **Between a write and the controller taking it, RQM is clear.**
+ *
+ *  That is how a real uPD765 behaves -- it drops RQM the instant it accepts a
+ *  byte and raises it again when it is ready for the next -- and it is the
+ *  one thing this card could not do, because a write does not reach
+ *  upd765_write() when the CPC makes it. The bus watcher's interrupt queues
+ *  it and the main loop applies it, up to a pass or two later, and for that
+ *  whole time the status still said what it said before the write.
+ *
+ *  After the LAST command byte of a READ DATA that is fatal. AMSDOS sends it
+ *  and polls about 20 us later (&C6E5):
+ *
+ *      in a,(c) / jp p,wait     -- RQM set?
+ *      and &20  / jr nz,data    -- EXM set: read a sector byte
+ *      ret                      -- EXM clear: no execution phase
+ *
+ *  A real controller has RQM clear there. Ours still showed the command
+ *  phase's 90 -- RQM set, EXM clear -- so AMSDOS took no sector bytes at all
+ *  and handed the whole sector to its result reader (&C91C), which reads
+ *  while CB is set and stores into a seven-byte buffer at &BE4C. 519 bytes
+ *  later it had run through the stack and into screen memory at &C000. The
+ *  dots on the screen were the sector; the crash was the RET into RAM. Every
+ *  disc ROM, any directory, right after the first sector -- because READ
+ *  DATA is the first command with an execution phase, and locating the
+ *  sector is the slowest thing the controller does: flash code and the
+ *  image's first PSRAM reads, all inside the window.
+ *
+ *  The watcher counts the writes it queues (wr_seen) and the controller
+ *  counts the ones it takes (wr_done). While they differ, a byte is in
+ *  flight and the published status has RQM clear -- see published_msr(). */
+static volatile uint32_t wr_seen, wr_done;
+
+/*  **How many bytes are queued and not yet taken is the FIFO's LEVEL, and
+ *  nothing else.**
+ *
+ *  There used to be a `staged` counter here, incremented when a byte was
+ *  handed over and decremented by comparing the responder's completed-read
+ *  count against the last value seen. That count is the wrong thing to
+ *  reconcile against, for two reasons that only show up on hardware:
+ *
+ *    * it LAGS -- it advances when the main loop drains the responder's RX
+ *      FIFO, not when the CPC reads, so within one pass the CPC can take
+ *      several bytes that `staged` does not know about; and
+ *    * it DROPS -- that RX FIFO is four deep and the PIO program uses
+ *      `push noblock`, so a CPC reading faster than the loop drains loses
+ *      events outright, and a lost event is a byte `staged` is never told
+ *      about.
+ *
+ *  Either one leaves `staged` permanently above the truth, and then the
+ *  phase guard in fdc_data_ready() latches: `staged` is non-zero, its phase
+ *  is the OLD one, so nothing new is ever staged -- while published_msr()
+ *  gates RQM off because the FIFO is empty. The CPC polls a status that says
+ *  "I will send, but not yet" for ever, and the result phase never happens.
+ *
+ *  That is the `50 x58574` in the card's own status log: 0.84 seconds of
+ *  CB set, DIO set, RQM clear, after a sector whose 512 bytes were all
+ *  correct, with AMSDOS and Parados dying identically at the same place.
+ *
+ *  The level cannot lag and cannot drop: the hardware decrements it as the
+ *  CPC takes each byte. So ask it. */
 
 /*  The last command that reached a result phase, with its parameters and the
  *  bytes it answered with.
@@ -195,7 +264,6 @@ void fdc_image_attach_for_test(dsk_t *disc)
 {
     upd765_reset(&the_fdc, disc, 1);
     img_live = (uint8_t)(disc ? 1 : 0);
-    staged = 0;
     staged_phase = -1;
 }
 
@@ -266,7 +334,7 @@ void fdc_bus_reset(void)
      *  docs/disc-emulation.md says an empty drive should. Every byte was
      *  right; the question was wrong.  */
     upd765_reset(&the_fdc, img_live ? &the_disc : NULL, img_live ? 1 : 0);
-    staged = 0;
+    staged_phase = -1;
 }
 
 void fdc_bus_read_seen(uint16_t addr)
@@ -300,6 +368,9 @@ void fdc_bus_read_seen(uint16_t addr)
 
 int fdc_bus_write(uint16_t addr, uint8_t data)
 {
+    /*  Counted before anything can return: wr_seen counts every write the
+     *  watcher queued, so this must count every one it is handed. */
+    if (addr == FDC_DATA) wr_done++;
     if (!enabled) return 0;             /* let the address fall through */
 
     switch (addr) {
@@ -336,9 +407,9 @@ void fdc_reads(int on)
     const uint8_t want = (uint8_t)(on ? 1 : 0);
     if (want == reads_on) return;
     reads_on = want;
-    staged = 0;
+    wr_done = wr_seen;                  /* nothing is in flight across this */
+    staged_phase = -1;
     cpc_bus_fdc_lend(want);
-    cpc_bus_fdc_counts(0, 0, &seen_data_reads, 0);
     if (want) { cpc_bus_fdc_fill_data(); cpc_bus_fdc_msr(published_msr()); }
 }
 
@@ -399,7 +470,8 @@ int fdc_data_ready(void)
      *
      *  Stopping here lets the FIFO drain first; the next pass stages the new
      *  phase's bytes and captures the status that belongs with them. */
-    if (staged && staged_phase != (int)the_fdc.phase) return 0;
+    if (cpc_bus_fdc_data_level() && staged_phase != (int)the_fdc.phase)
+        return 0;
 
     switch (the_fdc.phase) {
         case UPD_EXEC_READ:
@@ -412,18 +484,17 @@ uint8_t fdc_next_byte(void)
 {
     /*  Capture the status for the OLDEST unread byte only. Before the read,
      *  because the read is what advances the phase. */
-    if (!staged) {
+    if (!cpc_bus_fdc_data_level()) {
         staged_msr   = upd765_msr(&the_fdc);
         staged_phase = (int)the_fdc.phase;
     }
-    if (staged < 0xFFu) staged++;
     n_served++;
     return upd765_read(&the_fdc);
 }
 
 /*  What the status responder should be handing out: the status that belongs
  *  with the oldest byte still waiting, the controller's own otherwise. */
-static uint8_t published_msr(void)
+static uint8_t LS4_HOT(published_msr)(void)
 {
     /*  The FIFO's LEVEL decides, not the staged count.
      *
@@ -437,6 +508,11 @@ static uint8_t published_msr(void)
      *  Asking the FIFO instead is both simpler and truthful: if a byte is
      *  really waiting, publish the status that belongs with it; if not, the
      *  controller's own status is the honest answer.  */
+    /*  A written byte has not reached the controller yet: it is busy, and
+     *  whatever it said before that byte no longer holds. */
+    if (wr_seen != wr_done)
+        return (uint8_t)((upd765_msr(&the_fdc) & ~MSR_RQM) | MSR_CB);
+
     const unsigned level = cpc_bus_fdc_data_level();
     uint8_t msr = level ? staged_msr : upd765_msr(&the_fdc);
 
@@ -468,9 +544,21 @@ static uint8_t published_msr(void)
 
 uint8_t fdc_published_msr_for_test(void) { return published_msr(); }
 
-void fdc_isr_after_data_read(void)
+/*  In SRAM, like everything the bus watcher's interrupt calls. It was in
+ *  flash, and measured up to 4 us -- on EVERY read of the data register,
+ *  queued ahead of whatever came next, ROM selects included. */
+/*  From the bus watcher's interrupt, for every write to the data register it
+ *  has queued: the CPC must see RQM drop NOW, not when the main loop gets to
+ *  the byte. See wr_seen. */
+void LS4_HOT(fdc_isr_after_data_write)(void)
 {
-    uint32_t dr;
+    wr_seen++;
+    if (!reads_on) return;
+    cpc_bus_fdc_msr(published_msr());
+}
+
+void LS4_HOT(fdc_isr_after_data_read)(void)
+{
     if (!reads_on) return;
     /*  THE MINIMUM, and deliberately not what fdc_tick() does.
      *
@@ -484,32 +572,28 @@ void fdc_isr_after_data_read(void)
      *  empty mid-stream, published_msr() falls back to the controller's own
      *  status with RQM gated off, so the CPC waits -- which is correct -- and
      *  the loop stages the next byte within a pass. What could NOT wait for a
-     *  pass is the status, and that is all this does. */
-    cpc_bus_fdc_counts(0, 0, &dr, 0);
-    if (dr != seen_data_reads) {
-        const uint32_t took = dr - seen_data_reads;
-        seen_data_reads = dr;
-        staged = (uint8_t)(took >= staged ? 0 : staged - took);
-    }
+     *  pass is the status, and that is all this does.
+     *
+     *  There is no bookkeeping left to do here. It used to reconcile the
+     *  `staged` counter against the responder's completed-read count, which
+     *  was both the deadlock described at the top of this file and a race:
+     *  this runs in the bus watcher's interrupt and fdc_tick() runs in the
+     *  main loop, and both were writing that counter. The FIFO level needs
+     *  neither. */
     cpc_bus_fdc_msr(published_msr());
 }
 
 void fdc_tick(void)
 {
-    uint32_t dr;
     if (!reads_on) return;
-
-    /*  Has the staged byte been taken? The responder pushes an event for
-     *  every read it completes, and the bus layer counts them. */
-    cpc_bus_fdc_counts(0, 0, &dr, 0);
-    if (dr != seen_data_reads) {
-        const uint32_t took = dr - seen_data_reads;
-        seen_data_reads = dr;
-        staged = (uint8_t)(took >= staged ? 0 : staged - took);
-    }
 
     /*  A command has just answered: keep what it said. */
     if ((int)the_fdc.phase != prev_phase) {
+        /*  The end of a READ DATA's result phase is the execution trace's
+         *  trigger: every disc ROM so far has died within moments of it. */
+        if (prev_phase == UPD_RESULT && the_fdc.phase == UPD_IDLE
+            && (last_cmd[0] & 0x1Fu) == 0x06u)
+            rom_trace_trigger();
         if (the_fdc.phase == UPD_RESULT) {
             unsigned i;
             last_ncmd = the_fdc.ncmd; last_nres = the_fdc.nres;
@@ -526,9 +610,16 @@ void fdc_tick(void)
      *  byte must be in place before the status announces it. */
     cpc_bus_fdc_fill_data();
     {
+        /*  Computed and published as one step. Otherwise a write can land
+         *  between the two, the hook publishes "busy", and this then puts
+         *  back the status it worked out before the write -- the stale one
+         *  the hook exists to remove. Both calls are in SRAM; this holds
+         *  interrupts off for about a microsecond. */
+        const uint32_t irq = FDC_IRQ_SAVE();
         const uint8_t m = published_msr();
-        msrlog_put(m);
         cpc_bus_fdc_msr(m);
+        FDC_IRQ_RESTORE(irq);
+        msrlog_put(m);
     }
 }
 
@@ -568,8 +659,8 @@ void fdc_report(void)
      *  different fault from one where they do not. */
     printf("phase              : %s   controller msr %02x, PUBLISHED %02x\n",
            phase[the_fdc.phase], upd765_msr(&the_fdc), published_msr());
-    printf("staged / in fifo   : %u / %u   staged msr %02x\n",
-           (unsigned)staged, cpc_bus_fdc_data_level(), (unsigned)staged_msr);
+    printf("queued in fifo     : %u   its phase %d   staged msr %02x\n",
+           cpc_bus_fdc_data_level(), staged_phase, (unsigned)staged_msr);
     printf("disc in the drive  : %s\n", fdc_image_status());
     printf("store at boot      : magic %08x (want %08x), len %u",
            (unsigned)found_magic, (unsigned)DSK_MAGIC, (unsigned)found_len);

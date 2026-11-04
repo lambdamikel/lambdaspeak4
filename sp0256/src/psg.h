@@ -36,12 +36,7 @@
  *  Pinning these functions in SRAM takes the variable out. Guarded because
  *  psg.c and playcity.c also build for the host tests, where there is no
  *  such thing as flash. */
-#ifdef PICO_ON_DEVICE
-#include "pico.h"
-#define LS4_HOT(f) __not_in_flash_func(f)
-#else
-#define LS4_HOT(f) f
-#endif
+#include "ls4_hot.h"
 
 #define PSG_REGS 14                 /* 0-13; the YMZ has no I/O ports */
 

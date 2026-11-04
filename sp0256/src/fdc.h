@@ -119,6 +119,7 @@ void fdc_tick(void);
  *  date at exactly the moment that matters. This is the same trick
  *  prime_one() uses for the speech handshake, and for the same reason. */
 void fdc_isr_after_data_read(void);
+void fdc_isr_after_data_write(void);
 
 /*  The status this card would be showing right now, after the staging
  *  substitution and the RQM gate. For sp0256/host/fdcsim's trace mode, which

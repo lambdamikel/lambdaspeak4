@@ -55,6 +55,45 @@ typedef struct { uint8_t b[FIFO_N]; unsigned n; } fifo_t;
 static fifo_t f_msr, f_data;
 static int    lent_on;
 static uint32_t rd[2], rd_starved[2];
+static uint32_t rx_dropped[2];
+
+/*  **The RX side, which this used to leave out, and that is why it passed a
+ *  deadlock the card hit on the first try.**
+ *
+ *  Each responder reports a completed read by pushing a word, and the card
+ *  counts those words -- `fdc_rd[]` -- only when the main loop DRAINS them.
+ *  fdc.c reconciles `staged` against that count, so the count is not a
+ *  statistic here, it is the other half of a handshake.
+ *
+ *  Two properties of the real thing matter and neither was modelled:
+ *
+ *    * it LAGS. The count advances when the loop drains, not when the CPC
+ *      reads, so within a pass the CPC can take several bytes that `staged`
+ *      does not know about yet.
+ *    * it DROPS. The FIFO is four deep and the program uses `push noblock`,
+ *      so a CPC reading faster than the loop drains loses events outright --
+ *      and a lost event is a byte `staged` is never told about.
+ *
+ *  This modelled the count as instantaneous and lossless, which quietly
+ *  guaranteed the handshake could never fail. */
+static fifo_t rxev[2];
+
+static void rx_event(unsigned which)
+{
+    /*  push noblock: full means the event is thrown away, not queued. */
+    if (rxev[which].n < FIFO_N) rxev[which].b[rxev[which].n++] = 0;
+    else                        rx_dropped[which]++;
+}
+
+/*  What fdc_drain_reads() does on the card: move what the responders reported
+ *  into the counts the firmware reads. */
+static void rx_drain(void)
+{
+    for (unsigned j = 0; j < 2; j++) {
+        rd[j] += rxev[j].n;
+        rxev[j].n = 0;
+    }
+}
 
 static int fifo_put(fifo_t *f, uint8_t v)
 { if (f->n >= FIFO_N) return 0; f->b[f->n++] = v; return 1; }
@@ -89,6 +128,7 @@ void cpc_bus_fdc_msr(uint8_t msr)
         while (fifo_put(&f_msr, msr)) ;
         return;
     }
+    rx_drain();                     /* collect the events before the clear */
     f_msr.n = 0;
     while (fifo_put(&f_msr, msr)) ;
     held = msr; ever = 1;
@@ -97,19 +137,47 @@ void cpc_bus_fdc_msr(uint8_t msr)
 void cpc_bus_fdc_fill_data(void)
 {
     if (!lent_on) return;
+    rx_drain();                     /* fdc_drain_reads(), as on the card */
     while (f_data.n < FIFO_N) {
         if (!fdc_data_ready()) break;
         fifo_put(&f_data, fdc_next_byte());
     }
 }
 
+/*  Weak so this builds against an fdc.c that predates the hook -- which is
+ *  how the bug it fixes was reproduced before the fix existed. */
+__attribute__((weak)) void fdc_isr_after_data_write(void) {}
+
 /*  ---- the clock, and the CPC's side of the bus ---------------------- */
 static uint64_t t_us, next_pass;
+
+/*  **Writes reach the controller a pass late, as on the card.**
+ *
+ *  The bus watcher's interrupt only QUEUES a write; cpc_bus_poll() applies it
+ *  when the main loop comes round, and fdc_tick() publishes the status after
+ *  that. This used to call fdc_bus_write() the instant the CPC wrote, which
+ *  made the card look like a real controller in exactly the window where it
+ *  is not one: between the last command byte and the next status poll, a
+ *  real uPD765 has dropped RQM, and the card is still showing the command
+ *  phase's 90. AMSDOS reads that as "no execution phase" -- see am_read. */
+#define WQ 64
+static struct { uint16_t port; uint8_t v; } wq[WQ];
+static unsigned wq_n;
+
+static void drain_writes(void)
+{
+    for (unsigned i = 0; i < wq_n; i++) fdc_bus_write(wq[i].port, wq[i].v);
+    wq_n = 0;
+}
 
 static void advance(unsigned dt)
 {
     t_us += dt;
-    while (next_pass <= t_us) { fdc_tick(); next_pass += PASS_US; }
+    while (next_pass <= t_us) {
+        drain_writes();                 /* cpc_bus_poll(), then ...      */
+        fdc_tick();                     /* ... the controller's own pass */
+        next_pass += PASS_US;
+    }
 }
 
 static uint8_t cpc_in(uint16_t port)
@@ -118,7 +186,7 @@ static uint8_t cpc_in(uint16_t port)
     const int which = (port == FDC_DATA);
     fifo_t *f = which ? &f_data : &f_msr;
     advance(ACCESS_US);
-    rd[which]++;
+    rx_event(which);
     if (!fifo_get(f, &v)) {
         rd_starved[which]++;
         v = (uint8_t)(port & 0xFF);       /* the PIO serves the address */
@@ -131,7 +199,13 @@ static uint8_t cpc_in(uint16_t port)
 }
 
 static void cpc_out(uint16_t port, uint8_t v)
-{ advance(ACCESS_US); fdc_bus_write(port, v); }
+{
+    advance(ACCESS_US);
+    if (wq_n < WQ) { wq[wq_n].port = port; wq[wq_n].v = v; wq_n++; }
+    /*  The watcher's interrupt sees the write the moment it happens, even
+     *  though the controller only gets it a pass later. */
+    if (port == FDC_DATA && ISR_REFRESH) fdc_isr_after_data_write();
+}
 
 /*  ---- Parados, as disassembled ------------------------------------- */
 static uint64_t spin_limit = 2000000;     /* us before we call it a hang */
@@ -164,7 +238,43 @@ static int pd_read(uint8_t *buf, unsigned max)
             if (!(cpc_in(FDC_MSR) & 0x10)) return (int)n;   /* CB clear */
             continue;
         }
-        if (t_us - t0 > spin_limit) { fail = "read: MSR never reached C0"; return -1; }
+        if (t_us - t0 > spin_limit) {
+            static char why[160];
+            snprintf(why, sizeof why,
+                     "read: MSR never reached C0 (took %u, msr now %02x, "
+                     "fifo level %u, published %02x)",
+                     n, msr, f_data.n, fdc_published_msr_for_test());
+            fail = why; return -1;
+        }
+    }
+}
+
+/*  AMSDOS's sector transfer, &C6E5-&C6EE, as disassembled:
+ *
+ *      C6E5  in a,(c) / jp p,&C6E5     wait for RQM
+ *      C6EA  and &20 / jr nz,&C6DF     EXM set: read a sector byte, loop
+ *      C6EE  ret                       EXM clear: the execution phase is over
+ *
+ *  Its FIRST poll comes about 15 us after the last command byte, and if that
+ *  poll sees RQM set with EXM clear it returns having read nothing -- and the
+ *  caller hands the whole sector to the result reader, which stores it in a
+ *  seven-byte buffer at &BE4C and runs through the stack into screen memory.
+ *  That is the crash with dots on the screen, and it is why this exists: the
+ *  result reader alone accepts a sector without complaint.  */
+static int am_read(uint8_t *buf, unsigned max)
+{
+    unsigned n = 0;
+    const uint64_t t0 = t_us;
+    advance(15);                        /* C6D5..C6DD between OUT and IN */
+    for (;;) {
+        const uint8_t msr = cpc_in(FDC_MSR);
+        if (msr & 0x80) {
+            if (!(msr & 0x20)) return (int)n;
+            if (n < max) buf[n] = cpc_in(FDC_DATA); else (void)cpc_in(FDC_DATA);
+            n++;
+            continue;
+        }
+        if (t_us - t0 > spin_limit) { fail = "sector loop: RQM never came"; return -1; }
     }
 }
 
@@ -177,10 +287,10 @@ static const cmd_t script[] = {
     { "RECALIBRATE", 2, {0x07,0x00},                               0 },
     { "SENSE INT",   1, {0x08},                                    2 },
     { "READ ID",     2, {0x4A,0x00},                               7 },
-    { "READ DATA",   9, {0x66,0,0,0,0xC1,0x02,0xC1,0x2A,0xFF},   519 },
-    { "READ DATA",   9, {0x66,0,0,0,0xC2,0x02,0xC2,0x2A,0xFF},   519 },
-    { "READ DATA",   9, {0x66,0,0,0,0xC3,0x02,0xC3,0x2A,0xFF},   519 },
-    { "READ DATA",   9, {0x66,0,0,0,0xC4,0x02,0xC4,0x2A,0xFF},   519 },
+    { "READ DATA",   9, {0x66,0,0,0,0xC1,0x02,0xC1,0x2A,0xFF},   512 },
+    { "READ DATA",   9, {0x66,0,0,0,0xC2,0x02,0xC2,0x2A,0xFF},   512 },
+    { "READ DATA",   9, {0x66,0,0,0,0xC3,0x02,0xC3,0x2A,0xFF},   512 },
+    { "READ DATA",   9, {0x66,0,0,0,0xC4,0x02,0xC4,0x2A,0xFF},   512 },
 };
 
 static int trace_mode(const char *path, dsk_t *disc);
@@ -227,7 +337,22 @@ int main(int argc, char **argv)
                    sent == 0 ? "the sender gave up: DIO was set" : fail);
             bad++; break;
         }
-        if (c->expect) {
+        if (c->expect == 512) {
+            /*  The sector through AMSDOS's own loop, then the result through
+             *  the result reader -- separately, as the ROM does it. Anything
+             *  but 512 then 7 is the crash. */
+            int res;
+            got = am_read(buf, sizeof buf);
+            if (got < 0) { printf("%-13s %-5s %-7s %s\n", c->name, "ok", "-", fail); bad++; break; }
+            res = pd_read(buf + 512, sizeof buf - 512);
+            if (res < 0) { printf("%-13s %-5s %-7s %s\n", c->name, "ok", "-", fail); bad++; break; }
+            if (got != 512 || res != 7) {
+                printf("%-13s %-5s %-7d *** the sector loop took %d bytes and the "
+                       "result reader %d -- AMSDOS overruns its 7-byte buffer\n",
+                       c->name, "ok", got, got, res);
+                bad++; break;
+            }
+        } else if (c->expect) {
             got = pd_read(buf, sizeof buf);
             if (got < 0) { printf("%-13s %-5s %-7s %s\n", c->name, "ok", "-", fail); bad++; break; }
         }
@@ -239,7 +364,7 @@ int main(int argc, char **argv)
          *  four-deep staging could plausibly get wrong. The sector is
          *  compared against dsk.c's own view of the image, which the trace
          *  replay in upd765_test independently agrees with. */
-        if (c->expect == 519) {
+        if (c->expect == 512) {
             dsk_track_t t; const dsk_sector_t *sec; const uint8_t *want;
             if (dsk_track(&d, 0, 0, &t) == DSK_OK
                 && (sec = dsk_find(&t, c->b[4])) != 0
@@ -258,7 +383,7 @@ int main(int argc, char **argv)
         if (c->expect && (unsigned)got != c->expect) {
             printf("*** WRONG: expected %u\n", c->expect); bad++;
         } else if (c->expect >= 7) {
-            const unsigned r = (unsigned)got - 7;
+            const unsigned r = c->expect == 512 ? 512u : (unsigned)got - 7;
             printf("%02x %02x %02x %02x %02x %02x %02x%s\n",
                    buf[r], buf[r+1], buf[r+2], buf[r+3], buf[r+4], buf[r+5], buf[r+6],
                    c->expect == 519 ? "   512 data bytes all correct" : "");
@@ -324,7 +449,10 @@ static int trace_mode(const char *path, dsk_t *disc)
                 msr_bad++; bad++;
             }
         }
-        if (k == 'W') { fdc_bus_write(FDC_DATA, (uint8_t)v); continue; }
+        /*  As on the card: the watcher's interrupt sees the write first, then
+         *  the controller is handed it. Applied back to back here because a
+         *  capture has no timing -- the latency is am_read's business. */
+        if (k == 'W') { fdc_isr_after_data_write(); fdc_bus_write(FDC_DATA, (uint8_t)v); continue; }
         if (k == 'R') {
             uint8_t got;
             cpc_bus_fdc_fill_data();

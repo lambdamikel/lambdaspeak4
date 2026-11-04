@@ -378,6 +378,8 @@ int main(void)
             if (c == 'a') audio_mix_probe();
             if (c == 'f') pf_arm(200000u);
             if (c == 'F') fdc_report();
+            if (c == 'Y') rom_trace_dump();
+            if (c == 'Z') rom_trace_arm();
 
             /*  Change which ROM number a slot answers to, without touching
              *  its image.  N<slot><number>, 255 for silent.
@@ -414,6 +416,7 @@ int main(void)
                          "interface out FIRST, or two cards drive the bus");
                 } else {
                     fdc_reads(!fdc_reads_on());
+                    if (fdc_reads_on()) rom_trace_init();
                     printf("fdc: answering reads %s\n",
                            fdc_reads_on() ? "ON -- the mirror and DK ports are "
                                             "on loan" : "off");
@@ -577,6 +580,10 @@ int main(void)
                     printf("  slot %u: ", i);
                     if (n == ROM_NUM_NONE) printf("no ROM number -- silent");
                     else                   printf("answers to ROM %u", n);
+                    if (rom_trace_borrows(i)) {
+                        puts("   SRAM lent to the execution trace (flash copy intact)");
+                        continue;
+                    }
                     /* A CPC ROM header: type, then the name-table address.
                        Type 1 is a background ROM, which is what an RSX is. */
                     printf("   header %02x %02x %02x %02x  name table %04x",

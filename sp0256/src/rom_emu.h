@@ -79,6 +79,17 @@ uint8_t ld_rom_number(unsigned s);
    writes here; the answer is which slot should now be answering, or -1. */
 void ld_rom_select(uint8_t rom_number);
 int  ld_rom_active_slot(void);
+/* Selects of the ROM that was already being served -- a no-op now. */
+unsigned ld_rom_reselects(void);
+
+/* The execution trace, firmware only -- see rom_hw.c. */
+void rom_trace_event(uint8_t kind, uint16_t addr, uint8_t data);
+void rom_trace_trigger(void);
+void rom_trace_init(void);
+int  rom_trace_borrows(unsigned s);
+void rom_trace_release_slot(unsigned s);
+void rom_trace_arm(void);
+void rom_trace_dump(void);
 /* Diagnostics: how many ROM selects have been seen, how many matched one of
    our slots, and the last few numbers asked for. */
 void ld_rom_select_stats(unsigned *calls, unsigned *hits,
