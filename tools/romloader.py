@@ -431,7 +431,12 @@ DISC_BUILTINS = [
     ('Jump Jet, DK',                   '../LambdaSpeak3/cpc/dktronics/speechgames/jumpjet.dsk'),
     ('3D Stunt Rider, SSA-1',          '../LambdaSpeak3/cpc/ssa1/speechgames/3D_STUNT.DSK'),
     ('Tubaruba, SSA-1',                '../LambdaSpeak3/cpc/ssa1/speechgames/Tubaruba (UK) (1986) [Original].dsk'),
-    ('CP/M 2.2 system disc (|CPM)',    '~/Downloads/DSK/CPM4.DSK'),
+    #  CP/M 2.2's BIOS is in the disc ROM: |CPM needs AMSDOS or Parados at 7.
+    #  ~/Downloads/DSK/CPM4.DSK is NOT here: its track 1 lacks sector &41, so
+    #  it boots and then fails reading the rest of the system -- these two are
+    #  decoded from the Gotek's HFE images, every sector checked.
+    ('CP/M 2.2 system disc (|CPM)',    '~/Downloads/cpc-games-2026-11-04/CPM22_system.dsk'),
+    ('CP/M 2.2 + Dr. LOGO, WordStar',  '~/Downloads/cpc-games-2026-11-04/CPM22_DrLOGO_WordStar.dsk'),
     ('CP/M Plus system disc 1 (6128)', '~/Downloads/DSK/CPM1.DSK'),
     ('CP/M Plus system disc 2 (6128)', '~/Downloads/DSK/CPM2.DSK'),
 ]
