@@ -437,6 +437,7 @@ DISC_BUILTINS = [
     #  decoded from the Gotek's HFE images, every sector checked.
     ('CP/M 2.2 system disc (|CPM)',    '~/Downloads/cpc-games-2026-11-04/CPM22_system.dsk'),
     ('CP/M 2.2 + Dr. LOGO, WordStar',  '~/Downloads/cpc-games-2026-11-04/CPM22_DrLOGO_WordStar.dsk'),
+    ('Zork I, on CP/M 2.2 (|CPM)',     '~/Downloads/cpc-games-2026-11-04/Zork_I_CPM.dsk'),
     ('CP/M Plus system disc 1 (6128)', '~/Downloads/DSK/CPM1.DSK'),
     ('CP/M Plus system disc 2 (6128)', '~/Downloads/DSK/CPM2.DSK'),
 ]

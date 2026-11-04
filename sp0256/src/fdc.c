@@ -124,6 +124,7 @@ static uint8_t   reads_on;              /* answering &FB7E/&FB7F right now */
  *  Writes never needed the loan: they reach the controller through the
  *  queue whoever holds the responders. */
 static uint8_t   go;
+static void      answer(int on);
 static volatile uint8_t claim_req, release_req;
 static uint32_t  n_claims, n_releases;
 
@@ -428,6 +429,14 @@ void fdc_bus_reset(void)
      *  right; the question was wrong.  */
     upd765_reset(&the_fdc, img_live ? &the_disc : NULL, img_live ? 1 : 0);
     staged_phase = -1;
+    /*  **And whatever was staged for the old command goes with it.** A CPC
+     *  that crashed half way through a result left four of its bytes in the
+     *  data responder's FIFO, and the status still said D0 -- "result
+     *  waiting" -- over a controller that had been reset to idle. The next
+     *  disc ROM to boot read four stale bytes as an answer to nothing.
+     *  Lending again clears both FIFOs and republishes from the controller
+     *  as it now is. Measured 2026-11-04, after CP/M crashed mid-result. */
+    if (reads_on) { answer(0); answer(1); }
 }
 
 void fdc_bus_read_seen(uint16_t addr)

@@ -392,6 +392,32 @@ int main(int argc, char **argv)
         } else puts("");
     }
 
+    /*  A CPC that dies half way through a result, then resets. CP/M did it
+     *  on 2026-11-04: four of the result's bytes stayed in the data FIFO and
+     *  the status stayed D0 -- "result waiting" -- over a controller the
+     *  peripheral reset had made idle, and the next disc ROM to boot read
+     *  them. After &F8FF the card must say 80 and hold nothing. */
+    if (!bad) {
+        static const uint8_t rd[9] = { 0x66, 0, 0, 0, 0xC1, 2, 0xC1, 0x2A, 0xFF };
+        uint8_t tmp[600];
+        int k, n = 0;
+        const uint64_t t0 = t_us;
+        for (k = 0; k < 9; k++) if (pd_send(rd[k]) != 1) break;
+        if (am_read(tmp, sizeof tmp) == 512)
+            while (n < 3 && t_us - t0 < spin_limit)
+                if (cpc_in(FDC_MSR) >= 0xC0) { (void)cpc_in(FDC_DATA); n++; }
+        advance(PASS_US * 4);               /* the loop restages the rest */
+        fdc_bus_reset();                    /* &F8FF, as cpc_bus_poll() hands it over */
+        advance(PASS_US * 4);
+        {   const uint8_t  m   = fdc_published_msr_for_test();
+            const unsigned lvl = cpc_bus_fdc_data_level();
+            printf("reset mid-result: read 3 of 7, then &F8FF -> status %02x, "
+                   "%u bytes still staged%s\n", m, lvl,
+                   (m == 0x80 && !lvl) ? "" : "   *** STALE");
+            if (m != 0x80 || lvl) bad++;
+        }
+    }
+
     {   uint32_t mr, ms, dr, ds;
         cpc_bus_fdc_counts(&mr, &ms, &dr, &ds);
         printf("\nstatus reads %u (starved %u, %.1f%%)   data reads %u (starved %u)\n",
