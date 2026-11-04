@@ -149,6 +149,7 @@ CLKCOL          equ 7
     jp r_savefd
     jp r_flashdisc
     jp r_flashdiscs
+    jp r_erasefd
 
     jp r_reset
     jp r_led
@@ -237,6 +238,7 @@ names:
     db "SAVEFLASHDIS","C"+#80
     db "FLASHDIS","C"+#80
     db "FLASHDISC","S"+#80
+    db "ERASEFLASHDIS","C"+#80
 
     db "RESE","T"+#80
     db "LE","D"+#80
@@ -2714,6 +2716,7 @@ msg_romnum:
 ;; |SAVEFLASHDISC,n  the drive's disc into slot n (1-54)
 ;; |FLASHDISC        the drive's disc back into the slot it came from
 ;; |FLASHDISCS       what the slots hold, and which one is in the drive
+;; |ERASEFLASHDISC,n delete flash disc n, and free every slot it used
 ;;
 ;; The card keeps up to 54 disc images in its own flash, and the drive is a
 ;; working copy of one of them in PSRAM: fast, written in place by SAVE, and
@@ -2722,7 +2725,8 @@ msg_romnum:
 ;; ejecting a real disc keeps what was written to it.
 ;;
 ;;   &F2 sub n   ask; answered as a getter, 0 accepted, else the reason
-;;               1 load  2 save  3 slot info  5 label length  6 next char
+;;               1 load  2 save  3 slot info  4 erase  5 label length
+;;               6 next char
 ;;               7 the drive's slot  8 has it changed
 ;;   &F3         how the job is going: 0 done, 1 working, else the reason
 ;;
@@ -2903,6 +2907,47 @@ msg_fd_wb:      db "The disc in the drive has changed, so it",13,10
                 db "is empty until the new disc is in;",13,10
                 db "|FLASHDISCS says when.",13,10,0
 msg_fd_indrive: db " is in the drive.",13,10,0
+
+;; |ERASEFLASHDISC,n -- delete flash disc n. A disc using several slots goes
+;; as a whole: the card erases the slot's header, and the slots after it were
+;; only ever "part of" it. It does not ask, like |SAVEFLASHDISC and |PCMERASE,
+;; but it says what it is erasing, label and all, so a wrong number shows.
+;;
+;; Started, not waited for, for the same reason as a save: it is a flash
+;; erase, so the card makes it once the CPC is back in BASIC. The drive is not
+;; touched. If it holds this very disc, the disc stays in it and simply has no
+;; slot any more -- |SAVEFLASHDISC,n gives it a new one.
+r_erasefd:
+    ld c,1 : call needc
+    ld d,(ix+0)
+    ld e,4 : call fd_ask        ; refused at once: empty, inside another disc
+    or a
+    jp nz,fd_err
+    ld hl,msg_fd_erasing
+    call puts
+    push de
+    ld a,d : call putdec
+    ld a,':' : call TXT_OUTPUT
+    ld a,' ' : call TXT_OUTPUT
+    pop de
+    ld e,5 : call fd_ask        ; the label, while it is still there
+    ld b,a
+    or a
+    jr z,fde_bg
+fde_ch:
+    push bc
+    ld e,6 : ld d,0 : call fd_ask
+    call TXT_OUTPUT
+    pop bc
+    djnz fde_ch
+fde_bg:
+    call crlf
+    ld hl,msg_fd_ebg
+    jp puts
+
+msg_fd_erasing: db "Erasing flash disc ",0
+msg_fd_ebg:     db "in the background; |FLASHDISCS says",13,10
+                db "when it is done.",13,10,0
 
 ;; |FLASHDISCS -- the list. One getter per slot to ask what is there, then the
 ;; label a character at a time; about a second for a full library.
@@ -3404,6 +3449,7 @@ helptext:
     db "         from) |ROMNUM,slot,number",13,10
     db "disc     |LOADFLASHDISC,n |SAVEFLASHDISC,n (1-54)",13,10
     db "         |FLASHDISC saves it back  |FLASHDISCS lists them",13,10
+    db "         |ERASEFLASHDISC,n deletes one, and frees its slots",13,10
     db "clock+   |BIGCLOCK   info |LSINFO",13,10
     db "other    |RESET (to power-up mode) |LED,n |ECHO",13,10
     db "         |BUSLED,n turns the bus activity LEDs off (0) and on",13,10

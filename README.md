@@ -40,8 +40,8 @@ The card is a uPD765 floppy controller and a drive: AMSDOS or Parados runs
 from one of its ROM slots as ROM 7, and `CAT`, `LOAD`, `RUN` and `SAVE` all
 work against a disc image in its PSRAM. It keeps **54 discs in its own flash**
 and swaps them in and out of the drive (`|LOADFLASHDISC,n`,
-`|SAVEFLASHDISC,n`, `|FLASHDISC`, `|FLASHDISCS`, or the loader's *Flash discs*
-tab); a power cut reloads the disc the drive held. D4 and D5 are the drive's
+`|SAVEFLASHDISC,n`, `|FLASHDISC`, `|FLASHDISCS`, `|ERASEFLASHDISC,n`, or the
+loader's *Flash discs* tab); a power cut reloads the disc the drive held. D4 and D5 are the drive's
 READ and WRITE lights, and the bytes go past on the LED bar.
 [`docs/disc-emulation.md`](docs/disc-emulation.md) has how to use it and how it
 was got working. The CPC 664 and 6128 have a controller built in, so they will
@@ -130,7 +130,7 @@ baud, incoming notes play LambdaDrum samples directly, with the CPC not
 involved. [`docs/serial-and-midi.md`](docs/serial-and-midi.md).
 
 **Stage 9: the card's own expansion ROM, and flash that waits its turn.**
-72 RSX commands in `rom/lsairom.asm`, including two polyphonic keyboards —
+73 RSX commands in `rom/lsairom.asm`, including two polyphonic keyboards —
 `|PIANO` playing PCM samples out of the card and `|MIDIPIANO` playing a
 synthesiser out of the MIDI port — `|MIDINOTE`, `|MIDIPROG`, `|MIDICC` and
 `|MIDIPANIC` so a BASIC program can play MIDI without a single `OUT`, a clock

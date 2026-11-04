@@ -4,7 +4,7 @@ The card's own CPC expansion ROM. `rasm lsairom.asm` writes `../roms/LSAI.ROM`,
 which is where `tools/romloader.py` already looks — its `lsai` pulldown entry
 lights up as soon as the file exists.
 
-72 RSX commands for everything this card does, and nothing it does not. The
+73 RSX commands for everything this card does, and nothing it does not. The
 list came out of an evening spent watching TFM's `LS3.ROM` drive this card:
 most of it works, but of its 79 commands eleven send bytes we have no case for
 and four send bytes we implement as something else. `&E9` is `|CONFON` there
@@ -217,6 +217,7 @@ that creeps back one helpful clarification at a time.
     |FLASHDISC          the drive's disc back into the slot it came from
     |FLASHDISCS         what the slots hold, which one is in the drive, and
                         how far a save has got
+    |ERASEFLASHDISC,n   delete flash disc n, and free every slot it used
 
 The card keeps up to 54 disc images in flash, and the drive is a working copy
 of one of them in PSRAM; `firmware/flashdisc.c` has the design. The commands
@@ -226,11 +227,17 @@ are `&F2 sub n`, answered as a getter, and `&F3`, the job's status -- not
 **A save is started, not waited for.** The card must not erase flash while the
 CPC is running code out of one of its ROMs: 48 erases with this ROM's own wait
 loop running garbled the screen and froze the machine, where the same 48 with
-the CPC at BASIC's prompt did nothing. So `|SAVEFLASHDISC` and `|FLASHDISC`
-hand over and return to BASIC, the card does the work there, and
+the CPC at BASIC's prompt did nothing. So `|SAVEFLASHDISC`, `|FLASHDISC` and
+`|ERASEFLASHDISC` hand over and return to BASIC, the card does the work there, and
 `|FLASHDISCS` says how far it has got -- running it pauses the save, harmlessly.
 A plain `|LOADFLASHDISC` does wait, because a load writes no flash; one that
 must first write a changed disc back says so and returns.
+
+**`|ERASEFLASHDISC` does not ask** -- nor do `|SAVEFLASHDISC` and `|PCMERASE`
+-- but it prints the slot and its label before the card erases anything, so
+a wrong number shows. It erases the slot's header, which frees a disc that
+spans several slots all at once. If that disc is in the drive it stays
+there, with no slot any more: `|SAVEFLASHDISC,n` gives it a new one.
 
 **Getters near flash writes need care, and these take it.** Each request first
 reads away anything an earlier, abandoned reply left queued; a value that is
