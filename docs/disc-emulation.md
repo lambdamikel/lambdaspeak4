@@ -66,6 +66,18 @@ disc is the case that asked for it: its track 20 is sixteen sectors flagged
 `ST1 = ST2 = &20`. **On the 464 the same day it loads and plays** from flash
 disc 2 -- 127 commands, 73,057 data bytes served, none starved.
 
+**CP/M 2.2 boots from the card** (2026-11-04), with Parados at ROM 7:
+Infocom's CP/M release of Zork I -- Amstrad's own CP/M 2.2 system tracks --
+starts from `|CPM` and plays. CP/M 2.2's BIOS lives in the disc ROM, so
+`|CPM` needs AMSDOS or Parados at 7, and Parados serves it. Two discs that
+looked like counter-examples were the discs: `CPM4.DSK` from a 2016
+collection has no sector &41 on track 1 (the card answered the BIOS's read
+of it with No Data, as a real 765 would), and a CP/M 2.2 disc from the Gotek
+stick carries third-party extras -- `RAMDISK.COM`, `CPM62.COM` -- and
+crashed mid-result. That crash exposed one card bug: the peripheral reset
+after it left four result bytes staged and the status at D0 over an idle
+controller. `fdc_bus_reset()` now clears them, and fdcsim checks it.
+
 **GO lends the speech path's ports only while the CPC uses the drive**
 (2026-11-04). Answering &FB7E/&FB7F takes two of the speech path's three read
 responders, &FAEE and &FBFE, because `pio0` has no fifth state machine. Until
