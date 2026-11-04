@@ -1052,12 +1052,16 @@ controller goes idle the sum is updated and the cache cleaned.
   SAVE all work, served from the card as ROM 7, and a flash disc save waits
   for its motor-off timer before erasing.
 
-* **FORMAT TRACK is implemented but NOT measured**, and it is the only part
-  of this that is a guess. Worth saying why it stayed one. (Until 2026-11-04
-  it could not even be reached: `param_count()` had no entry for `&0D`, so
-  every format was answered Invalid Command and the code below never ran.
-  `sp0256/host/sector_test` now formats a track and reads the new ids and
-  the filler back.)
+* **FORMAT TRACK works on the CPC** (2026-11-04): CP/M 2.2's own `FORMAT`,
+  from the DDI-1 system disc under AMSDOS 0.5, formatted flash disc 6 --
+  which had been a data-format disc -- as a system disc. Read back with `LR`:
+  every track carries ids &41-&49, tracks 2-39 are all &E5, and tracks 0-1
+  are byte for byte the system disc's, FORMAT having copied CP/M across. The
+  result bytes below are still the part's specification, not a capture; CP/M
+  was satisfied with them. (Until that morning it could not be reached at
+  all: `param_count()` had no entry for `&0D`, so every format was answered
+  Invalid Command. `sp0256/host/sector_test` formats a track on the host.)
+  What follows is why it went so long untested.
 
   Neither disc ROM ever issues it — zero occurrences across all three traces
   — so it needs a formatter program. Driving the controller directly does not
