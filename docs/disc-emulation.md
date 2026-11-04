@@ -12,6 +12,41 @@ way by patching the firmware, so building it again adds nothing. What neither
 route gives you is **software that drives the controller directly** instead of
 going through AMSDOS, and that is the whole point of emulating one.
 
+## Using it
+
+**It works** (2026-11-03), on a CPC 464 with no disc interface fitted: the
+card is the controller and the drive. `CAT`, `LOAD`, `RUN` and `SAVE` work
+under AMSDOS 0.5 and under Parados, each served from one of the card's ROM
+slots as ROM 7.
+
+1. **A disc ROM as ROM 7.** Put AMSDOS or Parados in a ROM slot with the
+   loader's *ROM slots* tab, and give it number 7. Only one slot may answer
+   to 7; the console's `N<slot><number>` swaps them without re-uploading.
+2. **Discs into flash.** The loader's *Flash discs* tab, or
+   `tools/dskloader.py game.dsk --slot 3`. 54 slots of 256 KB: a standard 178K
+   disc is one slot, and bigger images run on into the next.
+3. **A disc into the drive.** `|LOADFLASHDISC,3` on the CPC, the tab's drive
+   line, or `tools/dskloader.py --load 3`. `|FLASHDISCS` lists the slots.
+4. **Keep what the CPC writes.** `SAVE` writes to the drive's working copy in
+   PSRAM, which survives a reflash or a card reset but **not a power cut**.
+   `|FLASHDISC` writes it back to its slot -- only the sectors that changed --
+   and loading another disc does that by itself first. After a power cut the
+   card reloads the slot the drive held.
+
+The drive's lights are D4 READ and D5 WRITE, and the bytes go past on the LED
+bar. Writing flash waits while the CPC is running code out of one of the
+card's ROMs (that would corrupt what it fetches), so a save started from the
+CPC runs once it is back in BASIC; `|FLASHDISCS` shows how far it has got.
+
+**`GO`** -- whether the card answers the controller's reads -- is remembered
+in flash and on by default. **The CPC 664 and 6128 have a controller built in**
+and must not run with it on: they need a firmware build that compiles it out,
+which is planned and not made yet.
+
+The rest of this document is how it was got working, in the order it
+happened: the decode, the controller, the bus, the fault that held it up, and
+the flash library.
+
 ## What is already in place
 
 | | |

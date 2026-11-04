@@ -4,7 +4,8 @@
 #     tools/romloader.sh            the card, wherever it is
 #     tools/romloader.sh /dev/ttyACM1
 #
-# Four slots, one pulldown each; changing one changes the slot. The images in
+# Two tabs: the ROM slots, and the 54 flash disc slots. One pulldown per slot;
+# changing one changes the slot. The images in
 # the sibling repos are offered by name, so putting the vector head back is
 # two clicks. README.md has the rest.
 #

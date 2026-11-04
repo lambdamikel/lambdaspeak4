@@ -35,11 +35,24 @@ than it was true.
 **Stage 4: DECtalk — building and linking.** [`firmware/`](firmware/) is the
 combined target: SP0256, the CPC bus, Amdrum and DECtalk in one image.
 
+**Disc emulation — working, on a CPC 464 with no disc interface fitted.**
+The card is a uPD765 floppy controller and a drive: AMSDOS or Parados runs
+from one of its ROM slots as ROM 7, and `CAT`, `LOAD`, `RUN` and `SAVE` all
+work against a disc image in its PSRAM. It keeps **54 discs in its own flash**
+and swaps them in and out of the drive (`|LOADFLASHDISC,n`,
+`|SAVEFLASHDISC,n`, `|FLASHDISC`, `|FLASHDISCS`, or the loader's *Flash discs*
+tab); a power cut reloads the disc the drive held. D4 and D5 are the drive's
+READ and WRITE lights, and the bytes go past on the LED bar.
+[`docs/disc-emulation.md`](docs/disc-emulation.md) has how to use it and how it
+was got working. The CPC 664 and 6128 have a controller built in, so they will
+need a firmware build with this switched off -- not made yet.
+
 | | |
 |---|---|
 | Flash | 873 KB of the module's 16 MB, 388 KB of it DECtalk's dictionary |
 | RAM | 367 KB of 520 KB, 128 KB of it the eight ROM slot mirrors |
-| PSRAM | 8 MB, fitted and unused — the disc emulation's future home |
+| PSRAM | 8 MB: the drive's disc (1 MB) and a staging area for uploads into flash (1 MB) |
+| Flash for discs | 54 slots of 256 KB from 2.24 MB, below the ROM slots and the drum store |
 
 [`sp0256/`](sp0256/) remains the standalone harness, and still builds on its
 own for a plain Pico 2.
@@ -117,7 +130,7 @@ baud, incoming notes play LambdaDrum samples directly, with the CPC not
 involved. [`docs/serial-and-midi.md`](docs/serial-and-midi.md).
 
 **Stage 9: the card's own expansion ROM, and flash that waits its turn.**
-68 RSX commands in `rom/lsairom.asm`, including two polyphonic keyboards —
+72 RSX commands in `rom/lsairom.asm`, including two polyphonic keyboards —
 `|PIANO` playing PCM samples out of the card and `|MIDIPIANO` playing a
 synthesiser out of the MIDI port — `|MIDINOTE`, `|MIDIPROG`, `|MIDICC` and
 `|MIDIPANIC` so a BASIC program can play MIDI without a single `OUT`, a clock
@@ -364,6 +377,14 @@ on a loop that is also servicing the CPC bus.
 | `n` | expansion-ROM slots: numbers, headers, name tables, which is active, and the main loop's microseconds per pass |
 | `T` | read the DS3231 — the same path the `&DD`–`&D1` commands use |
 | `ROM` | upload a 16 KB ROM image — `tools/romloader.py` drives this |
+| `N` | `N<slot><number>`: give a ROM slot a number (255 silences it) without re-uploading it |
+| `F` | the disc controller: whether it answers reads, counters, the last command and result, the status it published |
+| `GO` | answer the controller's reads (on/off). Remembered in flash, on by default -- see the 664/6128 note above |
+| `DSK` | `DSK<4-byte length><bytes>`: a `.dsk` straight into the drive (PSRAM) — `tools/dskloader.py` drives this |
+| `LL` | the flash disc library: which disc is in the drive, the job running, what the card is waiting on before it may erase, and every used slot |
+| `LG`/`LW`/`LX` | `LG<n>` puts flash disc n in the drive, `LW<n>` saves the drive into slot n (`0`: back where it came from), `LX<n>` erases slot n |
+| `LS` | `LS<slot><length><label length><label><bytes>`: a `.dsk` straight into a flash slot — `tools/dskloader.py --slot` and the loader's disc tab drive this |
+| `Y` / `Z` | dump / re-arm the execution trace: the last 8192 addresses the CPC fetched from our ROMs, with ROM selects, ROM enables, controller writes and interrupt acknowledges interleaved. How the disc bug was found |
 | `M` | probe the PSRAM: GP47 into its QMI CS1 function, read-ID, and report the size. Needs the CPC off, since it leaves the bus for the duration |
 | `BL` | reboot into BOOTSEL — `tools/flash.sh` prefers the 1200-baud touch, which works whatever is already flashed |
 
@@ -382,12 +403,14 @@ which is what a tool should wait for. `tools/romloader.py` does: it polls
 `'a'` and refuses the upload, rather than chopping the speech, if the card is
 still busy.
 
-### The ROM loader
+### The ROM and disc loader
 
 ```
 tools/romloader.sh [port]        # checks tkinter and pyserial first, then starts it
 python3 tools/romloader.py [port]
 ```
+
+Two tabs, one card: **ROM slots**, below, and **Flash discs**, after it.
 
 Eight slots, one pulldown each. Changing a pulldown changes the slot, there and
 then — there is no image to pick first, no slot to pick afterwards, and no
@@ -409,6 +432,47 @@ change. `roms/README.md` has the paths.
 Each pulldown comes up showing what is actually in its slot. A programmatic
 set does not fire the load, so reading the card back never uploads anything by
 itself.
+
+#### Flash discs
+
+The second tab does for the 54 flash disc slots what the first does for ROMs:
+one pulldown per slot, and changing it changes the slot, there and then.
+
+```
+The drive
+  In the drive: flash disc 8 — my games
+  Put in the drive: [8: my games          v]  [Save it back to its slot]  [A .dsk into the drive only…]
+
+Flash discs — 54 slots of 256 KB
+  Disc 1    [lambdaspeak-ai.dsk   v]  191 KB
+  Disc 2    [demo disc (fixture)  v]  191 KB — changed since it was a file here, or never was one
+  Disc 3    [empty                v]  free
+  Disc 8 ◀  [my games             v]  191 KB   ← in the drive
+```
+
+A slot's pulldown offers `empty` (erase it), `the drive's disc` (save what the
+CPC has been writing to), every `.dsk` found in `disk/`, `emu/traces/` and
+`~/Downloads`, and `file…` for any other -- there are a lot of images, so they
+are a pulldown rather than buttons. Anything that would destroy a disc asks
+first, because a flash disc can hold the only copy of what the CPC saved.
+
+A slot is named by **measurement**: its header holds the image's length and
+byte sum, and a slot that matches a file on disk is shown as that file. One
+that matches nothing shows the label it was stored with. Files picked with
+`file…` are remembered, by path only, in `disk/known.json` (ignored by git).
+
+The drive line puts another disc in -- writing the old one back first if the
+CPC changed it, as `|LOADFLASHDISC` does -- and saves the drive back to its
+slot. The CPC can stay on throughout: the card writes flash only while the CPC
+is not running code out of one of its ROMs, so a store may simply wait.
+
+The same from the command line, which the tab uses underneath:
+
+```
+tools/dskloader.py game.dsk --slot 3      tools/dskloader.py --list
+tools/dskloader.py --load 3               tools/dskloader.py --save 0
+tools/dskloader.py --erase 3              tools/dskloader.py game.dsk   (the drive only)
+```
 
 #### Recognising what is in a slot
 

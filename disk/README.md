@@ -10,6 +10,12 @@ which writes both `lambdaspeak-ai.dsk` (for MAME) and `lambdaspeak-ai.hfe`
 (for a hardware floppy emulator). Both are committed, so the disc can be run
 without a toolchain. BASIC goes on as plain ASCII, which `RUN"` handles.
 
+**On the card itself** the disc needs no drive at all: the card emulates the
+controller and keeps discs in its own flash. Put this one in a flash slot with
+`tools/dskloader.py disk/lambdaspeak-ai.dsk --slot 1`, or pick it in the
+*Flash discs* tab of `tools/romloader.py`, then `|LOADFLASHDISC,1` on the CPC.
+`docs/disc-emulation.md` has the rest.
+
 Programs that are **typed in** rather than written to the disc live in
 [`typein/`](typein/) and are deliberately outside the `src/*.BAS` glob --
 `FDCTEST.BAS` tests the disc controller when `CAT` does not work, so a copy on

@@ -9,7 +9,8 @@
 
 The drive is a working copy in PSRAM: it survives a reflash but not a power
 cut. The 54 flash slots survive everything, and a slot is put in the drive
-with |LOADFLASHDISC,n on the CPC or --load n here. See firmware/flashdisc.c.
+with |LOADFLASHDISC,n on the CPC, --load n here, or the "Flash discs" tab of
+tools/romloader.py, which uses this file. See firmware/flashdisc.c.
 
 Console protocol: DSK + 4-byte LE length + bytes for the drive; LS + slot +
 length + label length + label + bytes for a slot; LL, LG, LW, LX for the rest.
@@ -21,41 +22,87 @@ a sector at a time, while the card keeps serving the CPC.
 CPC bus and refills the audio ring, one getchar per pass. The USB CDC buffer is
 64 bytes and a loop that stalls drops whatever arrives meanwhile, so this sends
 in modest chunks with a gap, exactly as romloader.py learned to.
+
+**The CPC may be on.** A slot store or a save erases flash, and the card does
+that only while the CPC is NOT running code out of one of its ROMs -- an erase
+garbles what the CPC fetches from the card. If it is, the job simply waits,
+and the listing's gate line says why.
 """
 import argparse, os, re, struct, sys, time
 
 try:
     import serial
 except ImportError:
-    sys.exit("needs pyserial: pip install pyserial")
+    serial = None
 
 CHUNK = 256
 GAP   = 0.012          # romloader.py's figure, for the same reason
+SLOTS = 54
+SLOT_BYTES = 256 * 1024
+HDR_BYTES  = 4096
+
+#  What the card's status codes mean -- firmware/flashdisc.h's FD_*.
+REASONS = {
+    0: 'done', 1: 'busy', 2: 'that slot is empty', 3: 'no such slot',
+    4: 'the drive is empty', 5: 'the disc in the drive did not come from a slot',
+    6: 'that slot is damaged', 7: 'no room there', 8: 'no flash disc library',
+    9: 'too big for the drive', 10: 'ok -- writing the old disc back first',
+}
+
+
+def sum32(data):
+    """The card's checksum: a plain byte sum, as the slot header stores it."""
+    return sum(data) & 0xFFFFFFFF
+
+
+def span_of(length):
+    """How many slots an image of this length occupies."""
+    return (length + HDR_BYTES + SLOT_BYTES - 1) // SLOT_BYTES
+
+
+def check_image(img):
+    """(True, 'MV - CPC') for a .dsk the card can mount, else (False, why).
+
+    Checked here rather than letting the card refuse it after a 200 KB upload:
+    a CPCEMU image starts "MV - CPC", an extended one "EXTENDED"."""
+    if len(img) < 0x100:
+        return False, 'too small to be a .dsk'
+    head = img[:8]
+    if head not in (b'MV - CPC', b'EXTENDED'):
+        return False, 'does not start with MV - CPC or EXTENDED -- not a .dsk'
+    if len(img) > 1024 * 1024:
+        return False, 'bigger than the 1 MB the drive can mount'
+    return True, head.decode('latin1')
 
 
 def read_image(path):
     img = open(path, 'rb').read()
-    if len(img) < 0x100:
-        sys.exit("%s is too small to be a .dsk" % path)
-    #  Check the container here rather than let the card refuse it after a
-    #  200 KB upload: a CPCEMU image starts "MV - CPC", an extended one
-    #  "EXTENDED".
-    head = img[:8]
-    if head not in (b'MV - CPC', b'EXTENDED'):
-        sys.exit("%s does not start with MV - CPC or EXTENDED -- not a .dsk"
-                 % path)
-    return img, head.decode('latin1')
+    ok, why = check_image(img)
+    if not ok:
+        sys.exit("%s %s" % (path, why))
+    return img, why
 
 
-def stream(p, img):
+def open_card(port):
+    if serial is None:
+        sys.exit("needs pyserial: pip install pyserial")
+    #  write_timeout: if the card ever stops reading, say so rather than hang.
+    p = serial.Serial(port, 115200, timeout=0.3, write_timeout=5)
+    time.sleep(0.3)
+    p.reset_input_buffer()
+    return p
+
+
+def stream(p, img, progress=None):
+    """Send the bytes, paced. progress(fraction) after every chunk."""
     sent = 0
     while sent < len(img):
         p.write(img[sent:sent + CHUNK])
         p.flush()
         sent += CHUNK
         time.sleep(GAP)
-        if (sent // CHUNK) % 64 == 0:
-            print("  %d/%d" % (min(sent, len(img)), len(img)))
+        if progress:
+            progress(min(sent, len(img)) / len(img))
 
 
 def collect(p, secs, until=None):
@@ -68,42 +115,94 @@ def collect(p, secs, until=None):
 
 
 def listing(p):
-    """The card's own listing, parsed: (summary line, [(slot, span, len, label)])."""
+    """The card's LL, parsed into a dict:
+
+        summary   the first line, as printed
+        gate      what the card is waiting on before it may erase, as printed
+        slots     [{'slot', 'span', 'len', 'sum', 'saves', 'label'}], used only
+        drive     the slot in the drive, 0 if none
+        changed   it has been written since it was loaded or saved
+        empty     the drive holds no disc at all
+        job       'idle', 'saving', 'loading' or 'erasing'
+        job_slot, job_done, job_total   for a save, how far it has got
+        status    the last job's result, a key of REASONS
+    """
     p.reset_input_buffer()
     p.write(b'LL'); p.flush()
     txt = collect(p, 4.0, b'fd end')
-    head, slots = '', []
-    gate = ''
+    r = {'summary': '', 'gate': '', 'slots': [], 'drive': 0, 'changed': False,
+         'empty': True, 'job': '?', 'job_slot': 0, 'job_done': 0,
+         'job_total': 0, 'status': -1}
     for line in txt.splitlines():
         if line.startswith('fd: ') and 'slots of' in line:
-            head = line[4:]
+            head = r['summary'] = line[4:]
+            m = re.search(r'drive: ([^;]+);', head)
+            d = m.group(1) if m else ''
+            r['empty'] = d.startswith('empty')
+            m = re.match(r'flash disc (\d+)', d)
+            r['drive'] = int(m.group(1)) if m else 0
+            r['changed'] = 'changed' in d
+            m = re.search(r'job (\w+)(?: (\d+) \((\d+)/(\d+)\))?', head)
+            if m:
+                r['job'] = m.group(1)
+                if m.group(2):
+                    r['job_slot'], r['job_done'], r['job_total'] = (
+                        int(m.group(2)), int(m.group(3)), int(m.group(4)))
+            m = re.search(r'status (\d+)', head)
+            if m:
+                r['status'] = int(m.group(1))
         elif line.startswith('fd: gate:'):
-            gate = line[4:]
+            r['gate'] = line[4:]
         m = re.match(r'fd (\d+) (\d+) (\d+) ([0-9a-f]{8}) (\d+) ?(.*)$', line)
         if m:
-            slots.append((int(m.group(1)), int(m.group(2)), int(m.group(3)),
-                          m.group(6)))
-    listing.gate = gate
-    return head, slots
+            r['slots'].append({'slot': int(m.group(1)), 'span': int(m.group(2)),
+                               'len': int(m.group(3)), 'sum': int(m.group(4), 16),
+                               'saves': int(m.group(5)), 'label': m.group(6)})
+    return r
 
 
-def wait_job(p, what):
-    """Poll LL until the card's job is idle; print the progress as it goes."""
-    last = None
-    for _ in range(600):
-        head, _ = listing(p)
-        m = re.search(r'job (\w+)( \d+ \((\d+)/(\d+)\))?', head)
-        st = re.search(r'status (\d+)', head)
-        if m and m.group(1) == 'idle':
-            code = int(st.group(1)) if st else -1
-            print("%s: %s" % (what, 'done' if code == 0 else 'FAILED, status %d' % code))
-            return code == 0
-        if m and m.group(3) and m.group(3) != last:
-            last = m.group(3)
-            print("  %s %s/%s sectors compared" % (what, m.group(3), m.group(4)))
+def command(p, cmd, n):
+    """LG/LW/LX n: the card's one-line reply, e.g. 'fd: G 3 -> ok'."""
+    p.reset_input_buffer()
+    p.write(cmd + bytes([n & 0xFF])); p.flush()
+    return collect(p, 1.5, b'\n').strip()
+
+
+def wait_job(p, progress=None, limit=300.0):
+    """Poll until the card's job is idle; return its status (0 is success).
+    progress(listing) is called with every poll, so a caller can show how far
+    a save has got -- or the gate line, if it is not getting anywhere."""
+    t0 = time.time()
+    while time.time() - t0 < limit:
+        r = listing(p)
+        if progress:
+            progress(r)
+        if r['job'] == 'idle':
+            return r['status']
         time.sleep(0.5)
-    print("%s: still running after five minutes" % what)
-    return False
+    return -1
+
+
+def upload_slot(p, slot, img, label, progress=None):
+    """Store img in a flash slot. Returns the card's reply; on '-> ok' the
+    store is running, and wait_job() follows it."""
+    label = (label or '')[:47].encode('ascii', 'replace')
+    p.reset_input_buffer()
+    p.write(b'LS' + bytes([slot & 0xFF]) + struct.pack('<I', len(img))
+            + bytes([len(label)]) + label)
+    p.flush()
+    time.sleep(0.05)
+    stream(p, img, progress)
+    return collect(p, 3.0, b'-> ')
+
+
+def upload_drive(p, img, progress=None):
+    """Put img straight in the drive (PSRAM). Returns what the card said."""
+    p.reset_input_buffer()
+    p.write(b'DSK' + struct.pack('<I', len(img))); p.flush()
+    time.sleep(0.05)
+    stream(p, img, progress)
+    return collect(p, 4.0)
 
 
 def main():
@@ -121,61 +220,66 @@ def main():
     if extra and extra[0].startswith('/dev/'):
         args.port = extra[0]
 
-    #  write_timeout: if the card ever stops reading, say so rather than hang.
-    p = serial.Serial(args.port, 115200, timeout=0.3, write_timeout=5)
-    time.sleep(0.3)
-    p.reset_input_buffer()
+    p = open_card(args.port)
+
+    def show(r, last=[None]):
+        if r['job'] == 'saving' and r['job_done'] != last[0]:
+            last[0] = r['job_done']
+            print("  %d/%d sectors compared" % (r['job_done'], r['job_total']))
 
     if args.list:
-        head, slots = listing(p)
-        print(head)
-        if getattr(listing, 'gate', ''):
-            print(listing.gate)
-        for n, span, ln, label in slots:
-            print("  %2d  %s%6d bytes  %s" % (n, ('(%d slots) ' % span) if span > 1 else '',
-                                            ln, label))
-        if not slots:
+        r = listing(p)
+        print(r['summary'])
+        if r['gate']:
+            print(r['gate'])
+        for s in r['slots']:
+            print("  %2d  %s%6d bytes  %s" % (s['slot'],
+                  ('(%d slots) ' % s['span']) if s['span'] > 1 else '',
+                  s['len'], s['label']))
+        if not r['slots']:
             print("  (no discs in flash)")
         return
 
     for flag, cmd, what in ((args.load, b'LG', 'load'), (args.save, b'LW', 'save'),
                             (args.erase, b'LX', 'erase')):
         if flag is not None:
-            p.write(cmd + bytes([flag & 0xFF])); p.flush()
-            reply = collect(p, 1.5, b'\n')
-            sys.stdout.write(reply)
+            reply = command(p, cmd, flag)
+            print(reply)
             if '-> ok' not in reply:      # also matches "ok -- writing the old disc back first"
                 sys.exit(1)
-            sys.exit(0 if wait_job(p, what) else 1)
+            code = wait_job(p, show)
+            print("%s: %s" % (what, REASONS.get(code, 'FAILED, status %d' % code)))
+            sys.exit(0 if code == 0 else 1)
 
     if not args.image:
         ap.error("an image, or one of --list/--load/--save/--erase")
     img, kind = read_image(args.image)
 
+    def bytes_sent(f, last=[0]):
+        k = int(f * 12)
+        if k != last[0]:
+            last[0] = k
+            print("  %d/%d" % (int(f * len(img)), len(img)))
+
     if args.slot is None:
         print("%s: %d bytes, %s -> the drive" % (args.image, len(img), kind))
-        p.write(b'DSK' + struct.pack('<I', len(img))); p.flush()
-        time.sleep(0.05)
-        stream(p, img)
-        out = collect(p, 4.0)
+        out = upload_drive(p, img, bytes_sent)
         sys.stdout.write(out)
         if 'loaded' not in out:
             sys.exit("the card did not report a loaded image")
         return
 
-    label = (args.label or os.path.basename(args.image))[:47].encode('ascii', 'replace')
+    label = args.label or os.path.basename(args.image)
     print("%s: %d bytes, %s -> flash disc %d (%s)"
-          % (args.image, len(img), kind, args.slot, label.decode()))
-    p.write(b'LS' + bytes([args.slot & 0xFF]) + struct.pack('<I', len(img))
-            + bytes([len(label)]) + label)
-    p.flush()
-    time.sleep(0.05)
-    stream(p, img)
-    out = collect(p, 3.0, b'-> ')
+          % (args.image, len(img), kind, args.slot, label[:47]))
+    out = upload_slot(p, args.slot, img, label, bytes_sent)
     sys.stdout.write(out)
     if '-> ok' not in out:
         sys.exit("the card did not accept it for the slot")
-    sys.exit(0 if wait_job(p, 'store') else 1)
+    code = wait_job(p, show)
+    print("store: %s" % REASONS.get(code, 'FAILED, status %d' % code))
+    sys.exit(0 if code == 0 else 1)
 
 
-main()
+if __name__ == '__main__':
+    main()

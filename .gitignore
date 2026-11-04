@@ -69,6 +69,7 @@ rasmoutput.sym
 
 # Written by tools/romloader.py: local paths, so not shared
 roms/known.json
+disk/known.json
 
 # The uncompressed PlayCity trace; reset10.txt.xz is the committed one
 emu/traces/reset10.txt

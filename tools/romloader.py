@@ -24,6 +24,12 @@ The images that live in the sibling repos are offered directly, so the usual
 job -- put the vector head back -- is two clicks and no file dialog.
 
     python3 tools/romloader.py [port]
+
+The window has a second tab, **Flash discs**, which does the same for the
+card's 54 flash disc slots: one pulldown per slot, offering every .dsk found
+in disk/, emu/traces/ and ~/Downloads, `the drive's disc`, `empty` and
+`file...`. It talks the protocol in tools/dskloader.py, on the same worker
+thread, so a ROM upload and a disc store can never interleave.
 """
 import os, sys, re, json, time, threading, queue
 import tkinter as tk
@@ -41,6 +47,8 @@ NONE      = 255
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)            # the lambdaspeak4 checkout
+sys.path.insert(0, HERE)
+import dskloader                        # the flash disc protocol, shared with the CLI
 
 #  What a slot can be set to, in the order the pulldown offers them, each
 #  with the places its image is kept. The first path that exists wins, and an
@@ -217,7 +225,7 @@ class Card:
         if self.port:
             try: self.port.close()
             except Exception: pass
-        self.port = serial.Serial(name, 115200, timeout=0.3)
+        self.port = serial.Serial(name, 115200, timeout=0.3, write_timeout=5)
         self.port.dtr = True
         return self.port
 
@@ -296,6 +304,121 @@ class Card:
         self._say('done', text.decode('utf-8', 'replace'))
 
 
+    # ---- flash discs: see tools/dskloader.py for the protocol -------------
+    def read_discs(self, name):
+        self._say('discs', dskloader.listing(self._open(name)))
+
+    def _follow(self, s, what):
+        """Wait for the card's job, passing every listing on, and report."""
+        code = dskloader.wait_job(s, lambda r: self._say('djob', r))
+        self._say('ddone', '%s: %s' % (what, dskloader.REASONS.get(
+            code, 'no answer' if code < 0 else 'failed, status %d' % code)))
+
+    def store_disc(self, name, slot, data, label):
+        s = self._open(name)
+        out = dskloader.upload_slot(s, slot, data, label,
+                                    lambda f: self._say('dprogress', 0.5 * f))
+        if '-> ok' not in out:
+            self._say('ddone', out.strip() or 'the card did not answer')
+            return
+        self._say('dphase', 'writing it to flash')
+        self._follow(s, 'flash disc %d' % slot)
+
+    def disc_cmd(self, name, cmd, slot, what):
+        s = self._open(name)
+        reply = dskloader.command(s, cmd, slot)
+        if '-> ok' not in reply:
+            self._say('ddone', reply or 'the card did not answer')
+            return
+        if 'writing the old disc back' in reply:
+            self._say('dphase', 'writing the changed disc back to its slot first')
+        self._follow(s, what)
+
+    def drive_disc(self, name, data):
+        s = self._open(name)
+        out = dskloader.upload_drive(s, data, lambda f: self._say('dprogress', f))
+        self._say('ddone', 'the drive: ' + ('loaded' if 'loaded' in out
+                  else (out.strip() or 'the card did not answer')))
+
+
+#  ---- the disc images on this machine ----------------------------------
+#
+#  Where to look, in the order the pulldown offers them. The repo's own discs
+#  first, then ~/Downloads, which is where CPC images collect. Paths only:
+#  these are other people's discs, and like roms/known.json the record of the
+#  ones picked with `file...` keeps paths and never the bytes.
+DISC_DIRS = [os.path.join(ROOT, 'disk'), os.path.join(ROOT, 'emu', 'traces'),
+             os.path.expanduser('~/Downloads')]
+KNOWN_DISCS = os.path.join(ROOT, 'disk', 'known.json')
+DRIVE = 'the drive\u2019s disc'
+
+
+def known_discs_load():
+    try:
+        with open(KNOWN_DISCS, encoding='utf-8') as f:
+            got = json.load(f)
+        return [p for p in got if isinstance(p, str)] if isinstance(got, list) else []
+    except (OSError, ValueError):
+        return []
+
+
+def known_discs_add(path):
+    have = known_discs_load()
+    path = os.path.abspath(path)
+    if path in have:
+        return
+    try:
+        with open(KNOWN_DISCS, 'w', encoding='utf-8') as f:
+            json.dump([path] + have[:199], f, indent=1)
+    except OSError:
+        pass
+
+
+def find_discs():
+    """Every .dsk the card could mount, as dicts of name, path, len and sum.
+
+    The length and byte sum are what the card's slot header holds, so they
+    are what identifies a slot's contents -- by measurement, the way the ROM
+    tab names an image by its header rather than by remembering. Names are
+    the file names, with the folder added where two would read the same."""
+    paths = []
+    for top in DISC_DIRS:
+        if not os.path.isdir(top):
+            continue
+        depth0 = top.rstrip(os.sep).count(os.sep)
+        for d, subs, files in os.walk(top):
+            subs[:] = [s for s in subs if not s.startswith('.')]
+            if d.count(os.sep) - depth0 >= 3:
+                subs[:] = []
+            paths += [os.path.join(d, f) for f in sorted(files)
+                      if f.lower().endswith('.dsk')]
+    paths += [p for p in known_discs_load() if os.path.isfile(p)]
+
+    seen, out = set(), []
+    for p in paths:
+        real = os.path.realpath(p)
+        if real in seen:
+            continue
+        seen.add(real)
+        try:
+            if os.path.getsize(p) > 1024 * 1024:
+                continue
+            data = open(p, 'rb').read()
+        except OSError:
+            continue
+        if not dskloader.check_image(data)[0]:
+            continue
+        out.append({'name': os.path.basename(p), 'path': p,
+                    'len': len(data), 'sum': dskloader.sum32(data)})
+    count = {}
+    for d in out:
+        count[d['name']] = count.get(d['name'], 0) + 1
+    for d in out:
+        if count[d['name']] > 1:
+            d['name'] += '  (%s)' % os.path.basename(os.path.dirname(d['path']))
+    return out
+
+
 class App(ttk.Frame):
     """Four slots, one pulldown each. Changing a pulldown changes the slot.
 
@@ -310,9 +433,10 @@ class App(ttk.Frame):
     remembered a number from a previous session and moved a working ROM from
     1 to 6 without being asked to."""
 
-    def __init__(self, master, card, port):
+    def __init__(self, master, card, port_box):
         super().__init__(master, padding=10)
         self.card     = card
+        self.others   = []                 # other panels' message handlers
         self.slot_rom = {}                 # slot -> ROM number, or None
         self.row      = {}                 # slot -> widgets
         self.shown    = {}                 # slot -> what its pulldown shows
@@ -320,8 +444,6 @@ class App(ttk.Frame):
         self.want     = {}                 # slot -> the number it holds or would
         self.db       = known_load()       # fingerprint -> files seen before
         self.busy     = False
-        self.grid(sticky='nsew')
-        master.columnconfigure(0, weight=1); master.rowconfigure(0, weight=1)
         self.columnconfigure(0, weight=1)
 
         #  Only the images that are actually there. A pulldown entry that
@@ -333,13 +455,9 @@ class App(ttk.Frame):
         self.paths = {k: full for k, _, full in self.have}
         self.values = [EMPTY] + [k for k, _, _ in self.have] + [FILE]
 
+        self.port = port_box               # shared with the disc tab
         bar = ttk.Frame(self); bar.grid(row=0, column=0, sticky='ew', pady=(0, 10))
-        ttk.Label(bar, text='Port').pack(side='left')
-        self.port = ttk.Combobox(bar, values=ports(), width=18)
-        self.port.set(port if port in ports() else ports()[0])
-        self.port.pack(side='left', padx=6)
-        ttk.Button(bar, text='Rescan', command=self.rescan).pack(side='left')
-        ttk.Button(bar, text='Read card', command=self.refresh).pack(side='left', padx=6)
+        ttk.Button(bar, text='Read card', command=self.refresh).pack(side='left')
 
         slots = ttk.LabelFrame(self, text='Slots', padding=8)
         slots.grid(row=1, column=0, sticky='ew')
@@ -647,6 +765,11 @@ class App(ttk.Frame):
                 elif kind == 'error':
                     self.say(f'!! {payload}')
                     self.lock(False)
+                    for h in self.others:
+                        h(kind, payload)
+                else:
+                    for h in self.others:
+                        h(kind, payload)
         except queue.Empty:
             pass
         try:
@@ -655,8 +778,374 @@ class App(ttk.Frame):
             pass            # the window has gone; nothing left to pump into
 
 
-if __name__ == '__main__':
+class DiscPanel(ttk.Frame):
+    """The card's 54 flash discs, one pulldown each -- the ROM tab's way of
+    working, for .dsk images.
+
+    A slot's pulldown comes up showing what is in it, and setting it to
+    something else puts that something else there: one of the images found
+    on this machine, any `.dsk` with `file...`, `the drive's disc` to save
+    what the CPC has been writing to, or `empty` to erase it. Anything that
+    would destroy a disc asks first, because a flash disc may hold the only
+    copy of something saved on the CPC.
+
+    What a slot holds is identified by its length and byte sum, which the
+    card keeps in the slot's header -- so a slot is named by the file it
+    matches, or by its label if it matches none (a disc saved from the drive
+    has been changed since it was any file).
+
+    The drive line above the slots says which disc the CPC is using; its
+    pulldown puts another one in, and a disc that has changed is written
+    back to its slot first, as |LOADFLASHDISC does."""
+
+    def __init__(self, master, card, port_box):
+        super().__init__(master, padding=10)
+        self.card, self.port = card, port_box
+        self.busy  = False
+        self.state = None
+        self.shown = {}
+        self.images  = find_discs()
+        self.by_name = {d['name']: d for d in self.images}
+        self.by_mark = {}
+        for d in self.images:
+            self.by_mark.setdefault((d['len'], d['sum']), d)
+        self.values = [EMPTY, DRIVE] + [d['name'] for d in self.images] + [FILE]
+        self.columnconfigure(0, weight=1)
+        self.rowconfigure(1, weight=1)
+
+        drv = ttk.LabelFrame(self, text='The drive', padding=8)
+        drv.grid(row=0, column=0, sticky='ew')
+        drv.columnconfigure(1, weight=1)
+        self.drive_txt = ttk.Label(drv, text='reading the card\u2026')
+        self.drive_txt.grid(row=0, column=0, columnspan=4, sticky='w')
+        ttk.Label(drv, text='Put in the drive:').grid(row=1, column=0, sticky='w', pady=(6, 0))
+        self.drive_box = ttk.Combobox(drv, state='readonly', width=40)
+        self.drive_box.grid(row=1, column=1, sticky='w', padx=6, pady=(6, 0))
+        self.drive_box.bind('<<ComboboxSelected>>', lambda e: self.insert())
+        self.save_btn = ttk.Button(drv, text='Save it back to its slot',
+                                   command=self.save_back)
+        self.save_btn.grid(row=1, column=2, padx=6, pady=(6, 0))
+        self.only_btn = ttk.Button(drv, text='A .dsk into the drive only\u2026',
+                                   command=self.drive_only)
+        self.only_btn.grid(row=1, column=3, pady=(6, 0))
+
+        lf = ttk.LabelFrame(self, text='Flash discs \u2014 54 slots of 256 KB', padding=4)
+        lf.grid(row=1, column=0, sticky='nsew', pady=(10, 0))
+        lf.columnconfigure(0, weight=1)
+        lf.rowconfigure(0, weight=1)
+        self.canvas = tk.Canvas(lf, height=360, highlightthickness=0)
+        sb = ttk.Scrollbar(lf, orient='vertical', command=self.canvas.yview)
+        self.canvas.configure(yscrollcommand=sb.set)
+        self.canvas.grid(row=0, column=0, sticky='nsew')
+        sb.grid(row=0, column=1, sticky='ns')
+        inner = ttk.Frame(self.canvas)
+        self.canvas.create_window((0, 0), window=inner, anchor='nw')
+        inner.bind('<Configure>', lambda e: self.canvas.configure(
+            scrollregion=self.canvas.bbox('all')))
+        #  The wheel scrolls the list while the pointer is over it -- and only
+        #  then, so it does not fight the pulldowns' own wheel handling.
+        self.canvas.bind('<Enter>', lambda e: self.wheel(True))
+        self.canvas.bind('<Leave>', lambda e: self.wheel(False))
+
+        self.rows = {}
+        for n in range(1, dskloader.SLOTS + 1):
+            name = ttk.Label(inner, text=f'Disc {n}', width=9,
+                             font=('TkDefaultFont', 9, 'bold'))
+            name.grid(row=n, column=0, sticky='w', pady=2)
+            box = ttk.Combobox(inner, values=self.values, width=34,
+                               state='readonly', height=20)
+            box.grid(row=n, column=1, padx=8)
+            box.bind('<<ComboboxSelected>>', lambda e, k=n: self.changed(k))
+            what = ttk.Label(inner, text='', foreground='#666')
+            what.grid(row=n, column=2, sticky='w')
+            self.rows[n] = {'name': name, 'box': box, 'what': what}
+
+        self.bar = ttk.Progressbar(self, mode='determinate', maximum=1.0)
+        self.bar.grid(row=2, column=0, sticky='ew', pady=10)
+        self.log = tk.Text(self, height=7, wrap='word', font=('monospace', 9))
+        self.log.grid(row=3, column=0, sticky='ew')
+        self.say('Set a disc\'s pulldown and it is stored there, there and then:\n'
+                 '  one of the %d .dsk images found here, or file\u2026 for any other\n'
+                 '  %s   saves what the CPC has been writing to\n'
+                 '  empty   erases the slot (it asks first)\n'
+                 'The CPC can stay on. The card writes flash only while the CPC is not\n'
+                 'running code from one of its ROMs, so a store may wait for that.'
+                 % (len(self.images), DRIVE))
+        self.after(400, self.refresh)
+
+    # ---- helpers ---------------------------------------------------------
+    def say(self, t):
+        self.log.insert('end', t if t.endswith('\n') else t + '\n')
+        self.log.see('end')
+
+    def wheel(self, on):
+        if on:
+            self.canvas.bind_all('<Button-4>', lambda e: self.canvas.yview_scroll(-3, 'units'))
+            self.canvas.bind_all('<Button-5>', lambda e: self.canvas.yview_scroll(3, 'units'))
+            self.canvas.bind_all('<MouseWheel>', lambda e: self.canvas.yview_scroll(
+                -1 if e.delta > 0 else 1, 'units'))
+        else:
+            for ev in ('<Button-4>', '<Button-5>', '<MouseWheel>'):
+                self.canvas.unbind_all(ev)
+
+    def refresh(self):
+        self.card.submit(Card.read_discs, self.port.get())
+
+    def lock(self, on):
+        self.busy = on
+        st = 'disabled' if on else 'readonly'
+        for n, r in self.rows.items():
+            r['box'].config(state='disabled' if (on or self.covered(n)) else 'readonly')
+        self.drive_box.config(state=st)
+        self.save_btn.config(state='disabled' if (on or not self.home()) else 'normal')
+        self.only_btn.config(state='disabled' if on else 'normal')
+
+    def slots(self):
+        return {s['slot']: s for s in (self.state or {}).get('slots', [])}
+
+    def covered(self, n):
+        """The slot inside a bigger disc that starts before it, or 0."""
+        for k, s in self.slots().items():
+            if k < n < k + s['span']:
+                return k
+        return 0
+
+    def home(self):
+        return (self.state or {}).get('drive', 0)
+
+    def describe(self, s):
+        """(what the pulldown shows, what the row says) for a used slot.
+        Named by the file it matches if it matches one; otherwise by the
+        label the card keeps for it, which is what it was called when it
+        went in -- the file name, or what it was saved from."""
+        d = self.by_mark.get((s['len'], s['sum']))
+        size = '%d KB' % ((s['len'] + 1023) // 1024)
+        span = ', %d slots' % s['span'] if s['span'] > 1 else ''
+        if d:
+            return d['name'], f'{size}{span}'
+        return (s['label'] or f'disc {s["slot"]}',
+                f'{size}{span} \u2014 changed since it was a file here, or never was one')
+
+    def revert(self, n):
+        self.rows[n]['box'].set(self.shown.get(n, ''))
+
+    # ---- showing the card ------------------------------------------------
+    def show(self, r):
+        self.state = r
+        used = self.slots()
+        drive = r['drive']
+        if r['empty']:
+            txt = 'In the drive: nothing'
+        elif drive:
+            s = used.get(drive)
+            what = self.describe(s)[0] if s else ''
+            txt = f'In the drive: flash disc {drive}' + (f' \u2014 {what}' if what else '')
+            if r['changed']:
+                txt += ' \u2014 CHANGED, not saved back yet'
+        else:
+            txt = 'In the drive: a disc from the PC, in no slot'
+            if r['changed']:
+                txt += ' \u2014 written to since; save it into a slot to keep it'
+        if r['job'] not in ('idle', '?'):
+            txt += f'   [card busy: {r["job"]}]'
+        self.drive_txt.config(text=txt)
+
+        choices = []
+        for k in sorted(used):
+            name, note = self.describe(used[k])
+            choices.append(f'{k}: {name}')
+        self.drive_box['values'] = choices
+        self.drive_box.set(next((c for c in choices if c.startswith(f'{drive}:')), ''))
+
+        for n, row in self.rows.items():
+            k = self.covered(n)
+            row['name'].config(text=f'Disc {n}' + ('  \u25c0' if n == drive else ''))
+            if n in used:
+                name, note = self.describe(used[n])
+                self.shown[n] = name
+                row['box'].set(name)
+                row['what'].config(text=note + ('   \u2190 in the drive' if n == drive else ''),
+                                   foreground='black')
+            elif k:
+                self.shown[n] = ''
+                row['box'].set('')
+                row['what'].config(text=f'part of disc {k}', foreground='#666')
+            else:
+                self.shown[n] = EMPTY
+                row['box'].set(EMPTY)
+                row['what'].config(text='free', foreground='#999')
+        self.lock(self.busy)
+
+    def handle(self, kind, payload):
+        if kind == 'discs':
+            self.show(payload)
+        elif kind == 'dprogress':
+            self.bar['value'] = payload
+        elif kind == 'dphase':
+            self.say('  ' + payload + '\u2026')
+        elif kind == 'djob':
+            r = payload
+            if r['job'] == 'saving' and r['job_total']:
+                base = 0.5 if self.bar['value'] >= 0.5 else 0.0
+                self.bar['value'] = base + (1.0 - base) * r['job_done'] / r['job_total']
+            #  A job that is not moving says why, once: the gate line names
+            #  the condition the card is waiting on.
+            key = (r['job'], r['job_done'])
+            if key == getattr(self, '_last_key', None):
+                self._stuck = getattr(self, '_stuck', 0) + 1
+                if self._stuck == 10 and r['gate']:
+                    self.say('  waiting \u2014 ' + r['gate'])
+            else:
+                self._last_key, self._stuck = key, 0
+        elif kind == 'ddone':
+            self.bar['value'] = 1.0
+            self.say(payload)
+            self.lock(False)
+            self.refresh()
+        elif kind == 'error':
+            self.lock(False)
+
+    # ---- the actions -----------------------------------------------------
+    def confirm(self, n, doing):
+        """Ask before anything that would destroy the disc in slot n."""
+        s = self.slots().get(n)
+        if not s:
+            return True
+        name = self.describe(s)[0]
+        return messagebox.askyesno(
+            'Replace a flash disc?',
+            f'Flash disc {n} holds {name}.\n\n{doing}, and what is on it now '
+            f'is gone -- including anything the CPC saved to it.\n\nGo ahead?')
+
+    def changed(self, n):
+        pick = self.rows[n]['box'].get()
+        if self.busy:
+            return self.revert(n)
+        if pick == self.shown.get(n):
+            return
+        port = self.port.get()
+
+        if pick == EMPTY:
+            if n not in self.slots() or not self.confirm(n, 'It will be erased'):
+                return self.revert(n)
+            self.go(f'erasing flash disc {n}')
+            self.card.submit(Card.disc_cmd, port, b'LX', n, f'flash disc {n} erased')
+            return
+
+        if pick == DRIVE:
+            if (self.state or {}).get('empty', True):
+                self.say('the drive is empty -- nothing to save')
+                return self.revert(n)
+            if n != self.home() and not self.confirm(n, 'The drive\u2019s disc goes in its place'):
+                return self.revert(n)
+            self.go(f'saving the drive into flash disc {n}')
+            self.card.submit(Card.disc_cmd, port, b'LW', n, f'the drive saved into flash disc {n}')
+            return
+
+        if pick == FILE:
+            path = filedialog.askopenfilename(
+                title=f'A .dsk image for flash disc {n}',
+                filetypes=[('CPC disc images', '*.dsk *.DSK'), ('All files', '*')])
+            if not path:
+                return self.revert(n)
+        else:
+            path = self.by_name[pick]['path']
+        try:
+            data = open(path, 'rb').read()
+        except OSError as e:
+            self.say(f'!! {e}')
+            return self.revert(n)
+        ok, why = dskloader.check_image(data)
+        if not ok:
+            self.say(f'{os.path.basename(path)}: {why} -- not sending it')
+            return self.revert(n)
+        if not self.confirm(n, f'{os.path.basename(path)} goes in its place'):
+            return self.revert(n)
+        if pick == FILE:
+            known_discs_add(path)
+        self.go(f'{os.path.basename(path)} \u2192 flash disc {n}, {len(data)} bytes')
+        self.card.submit(Card.store_disc, port, n, data, os.path.basename(path))
+
+    def insert(self):
+        pick = self.drive_box.get()
+        if self.busy or not pick:
+            return
+        n = int(pick.split(':')[0])
+        r = self.state or {}
+        if n == r.get('drive'):
+            return
+        if r.get('changed') and not r.get('drive') and not messagebox.askyesno(
+                'Lose the changes?',
+                'The disc in the drive came from the PC and is in no slot, and the '
+                'CPC has written to it. Putting another disc in loses that.\n\n'
+                'Go ahead?'):
+            self.drive_box.set('')
+            return
+        self.go(f'putting flash disc {n} in the drive')
+        self.card.submit(Card.disc_cmd, self.port.get(), b'LG', n,
+                         f'flash disc {n} in the drive')
+
+    def save_back(self):
+        if self.busy or not self.home():
+            return
+        self.go(f'saving the drive back into flash disc {self.home()}')
+        self.card.submit(Card.disc_cmd, self.port.get(), b'LW', 0, 'saved back')
+
+    def drive_only(self):
+        if self.busy:
+            return
+        path = filedialog.askopenfilename(
+            title='A .dsk straight into the drive (in no slot)',
+            filetypes=[('CPC disc images', '*.dsk *.DSK'), ('All files', '*')])
+        if not path:
+            return
+        data = open(path, 'rb').read()
+        ok, why = dskloader.check_image(data)
+        if not ok:
+            self.say(f'{os.path.basename(path)}: {why}')
+            return
+        self.go(f'{os.path.basename(path)} \u2192 the drive only')
+        self.card.submit(Card.drive_disc, self.port.get(), data)
+
+    def go(self, what):
+        self.say(what + '\u2026')
+        self.bar['value'] = 0
+        self.lock(True)
+
+
+def main():
     root = tk.Tk()
-    root.title('LambdaSpeak AI \u2014 ROM loader')
-    App(root, Card(), sys.argv[1] if len(sys.argv) > 1 else ports()[0])
+    root.title('LambdaSpeak AI \u2014 ROMs and discs')
+    root.columnconfigure(0, weight=1)
+    root.rowconfigure(1, weight=1)
+    card = Card()
+    want = sys.argv[1] if len(sys.argv) > 1 else ports()[0]
+
+    #  One port for both tabs: they talk to the same card, through the same
+    #  worker thread, so a ROM upload and a disc store can never interleave.
+    top = ttk.Frame(root, padding=(10, 10, 10, 0))
+    top.grid(row=0, column=0, sticky='ew')
+    ttk.Label(top, text='Port').pack(side='left')
+    port_box = ttk.Combobox(top, values=ports(), width=18)
+    port_box.set(want if want in ports() else ports()[0])
+    port_box.pack(side='left', padx=6)
+
+    def rescan():
+        found = ports()
+        port_box['values'] = found
+        if port_box.get() not in found and found:
+            port_box.set(found[0])
+    ttk.Button(top, text='Rescan', command=rescan).pack(side='left')
+
+    nb = ttk.Notebook(root)
+    nb.grid(row=1, column=0, sticky='nsew', padx=10, pady=10)
+    roms = App(nb, card, port_box)
+    discs = DiscPanel(nb, card, port_box)
+    roms.others.append(discs.handle)
+    nb.add(roms, text='ROM slots')
+    nb.add(discs, text='Flash discs')
     root.mainloop()
+
+
+if __name__ == '__main__':
+    main()

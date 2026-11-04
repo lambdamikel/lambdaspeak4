@@ -4,7 +4,7 @@ The card's own CPC expansion ROM. `rasm lsairom.asm` writes `../roms/LSAI.ROM`,
 which is where `tools/romloader.py` already looks — its `lsai` pulldown entry
 lights up as soon as the file exists.
 
-68 RSX commands for everything this card does, and nothing it does not. The
+72 RSX commands for everything this card does, and nothing it does not. The
 list came out of an evening spent watching TFM's `LS3.ROM` drive this card:
 most of it works, but of its 79 commands eleven send bytes we have no case for
 and four send bytes we implement as something else. `&E9` is `|CONFON` there
@@ -209,6 +209,34 @@ mid-word is survivable; clearing is not.
 `tools/romtext.py` checks the second half of that and exits non-zero if an
 incidental message has grown past 40 columns, because it is the kind of thing
 that creeps back one helpful clarification at a time.
+
+## Flash discs
+
+    |LOADFLASHDISC,n    flash disc n into the drive (1-54)
+    |SAVEFLASHDISC,n    the drive's disc into slot n
+    |FLASHDISC          the drive's disc back into the slot it came from
+    |FLASHDISCS         what the slots hold, which one is in the drive, and
+                        how far a save has got
+
+The card keeps up to 54 disc images in flash, and the drive is a working copy
+of one of them in PSRAM; `firmware/flashdisc.c` has the design. The commands
+are `&F2 sub n`, answered as a getter, and `&F3`, the job's status -- not
+`&DE`/`&DF`, which are FLUSH and STOP.
+
+**A save is started, not waited for.** The card must not erase flash while the
+CPC is running code out of one of its ROMs: 48 erases with this ROM's own wait
+loop running garbled the screen and froze the machine, where the same 48 with
+the CPC at BASIC's prompt did nothing. So `|SAVEFLASHDISC` and `|FLASHDISC`
+hand over and return to BASIC, the card does the work there, and
+`|FLASHDISCS` says how far it has got -- running it pauses the save, harmlessly.
+A plain `|LOADFLASHDISC` does wait, because a load writes no flash; one that
+must first write a changed disc back says so and returns.
+
+**Getters near flash writes need care, and these take it.** Each request first
+reads away anything an earlier, abandoned reply left queued; a value that is
+not a status is ignored; and a final answer counts only when two polls agree.
+Each of those was a wrong message or a hang first -- docs/disc-emulation.md
+has them.
 
 ## Deliberately absent
 
