@@ -432,11 +432,12 @@ DISC_BUILTINS = [
     ('3D Stunt Rider, SSA-1',          '../LambdaSpeak3/cpc/ssa1/speechgames/3D_STUNT.DSK'),
     ('Tubaruba, SSA-1',                '../LambdaSpeak3/cpc/ssa1/speechgames/Tubaruba (UK) (1986) [Original].dsk'),
     #  CP/M 2.2's BIOS is in the disc ROM: |CPM needs AMSDOS or Parados at 7.
-    #  ~/Downloads/DSK/CPM4.DSK is NOT here: its track 1 lacks sector &41, so
-    #  it boots and then fails reading the rest of the system -- these two are
-    #  decoded from the Gotek's HFE images, every sector checked.
-    ('CP/M 2.2 system disc (|CPM)',    '~/Downloads/cpc-games-2026-11-04/CPM22_system.dsk'),
-    ('CP/M 2.2 + Dr. LOGO, WordStar',  '~/Downloads/cpc-games-2026-11-04/CPM22_DrLOGO_WordStar.dsk'),
+    #  The DDI-1's own two system discs, byte for byte CPCWiki's set; both
+    #  boot under AMSDOS 0.5 and Parados. NOT ~/Downloads/DSK/CPM4.DSK, whose
+    #  track 1 lacks sector &41, nor the Gotek's patched CP/M disc.
+    ('CP/M 2.2 system disc, DDI-1 (|CPM)', '~/Downloads/DSK/464DDI1_1.DSK'),
+    ('Dr. LOGO and Help, DDI-1 (|CPM)',    '~/Downloads/DSK/464DDI1_2.DSK'),
+    ('CP/M 2.2 + Dr. LOGO, WordStar',      '~/Downloads/cpc-games-2026-11-04/CPM22_DrLOGO_WordStar.dsk'),
     ('Zork I, on CP/M 2.2 (|CPM)',     '~/Downloads/cpc-games-2026-11-04/Zork_I_CPM.dsk'),
     ('CP/M Plus system disc 1 (6128)', '~/Downloads/DSK/CPM1.DSK'),
     ('CP/M Plus system disc 2 (6128)', '~/Downloads/DSK/CPM2.DSK'),
