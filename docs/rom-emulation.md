@@ -1,11 +1,15 @@
 # Expansion-ROM emulation
 
-The card carries TFM's LambdaSpeak III RSX ROM itself, so it brings its own
-command set rather than needing a ROM board beside it.
+The card serves expansion ROMs itself, from eight 16 KB slots, so it brings
+its own command set rather than needing a ROM board beside it. That command
+set is the card's own ROM, LambdaSpeak AI: `rom/lsairom.asm`, with the built
+image committed as `roms/LSAI.ROM` and every RSX in
+[rsx-commands.md](rsx-commands.md).
 
-**The ROM image is not in this repository.** It is third-party, and it is
-uploaded into flash over the protocol (`&F6`), which also means it can be
-swapped without rebuilding anything.
+**Third-party images are not in this repository** -- TFM's LambdaSpeak III
+ROM, `LS3.ROM`, among them. They are uploaded, over the protocol (`&F6`,
+which `|ROMUP` sends) or over USB with `tools/romloader.py`, and kept in
+flash, which also means any slot can be swapped without rebuilding anything.
 
 ## One chip, not two
 
@@ -23,8 +27,8 @@ outside what a CPU running DECtalk could promise. No core here has that slack: c
 mixer, core 1 runs DECtalk. So the response path never touches a core:
 
 ```
-ROMRD ──► PIO ──► DMA ──► DMA ──► PIO ──► D0-D7
-          addr    ptr     byte    drive
+/ROMEN ──► PIO ──► DMA ──► DMA ──► PIO ──► D0-D7
+           addr    ptr     byte    drive
 ```
 
 PIO captures the address and, because IN shifts left, builds a **complete
@@ -32,21 +36,29 @@ pointer** by shifting those 14 bits in underneath a preloaded base — so the
 DMA side is pure plumbing and never has to add anything. The first channel
 writes that pointer into the second channel's read-address trigger, which
 both aims it and starts it; the second fetches one byte into the PIO's TX
-FIFO. Both use RP2350's `TRIGGER_SELF` transfer mode to re-arm after each
-single transfer, which is what that mode was added for.
+FIFO. The first uses RP2350's `TRIGGER_SELF` transfer mode to re-arm after
+each single transfer, which is what that mode was added for. The second must
+not: the first triggers it, and its count of 1 is reloaded on every trigger.
+Giving both `TRIGGER_SELF` made the second send the same byte over and over
+until the FIFO filled, and was why the first board served exactly one byte
+(`firmware/rom_hw.c` has the story).
 
-The slot base must be 16 KB-aligned for the pointer trick to work. It is:
-slots are 16 KB and sit at a 64 KB boundary in flash.
+The slot base must be 16 KB-aligned for the pointer trick to work. It is, and
+it is not in flash: at start-up the eight images are mirrored into 128 KB of
+SRAM, each slot 16 KB-aligned, and the bus is served from there. DECtalk runs
+from flash too, so a ROM read that missed the XIP cache would add a QSPI line
+fill of several hundred nanoseconds to a path that already costs about 220.
 
-## The one gate
+## No gate
 
-`ROMRD` is `/ROMEN AND A14 AND A15`, made by a small logic gate on the board.
-
-It has to be done in hardware. The CPC asserts `/ROMEN` for **lower**-ROM
-reads as well, and this card answers only for the upper ROM, so the three
-conditions have to be true at the same instant. PIO can wait on one pin level
-but cannot test a conjunction of three, and doing it in the CPU would spend
-the entire timing budget. Conventional CPC ROM boards decode it the same way.
+An earlier draft put a small logic gate on the board, to make
+`/ROMEN AND A14 AND A15`. There is none. The CPC asserts `/ROMEN` for
+**lower**-ROM reads as well, and this card answers only for the upper ROM --
+but the gate array drives `/ROMEN` low only when A15 and A14 already agree,
+both 0 for the lower ROM and both 1 for the upper. So A15 alone says which ROM
+is being read, and that is one pin: the PIO waits for `/ROMEN` and tests A15
+with a single `jmp pin` (`rom_emu.pio`). The address is valid well before
+`/ROMEN` falls, so A15 is stable when it is tested.
 
 Everything else is already gated: which ROM *number* answers is a slower
 question, settled by writes to the select register, so it is handled in
@@ -125,30 +137,41 @@ both a collision and redundant, since a slot with no number assigned already
 answers to nothing.
 
 Eight slots live in flash just below the sample store, so both survive a power
-cycle and neither costs any RAM. A protocol reset clears the ROM *number*
-assignments but deliberately leaves the images alone — a reset should not
-cost a 16 KB upload.
+cycle. The ROMs cost RAM all the same: the bus reads the 128 KB SRAM mirror,
+and flash is the durable copy. A protocol reset (`&FF`) clears neither the
+images nor the ROM *number* assignments — a reset should not cost a 16 KB
+upload, and the map is configuration the CPC can only act on during its boot
+ROM walk. Nor does it touch which ROM is selected: that is the CPC's state,
+written to `&DFxx`, and a peripheral reset on a real ROM board leaves it alone.
 
-## What is unproven
+## How it was proven
 
 The slot logic, the select decode and the upload are checked by
 `sp0256/host/proto_test`.
 
-The DMA chain is not, and cannot be without hardware. It is the one part of
-this project that needs a logic analyser rather than reasoning. So there is a
-bring-up path:
+The DMA chain could not be, without hardware -- it was the one part of this
+project that needed a logic analyser rather than reasoning. It is proven on
+the hardware now: board 1 has served ROMs to a CPC 464 since October 2026,
+LSAI, TFM's LS3.ROM and the disc ROMs among them, through the full regression
+pass of 2026-11-04. The bring-up path it was brought up with is still there:
 
 ```sh
 cmake -S . -B build -DROM_HW_CPU_LOOP=ON ...
 ```
 
 which answers from the CPU instead — the same protocol, plainly correct,
-certainly too slow at full CPC speed, but enough to prove the gate, the
-wiring and the image before trusting the DMA. Pass it as an option, never
+certainly too slow at full CPC speed, but enough to prove the wiring and the
+image before trusting the DMA. Pass it as an option, never
 through `CMAKE_C_FLAGS`, which replaces the SDK's flags rather than adding to
 them and quietly drops `-mcpu=cortex-m33`.
 
-## The ROM loader GUI needs reworking, not patching
+## The ROM loader GUI: reworked, not patched
+
+**Done.** `tools/romloader.py` is the result: eight slots, one pulldown each,
+each coming up showing what the card says is in it, and changing a pulldown is
+the whole upload -- no file, slot and number to choose separately. The README's
+*The loader: ROMs, flash discs and drum kits* describes it. What follows is the
+report that started it, kept for the reasoning.
 
 Reported by Mike, 2026-10-21, after using `tools/romloader.py` on the bench
 through an evening of ROM swapping:
@@ -172,7 +195,7 @@ a slot and a ROM number as three independent choices, which means three ways to
 get it wrong and no feedback until the CPC fails to list the ROM. What is
 actually wanted is picking a file and having the obvious thing happen.
 
-Worth doing when this is next opened:
+What was worth doing, as it was written down then:
 
 - **Drive it from the card, not from the form.** Read the live slot table over
   USB first (`n` already prints slots, numbers, headers and the select log) and
@@ -185,5 +208,5 @@ Worth doing when this is next opened:
 - **Test the whole path on hardware**, not just the upload: the one fixed bug
   was invisible to anything short of asking the CPC to list its ROMs.
 
-Until this is reworked the console path is the reliable one: `R`, then a slot
-byte, a ROM-number byte, and 16384 bytes, with `n` to confirm.
+The console path still works without the GUI: `ROM`, then a slot byte, a
+ROM-number byte, and 16384 bytes, with `n` to confirm.

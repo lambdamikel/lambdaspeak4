@@ -1,8 +1,9 @@
 # Upstream report: a halted SP0256 should not output silence
 
-**Draft for [GmEsoft/SP0256_CTS256A-AL2](https://github.com/GmEsoft/SP0256_CTS256A-AL2).**
-Not filed. Everything below is measured; the recordings are reproducible with
-the program in the appendix.
+**Filed as [GmEsoft/SP0256_CTS256A-AL2#10](https://github.com/GmEsoft/SP0256_CTS256A-AL2/pull/10)**
+on 2026-10-21, a pull request that fixes #5; still open as of 2026-11-05.
+Everything below is measured; the recordings are reproducible with the program
+in the appendix.
 
 ---
 
@@ -87,8 +88,8 @@ a host renderer or a card mixing other sources may not want.
 `sp0256_set_sustain(0)` restores the present behaviour bit for bit — verified:
 15344 non-zero samples after the halt with it on, exactly 0 with it off.
 
-The existing regression for the ALD-while-halted deadlock (issue #8) still
-passes with this in place.
+The existing regression for the ALD-while-halted deadlock (pull request #8)
+still passes with this in place.
 
 ## Why it matters
 

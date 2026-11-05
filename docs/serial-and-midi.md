@@ -29,9 +29,13 @@ legitimately be 255.
 | `&FF 1 x` | transmit x directly |
 | `&FF 2` | flush the buffer to the port |
 | `&FF 3` / `4` | bytes waiting, low and high byte |
+| `&FF 5` | is the buffer full |
+| `&FF 6` | empty the buffer |
+| `&FF 7` | is anything unread past the cursor |
 | `&FF 8` / `9` | read at the cursor, with and without advancing |
 | `&FF 10` | realtime monitor, receive |
 | `&FF 11 lo hi` / `12` / `13` | move the read cursor |
+| `&FF 14` | is direct mode on |
 | `&FF 16` / `17` | direct mode on and off |
 | `&FF 20` | leave serial mode |
 | `&FF 30 n` | baud, by index |
@@ -55,10 +59,10 @@ Send and receive share one 524-byte buffer, and it overflows by design.
 
 ## MIDI in as a sampler
 
-This is the one genuinely new part. `&FF 50` at baud index 6 means realtime
-MIDI, and at that rate incoming note-on messages play LambdaDrum samples
-directly — the CPC does not have to be involved at all, and can be doing
-something else or nothing.
+This is the one genuinely new part. `&FF 10` or `&FF 50` at baud index 6
+means realtime MIDI, and at that rate incoming note-on messages play
+LambdaDrum samples directly — the CPC does not have to be involved at all,
+and can be doing something else or nothing.
 
 There is no control byte for this, because none is free: of LambdaSpeak 3's
 whole range only `&F6`, `&D0`, `&C4`, `&C1` and `&C0` were unassigned and all
@@ -140,10 +144,20 @@ to drop anything.
 MIDI -- `&FF` is System Reset -- so no byte can mean "stop being a wire".
 
 A *sequence* can, though, and this takes the same one serial mode uses:
-**`&FF &20`**. That is safe because System Reset carries no data, so `FF 20`
-is not a legal thing for any stream to send, and it costs no real song a byte.
-The `&FF` still goes out of the UART -- resetting the devices on the wire is a
-fair parting gesture -- and only the `&20` is swallowed.
+**`&FF 20`** -- 255 and then decimal 20, as LambdaSpeak 3 writes it and
+every program on the demo disc sends it (`OUT &FBEE,255:OUT &FBEE,20`). That
+is safe because System Reset carries no data, so `FF 14` is not a legal
+thing for any stream to send, and it costs no real song a byte. The `&FF`
+still goes out of the UART -- resetting the devices on the wire is a fair
+parting gesture -- and only the 20 is swallowed.
+
+`&FF &20` -- hex, 32 -- leaves MIDI mode as well. That is what this escape
+was first built for, because the ROM's `|MIDIOFF` sent `#20`, and in serial
+mode 32 is the parity command, which takes the next byte as its argument. So
+until 2026-11-05 `|MIDIOFF` did not leave serial mode at all: the card stayed
+in it, the next RSX's first byte became the parity, and `|FLASHDISCS` said
+the card was not answering. `|MIDIOFF` sends 20 now, and MIDI mode accepts
+both so an older ROM still gets out.
 
 Without it `|MIDIOFF` did not work: it sends exactly those two bytes and both
 went out of the UART, so the card stayed in MIDI mode. Every later byte went
@@ -404,8 +418,8 @@ Two things about the format are worth knowing before adding another song:
   * **`ALF.BIN` contains no `&FF` byte at all**, which is what lets the same
     file stream through serial mode unaltered -- there `&FF` introduces a
     command and would eat the byte after it. In `&EA` a lone `&FF` is fine,
-    because leaving takes the two-byte sequence `&FF &20`; only that pair is
-    claimed. Check a new song for `&FF` before trusting it in `&F1`.
+    because leaving takes the two-byte sequence `&FF 20` (or `&FF &20`);
+    only those pairs are claimed. Check a new song for `&FF` before trusting it in `&F1`.
 
   * **It has no end marker either.** The original player stops on a delta of
     255 and `ALF.BIN` simply ends, so it ran off into whatever followed.
@@ -420,8 +434,11 @@ test is the player and the format.
 ## The MP3 module on the demo disc
 
 `MP3.BAS` is a port of LambdaSpeak 3's own, and `MP3ASK.BAS` is the query
-half. There is no MP3 command group because the YX5300 is a UART device, so
-both go through serial mode and build the module's frames by hand:
+half. There is no MP3 control byte because the YX5300 is a UART device, so
+both go through serial mode and build the module's frames by hand. The ROM's
+`|MP3`, `|MP3STOP`, `|MP3PAUSE`, `|MP3NEXT`, `|MP3PREV` and `|MP3VOL` do the
+same from an RSX: each enters serial mode, sets direct mode and 9600, and
+sends one frame:
 
 ```
 7E FF 06 <cmd> <feedback> <paramH> <paramL> EF
@@ -469,7 +486,9 @@ its seconds on `r`, and has stopped saying OUT OF RANGE.
 `&DD`, `&DC` and `&D1` -- *speaking* the time, date and temperature -- work
 perfectly, so the clock is usable from the CPC today. `T` on the USB console
 reads the DS3231 correctly every time, BCD conversion and all. What does not
-work is reading a value back into a BASIC variable.
+work is reading a value back into a BASIC variable. (Since fixed: that is the
+2026-10-22 entry above, and `RTC.BAS` passed the 2026-11-04 regression pass in
+`docs/evening-tests.md`.)
 
 ### The cause
 
@@ -573,7 +592,8 @@ That path had one, found the same morning -- the starvation gate could not
 tell a DMA-served byte from a genuine underrun, and ended streams one read
 early. Fixed; see `docs/board.md`. Had the getters been moved here a day
 earlier, they would have failed in a new way and the five attempts would have
-become six.
+become six. (Since re-tested: `RTC.BAS` reads the clock back on the card, and
+passed the 2026-11-04 regression pass.)
 
 ### Found on the way, and worth having regardless
 

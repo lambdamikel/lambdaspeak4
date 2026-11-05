@@ -18,19 +18,22 @@ cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
 Everything in `firmware/` is our own code — the core 1 task, the flash
 stores, the UART and LED layers. Nothing in it originates with DECtalk.
 
-## TFM's RSX ROM is not here either
+## Third-party ROMs are not here either
 
-The expansion-ROM emulation houses TFM's LambdaSpeak III RSX ROM, which is
-third-party. The image is uploaded into flash over the protocol (`&F6`)
-rather than built in, which also means it can be replaced without
-rebuilding. See [`docs/rom-emulation.md`](docs/rom-emulation.md).
+The card serves its own expansion ROM: `rom/lsairom.asm` is the source and
+`roms/LSAI.ROM` the built image, both ours and GPL-3. Third-party images, such
+as TFM's LambdaSpeak III RSX ROM (`LS3.ROM`), are not in this repository.
+Every image is uploaded into flash rather than built in — with
+`tools/romloader.py` (the console's `ROM` command), or over the protocol with
+`&F6`, which is what `|ROMUP` uses from the CPC — so a slot can be replaced
+without rebuilding. See [`docs/rom-emulation.md`](docs/rom-emulation.md).
 
 ## What is vendored
 
 `sp0256/vendor/` holds GmEsoft's SP0256-AL2 emulation (GPL-3.0), whose LPC
 engine derives from Joe Zbiciak's Intellivoice emulator in jzIntv
 (GPL-2.0-or-later). Both are compatible with this project's GPL-3, and the
-provenance and our two local fixes are documented in
+provenance and our four local changes are documented in
 [`sp0256/vendor/README-VENDOR.md`](sp0256/vendor/README-VENDOR.md).
 
 ## Everything else

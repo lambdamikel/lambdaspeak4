@@ -31,8 +31,11 @@ RP2040 has 8 state machines (2 blocks of 4). **RP2350 has 12** (3 blocks of
 4). Each block shares a 32-instruction program memory; each state machine
 has its own registers, FIFOs and pin mapping, and runs independently.
 
-This project uses four of the twelve: one write watcher, three read
-responders, and the ROM responder — five, in fact, with room to spare.
+This project uses five of the twelve: the write watcher on pio2, and on pio0
+the three read responders and the ROM responder. There are state machines to
+spare but not instructions — pio0's 32 are all spoken for, 17 by the read
+program and 15 by the ROM one. While the CPC is using the drive, the disc
+controller borrows two of the read responders.
 
 Per state machine:
 
@@ -88,17 +91,21 @@ That is why `docs/board.md` says A0–A15 must be consecutive from GP8 and
 D0–D7 consecutive from GP0. It is not tidiness; it is the only way one
 instruction can snapshot a whole bus.
 
-Side-set is worth dwelling on. `out pindirs, 8 side 1` turns the data pins
-around *and* asserts ROMDIS in the same cycle. Not one after the other — the
-same cycle. That is how `rom_emu.pio` guarantees ROMDIS can never be
-asserted while the bus is still turning.
+Side-set is worth dwelling on. In `rom_emu.pio`, `mov isr, y side 1` starts
+building the pointer *and* asserts ROMDIS in the same cycle. Not one after
+the other — the same cycle, the first one after `jmp pin` has established
+that this is an upper-ROM read, about 13 ns after /ROMEN falls. At the other
+end, `set pins, 1 side 0` turns the '245 back *and* releases ROMDIS, so
+ROMDIS is exactly as wide as the access. It used to be side-set on
+`out pindirs`, six instructions in, and that was wrong: the machine's own ROM
+was still enabled at the start of every cycle and drove the bus itself.
 
 ## Program one: catching a CPC write
 
 ```
 .program cpc_io_write
 .wrap_target
-    wait 0 gpio 26          ; /WR low: a write cycle has started
+    wait 0 gpio 24          ; /IORQ low: an I/O cycle, and only an I/O cycle
 sample:
     in pins, 32             ; D0-7 | A0-15 | /IORQ /RD /WR
     mov osr, isr            ; hold it as the newest candidate
@@ -107,13 +114,17 @@ sample:
 flush:
     mov isr, osr            ; the last sample taken while /WR was still low
     push noblock            ; never stall the bus if the CPU is behind
+    wait 1 gpio 24          ; one push per I/O cycle, not one per sample
 .wrap
 ```
 
-Seven instructions. Read it line by line:
+Eight instructions. Read it line by line:
 
-`wait 0 gpio 26` — stall until /WR goes low. Costs nothing while waiting;
-the state machine is simply halted.
+`wait 0 gpio 24` — stall until /IORQ goes low. Costs nothing while waiting;
+the state machine is simply halted. It waits on /IORQ rather than /WR so
+that memory writes, tens of thousands a second, never enter the program and
+cannot crowd an I/O write out of a four-deep FIFO. An I/O *read* still gets
+through, and the CPU drops it by its /WR bit.
 
 `in pins, 32` — one instruction, and the *entire* bus is in ISR: data,
 address and the three control lines, because the pin map was laid out so
@@ -135,6 +146,9 @@ stall* if the FIFO is full. On a bus interface that is the right choice: a
 dropped byte is a bug, but a stalled state machine holds up the Z80, which
 is a hang.
 
+`wait 1 gpio 24` — sit out the rest of the I/O cycle, so that one cycle is
+one push and not one per pass round the loop.
+
 `.wrap` — jump back to `.wrap_target` with no cycle cost. It is not an
 instruction; it is a hardware loop.
 
@@ -144,19 +158,32 @@ The read responder has a harder job: match an address, then drive a byte
 back within the cycle. Here is the shape of it:
 
 ```
-    pull block              ; first word written = the port address we answer
-    mov y, osr              ; Y keeps it from here on
 .wrap_target
+top:
     wait 0 gpio 25          ; /RD low
-    jmp pin, skip           ; /IORQ high -> memory read, none of our business
+    jmp pin, top            ; /IORQ high -> memory read, none of our business
     in pins, 16             ; sample A0-A15
     mov x, isr
     mov isr, null           ; leave ISR clean for the next cycle
-    jmp x!=y, skip          ; not our port
-    set pins, 1             ; '245 turns round to drive the CPC
+    jmp x!=y, top           ; not our port
+    set pins, 0             ; '245 turns round to drive the CPC -- see below
     mov osr, ~null
     out pindirs, 8          ; D0-D7 become outputs
-    pull noblock            ; the status byte
+    pull noblock            ; status byte (see the underrun note above)
+    mov isr, osr            ; ...and remember exactly what we are about to
+                            ; serve, so the push at the end reports it.
+                            ;
+                            ; This costs the one instruction pio0 had left
+                            ; (16 here + 15 for rom_read = 31 of 32) and it
+                            ; earns it: `pull noblock` on an empty TX FIFO is
+                            ; MOV OSR, X, and X holds the sampled ADDRESS. So
+                            ; an underrun quietly serves &EE for &FBEE, and
+                            ; &EE AND &C0 is &C0 -- an SSA-1 probe reads "no
+                            ; hardware" and never writes. Until this was here
+                            ; the push reported a null ISR, so a trace could
+                            ; not tell a good answer from a starved one.
+                            ; An underrun now shows up as fbee in the trace,
+                            ; which is unmistakable.
     out pins, 8             ; put it on the bus
     wait 1 gpio 25          ; hold until /RD is released
     ...
@@ -169,6 +196,12 @@ the address we answer to, the address we just sampled, and the byte to
 reply with. There are two registers. The way out is that the status byte is
 pulled from the **TX FIFO** only after the address has matched, so it never
 needs a register at all. The CPU keeps the FIFO topped up.
+
+Nothing in the program loads Y, either: `cpc_bus_init` does it from C, with
+`pio_sm_exec`, before the state machine starts. Those were once the program's
+first two instructions. They moved out so the ROM responder would fit, because
+pio0 holds both programs — each drives DIR, so they must share a block — and
+instruction memory is the scarcer resource there.
 
 **`pull noblock` is load-bearing.** On an empty FIFO it copies X into OSR
 instead of stalling — so an underrun puts the low byte of our own port
@@ -192,9 +225,9 @@ PIO → DMA → DMA → PIO.
 The trick that makes it work:
 
 ```
-    mov isr, y                  ; Y = the image's base address >> 14
-    in pins, 14                 ; A0-A13 shifted in underneath it
-    push noblock                ; a complete pointer -> DMA
+    mov isr, y          side 1  ; ROMDIS, before anything else happens
+    in pins, 14                 ; A0-A13 shifted in underneath them
+    push noblock                ; a whole pointer -> DMA, which fetches a byte
 ```
 
 `IN` shifts **left**. Seed ISR with the base address shifted down by 14,

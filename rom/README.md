@@ -1,8 +1,8 @@
 # rom/
 
 The card's own CPC expansion ROM. `rasm lsairom.asm` writes `../roms/LSAI.ROM`,
-which is where `tools/romloader.py` already looks — its `lsai` pulldown entry
-lights up as soon as the file exists.
+which is committed and is what `tools/romloader.py`'s `lsai` pulldown entry
+uploads.
 
 73 RSX commands for everything this card does, and nothing it does not. The
 list came out of an evening spent watching TFM's `LS3.ROM` drive this card:
@@ -65,13 +65,14 @@ bottom end is not checkable from here, so:
 
 **`|ROMUP,slot,addr` cannot write the slot it is running from.** The card
 refuses that one and says so, and still consumes the 16 KB so the protocol
-stays in step. With `LSAI.ROM` in slot 6 (answering to ROM 2), every other
-slot is writable. The card serves the new image the moment the last byte lands
-— it writes the SRAM image the bus reads and commits to flash afterwards — but
-the CPC finds a ROM's RSXs through the list its ROM walk builds at a reset. So
-`|UPTEST` answers at once only if the CPC already knew it from boot; into a
-slot that was silent it is an unknown command until `|ROMNUM,slot,n` and a
-reset, after which the banner shows at boot too. `ROMUP.BAS` and
+stays in step. On Michael's bench `LSAI.ROM` sits in slot 6, answering to
+ROM 2 — a choice, not a default — and every other slot is writable. The card
+serves the new image the moment the last byte lands — it writes the SRAM image
+the bus reads and commits to flash afterwards — but the CPC finds a ROM's
+RSXs through the list its ROM walk builds at a reset. So `|UPTEST` answers at
+once only if the CPC already knew it from boot; into a slot that was silent it
+is an unknown command until `|ROMNUM,slot,n` and a reset, after which the
+banner shows at boot too. `ROMUP.BAS` and
 `rom/testrom.asm` are the test.
 
 **`|PCMPLAY,page,n,rate` plays what is already in the store.** It used to be
@@ -215,16 +216,21 @@ just print, because `@var%` needs the variable to exist already and asking the
 clock the time from the keyboard was otherwise three statements.
 
 `|MODE` prints the mode's name and the five LED bar bits with it. In a mode
-that eats every byte — MIDI, serial, LambdaDrum, echo — no getter can run at
-all, and it says so rather than answer: it used to mask the reading and clamp
+that eats every byte — MIDI, serial, echo — no getter can run at all, and it
+says so rather than answer: it used to mask the reading and clamp
 anything out of range to 12, which is Epson, so a card in MIDI mode reported
 "mode 12: Epson" with complete confidence.
+
+LambdaDrum is not one of them. A parameter there always has its 0 in front
+of it, so a control byte arriving without one is let through to the command
+dispatch, and `|MODE` and the other getters answer as usual.
 
 ## MODE 2, or fit in 40?
 
 Both, depending on whether the command owns the screen.
 
-**`|LSAIHELP`, `|LSINFO`, `|BIGCLOCK` and `|PIANO` set MODE 2 and clear it.**
+**`|LSAIHELP`, `|LSINFO`, `|BIGCLOCK`, `|PIANO` and `|MIDIPIANO` set MODE 2
+and clear it.**
 They have the screen for as long as they run, and their text is 54 to 61
 columns wide, so there is nothing to lose and a lot to gain.
 
@@ -333,9 +339,11 @@ thirty-nine years on, reading a clock it never had.
 
 ## Notes for changing it
 
-A ROM has no writable storage of its own, so nothing here keeps state in
-memory — `|BIGCLOCK`'s only state is the previous seconds, carried in `B` and
-saved around every firmware call.
+A ROM has no writable storage of its own, so nothing here reserves any RAM:
+what state there is lives in registers or on the stack. `|BIGCLOCK`'s only
+state is the previous seconds, carried in `B` and saved around every firmware
+call; `|SPSCREEN`, `|MIDIPIANO` and `|FLASHDISCS` carve 8, 12 and 4 bytes off
+the stack for the length of the call.
 
 The jump block and the name table are **parallel lists**, and entry 0 is not a
 command: it is the initialisation the ROM walk calls once per reset, and name 0
@@ -361,13 +369,19 @@ what lets a keyboard with mutable state live in a ROM that has none.
 
 ## Reset the CPC after every upload
 
-An uploaded ROM image does **not** take effect on a running CPC. Re-uploading
-`LSAI.ROM` and then typing the RSX again runs the OLD code, silently, with no
-sign that anything is stale.
+An upload is served at once: `ld_rom_write()` in `firmware/rom_hw.c` writes
+the SRAM image the bus reads and commits it to flash afterwards. What a
+running CPC does not pick up is its ROM walk — it learned the RSX names, and
+ran each ROM's init, at its last reset — so the upload is not fully in effect
+until the CPC is reset, as `|ROMUP` above says.
 
 That cost a round of debugging on 2026-10-28: a getter fix was uploaded, tested
 without a reset, reported as still broken, and chased as a second bug in the
 store path. It was the same bug, in the image still running. The fix had worked.
+(At the time, re-uploading `LSAI.ROM` and typing the RSX again ran the OLD
+code, silently. Uploads have since gone straight into the image the bus
+serves.)
 
-So: upload, reset, test. The card's `n` report shows the stored image's
-checksum, which tells you what is in flash -- not what the CPC is executing.
+So: upload, reset, test. The card's `n` report checksums the image the bus is
+serving, which is what the CPC fetches -- but not whether the CPC has re-read
+the names since.

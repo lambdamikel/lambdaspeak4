@@ -3,7 +3,7 @@
 The working document. The feasibility study is in
 [`board.md`](board.md#disk-emulation-how-feasible) — why it is tractable, the
 two tiers, the prior art and the risks. This is what has been *measured*, and
-it is the specification the controller gets written against.
+it is the specification the controller was written against.
 
 **Tier 2 was chosen** on 2026-11-02: real uPD765 emulation, with the user's own
 AMSDOS or Parados in a ROM slot. Tier 1 — our own disc ROM talking a private
@@ -229,10 +229,12 @@ them.
 
 ## The controller
 
-`sp0256/src/upd765.c` implements the seven commands above and nothing else.
+`sp0256/src/upd765.c` implements the seven commands above, plus SENSE DRIVE
+STATUS and FORMAT TRACK -- nine -- and nothing else.
 It is a pure state machine: bytes in, bytes out, a Main Status Register, and
 `dsk.c` underneath for sectors. No PIO, no DMA, no card -- all of that is the
-*next* problem, and this one can be finished first.
+*next* problem, and this one can be finished first. (Since solved: the bus
+side is `sp0256/src/fdc.c`, from "Putting it on the bus" below.)
 
 **The End of Cylinder status is derived, not hardcoded.** `finish_sector()`
 steps to the next sector until it reaches `EOT`, and terminating at `EOT` is
@@ -311,6 +313,8 @@ every disc access slower for nothing.
 
 The controller is done; wiring it to the CPC is the next job, and surveying
 it first turned up a hard constraint that changes the shape of the work.
+(Since done: the card has been the drive on the 464 since 2026-11-03 -- see
+"CAT works" below.)
 
 **Writes are free.** `cpc_io_write` already triggers on `/IORQ` and pushes
 `{data, address, control}` for every I/O write the CPC makes, whatever the
@@ -338,9 +342,9 @@ only *reads* pins, and input is not exclusive. So the free state machines in
 `pio1` are free for things that never drive the data bus, which a read
 responder always does.
 
-Instruction space is not the constraint — `pio0` holds 31 of 32 instructions,
-but more responders are more *instances* of a program already loaded, costing
-none.
+Instruction space is not the constraint — `pio0` is full, 32 of 32 since the
+read responder's `mov isr, osr` took the last one, but more responders are
+more *instances* of a program already loaded, costing none.
 
 ### What the main loop can be asked to do, measured
 
@@ -575,6 +579,8 @@ host, the controller serves `00 41 4c 46 45 41 ... 42 41 53`, user 0,
 `ALFEA   BAS`, byte-for-byte the image's track 0 sector C1.
 
 It then issues SPECIFY twice and the machine resets. That is where this stops.
+(Superseded: the reset was the RQM fault, fixed 2026-11-03 -- see "CAT works"
+below.)
 
 ### Seven faults, and what each one taught
 
@@ -734,7 +740,8 @@ CAT -- which is exactly the shape of what the card does.
 
 If that is the fault then it is **not in the disc emulation at all**: it is in
 how our ROM 7 initialises and claims its workspace, which is the ROM-serving
-side. Worth testing before any more work on the controller.
+side. Worth testing before any more work on the controller. (Since tested and
+ruled out -- see "Ruled out, cleanly" below.)
 
 ### The crash is Parados's error exit, not the transfer
 
@@ -774,7 +781,8 @@ four sectors `C1`-`C4`. So Parados abandoned the log-in after the first
 sector and then reported the drive as not logged in.
 
 So "it crashes" is two consequences deep. The question is still why a correct
-first sector is not followed by a second.
+first sector is not followed by a second. (Since answered: RQM was still set
+after the last command byte -- see "CAT works" below.)
 
 ### Ruled out, cleanly
 
@@ -825,7 +833,7 @@ to the machine while the transfer runs.
 Since the controller's answers are not the problem, the next experiment should
 not involve the disc ROM at all. `FDCTEST.BAS` issues READ ID and READ DATA by
 hand with `OUT &FB7F` and `INP(&FB7E)`, counts the execution-phase bytes and
-prints the result -- 34 lines, typable, and it needs no disc to load because
+prints the result -- 35 lines, typable, and it needs no disc to load because
 it is typed in. It lives in `disk/typein/` rather than `disk/src/`, outside the
 build's glob: a program for testing the disc controller when `CAT` does not
 work would be no use sitting on a disc, and the disc has no room for it
@@ -844,6 +852,9 @@ Two outcomes, both decisive:
   serving, or timing that only the real driver's speed provokes.
 * **It stalls or miscounts** -- then the fault is in the card after all, at a
   speed slow enough to debug comfortably.
+
+(Superseded: the fault was found from the card's side instead -- see "CAT
+works" below.)
 
 ## CAT works: RQM has to drop the instant a byte is written
 
@@ -1048,7 +1059,10 @@ called the disc corrupt (`sum 0136ee26 vs 0137a87d`) and came up empty. Now a
 write command marks the image dirty, and a quarter of a second after the
 controller goes idle the sum is updated and the cache cleaned.
 
-## Still to measure
+## Still to do
+
+Only the first of these is still open; the other two are kept as the record
+of how they were closed.
 
 * **The CPC 664 and 6128 need a build with the disc emulation off.** They
   have the uPD765 built in at `&FB7E`/`&FB7F` and AMSDOS as ROM 7, and since
@@ -1056,7 +1070,8 @@ controller goes idle the sum is updated and the cache cleaned.
   sector is blank -- in one of those machines that is two drivers on the data
   bus. The plan is a separate firmware build that compiles the controller's
   read responders out (writes are only observed, and harmless), and keeps the
-  card's ROM slots off number 7.
+  card's ROM slots off number 7. Planned, not built: `firmware/CMakeLists.txt`
+  has no option for it yet.
 * **Parados, verified 2026-11-03** with the RQM fix: CAT, `RUN "ALFEA"` and
   SAVE all work, served from the card as ROM 7, and a flash disc save waits
   for its motor-off timer before erasing.
@@ -1093,5 +1108,7 @@ controller goes idle the sum is updated and the cache cleaned.
   same geometry rewrites the ids and fills the data, anything else is
   refused rather than silently corrupting the image.
 
-  To close it: run a formatter on the real card once it is on the bus, or get
-  Discology's menu to respond under MAME.
+  To close it: the formatter has since run on the real card (above); what is
+  still missing is a capture of a real uPD765's FORMAT result bytes to hold
+  these against -- CP/M's own `FORMAT` under MAME is the obvious candidate,
+  or Discology's menu once it responds there.

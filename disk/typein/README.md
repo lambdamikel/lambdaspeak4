@@ -16,4 +16,4 @@ The build globs `src/*.BAS`, and the disc has been at capacity since
 
 | | |
 |---|---|
-| `FDCTEST.BAS` | issues READ ID and READ DATA by hand with `OUT &FB7F` and `INP(&FB7E)`, counts the execution-phase bytes and prints the result. 34 lines. Needs a `.dsk` uploaded to the card's PSRAM and console `GO` pressed. See [`docs/disc-emulation.md`](../../docs/disc-emulation.md). |
+| `FDCTEST.BAS` | issues READ ID and READ DATA by hand with `OUT &FB7F` and `INP(&FB7E)`, counts the execution-phase bytes and prints the result. 35 lines. Needs a disc in the drive (`\|LOADFLASHDISC,n`, the loader's *Flash discs* tab, or `tools/dskloader.py`); `GO` is on by default, so pressing it turns the controller's reads off. See [`docs/disc-emulation.md`](../../docs/disc-emulation.md). |

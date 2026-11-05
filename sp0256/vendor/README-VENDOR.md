@@ -48,9 +48,26 @@ Kept to the minimum, each marked in the source:
    before and after.
 
    Found on real hardware in the Perfect Paul ][ port and reported upstream as
-   [GmEsoft/SP0256_CTS256A-AL2#8](https://github.com/GmEsoft/SP0256_CTS256A-AL2/pull/8).
+   [GmEsoft/SP0256_CTS256A-AL2#8](https://github.com/GmEsoft/SP0256_CTS256A-AL2/pull/8),
+   merged 2026-10-15.
    **It is invisible to `render_wav`**, which queues every allophone up front
    and exits at idle, so it never asks the chip to speak twice.
    `host/second_utterance` is the regression test — run it.
+
+4. **`sp0256.c` / `sp0256.h` — the sustain after HALT.**
+   `sp0256_getNextSample()` returned 0 whenever `halted` was set, so the
+   emulation fell silent the moment the microsequencer reached its HLT. A real
+   SP0256-AL2 does not: recorded off a LambdaSpeak 3, it keeps sounding the
+   last allophone, voiced and at near full level, until the next one is
+   written. The filter now keeps running once halted, with the last frame's
+   coefficients, while `ivoice_t::sustain` is set. It defaults to 1, and
+   `sp0256_set_sustain(0)` restores the old behaviour exactly; the card bounds
+   the hold with `sp0256_speak_set_hold_ms()` in `src/sp0256_speak.c`.
+
+   The measurements are in
+   [`docs/upstream-sp0256-sustain.md`](../../docs/upstream-sp0256-sustain.md).
+   Offered upstream as
+   [GmEsoft/SP0256_CTS256A-AL2#10](https://github.com/GmEsoft/SP0256_CTS256A-AL2/pull/10),
+   open as of 2026-11-05.
 
 Nothing else is modified, so tracking upstream stays easy.

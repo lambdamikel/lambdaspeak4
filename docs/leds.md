@@ -51,6 +51,12 @@ The stretch to something an eye can see is firmware too. A port access is
 microseconds; the firmware sets a deadline and releases the pin about 100 ms
 later. **No monostable, no RC, no extra part.**
 
+**They are also the emulated drive's light.** While the card is the disc
+drive, `D4` READ lights as a sector comes off the disc and `D5` WRITE as one
+goes on, a FORMAT counting as a write (`cpc_bus_disc_act()`). The bar joins in:
+the bytes going past show on its bottom eight segments, as an `&F0` byte would,
+with the top two mode lights kept.
+
 ### Two LEDs on one pin
 
 There was exactly one GPIO left — `GP45` — and two things to show. Three pin
@@ -77,9 +83,10 @@ They never happen at the same time anyway, and with the 100 ms stretch
 back-to-back accesses alternate — if both fall inside one window you see the
 later one. For an activity light that is invisible.
 
-**This is the light to watch first at bring-up.** `cpc_bus.pio` is the piece
-that has never met real silicon, and "is the card seeing anything at all?" is
-the first question these answer.
+**This is the light to watch first at bring-up.** `cpc_bus.pio` was then the
+piece that had never met real silicon -- it has run in a 464 since
+mid-October 2026 -- and "is the card seeing anything at all?" is still the
+first question these answer.
 
 ### Turning them off
 
@@ -96,6 +103,10 @@ dim. **`|RESET` does not bring them back** — this is a preference about the
 card's own indicators, not protocol state, and a demo that resets the card
 between pieces should not get the flicker back each time. A power cycle
 restores the default, which is on.
+
+**`|BUSLED,0` does not turn off the drive light.** That switch exists because
+`&FBEE` is polled constantly; the drive light only moves when the disc does,
+and it is the thing you want to see.
 
 ## The output port
 
@@ -127,9 +138,12 @@ held and decays at about 30 Hz, which makes it fall back like a meter rather
 than latch at the loudest thing that ever happened.
 
 It is fed from the audio path rather than from any mode, so **everything**
-drives it: LambdaDrum, Amdrum, DECtalk, Epson and the SP0256 emulation.
-Amdrum is the one exception to the route, since it bypasses the mixer and
-writes the PWM directly, so it feeds the meter from there.
+drives it: LambdaDrum, Amdrum, DECtalk, Epson, the SP0256 emulation and
+PlayCity. Amdrum is one exception to the route, since it bypasses the mixer
+and writes the PWM directly, so it feeds the meter from there. MIDI is the
+other: the notes go out of the UART rather than through the mixer, so in
+`&EA` mode, and in serial mode at MIDI baud, the meter also pulses from the
+velocity of each note-on going out or coming in.
 
 LambdaSpeak 3 showed the incoming allophone bytes during the SP0256 modes
 instead. The meter is more useful and is what runs here, on those modes too.
@@ -214,6 +228,7 @@ the same on both boards.
 | `01010` | DK'tronics SP0 |
 | `00100` | Amdrum |
 | `01111` | LambdaDrum |
+| `10000` | MIDI (`&EA`) -- the fallback pattern, the same as DECtalk's |
 
 LambdaSpeak 3's ten segments were VCC, SBY, LRQ, RDY, TR and those five mode
 lights. Here the five mode lights carry over and the other five become the

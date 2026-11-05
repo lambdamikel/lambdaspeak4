@@ -31,16 +31,15 @@ The PIO read responder does not merely *serve* a read. It **is** the read.
 It waits on /RD and /IORQ, matches the address, and drives the byte, all
 inside the cycle. The trigger TFM is describing already exists in hardware.
 
-Better: the mechanism is already in the program and is currently being
-suppressed. Here is the relevant line:
+Better: the mechanism was already in the program, and was being suppressed.
+Here is the relevant line:
 
 ```
-    pull noblock            ; status byte
-    out pins, 8             ; put it on the bus
+    pull noblock            ; status byte (see the underrun note above)
 ```
 
-**`pull` consumes one word from the TX FIFO per read.** The card is already
-read-driven at the hardware level. What hides it is the refill loop:
+**`pull` consumes one word from the TX FIFO per read.** The card was already
+read-driven at the hardware level. What hid it was the refill loop:
 
 ```c
 /* Keep every read responder's FIFO topped up with the current status */
@@ -49,14 +48,16 @@ while (!pio_sm_is_tx_fifo_full(pio, sm)) pio_sm_put(pio, sm, status);
 
 Flooding the FIFO with the same byte makes every read return the same value.
 Feed it a *queue* instead and each read returns the next thing. That is the
-whole change, in one sentence.
+whole change, in one sentence -- and it is what `cpc_bus.c` does: a getter's
+reply or a download goes into `&FBEE`'s FIFO through a DMA channel paced by
+the state machine itself, and the plain status is all the loop still tops up.
 
-The state machine can also say so explicitly. Its RX FIFO is unused, and the
-tail of the program has slack because the bus cycle is over:
+The state machine also says so explicitly. Its RX FIFO had no other use, and
+the tail of the program has slack because the bus cycle is over:
 
 ```
-    set pins, 0             ; '245 listens again
-    push noblock            ; <- a read completed; costs nothing here
+    set pins, 1             ; '245 listens again
+    push noblock            ; a read of our port completed
 ```
 
 ## Two separable changes
@@ -106,34 +107,35 @@ FS's echo-byte mode. So (ii) needs a decision rather than an opcode:
 3. **A two-byte escape**, as serial mode already uses -- but the natural
    prefix, `&FF`, is reset everywhere else.
 4. **Make (i) unconditional and leave (ii) for a ROM that opts in another
-   way**, since `&C9` already reports firmware version 40 and lets software
+   way**, since `&C9` already reports firmware version 100 and lets software
    detect LambdaSpeak 4.
 
 ### Which byte, concretely
 
-LambdaSpeak 3's `&C2`-`&C8` group is the place to look, and there is a
-useful fact: **LambdaSpeak 4 implements none of them yet.** So this is not
-retiring a feature, it is deciding which ones to write.
+LambdaSpeak 3's `&C2`-`&C8` group was the place to look, and when this was
+written there was a useful fact: LambdaSpeak 4 implemented none of them. So
+this was not retiring a feature, it was deciding which ones to write. What
+each became, in `ls4_proto.c`:
 
-| | | keep? |
+| | LambdaSpeak 3 | LambdaSpeak 4 |
 |---|---|---|
-| `&C5` | Run port echo test | **Yes, and early.** This is the bring-up tool for `cpc_bus.pio`, which is the least proven thing on the board. More valuable here than it was on LambdaSpeak 3 |
-| `&C3` | Speak current mode | **Yes.** LambdaSpeak 3's own manual points at it — the card boots silently, and this is how you ask what it is doing |
-| `&C8` | Speak copyright/info | Yes. It is how the card says what it is |
-| `&C6` | Sing *Daisy* | Yes. It costs one string, and this card has a real DECtalk to sing it with |
-| `&C7` | HAL 9000 quote | **No — dropped.** Not wanted on this card |
-| `&C2` | Run PCM test program | No, but keep in reserve |
+| `&C2` | Run PCM test program | **The card's own chime**, through the PCM path with no DECtalk in it and nothing in the sample store. It returns at once -- no reset to escape |
+| `&C3` | Speak current mode | **PlayCity**, plus one byte: `0` off, `1` on, `2` silence |
+| `&C5` | Run port echo test | **The bus activity LEDs**, plus one byte: `0` off, anything else on |
+| `&C6` | Sing *Daisy* | **PlayCity's state**, read back as a getter |
+| `&C7` | HAL 9000 quote | **The handshake.** The quote is not wanted on this card |
+| `&C8` | Speak copyright/info | Not implemented: the byte is ignored |
 
-**`&C7` is the byte to spend on the handshake.** It is the only one being
-dropped as a feature rather than merely judged weak, so nothing is lost at
-all.
+**`&C7` is the byte spent on the handshake.** It was the only one dropped
+as a feature rather than merely judged weak, so nothing was lost at all.
 
-`&C2` is the next weakest and is not being written either: its job — prove
-PCM works — is done better by uploading a kit and playing it, and
+`&C2` was judged the next weakest and left unassigned at first: its job —
+prove PCM works — is done better by uploading a kit and playing it, and
 LambdaSpeak 3's own table notes it needs a reset to escape, which is
-hostile. Leaving it unassigned gives the table **one spare byte**, which it
-has not had since the expansion ROM, LambdaDrum and echo-byte took the last
-five.
+hostile. It was written after all, because LS3.ROM's `|PCMTEST` sends it
+and was getting nothing; the chime does the job without the hostility.
+`&C3`, `&C5` and `&C6` went to PlayCity and the activity LEDs, so the
+group's one spare byte is now `&C8`.
 
 The residual risk is the same whichever byte is chosen: software sending it
 expecting the old behaviour gets a silent mode change instead. For `&C7`
@@ -199,7 +201,7 @@ in 16-sample chunks (~5 µs) rather than whole 256-sample buffers (~85 µs).
 * (ii) breaks old software outright, hence the mode.
 * One control byte, from a table that has none spare.
 
-## |SAYSPO and |GETSPO: letter-to-sound, from the card
+## |SPO and |PHON: letter-to-sound, from the card
 
 `&E8` speaks a line of English through the SP0256; `&E9` hands the allophones
 back instead. Both take the text a byte at a time and act on a carriage
@@ -229,8 +231,9 @@ The sync byte is what removes the last piece of timing. The rules run in the
 main loop, but the Z80's next `IN` is three to six microseconds after its `OUT`
 of the carriage return, so a caller reading immediately gets a status byte. It
 polls for `&AA` instead, which no status can be: the SP0256 modes answer `3F`,
-`7F`, `BF` or `FF`, the emulation modes `00`, `40` or `80`. Reads before the
-reply is ready return the status and advance nothing, so polling is free.
+`7F`, `BF` or `FF`, and the emulation modes `BF`, `7F` or `3F` -- the same
+floating low bits. Reads before the reply is ready return the status and
+advance nothing, so polling is free.
 
 LambdaSpeak 3 used bit 5 as a ready flag -- `WAIT &FBEE,32` -- which cannot
 work here, because `SP0_FLOAT` sets bit 5 in every SP0256 status byte. And a

@@ -4,7 +4,8 @@ Every bug worth the name on 2026-10-28 was one shape: **the card doing
 something that stopped it being a card.** They presented completely
 differently — a CPC crash, stuttered speech, a command that silently did
 nothing, a mode report that lied — and they are all the same mistake. This
-note exists so the disc emulation does not make it a fifth time.
+note was written so the disc emulation would not make it a fifth time, and
+the disc emulation's flash discs were built to its rule.
 
 ## The rule
 
@@ -27,6 +28,16 @@ not a pause in one subsystem. For that window the card is not answering the
 bus, not refilling audio, and not running the interrupt that tracks ROM
 selection. There is no way to make an erase short enough to hide; the only
 answer is not to do it then.
+
+That is still how the ROM and drum commits below work. The flash disc library
+is the exception (`firmware/flashdisc.c`). Everything the bus watcher's
+interrupt reaches has been in SRAM since 2026-11-03, code and data, so its
+sector writes mask only the interrupts that live in flash — through the NVIC
+directly, never `irq_set_enabled()` — and leave the watcher, the ROM DMA
+counter and the latch alarm running: ROM selects are applied and the disc
+controller's ports answered while flash is erased underneath. Core 1 is still
+parked, because DECtalk runs from flash, and the erase still waits until the
+CPC has fetched nothing from the card for 20 ms.
 
 ## What that cost, concretely
 
@@ -83,15 +94,21 @@ apart is several hundred milliseconds too late to notice, and
 
 Changing discs costs nothing: reads do not wear flash and do not stall. Only
 CPC *writes* are a problem, and they are a problem twice over — wear, and the
-stall. A CPC track is nine 512-byte sectors, 4608 bytes, so buffering a whole
-track in RAM and writing it once per track change turns a per-sector write
-storm into one commit, at a moment the drive is seeking anyway.
+stall. The plan here was to buffer a whole track — nine 512-byte sectors,
+4608 bytes — in RAM and write it once per track change, turning a per-sector
+write storm into one commit. What was built goes further: CPC writes never
+reach flash at all.
 
 The `PGA2350` carries **8 MB of PSRAM** (chip select on GP47, cuttable trace;
-`docs/board.md`). This design has never used it and `docs/board.md` recommends
-the 0 MB variant on exactly that basis — **which disc emulation would change.**
-A mounted image in PSRAM has no wear limit and no erase stall at all, and flash
-becomes what it should be: where the image lives when the card is off.
+`docs/board.md`), and the disc emulation is what changed this design from
+leaving it unused. The drive's disc is a working copy in PSRAM, written in
+place by every SAVE, with no wear limit and no erase stall at all, and flash
+is what it should be: where the image lives when the card is off. One of the
+54 flash discs is copied in when it is loaded and written back only when it is
+saved or swapped for another — and then only the 4 KB sectors that differ, one
+or two erases after a small file rather than forty-eight, each waiting for
+`quiet()` in `firmware/flashdisc.c`: speech idle, no ROM byte fetched for
+20 ms, the drive's motor off.
 
 ## The other half of the same day
 

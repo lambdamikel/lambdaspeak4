@@ -8,8 +8,10 @@ The LPC engine is [GmEsoft's](https://github.com/GmEsoft/SP0256_CTS256A-AL2)
 reconstruction of the chip's 2 KB mask ROM, not recorded samples. See
 [`vendor/README-VENDOR.md`](vendor/README-VENDOR.md).
 
-Audio runs at the chip's own rate: with the usual 3.12 MHz crystal the SP0256
-emits `3120000 / 2 / 156` = **10 000 samples per second**.
+The SP0256 runs at its own rate: with the usual 3.12 MHz crystal it emits
+`3120000 / 2 / 156` = **10 000 samples per second**, and 12 820 at the
+DK'tronics card's 4 MHz. The firmware resamples that into its 22 050 Hz output
+mix (`src/audio_mix.c`), which DECtalk and the drums share.
 
 ## Render a WAV, no hardware needed
 
@@ -27,20 +29,30 @@ SP0256-AL2 and the two should line up.
 
 ## Firmware
 
+The card's firmware is [`firmware/`](../firmware/), which builds
+`lambdaspeak4.uf2` from these sources; see
+[Building and flashing](../README.md#building-and-flashing) in the top README.
+
+The CMake project in this directory is the stage-1 bring-up target and is no
+longer maintained. Its source list predates the disc controller, LambdaDrum,
+LED, serial and NRL text-to-speech modules that `ls4_proto.c`, `cpc_bus.c` and
+`audio_mix.c` now call, so it no longer links. It was built with:
+
 ```sh
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release   # PGA2350 by default
 cmake --build build                                       # -> build/sp0256_pico.uf2
 ```
 
-`-DPICO_BOARD=pico2` and `-DPICO_BOARD=pico` also build.
+`-DPICO_BOARD=pico2` and `-DPICO_BOARD=pico` also built.
 
-Audio is 8-bit PWM on **GPIO 16** (override with `-DAUDIO_GPIO=n`), meant for an
-RC filter into a PAM8403-style amplifier. The sample clock is a **DMA pacing
-timer**, not a software timer: at 10 kHz, interrupt jitter would be audible, and
-the whole point is to sound like the chip it replaces.
+Audio is 8-bit PWM on **GPIO 32** (override with `-DAUDIO_GPIO=n`; GP8 to GP23
+are the address bus), meant for an RC filter into a PAM8403-style amplifier.
+The sample clock is a **DMA pacing timer**, not a software timer: at 22 050 Hz,
+interrupt jitter would be audible, and the whole point is to sound like the
+chip it replaces.
 
-A USB serial console takes allophones by name or number, plus `demo`, `sweep`,
-`list` and `help`. The card says "hello" at power-up.
+The stage-1 image has a USB serial console that takes allophones by name or
+number, plus `demo`, `sweep`, `list` and `help`, and says "hello" at power-up.
 
 ## What it costs
 
@@ -52,7 +64,7 @@ A USB serial console takes allophones by name or number, plus `demo`, `sweep`,
 | CPU | one 10 kHz LPC filter — negligible |
 
 That leaves essentially the whole chip for DECtalk, Amdrum and the bus
-interface later.
+interface.
 
 ## Stage 2: the CPC side
 
@@ -70,24 +82,32 @@ reproduces LambdaSpeak 3's documented indicators for SSA-1 SP0 mode:
 
 | | |
 |---|---|
-| idle | `0x80` = **128**, the documented READY |
-| speaking | `0x00` = **0**, the documented BUSY |
+| idle | `0xBF` = **191**, the documented READY (128) with bits 5..0 high |
+| speaking | `0x3F` = **63**, the documented BUSY (0) with bits 5..0 high |
 
 That falls out of the bit mapping rather than being hard-coded: bit 7 is SBY,
-bit 6 is `/LRQ`, and `/LRQ` is active low on a real SP0256. DK'tronics mode
-swaps the two bits and so reads `0x40` when idle; LambdaSpeak 3 documents 255
-there, but also notes that only BUSY matters to the software, so that one waits
-for *Roland in Space* on real hardware.
+bit 6 is `/LRQ`, and `/LRQ` is active low on a real SP0256. Bits 5..0 are
+`SP0_FLOAT` in `ls4_proto.c`: LambdaSpeak 3's CPLD never drives them, so they
+float high on the CPC's bus, and software that reads the whole byte -- Amstrad's
+SSA-1 demo disc, *Roland in Space* -- notices. DK'tronics mode swaps the two
+bits and so reads `0x7F` when idle; LambdaSpeak 3 documents 255 there, but also
+notes that only BUSY matters to the software. The DK'tronics software and the
+SSA-1 *Roland in Space* both passed on the CPC 464 in the regression pass of
+2026-11-04.
 
-`cpc_bus.pio` is the bus interface. **It has not been near a CPC.** Writes are
-captured by sampling repeatedly while `/WR` is low and pushing the last sample
-taken inside the pulse, because a Z80 does not drive valid data until late in
-the cycle. Reads are answered by one state machine per port address --
-`&FBEE`, `&FAEE`, `&FBFE` -- because matching three addresses in one state
-machine does not fit PIO's two scratch registers.
+`cpc_bus.pio` is the bus interface. It has run on a CPC 464 since 2026-10-16.
+Writes are captured only in I/O cycles -- the watcher waits for `/IORQ`, so
+memory writes never reach it -- by sampling repeatedly while `/WR` is low and
+pushing the last sample taken inside the pulse, because a Z80 does not drive
+valid data until late in the cycle. Reads are answered by one state machine
+per port address -- `&FBEE`, `&FAEE`, `&FBFE` -- because matching three
+addresses in one state machine does not fit PIO's two scratch registers.
 
-Together the two programs are 25 instructions and four state machines in a
-single PIO block, leaving two blocks for Amdrum and the audio path.
+The write watcher is 8 instructions on one state machine in pio2. The read
+responder is 17, run by three state machines in pio0, which it shares with the
+15-instruction ROM responder in `rom_emu.pio` -- 32 of the block's 32
+instructions -- because both drive the data buffer's DIR pin and a GPIO has one
+owner. pio1 is free.
 
 ## Stage 3: Amdrum
 
@@ -98,23 +118,23 @@ single PIO block, leaving two blocks for Amdrum and the audio path.
 The original Amdrum is a latch and a DAC on the data bus: there is no sample
 clock, the CPC's `OUT &FFxx` **is** the sample, at whatever rate its Z80 loop
 manages. So Amdrum mode stops the DMA pacing and writes the PWM level directly
-on each bus write, rather than resampling into the 10 kHz speech path.
+on each bus write, rather than resampling into the 22 050 Hz mix.
 
 Routing is checked on the host, since `ls4_audio_sample()` is a weak symbol the
 test harness overrides: the demo renders a 440 Hz tone and a decaying noise
-burst through exactly the path the firmware uses, and confirms that &FFxx
+burst through the same routing the firmware uses, and confirms that &FFxx
 writes arriving *outside* Amdrum mode reach nothing at all.
 
-Still to do here: `&FFxx` currently goes through the CPU in `cpc_bus_poll()`.
-That is about a microsecond against the ~66 us between writes, so under a
-percent of a sample period -- fine, but a dedicated state machine feeding the
-PWM by DMA would remove the CPU from the path entirely. It needs two state
-machines rather than one, because matching the address and capturing the data
-want different IN bases.
+The level is set by the bus write interrupt in `cpc_bus.c`, the instant an
+`&FFxx` write arrives, through the compare-register pointer `audio_mix.c`
+publishes. It used to go through `cpc_bus_poll()`, which delivered the CPC's
+evenly spaced writes in clumps whenever the main loop came round. The poll
+still sees every write, but only to count it and feed the level meter -- so the
+host check above covers the routing, not the timing.
 
-## Interface for later stages
+## Interface for the other stages
 
-`sp0256_speak.h` is what the CPC side will talk to:
+`sp0256_speak.h` is what the CPC side talks to:
 
 ```c
 sp0256_speak_init();

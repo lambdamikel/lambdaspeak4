@@ -8,7 +8,7 @@ and without guessing.
 Taken from `LambdaSpeak3/cpc/tfm/LS3.ROM`, 2026-10-22, with the vector head
 repo's `tools/dz80.py`. Our side is every `LS4_CB_*` in `ls4_proto.h` plus
 every literal `case 0x..:` in `ls4_proto.c`: 56 bytes at the time of writing,
-57 since `#C5`.
+60 since `#C2`, `#C3`, `#C5` and `#C6`.
 
 ## The &E8-&EF block, where we diverge
 
@@ -62,7 +62,7 @@ allophone 1, not a command at all.
 
 ### Since this snapshot
 
-The table above is as of 2026-10-22 and two entries have moved on:
+The table above is as of 2026-10-22 and four bytes have moved on:
 
 - `#C2` **is** a command here now. `|PCMTEST` was the one Mike missed from
   LambdaSpeak 3, so it got implemented rather than left unclaimed: it plays
@@ -71,11 +71,18 @@ The table above is as of 2026-10-22 and two entries have moved on:
   of its 79 RSXs. One parameter byte, `0` off and anything else on, and it
   turns the two bus activity LEDs off. `|BUSLED,n` in our ROM; see
   [leds.md](leds.md).
+- `#C3` and `#C6` are PlayCity's now: `#C3` plus one byte turns it off (`0`),
+  on (`1`) or silences it (`2`), and `#C6` reads its state back as a getter.
+  So LS3's `|SPEAKMODE` and `|DAISY` no longer fall through -- they collide.
+  `|SPEAKMODE` sends `#C3` alone, so the next byte the CPC writes is taken as
+  the PlayCity switch, and `|DAISY` gets a getter reply where it wanted a song.
 
 ## Why this argues for our own ROM
 
-Mike's suggestion, and the table is the argument for it. Of 79 RSXs, 11 send
-bytes we do not implement and 4 send bytes we implement as something else. The
+Mike's suggestion, and the table is the argument for it. Of 79 RSXs, 8 send
+bytes we do not implement and 6 send bytes we implement as something else --
+11 and 4 when this was written, before `#C2`, `#C3` and `#C6` were claimed,
+and not counting `|HAL9000`, whose `#C7` is the handshake here. The
 overlap is real -- `|SP`, `|SAYTIME`, the getters, the mode switches and the
 settings all work, and were confirmed working on hardware -- but chasing the
 remainder means debugging someone else's command surface against a card whose
@@ -83,8 +90,8 @@ map has deliberately moved on.
 
 A ROM of our own would expose only what this card does, with the bytes it
 actually uses, and could carry the getters as RSXs so nobody writes a sentinel
-loop in BASIC again. `roms/LSAI.ROM` is already a slot in the loader waiting
-for it.
+loop in BASIC again. That ROM exists: `rom/lsairom.asm`, built as
+`roms/LSAI.ROM`, below.
 
 ## Every RSX, with its byte
 
@@ -106,7 +113,7 @@ for it.
 | `|GETLANGUAGE` | `#CB` | (handled) |
 | `|ENGLISH` | `#E7` | (handled) |
 | `|SPANISH` | `#E6` | (handled) |
-| `|SPEAKMODE` | `#C3` | -- |
+| `|SPEAKMODE` | `#C3` | PlayCity on/off |
 | `|SSA1` | `#ED` | SSA1_EMU |
 | `|LAMBDA` | `#EF` | EPSON |
 | `|DECTALK` | `#EE` | DECTALK |
@@ -121,9 +128,9 @@ for it.
 | `|GETVER` | `#C9` | (handled) |
 | `|SPEAKINFO` | `#C8` | -- |
 | `|HAL9000` | `#C7` | HANDSHAKE |
-| `|DAISY` | `#C6` | -- |
+| `|DAISY` | `#C6` | PlayCity status |
 | `|SPSCREEN` | parameters | -- |
-| `|PCMTEST` | `#C2` | -- |
+| `|PCMTEST` | `#C2` | (handled) |
 | `|PLAY` | parameters | -- |
 | `|EPLAY` | parameters | -- |
 | `|AMDRUM` | `#E3` | AMDRUM |
@@ -170,11 +177,12 @@ for it.
 | `|BIGWATCH` | `#F2` | -- |
 | `|GETMED` | `#E0` | (handled) |
 
-## Our own ROM, and the one bug blocking it
+## Our own ROM, and the one bug that blocked it
 
-`rom/lsairom.asm` -> `roms/LSAI.ROM`, 68 RSXs. First tried on hardware
-2026-10-22 evening: `|LSAIHELP`, `|LSINFO` and the mode switches work;
-`|SAY` speaks **every second call** and resets the card in between.
+`rom/lsairom.asm` -> `roms/LSAI.ROM`, 73 RSXs. First tried on hardware
+2026-10-22 evening: `|LSAIHELP`, `|LSINFO` and the mode switches worked;
+`|SAY` spoke **every second call** and reset the card in between. Fixed by
+2026-10-28 -- see *Fixed*, at the end. What follows is the record of the hunt.
 
 Because the CPC executes out of this card's emulated ROM, a card reset takes
 the CPC with it: it stops answering upper-ROM reads for a few hundred
@@ -189,7 +197,7 @@ Three tests, each eliminating a suspect, none of which needed the CPC:
 | --- | --- |
 | console `'w'`, calling `ls4_speak_line()` six times over USB | all six spoke, uptime monotonic -- no reset |
 | `emu/romtest.lua`, watching the bus in MAME | `\|SAY` writes `&EE`, `h e l l o`, `&0D` -- correct |
-| `host/saytest` under ASan and UBSan, 40 rounds of that sequence | no memory error |
+| a throwaway host harness (never committed) under ASan and UBSan, 40 rounds of that sequence | no memory error |
 
 So it is not DECtalk, not the ROM, and not memory corruption in the protocol
 layer. What is left is the part none of those three can reach: the card's own
@@ -202,21 +210,21 @@ is the one thing the CPC does here that nothing else has.
 
 ### Name collisions, if both ROMs are armed
 
-19 of our 52 names are also LS3.ROM's, and the CPC dispatches to whichever ROM
+19 of our 73 names are also LS3.ROM's, and the CPC dispatches to whichever ROM
 it finds first -- so with both armed, `|SSA1` may well run LS3's, which sends
 `&ED` where ours sends `&E2`:
 
-    |AMDRUM |DECTALK |DKTRONICS |LED |LSHELP |MP3STOP |MP3VOL |PCMPLAY
-    |PCMTEST |PCMUP |RESET |SAYDATE |SAYTEMP |SAYTIME |SERIAL |SETDATE
-    |SETTIME |SSA1 |STOP
+    |AMDRUM |DECTALK |LED |LSHELP |MP3STOP |MP3VOL |PCMPLAY |PCMTEST
+    |PCMUP |RESET |SAYDATE |SAYTEMP |SAYTIME |SERIAL |SETDATE |SETTIME
+    |SPSCREEN |SSA1 |STOP
 
 Not a bug in either ROM, but worth knowing before concluding that one of them
 is misbehaving.
 
 ### |SAY resets the CPC on the second call -- four wrong theories and where it actually points
 
-Not settled. What follows is what has been eliminated and the one suspect
-left, so none of it has to be rediscovered.
+Settled since -- see *Fixed*, below. This is the record of the hunt: what was
+eliminated and the suspect it ended on, so none of it has to be rediscovered.
 
 `|SAY` worked on the first call and reset the **CPC** on the second. The card
 did not reset -- its uptime ran straight through at 382 seconds. What died was
@@ -256,8 +264,9 @@ not.
 
 The real fix is the one `docs/board.md` already names: get ROM serving off the
 main loop, which also runs the audio mixer, the way `mattcallow/CPC_PICOROM`
-does with a core that does nothing else. Until then, anything executing from
-this card's ROM while it speaks is on thin ice -- the vector head included.
+does with a core that does nothing else. Until then, it seemed, anything
+executing from this card's ROM while it speaks was on thin ice -- the vector
+head included. The next section is why that theory was dropped.
 
 #### The theory that looked right, and was not
 
@@ -310,7 +319,18 @@ That would explain the rest of it:
 * the host ASan run proves nothing either way: single-threaded, no ISR, so a
   race between the two is invisible there
 
-The fix belongs in `ls4_proto.c` -- either guard the collector, or let the ISR
-only set a flag and have the main loop do the speaking, which is what the
-rules already do for `&E9`. It is the next job, and it wants a clear head
-rather than the end of a long evening.
+The fix, the write-up said, belonged in `ls4_proto.c` -- either guard the
+collector, or let the ISR only set a flag and have the main loop do the
+speaking, which is what the rules already do for `&E9`. That is where the hunt
+stood on 2026-10-22.
+
+#### Fixed
+
+By 2026-10-28 `|SAY` spoke on every call, and `|SAYK`, the diagnostic, was
+removed that day. The ROM's half is `r_say` in `rom/lsairom.asm`: the carriage
+return -- the byte that makes the card build the line and hand it to core 1 --
+is written last and followed straight by the `RET`, so exactly one fetch from
+the card falls in that window, and execution is then back in BASIC, in RAM.
+The last suspect above did not hold up either: `ls4_proto_write()` is called
+from `cpc_bus_poll()` in the main loop, not from the write ISR, so the
+collector and the flush timer were never in two contexts.

@@ -25,12 +25,13 @@ samples:
 | Field | Meaning |
 |---|---|
 | `channel` | 1..N, or **8** = fire an SP0256 allophone (the `startPage` byte is the allophone), or **255** = leave the mode |
-
-Channel 8 is only the SP0256 escape in the four-channel modes, where 8 can
-never be a voice number. Note mode has eight voices, so there 8 is voice 8.
 | `startPage` | sample start, byte address = `512 × startPage` |
 | `nPages` | length; end address = `512 × (startPage + nPages)` |
 | `speed` | playback pitch, see below |
+
+Channel 8 is the SP0256 escape in every mode except note mode: the legacy
+modes, and the calibrated-Hz mode below even with eight voices selected,
+where it leaves voice 8 unreachable. Note mode takes 8 as voice 8.
 
 Because 0 is the separator, **no parameter can be 0**. That is why page 0
 cannot hold samples, and it is also why the sample number in note mode is
@@ -106,9 +107,10 @@ reachable. Three ways to ask for one, of increasing comfort:
 **1. Legacy — `&FA`–`&FD`, unchanged.** `speed` maps to `2 500 000 / speed`, so
 existing software and disks behave exactly as they always did, quirks included.
 
-**2. Calibrated Hz — `&B0`–`&B3`** for one to four channels (`&80`–`&BF` is
-almost entirely unused in LambdaSpeak 3). Same wire shape, but the fourth byte
-is **rate ÷ 125 Hz**:
+**2. Calibrated Hz — `&C0`** followed by a voice count, one to eight. (This
+was first planned as `&B0`–`&B3`, but `&80`–`&BF` is LambdaSpeak 3's parameter
+space — `&Bx` is the voice.) Same wire shape, but the fourth byte is
+**rate ÷ 125 Hz**:
 
 | byte | rate | |
 |---:|---:|---|
@@ -129,8 +131,8 @@ flash, uploaded once:
 struct { uint8_t start_page, n_pages; uint16_t native_rate; uint8_t root_note; } samples[64];
 ```
 
-Entered with `&B8`, eight voices. A note costs four bytes instead of page
-arithmetic in BASIC:
+Entered with `&C1` followed by a voice count, up to eight. A note costs four
+bytes instead of page arithmetic in BASIC:
 
 ```
 0, channel   0, sample   0, note   0, velocity
@@ -155,6 +157,7 @@ module: the PGA2350 carries **16 MB of QSPI flash** and **8 MB of PSRAM**.
   the EEPROM was, so legacy software is unaffected.
 - Page numbers are one byte, so 128 KB is the protocol's ceiling — but 16 MB
   allows **banks**, selected by a control byte. 128 banks, if you wanted.
+  (Not built: there is one bank, and no bank-select byte.)
 - Uploads are buffered **one 4 KB sector at a time**, not as a whole 128 KB
   image: a full-size RAM buffer would cost a quarter of the chip's SRAM
   permanently, for something that only happens during an upload. Neither core
@@ -194,7 +197,9 @@ sample is pitched down. Two loads and a multiply per voice.
 
 MIDI IN is already wanted on this board. Note mode plus MIDI IN makes
 LambdaSpeak 4 a playable PCM sampler — from a keyboard directly, with the CPC
-sequencing it or not involved at all.
+sequencing it or not involved at all. (Built since: serial mode's realtime
+monitor at MIDI baud — `&FF 30 6`, then `&FF 10` or `&FF 50` — plays incoming
+note-ons through note mode's engine. See `docs/serial-and-midi.md`.)
 
 
 ## The Boss DR-660 kit, and why it did not fit
@@ -236,12 +241,15 @@ in RAM. So the sample *data* survived a power cycle, sitting in flash where it
 always was, while everything describing it did not: after a reset a perfectly
 good kit looked like an empty table.
 
-The table now occupies the one 4 KB sector immediately below the store, so the
-page numbering legacy software uses is untouched and nothing addressing pages
-1-255 can reach it. The store owns it rather than mirroring `lambdadrum.c`'s
-copy -- `ld_table_set()` writes the entry and pushes it into the engine in the
-same call, so there is one source of truth -- and `ld_table_load()` at boot
-restores it. Names are carried too, eight bytes an entry, which is what lets a
+The table now occupies one 4 KB sector below the ROM images and their config
+sector, which sit immediately below the store, so the page numbering legacy
+software uses is untouched and nothing addressing pages 1-255 can reach it.
+(It first went in the sector immediately below the store, which is the last
+sector of the top ROM slot: every save erased a quarter of that ROM. See
+`firmware/drum_store.c`.) The store owns it rather than mirroring
+`lambdadrum.c`'s copy -- `ld_table_set()` writes the entry and pushes it into
+the engine in the same call, so there is one source of truth -- and
+`ld_table_load()` at boot restores it. Names are carried too, eight bytes an entry, which is what lets a
 pattern say `hit("snare", ...)` instead of naming a page number that belongs to
 whichever kit happens to be loaded.
 

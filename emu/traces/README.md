@@ -17,7 +17,7 @@ separate command and result bytes from the 512-byte sector payloads.
 | `parados-save.txt` | the same, cpc464 + DDI-1 with PARADOS V1.1 at ROM 7 |
 | `parados-cat-ourrom.txt` | a `CAT`, cpc464 + DDI-1, with **the exact PARADOS.ROM the card serves** (sum32 `001fca26`) in the ROM box at 7 -- taken to find out whether our ROM behaves like the one the specification came from. It does. |
 
-All three were taken against the demo disk, and all three replay against a
+All four were taken against the demo disk, and all four replay against a
 **pristine** copy of it -- including the two that write, because the emulation
 performs the same writes in the same order as the real controller did.
 
@@ -32,12 +32,13 @@ the kind. A trace records what the real part returned from the disk in the
 drive, so the disk is part of the fixture. The test now checks its sum and
 says so.
 
-Replay all three:
+Replay all four:
 
     sp0256/host/upd765_test \
         emu/traces/fixture.dsk emu/traces/amsdos-cat-run.txt \
         emu/traces/fixture.dsk emu/traces/amsdos-save.txt \
-        emu/traces/fixture.dsk emu/traces/parados-save.txt
+        emu/traces/fixture.dsk emu/traces/parados-save.txt \
+        emu/traces/fixture.dsk emu/traces/parados-cat-ourrom.txt
 
 Recapture with `emu/fdctrace.lua`.
 

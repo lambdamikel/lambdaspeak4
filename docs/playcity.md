@@ -1,8 +1,8 @@
 # PlayCity — six more AY channels, in firmware
 
-Researched 2026-10-02. Not implemented. Everything below is from CPCWiki's
-PlayCity page and from Arkos Tracker 2's own replayer source, not from
-memory.
+Researched 2026-10-02, and since implemented and verified on a real 464 —
+see [On the card](#on-the-card). The research is from CPCWiki's PlayCity page
+and from Arkos Tracker 2's own replayer source, not from memory.
 
 **The conclusion first: this costs no hardware, no PIO and no board space,
 and rev 1 can do it.** The only thing LambdaSpeak 4 cannot do is PlayCity's
@@ -97,17 +97,17 @@ it", says the source.
 
 ## Why this costs nothing on rev 1
 
-**No port conflict.** LambdaSpeak 4 answers on `&FBEE`, `&FAEE` and `&FBFE`
-(`sp0256/src/cpc_bus.c`). PlayCity is `&F880`–`&F8FF` plus `&F984`/`&F988`.
-Disjoint.
+**No port conflict.** LambdaSpeak 4 answers on `&FBEE`, `&FAEE` and `&FBFE`,
+and as the disc controller on `&FB7E`/`&FB7F` (`sp0256/src/cpc_bus.c`).
+PlayCity is `&F880`–`&F8FF` plus `&F984`/`&F988`. Disjoint.
 
 **No PIO.** The per-port read responders exist because *reads* must answer
 within a microsecond. Every PlayCity sound port is a **write**, and the write
 watcher already samples every write on the bus — one state machine, 32 bits
 from `D0` up, so each FIFO word carries the data and the full 16-bit address
 for every port on the machine. Recognising six more addresses is CPU-side
-work. `pio0` is full; `pio1` has three spare and `pio2` four. None are
-needed.
+work. `pio0` is full; `pio2` has three spare beside the write watcher, and
+`pio1` all four. None are needed.
 
 **No hardware.** All sixteen address lines are already buffered in, and the
 card has no decode glue by design.
@@ -198,7 +198,7 @@ RP2350 GPIOs are not 5 V tolerant, so the dangerous state is *releasing* the
 line, not driving it. It needs open drain:
 
 ```
-   GP47 --[1k]--| NPN base (2N3904/BC547) or N-FET gate (2N7002)
+   GP45 --[1k]--| NPN base (2N3904/BC547) or N-FET gate (2N7002)
                      collector/drain ---- J1 pin 36  (/NMI)
                      emitter/source  ---- GND
 ```
@@ -261,8 +261,9 @@ matters, and the port map above. It joins the firmware in **two lines** —
 
 That is the whole integration, and it is small because **every PlayCity port
 is a write**. No read responder, no PIO state machine, no contention for the
-data bus — the exact opposite of the disc controller, which runs `pio0` out
-of state machines before it starts.
+data bus — the exact opposite of the disc controller, which has no state
+machine of its own and borrows two of `pio0`'s speech read responders while
+the CPC is using the drive.
 
 `sp0256/host/playcity_test` drives it through the ports rather than calling
 the chip, including the `dec b` that makes select and write one apart:
@@ -407,16 +408,13 @@ while the chips hold a chord. Two further things make it easy from BASIC:
 PlayCity note **sustains** until it is changed, so a chord costs three writes
 and then nothing.
 
-There are two demos, because the two speech paths are not alike.
-`PCDTALK.BAS` uses `|SAY`, which hands its line over and returns, so BASIC can
-play notes *while* DECtalk talks. `PCSPO.BAS` uses `|SPO` — the card's own
-letter-to-sound in the SP0256's 1985 voice — which ends in `waitidle` and so
-**blocks**. That is not worth fighting: the music is set up first and sustains
-underneath however long the call takes, and an arpeggio steps between words
-instead of during them, which reads the same either way. It also covers the
-case `|SPO` gets right and is easy to assume wrong — in `|EMUSSA1` the
-letter-to-sound's allophones are spoken by *DECtalk*, because which voice
-renders allophones is the mode's business.
+There are two demos: `PCDTALK.BAS` uses `|SAY`, and `PCSPO.BAS` uses `|SPO`
+— the card's own letter-to-sound in the SP0256's 1985 voice. Both calls
+return before the speech is over, so both demos pace their notes themselves;
+"Under speech, and what |SPO actually does" below has how that was settled.
+`PCSPO.BAS` also covers the case `|SPO` gets right and is easy to assume
+wrong — in `|EMUSSA1` the letter-to-sound's allophones are spoken by
+*DECtalk*, because which voice renders allophones is the mode's business.
 
 **The catch is headroom, not cycles.** Each source on its own very nearly
 fills the mixer's range before the clip — measured on the host:
@@ -429,15 +427,11 @@ fills the mixer's range before the clip — measured on the host:
 
 The rms figures are what mix comfortably; the peaks are what collide. Music at
 amplitude 13 under speech clips on the loud syllables, and at 8 it does not,
-which is what `PCSPEAK.BAS` option 4 plays both ways. `audio_mix_probe()` now
+which is what `PCDTALK.BAS` option 4 plays both ways. `audio_mix_probe()` now
 measures PlayCity beside the other three, because it is the one source the CPC
 can start *without the card being told* — so music under speech is the one
 combination that can appear unannounced, and the probe is where to look before
 blaming the speech path.
-
-One exception: **Amdrum direct mode silences it.** `audio_mix_direct(true)`
-aborts the mixer's DMA so the bus ISR can write the PWM compare register at
-the instant of the CPC's write. Nothing is being mixed then, PlayCity included.
 
 ## On the card
 
@@ -484,11 +478,6 @@ written the boot greeting was *not* evidence of it -- `greet.c` played its sung
 line, the gong and the chords in sequence. It has since put the chords under
 the singing (the duet in `greet.c`), but the demos are where the two sources
 genuinely mix, and the section below is what writing them taught.
-
-**Earlier note, kept for the figures.** The firmware builds with it — RAM
-unchanged — but at the time of writing no CPC had played a PlayCity tune
-through it. The cost question that note raised turned out to be the real one,
-and the section above answers it with measurements.
 
 ## Under speech, and what |SPO actually does
 
