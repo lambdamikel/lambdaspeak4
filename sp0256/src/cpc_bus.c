@@ -1109,7 +1109,7 @@ void cpc_bus_init(void)
  *  change would have it compare half of one address against half of another,
  *  and because clearing the FIFOs is the point: whatever is queued belongs to
  *  the port it is no longer answering for. */
-static void repoint(uint k, uint16_t addr)
+static void __not_in_flash_func(repoint)(uint k, uint16_t addr)
 {
     const uint sm = SM_READ0 + k;
     pio_sm_set_enabled(pio, sm, false);
@@ -1139,6 +1139,33 @@ void cpc_bus_fdc_lend(int on)
          *  controller last left there. */
         status_primed = false;
     }
+}
+
+/*  The loan given back from the bus interrupt, the moment the CPC touches
+ *  &FBFE or &FAEE -- see fdc_isr_port_seen().
+ *
+ *  Handing them back from the main loop was a race the speech path mostly
+ *  lost. A DK'tronics probe reads &FBFE, writes an allophone 11 us later and
+ *  reads again 1 us after that, wanting the busy bit; the main loop comes
+ *  round about every 22 us. So the read that asked for the port back went
+ *  unanswered (fine: &78 has bit 7 clear, which is "idle"), the write's busy
+ *  byte had no responder to go to, and the second read went unanswered too
+ *  -- "no synthesiser". Roland in Space and World Pool both, on 2026-11-05,
+ *  in DK'tronics mode after loading from the drive.
+ *
+ *  Both responders get the speech status at once, so a read microseconds
+ *  away is answered. &FBEE's copy is the current one: it is never lent, and
+ *  the status does not depend on the port in any speech mode. */
+void __not_in_flash_func(cpc_bus_fdc_return_now)(void)
+{
+    if (!lent) return;
+    repoint(LENT_MSR,  ports[LENT_MSR]);
+    repoint(LENT_DATA, ports[LENT_DATA]);
+    lent = 0;
+    const uint8_t s = status_held[0];
+    pio_sm_put(pio, SM_READ0 + LENT_MSR,  s);
+    pio_sm_put(pio, SM_READ0 + LENT_DATA, s);
+    status_held[LENT_MSR] = status_held[LENT_DATA] = s;
 }
 
 int cpc_bus_fdc_lent(void) { return lent != 0; }

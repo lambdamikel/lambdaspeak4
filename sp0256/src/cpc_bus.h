@@ -43,6 +43,8 @@ void cpc_bus_trace_clear(void);       /* re-arm the speech-port trace   */
  *  the assumption the page responder would be built on.  */
 void cpc_bus_fdc_lend(int on);
 int  cpc_bus_fdc_lent(void);
+/* The loan given back from the bus interrupt; see cpc_bus.c. */
+void cpc_bus_fdc_return_now(void);
 
 /*  The Main Status Register the status responder should be handing out. Fills
  *  its FIFO, so four reads can be answered between passes -- safe because the

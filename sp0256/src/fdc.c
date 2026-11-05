@@ -105,7 +105,7 @@ static int attach(uint32_t len)
  *  taught that the device's own state cannot answer that question. */
 static uint32_t  n_data, n_motor, n_cmd, n_reset, n_read;
 static uint32_t  n_served;              /* bytes queued for the data port */
-static uint8_t   reads_on;              /* answering &FB7E/&FB7F right now */
+static volatile uint8_t reads_on;       /* answering &FB7E/&FB7F right now */
 
 /*  GO, and the loan it makes on demand.
  *
@@ -115,25 +115,36 @@ static uint8_t   reads_on;              /* answering &FB7E/&FB7F right now */
  *  is on by default, so the DK'tronics status port and the Ultimate MIDI
  *  Card's "byte waiting" flag at &FBFE simply stopped answering.
  *
- *  Now the CPC's own accesses decide. Touching &FB7E, &FB7F or the motor
- *  claims the responders; touching &FBFE or &FAEE gives them back, once the
- *  controller is between commands. The bus watcher's interrupt only raises
- *  the request -- repointing a state machine is main-loop work -- so the
- *  first status read after a switch goes unanswered. Every disc routine
- *  seen so far polls the status until RQM, and reads it again.
+ *  Now the CPC's own accesses decide. Reading &FB7E or &FB7F claims the
+ *  responders, from the main loop, so the first status read after a claim
+ *  goes unanswered -- every disc routine seen so far polls the status until
+ *  RQM, and reads it again. Touching &FBFE or &FAEE gives them back, once
+ *  the controller is between commands, and that is done IN the interrupt
+ *  (since 2026-11-05): a DK'tronics probe reads, writes and reads again
+ *  inside 13 us, and a hand-back left to the main loop lost that race --
+ *  see cpc_bus_fdc_return_now(). Only when the main loop is itself feeding
+ *  the responders does the interrupt fall back to asking it to.
+ *
+ *  The motor port claims nothing any more. Switching the motor needs no read
+ *  responder, and AMSDOS's motor-off a moment after a load -- which games
+ *  run straight into their synthesiser probe -- took &FBFE away again just
+ *  before the probe read it.
  *  Writes never needed the loan: they reach the controller through the
  *  queue whoever holds the responders. */
 static uint8_t   go;
 static void      answer(int on);
 static volatile uint8_t claim_req, release_req;
-static uint32_t  n_claims, n_releases;
+static uint32_t  n_claims, n_releases, n_isr_releases;
+/*  Set while fdc_tick() is feeding the lent responders: the interrupt must
+    not repoint them under it, so it leaves the hand-back to the main loop. */
+static volatile uint8_t tick_busy;
 
 /*  The one byte staged for the data responder, and the status that belongs
  *  with it. Declared here rather than beside the functions that use them
  *  because fdc_reads() has to clear them and comes first. The long version of
  *  why they exist is above fdc_data_ready(). */
 static uint8_t   staged_msr;            /* status for the oldest unread */
-static int       staged_phase = -1;     /* the phase those bytes belong to */
+static volatile int staged_phase = -1;  /* the phase those bytes belong to */
 
 /*  **Between a write and the controller taking it, RQM is clear.**
  *
@@ -519,9 +530,11 @@ static void answer(int on)
 
 void fdc_reads(int on)
 {
+    tick_busy = 1;
     go = (uint8_t)(on ? 1 : 0);
     claim_req = release_req = 0;
     if (!go) answer(0);
+    tick_busy = 0;
 }
 
 int fdc_reads_on(void) { return go; }
@@ -532,10 +545,20 @@ int fdc_answering(void) { return reads_on; }
 void LS4_HOT(fdc_isr_port_seen)(uint16_t addr)
 {
     if (!go) return;
-    if (addr == FDC_MSR || addr == FDC_DATA || addr == FDC_MOTOR) {
+    if (addr == FDC_MSR || addr == FDC_DATA) {
         if (!reads_on) claim_req = 1;
-    } else if (reads_on) {
-        release_req = 1;                /* &FBFE / &FAEE: the speech path's */
+    } else if (addr != FDC_MOTOR && reads_on) {
+        /*  &FBFE / &FAEE: the speech path's. Give them back now if nothing
+            is in flight; otherwise the main loop does it between commands. */
+        if (!tick_busy && the_fdc.phase == UPD_IDLE && wr_done == wr_seen) {
+            reads_on = 0;
+            staged_phase = -1;
+            release_req = 0;
+            cpc_bus_fdc_return_now();
+            n_releases++; n_isr_releases++;
+        } else {
+            release_req = 1;
+        }
     }
 }
 
@@ -748,6 +771,7 @@ void fdc_tick(void)
      *  only once every queued write has reached the controller, so nothing
      *  the CPC sent is mid-flight across the switch. */
     if (go) {
+        tick_busy = 1;
         if (claim_req) {
             claim_req = 0;
             if (!reads_on) { answer(1); n_claims++; }
@@ -756,6 +780,7 @@ void fdc_tick(void)
             release_req = 0;
             answer(0); n_releases++;
         }
+        tick_busy = 0;
     }
     /*  The light, the write-back and the phase bookkeeping run whenever the
      *  card is the drive, loan or no loan: the responders can go back to the
@@ -792,6 +817,7 @@ void fdc_tick(void)
 
     /*  Order matters. The status is what a CPC polls before it reads, so the
      *  byte must be in place before the status announces it. */
+    tick_busy = 1;
     cpc_bus_fdc_fill_data();
     {
         /*  Computed and published as one step. Otherwise a write can land
@@ -805,6 +831,7 @@ void fdc_tick(void)
         FDC_IRQ_RESTORE(irq);
         msrlog_put(m);
     }
+    tick_busy = 0;
 }
 
 void fdc_report(void)
@@ -815,8 +842,9 @@ void fdc_report(void)
 
     printf("-- fdc (writes only; reads are not answered yet) --\n");
     printf("emulation          : %s\n", enabled ? "on" : "off");
-    printf("GO                 : %s   claimed %u times, given back %u\n",
-           go ? "on" : "off", (unsigned)n_claims, (unsigned)n_releases);
+    printf("GO                 : %s   claimed %u times, given back %u (%u of them at once, in the interrupt)\n",
+           go ? "on" : "off", (unsigned)n_claims, (unsigned)n_releases,
+           (unsigned)n_isr_releases);
     printf("answering reads    : %s%s\n", reads_on ? "YES" : "no",
            reads_on ? "  (&FAEE and &FBFE on loan until the CPC next uses them)"
                     : go ? "  (the speech path has them until the CPC next uses the drive)"

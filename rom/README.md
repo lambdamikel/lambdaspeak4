@@ -225,6 +225,13 @@ LambdaDrum is not one of them. A parameter there always has its 0 in front
 of it, so a control byte arriving without one is let through to the command
 dispatch, and `|MODE` and the other getters answer as usual.
 
+The DK'tronics modes, `&E1` and `&EC`, are the other case where nothing
+comes back, for a different reason: the card is silent at `&FBEE` there, as
+a DK'tronics synthesiser is, and every getter reads `&FBEE`. So `|MODE`, the
+clock readers and the flash disc commands want `|SSA1` first -- the flash
+disc commands' "card is not answering" means exactly that in DK mode. See
+`docs/rsx-commands.md`, *Modes*.
+
 ## MODE 2, or fit in 40?
 
 Both, depending on whether the command owns the screen.

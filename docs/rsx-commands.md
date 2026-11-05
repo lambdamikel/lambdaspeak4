@@ -69,9 +69,27 @@ RSX's first byte. MIDI mode accepts either.
 | --- | --- | --- | --- |
 | `\|DECTALK` | none | DECtalk mode: text, with DECtalk's inline commands. | `&EE`. Needed before `\|SAY`. |
 | `\|SSA1` | none | SSA-1 mode on the SP0256 emulation: the power-up mode. | `&E2`. LS3.ROM's `\|SSA1` sends `&ED`; with both ROMs armed, whichever the CPC finds first runs. |
-| `\|DK` | none | DK'tronics mode on the SP0256 emulation. | `&E1`. |
+| `\|DK` | none | DK'tronics mode on the SP0256 emulation. | `&E1`. No command that reads a reply works in this mode -- see below. |
 | `\|EMUSSA1` | none | SSA-1 allophones, spoken by DECtalk. | `&ED`. |
-| `\|EMUDK` | none | DK'tronics allophones, spoken by DECtalk. | `&EC`. |
+| `\|EMUDK` | none | DK'tronics allophones, spoken by DECtalk. | `&EC`. No replies here either -- see below. |
+
+**In the two DK'tronics modes the card does not answer at `&FBEE`.** A
+DK'tronics synthesiser lives at `&FBFE` and has nothing at `&FBEE`, and the
+card copies that exactly, as LambdaSpeak 3 did: software that finds a
+synthesiser at both addresses decides the hardware is wrong. But every reply
+the ROM reads comes back through `&FBEE`, so in `|DK` and `|EMUDK` nothing
+that reads a value from the card can work: `|VERSION`, `|MODE`, `|TEMP`,
+`|TIME`, `|DATE`, `|BIGCLOCK`, `|PCINFO` and the five flash disc commands.
+The flash disc commands print `The card is not answering. In MIDI mode?
+|MIDIOFF first.` -- in DK mode that means `|SSA1` first. A CPC reset does
+not leave DK mode, so do what needs a reply in an SSA-1 mode, then switch:
+
+```
+|SSA1
+|LOADFLASHDISC,30
+|DK
+RUN"DISC
+```
 
 ## Settings
 
@@ -96,7 +114,9 @@ The value is the low four bits of the control byte, and 0 selects the default.
 4 Amdrum, 5 LambdaDrum, 6 MIDI, 7 drum arm, 8 serial, 9 echo, 10 LED,
 11 DECtalk, 12 Epson. In a mode that eats every byte -- MIDI, serial,
 echo -- no getter can run; a CPC reset takes the card out of all three.
-LambdaDrum lets control bytes through, so getters work there.
+LambdaDrum lets control bytes through, so getters work there. In the
+DK'tronics modes the card is silent at `&FBEE`, so no getter can run there
+either -- see *Modes*; `|SSA1` first.
 
 ## Clock
 
@@ -187,8 +207,11 @@ A page is 512 bytes.
 
 The card keeps up to 54 disc images in flash; the drive holds a working copy
 of one of them, which a power cut loses until it is saved. All five commands
-first check that the card is answering. In MIDI mode it is not, and they
-print `The card is not answering. In MIDI mode? |MIDIOFF first.`
+first check that the card is answering. In MIDI, serial or echo mode it is
+not, nor in the DK'tronics modes, and they print `The card is not answering.
+In MIDI mode? |MIDIOFF first.` From MIDI or serial mode, `|MIDIOFF`; from
+`|DK` or `|EMUDK`, `|SSA1` -- then load the disc, then `|DK` again for a
+DK'tronics game.
 
 | Command | Parameters | What it does | Notes |
 | --- | --- | --- | --- |

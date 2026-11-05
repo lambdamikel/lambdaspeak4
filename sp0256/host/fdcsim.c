@@ -110,6 +110,7 @@ static int fifo_get(fifo_t *f, uint8_t *v)
 
 void cpc_bus_fdc_lend(int on) { lent_on = !!on; f_msr.n = f_data.n = 0; }
 int  cpc_bus_fdc_lent(void)   { return lent_on; }
+void cpc_bus_fdc_return_now(void) { cpc_bus_fdc_lend(0); }
 unsigned cpc_bus_fdc_data_level(void) { return lent_on ? f_data.n : 0; }
 
 void cpc_bus_fdc_counts(uint32_t *a, uint32_t *b, uint32_t *c, uint32_t *d)

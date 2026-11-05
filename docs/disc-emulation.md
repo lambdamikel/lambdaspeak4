@@ -99,6 +99,24 @@ polling &FBFE it reads as ready, and to an Ultimate MIDI Card program as "a
 byte waiting" -- one spurious read at a switch, the price of having no fifth
 state machine.
 
+**One read, and not two: the hand-back moved into the interrupt
+(2026-11-05).** Until then the interrupt only *asked* for the responders
+back and the main loop did it, about 22 us later. A DK'tronics detection is
+faster than that: read &FBFE, write allophone 0 eleven microseconds later,
+read again a microsecond after that, expecting the busy bit. The first read
+went unanswered as described, the write's busy byte had no responder to go
+into, and the second read went unanswered too -- so Roland in Space and
+Alex Higgins' World Pool, run from the drive in DK'tronics mode, both
+reported no synthesiser. The interrupt now repoints both responders itself,
+when the controller is between commands and the main loop is not feeding
+them, and gives each the speech status at once
+(`cpc_bus_fdc_return_now()`), so only the very first read after a switch is
+spurious. The motor port no longer claims the responders either: switching
+the motor needs none, and AMSDOS's motor-off a moment after a load -- which
+games run straight into their probe -- was taking &FBFE away again just
+before it was read. `F` reports how many hand-backs happened in the
+interrupt. Both games speak in DK'tronics mode again.
+
 **On the CPC, 2026-11-04: Batman Forever's one-disc version runs.** It is an
 80x2 extended image, 858 KB, stored in flash discs 10-13. Tracks 0-1 are AMSDOS
 data format and hold `DISC`; tracks 2-79 have ten 512-byte sectors, ids 01-0A,
