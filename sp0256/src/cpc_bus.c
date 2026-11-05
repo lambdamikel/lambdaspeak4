@@ -268,6 +268,11 @@ static unsigned seen_at, seen_total, seen_full;
 #define WQ_N 256                        /* power of two */
 static volatile uint32_t wq[WQ_N];
 static volatile uint32_t wq_head, wq_tail, wq_drops;
+/* Read reports the full queue lost, counted apart from writes: a getter's
+   polling fills the queue with reads while the main loop sits in a 3 ms I2C
+   clock read, and lumping those in made "lost writes" read 12,000 a minute
+   when no write had been lost at all. */
+static volatile uint32_t wq_drops_rd;
 /* Whether the ISR primed the read FIFOs for that word, so the drain knows
    not to throw the primed bytes away. See the drain. */
 static volatile uint8_t  wq_primed[WQ_N];
@@ -764,7 +769,10 @@ static void __isr __not_in_flash_func(cpc_write_isr)(void)
         if (!wanted) { wq_foreign++; continue; }
 
         const uint32_t next = (wq_head + 1u) & (WQ_N - 1u);
-        if (next == wq_tail) { wq_drops++; continue; }   /* queue full */
+        if (next == wq_tail) {                          /* queue full */
+            if (wr) wq_drops_rd++; else wq_drops++;     /* /WR high: a read */
+            continue;
+        }
         wq[wq_head] = w;
         wq_primed[wq_head] = primed;
         wq_head = next;
@@ -814,8 +822,13 @@ void cpc_bus_debug(void)
            gpio_get(CPC_DIR_PIN));
     printf("I/O cycles seen by the PIO   : %u\n", seen_total);
     printf("polls that found a FULL fifo : %u  (cycles were dropped)\n", seen_full);
-    printf("software queue drops         : %u  (OURS -- lost writes)\n",
+    printf("writes lost, queue full      : %u  (OURS -- the card never saw them)\n",
            (unsigned)wq_drops);
+    /*  A read report only feeds the disc controller, and only while a real
+        one answers the CPC; with GO on the card answers itself and the
+        report is merely counted. */
+    printf("read reports lost, queue full: %u  (harmless unless GO is off)\n",
+           (unsigned)wq_drops_rd);
     printf("foreign I/O filtered in the ISR: %u  (never queued)\n",
            (unsigned)wq_foreign);
     /*  The number that matters whenever a read came back wrong, and it was
