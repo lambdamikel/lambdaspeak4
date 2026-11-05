@@ -70,6 +70,7 @@ static volatile bool     amdrum_live;
  *  speech driver read -- is never owned by a DMA. */
 static int               dl_dma = -1;
 static bool              dl_dma_live;
+static uint32_t          dl_dma_gen;    /* the stream it was armed for */
 /* Bumped whenever the write ISR primes the FIFOs, so the main loop can tell
    that it did and not undo it with a byte computed before the write. */
 static volatile uint32_t ald_gen;
@@ -1292,6 +1293,7 @@ static void dl_dma_arm(void)
     channel_config_set_dreq(&c, pio_get_dreq(pio, SM_READ0, true));
     dma_channel_configure(dl_dma, &c, &pio->txf[SM_READ0], src, n, true);
     dl_dma_live = true;
+    dl_dma_gen  = ls4_proto_dl_gen();
 }
 
 /*  Whether a read-advanced sequence was in flight last pass, and which
@@ -1579,7 +1581,15 @@ void cpc_bus_poll(void)
      *  lost -- the next pass applies it and the stream closes normally --
      *  and finishing early for it would count a late report as a lost one,
      *  so the counter below would claim more than it knows. */
-    if (dl_dma_live && !dma_channel_is_busy(dl_dma) &&
+    /*  And only the stream the DMA was armed for. A new reply set up by this
+     *  pass's drain is not on the bus yet -- it is armed further down -- and
+     *  the DMA still live here is the LAST one's, long finished. Judging the
+     *  new reply by the old channel finished it before the CPC saw a byte:
+     *  |BIGCLOCK asks the hour the instant the seconds answer, so every
+     *  other second the hour came back as the getter's 255 -- drawn as a
+     *  block of arrows and a 5. This counter read 1098 that evening. */
+    if (dl_dma_live && dl_dma_gen == ls4_proto_dl_gen() &&
+        !dma_channel_is_busy(dl_dma) &&
         pio_sm_is_tx_fifo_empty(pio, SM_READ0) &&
         pio_sm_is_rx_fifo_empty(pio, SM_READ0) && ls4_proto_dl_left()) {
         ls4_proto_dl_finish();
