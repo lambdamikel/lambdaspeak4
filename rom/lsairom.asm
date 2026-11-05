@@ -2785,6 +2785,31 @@ fd_ask_nd:
     pop de
     ret
 
+;; Is the card answering flash disc questions at all? Carry set if so; if
+;; not, says so and clears carry, and the command returns at once.
+;;
+;; A getter that never started answers 255, and no flash disc question can:
+;; the card reserves it. In MIDI mode -- left on by the tracker, say, and the
+;; card keeps its mode through a CPC reset -- every byte goes out of the MIDI
+;; port and every question gets 255. |ERASEFLASHDISC took that for a slot,
+;; then for a label 255 characters long, and printed a screenful of arrows a
+;; slow question at a time; |LOADFLASHDISC called it "no library". The job
+;; status is the cheapest question there is, and it is answered 0 to 10.
+fd_alive:
+    push de
+    ld e,0 : ld d,0 : call fd_ask
+    pop de
+    cp 255
+    scf
+    ret nz
+    ld hl,msg_fd_mute
+    call puts
+    or a
+    ret
+
+msg_fd_mute:    db "The card is not answering.",13,10
+                db "In MIDI mode? |MIDIOFF first.",13,10,0
+
 r_loadfd:
     ld c,1 : call needc
     ld d,(ix+0)
@@ -2812,6 +2837,8 @@ r_flashdisc:
 ;; drive. One that must first write the changed disc back is a save, and the
 ;; card says so (10) rather than have this sit on it.
 fd_go:
+    call fd_alive
+    ret nc
     call fd_ask
     cp 10
     jr z,fd_wb
@@ -2940,6 +2967,8 @@ msg_fd_indrive: db " is in the drive.",13,10,0
 ;; slot any more -- |SAVEFLASHDISC,n gives it a new one.
 r_erasefd:
     ld c,1 : call needc
+    call fd_alive
+    ret nc
     ld d,(ix+0)
     ld e,3 : call fd_ask        ; 0 free, 254 inside another disc, k = its slots
     or a
@@ -3007,6 +3036,8 @@ msg_fd_ebg:     db "Erasing it in the background;",13,10
 ;;      key in MAME. So it is looked at after every character, and remembered.
 r_flashdiscs:
     ld c,0 : call needc
+    call fd_alive
+    ret nc
     push iy
     ld hl,-4
     add hl,sp

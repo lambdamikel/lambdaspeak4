@@ -271,6 +271,14 @@ not a status is ignored; and a final answer counts only when two polls agree.
 Each of those was a wrong message or a hang first -- docs/disc-emulation.md
 has them.
 
+**A card that is not answering is said so.** Every flash disc command first
+asks the job status, which is answered 0 to 10 and never 255 -- 255 is what a
+getter returns when the card never replied. A card left in MIDI mode (the
+tracker does that, and the card keeps its mode through a CPC reset) sends
+every byte out of its MIDI port, and `|ERASEFLASHDISC` used to read the 255s
+as a slot and a 255-character label: a screenful of arrows, slowly. Now each
+command stops at `The card is not answering. In MIDI mode? |MIDIOFF first.`
+
 ## Deliberately absent
 
 `|EPSON`, because `&EF` is accepted but behaves exactly like DECtalk — the
