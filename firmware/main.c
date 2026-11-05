@@ -328,7 +328,6 @@ int main(void)
     puts("         'DSK' upload a .dsk into PSRAM   'M' PSRAM fitted");
     puts("  other  'f' profile the main loop -- worst pass, and where it went");
     puts("         'n' ROM slots  'T' clock  'ROM' upload a ROM  'BL' bootsel");
-    puts("         'M' probe the PSRAM -- CPC off, it leaves the bus");
 
     uint32_t loops = 0, loop_t0 = to_ms_since_boot(get_absolute_time());
     for (;;) {
@@ -720,6 +719,10 @@ int main(void)
                         printf(" %u", r[(rat + i) % rn]);
                     puts("");
                 }
+                /*  The drum sample table shares the flash below the ROM
+                    images with them, and lost a sector to the flash disc
+                    settings until 2026-11-05: say whether it is there. */
+                printf("  drum sample table: %d entries\n", ld_table_count());
             }
             /* Load a ROM over USB: "ROM", then a slot byte, a ROM-number
                byte, and 16384 bytes of image. Keeping images out of the

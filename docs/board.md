@@ -1,7 +1,9 @@
 # The board
 
-Nothing here has been built. This is the pin assignment and parts list the
-firmware actually implies, written down so a schematic can follow it.
+Board 1 is built, and has been running in a CPC 464 since 2026-10-16 -- the
+bring-up order further down records what that took. This is the pin
+assignment and parts list the firmware actually implies, written down so a
+schematic could follow it.
 
 ## The expansion connector
 
@@ -95,8 +97,11 @@ The card therefore needs no decode glue at all.
 Active **high**: driving it high forces the CPC's internal ROM inactive, so
 it is asserted only while this card is actually answering a read, and
 released immediately afterwards. The state machine drives it from side-set on
-the same instruction that turns the data pins around, so it can never be
-asserted while the bus is still turning.
+the first instruction of `upper`, straight after `jmp pin` has established an
+upper-ROM read, and releases it with `DIR` at the end. (Since then: it was
+first side-set on the instruction that turns the data pins around, which left
+the machine's own ROM enabled at the start of every cycle -- see
+`rom_emu.pio`.)
 
 One gate of U5, the 74LVC32 that Perfect Paul II also carries, buffers it out
 of the 3.3 V domain. A **2k2 pull-down** holds it inactive when nothing
@@ -147,7 +152,8 @@ about 0.25 V at the 1.4 mA `R3` draws, leaving ~3.05 V against the CPC's
 
 Cutting the track alone, with no diode, is a complete fix for any machine
 where this card does not need to supply a ROM -- which is every machine
-until step 7 works.
+until step 7 works. (Step 7 passed on 2026-10-18, and the diode below is what
+lets the card supply ROMs and share the line.)
 
 **Done on the first board, and Parados came straight back.** `J1` pin 43 is
 a plated through-hole, so both layers meet at the pin: the front trace runs
@@ -209,7 +215,7 @@ else lives from GP32 up.
 | GP35-GP44 | LED0-9 | the ten-segment bar; GP35-42 double as an 8-bit port. **GP39 also drives the Core2350B's own LED** — see below |
 | GP45 | activity LEDs | `D4` READ and `D5` WRITE, both on this one pin — see `leds.md` |
 | GP46 | /RSET | CPC pin 41, so a machine reset reaches the card as a signal |
-| GP47 | — | **not used.** PSRAM chip select, and tied to `BOOTSEL` through `R11` on the Core2350B — see below |
+| GP47 | PSRAM CS | **not on the carrier.** The module's PSRAM chip select, enabled at boot and holding the drive's disc; tied to `BOOTSEL` through `R11` on the Core2350B — see below |
 | — | RUN | `SW1`, the card's own reset — a module pin, not a GPIO |
 
 ### Choosing the module
@@ -243,14 +249,18 @@ Neither is better across the board:
   sends read-ID, and the chip answers KGD `0x5D`, EID `0x53` — an
   APS6404-compatible 64 Mbit die, 8 MB. (The marking is `EMI7016MSMI`, which
   is in no distributor's catalogue and whose "7016" means nothing useful; the
-  die identifies itself correctly regardless.) An earlier draft of this
+  die identifies itself correctly regardless.) (Since 2026-11-03 PSRAM is
+  enabled at boot and `M` only reports what that init found -- the size, the
+  read-ID bytes and the disc in the drive.) An earlier draft of this
   document said to take the 0 MB variant, "since this design keeps everything
   in flash and never touches PSRAM" — true when it was written, and wrong for
   what comes next.
 * **Disc emulation is why that matters.** A mounted disc image in PSRAM has no
   wear limit and no erase stall, where flash has both — and a standard 180 KB
   CPC image is ~184 KB, so 8 MB holds forty of them. Specify **8 MB** for any
-  further board.
+  further board. (As built, PSRAM holds only the drive's disc -- 1 MB -- and a
+  1 MB staging area for uploads into flash; the library is 54 flash slots of
+  256 KB. See `disc-emulation.md`.)
 * It also brings `USBD_N` and `USBD_P` out on the header, so USB can go on
   the carrier board -- useful, because the firmware's console is on USB and
   that is how bring-up steps 1 and 2 are checked. Here that is `J10`, a plain
@@ -263,7 +273,8 @@ Neither is better across the board:
 the PSRAM chip select, joined by a cuttable trace. On the Core2350B it is
 tied to `BOOTSEL` through `R11`, a 0 Ω link. Either can be freed by removing
 one thing, but neither should be assumed. This design needs only GP45, which
-is free on both.
+is free on both. (Since 2026-11-03 it uses GP47 too, for what the module wires
+it to: the PSRAM's chip select.)
 
 ### Mapping the GPIO numbers to the Core2350B
 
@@ -331,7 +342,8 @@ and the pads that are not GPIO:
 | `ADC_VREF` | 40 |
 | GND | 1, 10, 19, 28, 39, 42 |
 
-**GP47 is pad 9 and is not used** -- see below.
+**GP47 is pad 9 and is not on the carrier** -- it is the module's PSRAM chip
+select; see below.
 
 **This replaces an earlier table written in terms of `P1`-`P4`**, the four
 `Header 8X2` symbols on Waveshare's schematic. Those are the four sides of
@@ -339,8 +351,9 @@ the ring rather than four connectors, and the numbering in that table came
 from a schematic rendering the document itself said was not clear enough to
 trust. A map read off the board supersedes it.
 
-**47 of the 48 are used** -- every GPIO except GP47, which cannot be driven
-at all -- which is why the part is not negotiable either.
+**47 of the 48 are used by the carrier** -- every GPIO except GP47, which it
+cannot drive at all and the module uses as its PSRAM chip select -- which is
+why the part is not negotiable either.
 The CPC bus alone takes 30 -- sixteen address, eight data, /IORQ, /RD, /WR,
 DIR, /ROMEN and ROMDIS -- and audio, UART, I2C, the ten-segment bar and
 /RSET take the other sixteen. An RP2350**A** has 30 GPIO in total, so the
@@ -361,6 +374,12 @@ shared QSPI data lines and fight the flash. So `main()` drives **GP47 high**
 at start-up and leaves it there -- deselected for good. That is harmless on
 a module without PSRAM, and harmless where GP47 is linked to `BOOTSEL`,
 which is only sampled during boot and wants to be high anyway.
+
+(Superseded 2026-11-03: PSRAM is enabled now, for the drive's disc. The SDK's
+runtime init gives GP47 to the QMI as CS1 before `main()` runs -- named at
+build time, `PICO_PSRAM_CS_PIN=47` in `firmware/CMakeLists.txt`, so the CS
+search never probes GP0 or GP8, which are D0 and A0 here -- and `main()`
+leaves the pin alone.)
 
 **GP45 was the one genuinely free GPIO.** It went to the DS3231's `SQW`,
 came back when `J5` dropped to four pins, and now drives both port-activity
@@ -482,16 +501,21 @@ An earlier draft laid a second, unpopulated SOIC-24 footprint beside `U1`
 for a `74LVC4245A`, wired to the same nets, as an escape hatch for a machine
 with a CMOS Z80 that read unreliably. That part is gone from the design. It
 is recorded here because the reasoning still matters if the failure ever
-turns up, and because the '4245A has two traps that would cost a day:
+turns up, and because the '4245A has a trap that would cost a day, and a
+second that turned out not to be one:
 
 * **The A side is the 5 V side.** `VCC(A)` is documented as "supply voltage
   (5 V bus)" and `VCC(B)` as "(3 V bus)" -- the opposite of what the
   lettering suggests. Its B pins also run backwards relative to A.
-* **`DIR` is inverted relative to the '245.** On a 74LVC245, `DIR` high
-  sends A to B, which is why GP27 high means "drive the CPC". On the
-  '4245A, `DIR` **low** makes the A side the output, so fitting one means
-  the firmware's `DIR` sense flips -- one instruction in `cpc_bus.pio`, but
-  a firmware change and nothing warns you.
+* **`DIR` is not inverted relative to the '245.** On a 74LVC245, `DIR`
+  high sends A to B, and `U1`'s A side faces the connector, which is why
+  GP27 high means "the CPC drives us". The '4245A's function table is the
+  same -- `DIR` low is B to A, high is A to B (TI SN74LVC4245A, table 7-1)
+  -- and its A side, the 5 V one, would face the connector too, so the
+  firmware's `DIR` sense would carry over unchanged. (Corrected 2026-11-05:
+  this used to say GP27 high drove the CPC and that a '4245A flipped the
+  sense -- both the backwards reading in *`U1`'s direction reads
+  backwards*.)
 
 The realistic remedy for such a machine is its own small adapter, or fitting
 an NMOS Z80, rather than carrying dead pads on every board built.
@@ -829,8 +853,8 @@ on the same socket, in stereo -- see *The same audio on the line out*.
 
 **No thump to suppress.** Without a class-D amplifier there is nothing to
 mute: the PWM is initialised to mid-scale before the DMA starts, and `C3`
-blocks the DC step. That is what freed GP45, which now carries the
-DS3231's `SQW`.
+blocks the DC step. That is what freed GP45, which now drives the `D4`/`D5`
+activity LEDs.
 
 ## A worn edge connector looks exactly like a firmware regression
 
@@ -951,8 +975,9 @@ the circuit everyone copies.
 module, and the two MIDI sockets. They are not four ports: GP30 and GP31
 land on all of them in parallel, so whichever is fitted is a board decision,
 and the protocol exposes a single serial mode. **There is no GPIO left for a second UART.** 47 of the 48 are used, and the
-one that is not is GP47, which cannot be driven at all — it reaches the
-Core2350B's header through `R11`, a 0 Ω link to `BOOTSEL`.
+48th is GP47, the module's PSRAM chip select, which the card cannot drive at
+all — it reaches the Core2350B's header through `R11`, a 0 Ω link to
+`BOOTSEL`.
 
 MIDI in wants an optocoupler -- a 6N137, on the card's +5 V rail -- with the
 usual 220 Ω and diode; MIDI out wants two 220 Ω resistors. No breakout
@@ -1069,9 +1094,9 @@ work are both spoken for: GP32 is AUDIO and GP35 is LED0.
 This costs nothing. A DS3231 is a 100 kHz part with no timing subtleties,
 and `firmware/smoke/` bit-bangs it in about 90 lines, open-drain, with
 clock stretching honoured and a timeout so an absent module cannot hang.
-**Whoever writes the firmware's own driver must do the same** — reaching
-for `hardware_i2c` here will not work, and the failure is silent: the pins
-simply never leave their idle state.
+**The firmware's own driver does the same** — `firmware/ls4_rtc_ds3231.c`
+bit-bangs it — and reaching for `hardware_i2c` here will not work, and the
+failure is silent: the pins simply never leave their idle state.
 
 Found on 2026-10-16, when the clock was first brought up.
 
@@ -1085,18 +1110,20 @@ cannot be used at all.
 What is given up is `SQW` — an alarm line, or a hardware 1 Hz tick.
 LambdaSpeak 3 never used it and neither does this firmware. If it is ever
 wanted, the pin is still on the module: a six-pin header and a wire to
-GP45 brings it back.
+GP45 brings it back. (Since then GP45 drives the `D4`/`D5` activity LEDs, so
+nothing is free; `SQW` stays unwired.)
 
 **`32K` could not have been used anyway.** The only pin left for it was
 GP47, and on the Core2350B that reaches the header through `R11`, a 0 Ω
 link to `BOOTSEL` — on the PSRAM variants it is the PSRAM chip select too,
-which is why `main()` drives it high. The DS3231's `32K` is an open-drain
+which is why `main()` used to drive it high, and why the QMI owns it now
+that PSRAM is enabled. The DS3231's `32K` is an open-drain
 output with a pull-up, so wiring it there would have dragged `BOOTSEL` low
 half of every cycle and put the chip into the bootloader at reset.
 
 Two things about this board that are not about the header:
 
-* **Its I²C pull-ups go to VCC**, which is why `J5` pin 5 is +3.3 V and not
+* **Its I²C pull-ups go to VCC**, which is why `J5` pin 3 is +3.3 V and not
   +5 V. At +5 V the board would pull SDA and SCL to 5 V, into GP33 and GP34,
   which are not 5 V tolerant. The DS3231 itself runs from 2.3 V.
 * **The battery.** The ZS-042 has a trickle-charging circuit for a
@@ -1190,8 +1217,8 @@ does not need.
 **Every resistor is `DIN0207`** — a ¼ W part, 6.3 mm body on 7.62 mm pitch.
 An earlier draft specified `DIN0411`, a ½ W body on 12.70 mm pitch, which is
 **64 mm² a resistor against 29** — 1183 mm² across the 34 of them, for no
-reason. Nothing here comes close to ¼ W: the LED segments dissipate **2.4 mW**
-at 330 Ω and 2.7 mA, and `R27`–`R34` carry nothing at all except during the
+reason. Nothing here comes close to ¼ W: the LED segments dissipate **2.1 mW**
+at 470 Ω and 2.1 mA, and `R27`–`R34` carry nothing at all except during the
 7 ns bus overlap.
 
 ### The LED resistors are a network
@@ -1249,7 +1276,7 @@ carry no link because the part number is the identifier.
 **Not a part, but needed for the SP0256 story:** the 1985 SSA-1 driver, from
 [CPCWiki](https://www.cpcwiki.eu/imgs/6/65/SSA-1.zip). It is what
 `animated-speaking-cpc-vector-head` extracts the NRL letter-to-sound rules
-from, and what `|SAYSPO` is meant to replace — see this repository's README.
+from, and what the card's own `|SPO` replaces — see this repository's README.
 
 ## What it costs
 
@@ -1323,7 +1350,8 @@ PLCC-84 socket, the JTAG header and the toolchain around it that cost. PIO
 absorbs all of that — see [`pio-primer.md`](pio-primer.md).
 
 It is not a like-for-like comparison in the other direction either: this
-card also does expansion-ROM emulation, LambdaDrum, and MIDI in *and* out.
+card also does expansion-ROM emulation, disc emulation, PlayCity, LambdaDrum,
+and MIDI in *and* out.
 
 **Treat the two figures as a ratio rather than as prices.** The $50 is
 Michael's; the $35 for the Epson board is an estimate and the softest number
@@ -1420,7 +1448,9 @@ once. Neither needs a capacitor.
 CPC's reset reaches the card only as a *signal* on GP46 -- because a machine
 reset should not abandon a sample upload halfway through. The firmware
 decides what a CPC reset means; `SW1` is the one that restarts it
-unconditionally.
+unconditionally. (As built, the firmware learns of a CPC reset from the
+`&F8FF` peripheral reset AMSDOS writes at every boot, in `cpc_bus.c`; GP46
+itself is read only by the console's `d` report.)
 
 `SW1` is also distinct from the `&FF` control byte, which restarts the
 protocol but leaves flash, the sample store and the ROM number map alone.
@@ -1675,25 +1705,46 @@ mode lights.
 
 Against a 300 mA module regulator, 20 mA of LEDs alongside the
 RP2350 running DECtalk leaves plenty. The +5 V side is still the unmeasured
-one, because the amplifier dominates it.
+one -- with no amplifier on the card it is the module's regulator and, when
+fitted, the MP3 module on `J4`.
 
 ## What flash holds
 
+As built on 2026-11-05 (`firmware/flashdisc.c` has the map):
+
 | | |
 |---|---|
-| 0 – 821 KB | firmware, of which about 400 KB is DECtalk's dictionary |
-| … | free |
+| 0 – 898 KB | firmware, of which about 388 KB is DECtalk's dictionary |
+| … | free, up to 2.24 MB |
+| one sector | the disc library's settings: GO, and which slot the drive's disc came from |
+| 2.24 MB up | 54 flash-disc slots of 256 KB, 13.5 MB |
+| one sector | the drum sample table |
+| one sector | the ROM slot-to-number map |
 | −128 KB | eight 16 KB expansion-ROM slots |
 | −128 KB | the LambdaDrum sample store, pages 0–255 |
 
-Both regions are uploaded over the protocol and survive a power cycle. The
-ROM slots are 16 KB-aligned, which the PIO pointer trick requires.
+All of it is uploaded over USB or the protocol and survives a power cycle.
+The ROM slots are 16 KB-aligned, which the PIO pointer trick requires.
+
+Until 2026-11-05 the disc library's settings sat above the slots, in the
+sector that is the drum table's: `flashdisc.c`'s `FD_CFG` and
+`drum_store.c`'s `LD_TABLE_OFFSET` both worked out to `0xFBE000`, and each
+write erases the whole sector, so loading a flash disc wiped the drum table
+and uploading a kit wiped GO and the active slot. A documentation audit
+found it. The settings moved below slot 1, so no stored disc moved; the
+first boot carries them down from the old sector.
 
 ## Before routing
 
 Everything above comes from the firmware side. These are the CPC-side facts
 it assumes and that have **not** been checked against Amstrad documentation
 or a real machine — they are the schematic's job, not the firmware's.
+
+(Since then: board 1 has run in a CPC 464 since 2026-10-16, which checked
+this list on a real machine. Item 2's measurement has not been recorded.
+Item 4: injection into SOUND works, step 3b. Item 5 is settled as drawn:
+`/RSET` reaches GP46 through `U4`, and the firmware acts on a CPC reset
+through the `&F8FF` write AMSDOS makes at boot, in `cpc_bus.c`.)
 
 Settled since the first draft: the pinout, ROMDIS's polarity and pull-down,
 /ROMEN's behaviour, and the decode -- which turned out to need no gate.
@@ -1753,7 +1804,9 @@ period driver with nothing else installed.
 flash, and takes files over USB. Presenting a disk image is a much bigger
 job than a ROM -- the FDC protocol rather than a read of a byte -- but the
 hardware underneath it is the hardware that already works, and it would make
-this a disk interface as well as a speech card.
+this a disk interface as well as a speech card. **Done, 2026-11-03:** a uPD765
+and a drive, the disc in PSRAM and 54 more in flash -- see
+`disc-emulation.md`.
 
 ## The next revision
 
@@ -1804,6 +1857,12 @@ MB PSRAM variants and GP47 is its chip select, parked high by `main.c`
 because nothing has used it yet. Board 1 turns out to carry the **8 MB**
 variant (measured; see the module comparison above), so a PSRAM module makes
 512 KB unremarkable and it is already fitted.
+
+(Since then: as built on 2026-11-05 the firmware uses about 417 KB of the
+520 KB, and `rom_ram` is 128 KB -- eight 16 KB mirrors -- so a 64 KB
+expansion would still fit, with little to spare. And GP47 is no longer
+parked: PSRAM is enabled at boot and holds the drive's disc, 1 MB of the
+8.)
 
 **On timing.** The budget is the same ~500 ns the ROM responder works to,
 since the gate array stretches memory cycles to four T-states, and a QMI
@@ -1896,13 +1955,14 @@ side to check against.
    first run. Set `RV1` for line level and `RV2` for injection level.
 
    **Nothing on the card can make a sound by itself**, which is what used to
-   block this step: `main.c` has no console and speech only ever starts from
-   a CPC write. So `firmware/smoke/` generates its own, on GP32, through the
-   same 8-bit PWM at the same 586 kHz carrier and 22050 Hz rate the real
-   mixer uses — `t` for a 1 kHz tone, `v` to hold one while a trimmer is
-   turned, `g` for a stepped sweep to 10 kHz, `m` to park at mid-scale. GP32
-   is safe on a part-built board because it drives `R1`/`R2` into `U6` and
-   nothing else; there is no second driver on that node.
+   block this step: `main.c` has no console and speech only ever starts from a
+   CPC write. (Since then `main.c` has a USB console and a boot greeting --
+   README.md has the table.) So `firmware/smoke/` generates its own, on GP32,
+   through the same 8-bit PWM at the same 586 kHz carrier and 22050 Hz rate
+   the real mixer uses — `t` for a 1 kHz tone, `v` to hold one while a trimmer
+   is turned, `g` for a stepped sweep to 10 kHz, `m` to park at mid-scale.
+   GP32 is safe on a part-built board because it drives `R1`/`R2` into `U6`
+   and nothing else; there is no second driver on that node.
 
    **Done on 2026-10-16, and the chain works.** With `U6` fitted and
    `LK1`/`LK2` bare, a full-scale 1 kHz tone came out of `J9` clean on the
@@ -2075,6 +2135,12 @@ side to check against.
    `y` and `u` answer "build it first" after a reset even though the kit is
    still there. `docs/stage5-lambdadrum.md` always said that table belongs in
    flash, uploaded once; it is simply not there yet.
+
+   (Since then: the table is in flash -- `ld_table_load()` in `drum_store.c`
+   restores it at boot, verified by reflashing, see `stage5-lambdadrum.md` --
+   and `&F9`, the quiet half of the same wire format, runs on hardware every
+   time `GHOST.BAS` does its `|PCMUP`. A `DRUMUP.BAS` result for `&FE` itself
+   has not been written down.)
 6. Serial, with an FTDI cable before an MP3 module.
 
    **Half done on 2026-10-16, and blocked on an SD card.** `firmware/smoke/`
@@ -2172,7 +2238,9 @@ side to check against.
    did it no harm. This step is done on the hardware side. What is left is
    software: the firmware's own driver, against `ls4_rtc.c`'s weak hooks,
    which nothing has overridden yet. It must bit-bang, for the reason in
-   The clock's header.
+   The clock's header. (Since then: `firmware/ls4_rtc_ds3231.c` overrides
+   them, bit-banged, and the demo disc's `RTC` passed in the 2026-11-04
+   regression pass.)
 
 7. The ROM, with `-DROM_HW_CPU_LOOP=ON` first — it proves the gate, the
    wiring and the image before the DMA chain is trusted.
@@ -2457,12 +2525,13 @@ side to check against.
    asserting `ROMDIS` and then failing to supply a byte. It is good for
    proving the PIO sees addresses on the bench, and nothing more.
 
-   **Loading a ROM is `R` on the USB console**: a slot byte, a ROM-number
-   byte, then 16384 bytes. `n` prints the slots, their numbers, each image's
-   header, the select log and the loop period. A ROM number of **255 disarms
-   a slot**, which is how the machine was recovered from that hang without
-   touching the hardware. Images arrive at run time and are never committed
-   or built in — the ROMs people run on this card are not ours to ship.
+   **Loading a ROM is `ROM` on the USB console** (a bare `R` then): a slot
+   byte, a ROM-number byte, then 16384 bytes. `n` prints the slots, their
+   numbers, each image's header, the select log and the loop period. A ROM
+   number of **255 disarms a slot**, which is how the machine was recovered
+   from that hang without touching the hardware. Images arrive at run time and
+   are never committed or built in — the ROMs people run on this card are not
+   ours to ship.
 
 Steps 1b, 1c, 2b, 3b, 6b and 6c were added on 2026-10-02, when the original
 seven turned out to leave the LED bar, the buttons, the whole analog path,
@@ -2834,7 +2903,8 @@ them gives you is **software written for the controller**: anything that
 drives the FDC directly rather than going through AMSDOS.
 
 That makes the controller itself the deliverable, and the pieces are already
-sized: `pio1` is free, the decode is measured, the image has somewhere to
+sized: `pio1` is free (as built, the controller borrows pio0's responders
+instead -- see below), the decode is measured, the image has somewhere to
 live, and `dsk.c` reads the container.
 
 ### Two tiers, and they are very different jobs
@@ -2858,7 +2928,10 @@ nine commands, each with a command, execution and result phase.
 - **pio0 is full**, 32 of 32 instructions, and its four state machines are
   spoken for. Disk emulation goes in **pio1**, which is entirely free: four
   state machines and 32 instructions, enough for the two or three extra port
-  matchers this needs.
+  matchers this needs. (As built it did not: every responder drives `D0`–`D7`
+  and `DIR`, and a GPIO has one PIO owner, so the controller borrows two of
+  pio0's three read responders, `&FAEE` and `&FBFE`, on demand -- `fdc.c`,
+  and `disc-emulation.md`.)
 - **PSRAM, not flash.** Written here on 2026-10-21 as a flash problem, and
   that is no longer the answer: board 1 has **8 MB of PSRAM** fitted, measured
   2026-10-30. A standard 180 KB CPC disc is 40 tracks x 9 sectors x 512 bytes

@@ -416,7 +416,7 @@ on a loop that is also servicing the CPC bus.
 | `LS` | `LS<slot><length><label length><label><bytes>`: a `.dsk` straight into a flash slot — `tools/dskloader.py --slot` and the loader's disc tab drive this |
 | `LR` | `LR<slot>`: a disc back to the PC as hex lines, `LR` 0 the drive's working copy — `tools/dskloader.py --get` and the disc tab's *save to the PC…* drive this |
 | `Y` / `Z` | dump / re-arm the execution trace: the last 8192 addresses the CPC fetched from our ROMs, with ROM selects, ROM enables, controller writes and interrupt acknowledges interleaved. How the disc bug was found |
-| `M` | probe the PSRAM: GP47 into its QMI CS1 function, read-ID, and report the size. Needs the CPC off, since it leaves the bus for the duration |
+| `M` | the PSRAM found at boot: its size, the chip's read-ID, and the disc in the drive. Only a report, so any time is fine |
 | `BL` | reboot into BOOTSEL — `tools/flash.sh` prefers the 1200-baud touch, which works whatever is already flashed |
 
 **Flash writes wait their turn.** An erase parks core 1, which is DECtalk,

@@ -6,18 +6,28 @@
  *  copied in when it is loaded and copied back when it is saved; in between,
  *  PSRAM is the truth.
  *
- *  THE MAP, from the top of the 16 MB flash down. The top three belong to
+ *  THE MAP, from the top of the 16 MB flash down. The top four belong to
  *  rom_hw.c and drum_store.c and these definitions must agree with theirs:
  *
  *      LambdaDrum sample store         128 KB
  *      ROM images, 8 x 16 KB           128 KB
  *      ROM slot-to-number map          one sector
- *      this library's settings         one sector    (FD_CFG)
+ *      LambdaDrum sample table         one sector    (FD_TOP)
  *      54 disc slots x 256 KB          13.5 MB       (FD_BASE up)
+ *      this library's settings         one sector    (FD_CFG)
  *
- *  which puts slot 1 at 2.24 MB, with the firmware (0.9 MB) below it and
- *  room to double. flashdisc_init() checks that the firmware really does end
- *  below FD_BASE and refuses to run if it ever does not.
+ *  which puts slot 1 at 2.24 MB, with the firmware (0.9 MB) below the
+ *  settings and room to double. flashdisc_init() checks that the firmware
+ *  really does end below FD_CFG and refuses to run if it ever does not.
+ *
+ *  The settings sat ABOVE the slots until 2026-11-05, in the sector this map
+ *  said was theirs -- and drum_store.c's said was the sample table's. Both
+ *  worked out to 0xFBE000, and each write erases the whole 4 KB, so loading
+ *  a flash disc (which records the active slot) wiped the drum table, and
+ *  uploading a kit wiped GO and the active slot. Found by a documentation
+ *  audit, not by a symptom: SEQ.BAS plays by page number and never asks the
+ *  table. Moving the settings below the slots leaves every stored disc
+ *  exactly where it was.
  *
  *  A SLOT is a header sector -- magic, length, sum, label -- then the image.
  *  A standard 178K disc is a 190 KB .dsk and fits one slot; anything bigger
@@ -65,8 +75,17 @@
 #define FD_HDR_BYTES   FLASH_SECTOR_SIZE
 #define FD_ROM_CFG     (PICO_FLASH_SIZE_BYTES - LD_STORE_BYTES \
                         - ROM_SLOTS * ROM_SIZE - FLASH_SECTOR_SIZE)
-#define FD_CFG         (FD_ROM_CFG - FLASH_SECTOR_SIZE)
-#define FD_BASE        (FD_CFG - FD_SLOTS * FD_SLOT_BYTES)
+#define FD_TOP         (FD_ROM_CFG - FLASH_SECTOR_SIZE)   /* drum_store.c's table */
+#define FD_BASE        (FD_TOP - FD_SLOTS * FD_SLOT_BYTES)
+#define FD_CFG         (FD_BASE - FLASH_SECTOR_SIZE)
+#define FD_CFG_OLD     FD_TOP      /* where the settings were: read, never written */
+
+/*  The slots end where the drum table starts, and the settings sit directly
+    beneath them -- the two facts the old layout got wrong between them. */
+_Static_assert(FD_BASE + FD_SLOTS * FD_SLOT_BYTES == FD_TOP,
+               "the disc slots must end exactly at the drum table");
+_Static_assert(FD_CFG + FLASH_SECTOR_SIZE == FD_BASE,
+               "the settings sector sits directly below slot 1");
 #define FD_DRIVE_CAP   (1024u * 1024u)     /* fdc.c's DSK_CAP: the most it mounts */
 
 #define HDR_MAGIC  0x31534446u   /* "FDS1" */
@@ -754,16 +773,25 @@ void flashdisc_init(void)
     const uint32_t fw_end = (uint32_t)(uintptr_t)&__flash_binary_end - XIP_BASE;
 
     sram_irqs = cpc_bus_sram_irqs() | (1ull << DMA_IRQ_1);   /* rom_dma_isr */
-    lib_ok = fw_end <= FD_BASE;
+    lib_ok = fw_end <= FD_CFG;
     if (!lib_ok) {
         printf("flashdisc: the firmware ends at %u and the library starts at %u"
-               " -- library disabled\n", (unsigned)fw_end, (unsigned)FD_BASE);
+               " -- library disabled\n", (unsigned)fw_end, (unsigned)FD_CFG);
         fdc_reads(1);
         return;
     }
 
     const fd_cfg_t *c = (const fd_cfg_t *)(XIP_BASE + FD_CFG);
+    const fd_cfg_t *o = (const fd_cfg_t *)(XIP_BASE + FD_CFG_OLD);
     if (c->magic == CFG_MAGIC) cfg = *c;
+    else if (o->magic == CFG_MAGIC) {
+        /*  Settings written by firmware from before the move, still in the
+            drum table's sector because nothing has saved a table since.
+            Carry them down; the old sector is left to the table. */
+        cfg = *o;
+        cfg_dirty = 1;
+        puts("flashdisc: settings moved below the disc slots");
+    }
     else { cfg.magic = CFG_MAGIC; cfg.active = 0; cfg.go = 1; }   /* fresh flash */
     if (cfg.active > FD_SLOTS) cfg.active = 0;
     fdc_reads(cfg.go);
@@ -777,9 +805,11 @@ void flashdisc_init(void)
         if (meta.magic != META_MAGIC || meta.len != fdc_image_len()
             || meta.slot > FD_SLOTS)
             set_meta(0, 1);
-        printf("flashdisc: kept the disc in the drive (%s%s)\n",
-               meta.slot ? "flash disc " : "not from a slot",
-               meta.slot ? (meta.changed ? "-- changed" : "") : "");
+        if (meta.slot)
+            printf("flashdisc: kept the disc in the drive (flash disc %u%s)\n",
+                   meta.slot, meta.changed ? ", changed" : "");
+        else
+            puts("flashdisc: kept the disc in the drive (not from a slot)");
     } else if (cfg.active && hdr_valid(cfg.active)) {
         /*  PSRAM lost it: a power cut. The disc is the one it came from. */
         begin_load(cfg.active);
