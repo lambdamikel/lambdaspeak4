@@ -11,10 +11,22 @@ and four send bytes we implement as something else. `&E9` is `|CONFON` there
 and `GETSPO` here, which puts this card into text-collection mode and eats
 every command after it. See `docs/ls3-rom-commands.md`.
 
+**Every command, its parameters and how to call it from BASIC 1.0 are in
+[`docs/rsx-commands.md`](../docs/rsx-commands.md).** This file is the why.
+
 ## What it speaks
 
 * the five-step getter handshake with the 255 sentinel, read in Z80. BASIC
   never polls, which is what `RTC.BAS` had to do, badly, for two days
+* how it finds the reply `0, value, 255, 0` depends on the status the first
+  read finds. In the SP0256 modes (3F/7F/BF/FF) 0 is never a status, so it
+  waits for the reply's leading 0; where 0 or 32 is a status -- DECtalk,
+  Epson, LambdaDrum: 32 ready, 0 busy -- it hunts for the 255, which those
+  modes never use. 32 used to go the first way, and a card that started
+  talking mid-question answered BUSY, which was taken for the leading 0
+* every flash disc command asks the job status first, so a card that cannot
+  answer -- left in MIDI mode, say -- is reported as not answering instead of
+  read as nonsense
 * `&E4` once at init, so a card left in `&C7` by other software is put back
   into the five-step protocol
 * never `&C7`. One read per value cannot starve, but the card fills the FIFO
@@ -53,10 +65,14 @@ bottom end is not checkable from here, so:
 
 **`|ROMUP,slot,addr` cannot write the slot it is running from.** The card
 refuses that one and says so, and still consumes the 16 KB so the protocol
-stays in step. With `LSAI.ROM` in slot 2, that leaves 0, 1 and 3. The new ROM
-is live the moment the last byte lands — the card writes the SRAM image the bus
-reads and commits to flash afterwards — so `|UPTEST` answers before any reset.
-`ROMUP.BAS` and `rom/testrom.asm` are the test.
+stays in step. With `LSAI.ROM` in slot 6 (answering to ROM 2), every other
+slot is writable. The card serves the new image the moment the last byte lands
+— it writes the SRAM image the bus reads and commits to flash afterwards — but
+the CPC finds a ROM's RSXs through the list its ROM walk builds at a reset. So
+`|UPTEST` answers at once only if the CPC already knew it from boot; into a
+slot that was silent it is an unknown command until `|ROMNUM,slot,n` and a
+reset, after which the banner shows at boot too. `ROMUP.BAS` and
+`rom/testrom.asm` are the test.
 
 **`|PCMPLAY,page,n,rate` plays what is already in the store.** It used to be
 `&FE`, LambdaSpeak 3's "upload this and play it", so it wanted a RAM address

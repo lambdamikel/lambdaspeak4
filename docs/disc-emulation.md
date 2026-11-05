@@ -25,7 +25,7 @@ slots as ROM 7.
 2. **Discs into flash.** The loader's *Flash discs* tab, or
    `tools/dskloader.py game.dsk --slot 3`. 54 slots of 256 KB: a standard 178K
    disc is one slot, and bigger images run on into the next. The README's
-   *The ROM and disc loader* describes the tab in full.
+   *The loader: ROMs, flash discs and drum kits* describes the tab in full.
 3. **A disc into the drive.** `|LOADFLASHDISC,3` on the CPC, the tab's drive
    line, or `tools/dskloader.py --load 3`. `|FLASHDISCS` lists the slots
    a screen at a time (SPACE for more, ESC stops), and `|ERASEFLASHDISC,3`
@@ -992,6 +992,14 @@ What it does, all measured on the card on 2026-11-03:
   image and loaded flash disc 2 from flash; `CAT` listed `SWAP`.
 * **`GO` is remembered**, on by default: the card answers the controller's
   reads from power-up.
+* **A load copies 4 KB a pass** (since 2026-11-04), checking the sum as each
+  piece lands. It used to copy 32 KB a pass and then sum the whole image in
+  one go, while the ROM polled the card for the job's status: a pass that
+  long lost a read report, a reply was left one byte short of finished, and
+  the port served &EE until something replaced it -- Roland in Space then
+  found no SSA-1. The bus layer now also finishes a reply the CPC has read in
+  full even if a report went missing, and a mode change abandons a half-read
+  one.
 
 **The bus keeps running through a flash write.** The ROM and drum commits
 disable every interrupt for each 45 ms erase and so must wait for the CPC to

@@ -65,7 +65,10 @@ reason it needed to.
 
 **Confirmed on hardware, 2026-10-28.** `ROMUP.BAS` sent `TEST.ROM` from the
 demo disc into slot 3; `|UPTEST` answered immediately, with no reset, which is
-the SRAM image being served. Then a **cold power-up** printed the test ROM's
+the SRAM image being served. (That needs the CPC to know `|UPTEST` already: it
+finds RSXs through the list its ROM walk builds at boot, so slot 3 must have
+held the test ROM then. On 2026-11-04, into a silent slot, the command was
+unknown until `|ROMNUM` and a reset -- `ROMUP.BAS` says so now.) Then a **cold power-up** printed the test ROM's
 banner during the ROM walk — and that is the only way to prove the rest of it,
 because the console's slot report reads the SRAM mirror and so cannot tell a
 staged upload from a committed one. The banner comes from `rom_mirror()`

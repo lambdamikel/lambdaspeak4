@@ -36,16 +36,18 @@ did, a few of them then waiting for a card that MAME does not have.
 
 ## It is full
 
-Measured on 2026-11-02: **178 of 178 KB allocated**, 43 of 64 directory
-entries, 39 files. 159 KB of that is records and the rest is block rounding,
+Measured again on 2026-11-04: **178 of 178 KB allocated**, 43 of 64 directory
+entries, 39 files. 158 KB of that is records and the rest is block rounding,
 which is what 39 files on a 1 KB allocation unit costs.
 
 **And "full" now means full.** On 2026-11-03 a two-line comment added to
 `PCSPO.BAS` overflowed the disk, because the file was 10 bytes inside a block
 boundary. What makes that easy to get wrong is that **the size on the disk is
 not the size on the host**: BASIC goes on as ASCII with CRLF endings, so a
-source file written with bare LF gains one byte per line. PCSPO.BAS is 5,974
-bytes and 160 lines here, and 6,134 on the disk -- 6 blocks with 10 bytes
+source file written with bare LF gains one byte per line. PCSPO.BAS was then
+5,974 bytes and 160 lines here, and 6,134 on the disk -- 6 blocks with 10 bytes
+spare. On 2026-11-04 BASIC 1.0's `@` arguments took nine of those and a
+duplicated line 110 gave nine back; it is 6,143 on the disk now, **one byte**
 spare. The rule for shedding bytes is therefore *host size plus one per line*
 must stay under N x 1024.
 

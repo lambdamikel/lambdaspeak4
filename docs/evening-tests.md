@@ -113,3 +113,27 @@ the card side is not.
 
 Everything in round 0 and tests 5, 6, 18, 19, 20 are regressions: they worked
 before today and today's refill rewrite is the thing that could have cost them.
+
+# Regression pass, 2026-11-04
+
+The whole card on the 464, after the flash disc library, |FLASHDISCS paging
+and the new greeting. Every test passed in the end; what each one needed is
+written down because most of the failures on the way were the test's, not the
+card's. The disc numbers are the flash slots as they stood that night.
+
+| | test | how | notes |
+|---|---|---|---|
+| 1 | SSA-1 demo | `\|SSA1`, flash disc 22 | |
+| 2 | Roland in Space, SSA-1 | `\|SSA1`, `\|LOADFLASHDISC,19`, `RUN"DISC` | three CPC power cycles in a row; the check it makes is a 30 us race -- see `docs/board.md` |
+| 3 | DK'tronics | `\|DK`; 21 `RUN"DISC`, 23 `RUN"JUMPJET` | |
+| 4 | DK'tronics speech software | 28, `RUN"SPEECH` | **BASIC 1.0 only**, and answer 30000: 39000 runs into AMSDOS's workspace. It speaks text printed between backticks |
+| 5 | Amdrum | `\|AMDRUM`, 24 `RUN"DISC`, kits on 25 | |
+| 6 | PlayCity | 26 `RUN"ARKOS`, 27 `RUN"RST10` | |
+| 7 | the demo disc | 29: RTC, PIANO, PCSPO, PCDTALK, ECHO, SEQ, ROMUP | on **BASIC 1.0** -- see `disk/README.md`. SEQ needs the DR-660 kit (the loader's *Drum kit* tab, CPC off) |
+| 8 | the MIDI tracker | 4, `\|MIDI` first, `RUN"TRACKER` | a CPC reset leaves MIDI mode now; `\|MIDIOFF` does too |
+| 9 | `\|ERASEFLASHDISC` | N, then Y | the erase runs once the CPC is quiet, so the slot goes a moment later |
+| 10 | Parados as the disc ROM | the loader's ROM tab, CPC off | |
+| 11 | `\|BIGCLOCK` | leave it, then SPACE | the hour drawn as a block of arrows was a bus bug, fixed |
+
+For a fault that only shows after a disc load, arm the speech-port trace at
+the right moment: load the disc, `c` on the console, then `RUN`, then `d`.

@@ -19,7 +19,8 @@ usual jobs:
 A path may name a ROM inside a zip -- `archive.zip::MEMBER` in `BUILTINS` --
 because that is how system ROMs are kept. `amsdos` and `parados` are the
 **disc ROMs**: the loader puts either one in as ROM 7, silences the other,
-and offers 7 to nothing else. See the README's *The ROM and disc loader*.
+and offers 7 to nothing else. See the README's *The loader: ROMs, flash
+discs and drum kits*.
 
 An image that is not there is left out of the pulldown rather than offered
 and broken — changing a pulldown is what triggers the load, so a dead entry
@@ -34,8 +35,8 @@ does not have the other repos checked out.
 **There is no SSA-1 ROM, and there never was.** The Amstrad SSA-1 shipped its
 software on tape and disc, not in an expansion ROM; `LambdaSpeak/cpc/ssa1/`
 has the disc and the manual. The entry is listed here because an SSA-1
-flavoured ROM is a reasonable thing to build for this card. Until then, `dk`
-is what makes a bare card speak from a ROM.
+flavoured ROM is a reasonable thing to build for this card. Meanwhile the
+card's own `lsai` speaks in every mode, and `dk` is the DK'tronics one.
 
 Images must be exactly 16384 bytes with a CPC ROM header: type 0, 1 or 2 and
 a name-table pointer at `&C004`. The loader checks both and logs what a CPC

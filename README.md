@@ -187,6 +187,12 @@ in chords over a bass; console `C` plays it on demand. Then the SP0256-AL2
 says it alone, DECtalk reads the time, and the gong ends it -- one voice at a
 time.
 
+**A full regression pass on 2026-11-04** -- speech software and games, Amdrum,
+PlayCity, MIDI, the flash disc library, Parados, and every program on the demo
+disc on **BASIC 1.0** -- passed on the 464. The list, and what each test
+needs, is at the end of [`docs/evening-tests.md`](docs/evening-tests.md).
+Every RSX the ROM adds is in [`docs/rsx-commands.md`](docs/rsx-commands.md).
+
 ## What it replaces
 
 Costed from both bills of materials, at what each takes to build today:
@@ -373,7 +379,7 @@ on a loop that is also servicing the CPC bus.
 | `y` | play a scale in note mode |
 | `u` | drum timing check |
 | `0`–`9` | trigger that sample |
-| `KIT` | receive a kit over USB — `tools/kitloader.py` drives this |
+| `KIT` | receive a kit over USB — `tools/kitloader.py` and the loader's *Drum kit* tab drive this |
 | `s` | serial/UART report |
 | `S` | MP3: reset, set volume, play `01/001.mp3` |
 | `X` | MP3 stop — `S` resets and plays, so it cannot stop anything |
@@ -409,17 +415,21 @@ which is what a tool should wait for. `tools/romloader.py` does: it polls
 `'a'` and refuses the upload, rather than chopping the speech, if the card is
 still busy.
 
-### The ROM and disc loader
+### The loader: ROMs, flash discs and drum kits
+
+`tools/romloader.py` is a Tkinter window over the USB console, for the jobs
+that are tedious by hand: what each of the eight ROM slots holds and answers
+to, the 54 flash discs and the drive, and the drum kit in the sample store.
 
 ```
 tools/romloader.sh [port]        # checks tkinter and pyserial first, then starts it
 python3 tools/romloader.py [port]
 ```
 
-Two tabs, one card: **ROM slots**, below, and **Flash discs**, after it. The
-port box and *Rescan* at the top serve both, and everything goes through one
-worker thread, so a ROM upload and a disc store can never interleave on the
-wire. `romloader.sh` checks for tkinter and pyserial first and says which
+Three tabs, one card: **ROM slots**, below, then **Flash discs** and **Drum
+kit**. The port box and *Rescan* at the top serve all three, and everything
+goes through one worker thread, so a ROM upload, a disc store and a kit can
+never interleave on the wire. `romloader.sh` checks for tkinter and pyserial first and says which
 port it will open, because those are the three reasons it does not start.
 
 Eight slots, one pulldown each. Changing a pulldown changes the slot, there and
@@ -541,6 +551,45 @@ tools/dskloader.py --load 3               tools/dskloader.py --save 0
 tools/dskloader.py --erase 3              tools/dskloader.py game.dsk   (the drive only)
 tools/dskloader.py --get 3 my.dsk         tools/dskloader.py --get 0 drive.dsk
 ```
+
+#### Drum kit
+
+The third tab puts a folder of samples into the card's sample store as a
+LambdaDrum kit, which is what `tools/kitloader.py` does from a shell. The Boss
+DR-660 kit from the LambdaSpeak 3 repo is offered by name, at 16 kHz and at
+11 kHz, and `folder…` takes any other: headerless unsigned 8-bit PCM with 127
+as silence, which the DR-660 files are despite their `.wav`, or real WAVs.
+
+```
+Folder:  [Boss DR-660, 16 kHz — what SEQ and DRUMMER expect  v]
+Rate (Hz) [16000 v]     Root note [60]   [x] trim trailing silence
+
+  voice   start page   pages     ms
+  bd               1       8    256
+  snare            9      12    384
+  ...
+  cymbal         160      34   1088
+193 of 255 pages, 62 spare — reaches PIANO.BAS's piano and GHOST.BAS's sample
+[Upload to the card]  [=========            ]
+```
+
+The table is the kit exactly as it will land, before anything is sent,
+because `SEQ.BAS` and `DRUMMER.BAS` play it by page number and only work with
+the 16 kHz DR-660 layout. An upload replaces the store from page 1 up and the
+whole sample table. **The CPC must be off**: the card reads a kit in a loop of
+its own and stops serving the bus meanwhile. The tab checks before it sends --
+from the bus control lines, not from the activity counters, which stand still
+just the same with the CPC idling at Ready -- and refuses while it is on.
+
+The same from the command line:
+
+```
+tools/kitloader.py "../LambdaSpeak3/cpc/samples/lambdadrum boss dr660/16khz for cpc"
+tools/kitloader.py --rate 11025 ".../11khz for cpc"
+tools/kitloader.py --dry-run DIR      # the table only, nothing sent
+```
+
+It makes the same check and refuses with the CPC on; `--cpc-on` overrides it.
 
 #### Recognising what is in a slot
 

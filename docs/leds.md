@@ -106,7 +106,7 @@ digital lines.
 | | |
 |---|---|
 | `&F0` + one byte | LambdaSpeak 3's: show a byte, until the next mode change |
-| `&C4` echo-byte | LambdaSpeak FS's: every byte from here on, until `&FF` |
+| `&C4` echo-byte | LambdaSpeak FS's: every byte from here on, until `&FF` or a CPC reset |
 
 A byte spans segments 0-7, so while one is up it borrows three of the five
 mode lights. The top two survive, and a mode change takes the bar back --

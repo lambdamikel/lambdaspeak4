@@ -151,6 +151,14 @@ out too, which meant no getter could run -- and that is why `|MODE` once
 answered "12, Epson" from MIDI mode. One missing escape, two commands broken,
 and the mode report dressing the failure up as an answer.
 
+**A CPC reset leaves it as well** (since 2026-11-04). The card is USB-powered,
+so it used to stay in MIDI mode through any reset of the CPC -- the tracker
+left it on, the next boot's `&E4` went out as a MIDI byte, and no `|` command
+could reach the card. Now the `&F8FF` that AMSDOS writes at every boot makes
+it leave MIDI mode the way the escape does, System Reset to the synth
+included, so a note the reset cut off stops too. Serial mode is left the same
+way. `ls4_proto_cpc_reset()` in `sp0256/src/ls4_proto.c` has the full list.
+
 ### MIDI IN, and the per-port status it needed
 
 The Ultimate card answers its two addresses differently: `&FBFE` says whether

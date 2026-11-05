@@ -2077,7 +2077,8 @@ r_pcoff:
 
 ;; |PCCLOCK,index -- 0 to 15, and 1 is the CPC's 1 MHz. Out of reset the
 ;; chips run at 2 MHz and sound like an Atari ST; no index selects that
-;; again, which is why |PCRESET is the only way back to it.
+;; again. A PlayCity reset does -- &F8FF, which AMSDOS writes at every boot,
+;; so resetting the CPC is the way back to it.
 r_pcclock:
     ld c,1
     call needc
@@ -2223,10 +2224,11 @@ pci_used:  db ", playing",0
 ;; allophone instead of a voice, the allophone being the second parameter.
 ;; Note mode has eight real voices, so there 8 is just voice 8.
 ;;
-;; Channel 255 is NOT offered. On the wire it means "leave the mode", and the
-;; card implements that by calling its own reset -- which deselects the ROM
-;; this code is running from. Use |RESET instead, which goes back to the
-;; power-up mode without pulling the rug out.
+;; Channel 255 means "leave the mode" on the wire. The card once did that with
+;; its full reset, which deselected the ROM this code runs from, so it was
+;; never offered here; the firmware now enters the power-up mode instead,
+;; safely, and |PIANO sends it on the way out. |RESET is still the way to
+;; leave a drum mode from BASIC.
 r_hit:
     ld c,4
     call needc
@@ -2429,7 +2431,8 @@ r_pcmerase:
 ;; The byte is &C2, which is LS3's own |PCMTEST byte and is unimplemented on
 ;; this card -- so implementing it there both gives this RSX something to
 ;; call AND stops LS3.ROM's |PCMTEST doing nothing or resetting the card.
-;; THE FIRMWARE CASE DOES NOT EXIST YET: see docs/ls3-rom-commands.md.
+;; The firmware case exists now: &C2 plays the boot greeting's gong
+;; (greet_chime()), which needs no uploaded kit and no DECtalk.
 r_pcmtest:
     ld a,#C2
     jp send
@@ -2687,9 +2690,11 @@ pianokeys:
 ;; rewriting, and no amount of deferring the flash write makes that safe.
 ;; With LSAI.ROM in slot 6, every slot but that one is writable.
 ;;
-;; The new ROM is live the moment the last byte arrives: the card writes the
-;; SRAM image the bus actually reads and commits it to flash afterwards, when
-;; nothing is being fetched or spoken.
+;; The new image is served the moment the last byte arrives: the card writes
+;; the SRAM image the bus actually reads and commits it to flash afterwards,
+;; when nothing is being fetched or spoken. Its RSXs are another matter -- the
+;; CPC learns those only in the ROM walk at a reset, and a silent slot needs
+;; |ROMNUM first.
 ;;
 ;; This had its own bug, and a bad one -- it set DE to the port and used BC as
 ;; the byte counter, but OUT (C),A takes the port from BC. So it wrote the

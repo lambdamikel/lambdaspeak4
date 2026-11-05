@@ -1,0 +1,271 @@
+# RSX commands
+
+The LambdaSpeak AI expansion ROM, `LSAI.ROM`, adds 73 RSX commands to an
+Amstrad CPC. It is served from one of the card's ROM slots and announces
+itself at boot with `LambdaSpeak AI ROM 1.0`; `|LSAIHELP` prints the short
+list on the CPC. The card's mode belongs to the card, not to the command: most
+commands send only their own bytes, so select the mode first -- `|DECTALK`
+before `|SAY`, `|MIDI` before `|MIDINOTE`, `|DRUM` before `|HIT`. The card
+stays in a mode until something changes it. [rom/README.md](../rom/README.md)
+has the background, and [ls3-rom-commands.md](ls3-rom-commands.md) maps the
+control bytes against LambdaSpeak 3's.
+
+## BASIC 1.0
+
+The CPC 464 has BASIC 1.0. Three rules make a program work on every CPC:
+
+* **A string goes to an RSX as a variable's address.** Write
+  `a$="hello":|SAY,@a$`. `|SAY,"hello"` only works on BASIC 1.1. Every example
+  here uses the `@a$` form.
+* **A getter stores into an integer variable, and the variable must exist
+  first.** Write `v%=0:|VERSION,@v%`. Called with no parameters, `|VERSION`,
+  `|MODE`, `|TEMP`, `|TIME` and `|DATE` print the value instead.
+* **No `|` in a comment.** BASIC 1.0 tokenises `|NAME` even inside `REM` and
+  `'`, and `RUN` then loses the line after it.
+
+## Commands that change the mode on the way
+
+Besides the mode commands -- the Modes table, `|MIDI` and the drum
+modes -- these change the mode too, and the card stays in the new mode
+afterwards:
+
+* `|SPSCREEN` selects DECtalk (`&EE`).
+* `|PCMPLAY` selects LambdaDrum rate mode (`&C0`) with one voice.
+* `|PCMDEF` and `|PIANO` select LambdaDrum note mode (`&C1`) with eight
+  voices. `|PIANO` returns to the power-up mode when it ends.
+* `|MIDIPIANO` selects MIDI mode, and leaves it when it ends.
+* The MP3 commands, `|SERIAL` and `|MIDISER` put the card in serial mode.
+* `|LSECHO` selects echo mode.
+
+`|MIDIOFF` is the way out of MIDI and serial mode; `|RESET` cannot leave
+either. A CPC reset also makes the card leave MIDI, serial and echo mode.
+
+## Speech
+
+| Command | Parameters | What it does | Notes |
+| --- | --- | --- | --- |
+| `\|SAY` | `@a$`: the text | Speaks the text in the current mode, at once. | `\|DECTALK` first. Sends the text and `&0D`, no mode byte. |
+| `\|SPO` | `@a$`: the text | Speaks the text through the card's own letter-to-sound and the SP0256. | `&E8`, the text, `&0D`. Then waits, at most two seconds, for the card to go ready. |
+| `\|PHON` | `@a$`: the text | Turns the text into allophones and hands them back instead of speaking. | `&E9`, the text, `&0D`. Read them with `INP(&FBEE)`, the count first. |
+| `\|FLUSH` | none | Speaks what is buffered now. | `&DE`. |
+| `\|STOP` | none | Stops the speech. | `&DF`. |
+| `\|SPSCREEN` | none, or `x1,y1,x2,y2` | Reads the text screen aloud: all of it, or that window. | Coordinates 1-based and inclusive, as `LOCATE`. Selects DECtalk (`&EE`). A blank row is a pause. |
+
+## Modes
+
+| Command | Parameters | What it does | Notes |
+| --- | --- | --- | --- |
+| `\|DECTALK` | none | DECtalk mode: text, with DECtalk's inline commands. | `&EE`. Needed before `\|SAY`. |
+| `\|SSA1` | none | SSA-1 mode on the SP0256 emulation: the power-up mode. | `&E2`. LS3.ROM's `\|SSA1` sends `&ED`; with both ROMs armed, whichever the CPC finds first runs. |
+| `\|DK` | none | DK'tronics mode on the SP0256 emulation. | `&E1`. |
+| `\|EMUSSA1` | none | SSA-1 allophones, spoken by DECtalk. | `&ED`. |
+| `\|EMUDK` | none | DK'tronics allophones, spoken by DECtalk. | `&EC`. |
+
+## Settings
+
+The value is the low four bits of the control byte, and 0 selects the default.
+
+| Command | Parameters | What it does | Notes |
+| --- | --- | --- | --- |
+| `\|VOLUME` | `n`: 0-15 | Sets the speech volume. | `&A0`+n. 0 is the default. |
+| `\|VOICE` | `n`: 0-15 | Sets the voice. | `&B0`+n. 0 is the default. |
+| `\|RATE` | `n`: 0-15 | Sets the speaking rate. | `&90`+n. 0 is the default. |
+| `\|FLUSHDELAY` | `n`: 0-15 | Sets the flush delay. | `&80`+n. 0 is the default. |
+
+## Reading values
+
+| Command | Parameters | What it does | Notes |
+| --- | --- | --- | --- |
+| `\|VERSION` | `@v%`, or none | Reads the firmware version: 100 on this card. | `&C9`. With no parameter it prints the value. |
+| `\|MODE` | `@m%`, or none | Reads the mode number. With no parameter, prints the mode's name and the LED bar pattern. | `&CF`. Says so when the mode cannot be read. |
+| `\|TEMP` | `@t%`, or none | Reads the temperature in degrees C. | `&D2`. With no parameter it prints the value. |
+
+`|MODE` numbers the modes 0 SSA-1 SP0, 1 DK SP0, 2 SSA-1 emu, 3 DK emu,
+4 Amdrum, 5 LambdaDrum, 6 MIDI, 7 drum arm, 8 serial, 9 echo, 10 LED,
+11 DECtalk, 12 Epson. In a mode that eats every byte -- MIDI, serial,
+echo -- no getter can run; a CPC reset takes the card out of all three.
+LambdaDrum lets control bytes through, so getters work there.
+
+## Clock
+
+| Command | Parameters | What it does | Notes |
+| --- | --- | --- | --- |
+| `\|SAYTIME` | none | Speaks the time. | `&DD`. |
+| `\|SAYDATE` | none | Speaks the date. | `&DC`. |
+| `\|SAYTEMP` | none | Speaks the temperature. | `&D1`. |
+| `\|TIME` | `@h%,@m%,@s%`, or none | Reads hours, minutes and seconds. With no parameters, prints `hh:mm:ss`. | `&D3`, `&D4`, `&D5`. |
+| `\|DATE` | `@y%,@m%,@d%,@w%`, or none | Reads year, month, day and weekday. With no parameters, prints e.g. `2026-10-28  Wed`. | `&D6`-`&D9`. The year is two digits; weekday 1 is Monday. |
+| `\|SETTIME` | `h,m,s`: hours, minutes, seconds | Sets the time. | `&DB`, then hours, minutes, seconds. |
+| `\|SETDATE` | `y,m,d,w`: year, month, day, weekday | Sets the date. | `&DA`, then year, month, day, weekday. Year two digits (26 is 2026); weekday 1 is Monday. |
+
+## MP3 and serial
+
+The MP3 module hangs off the card's UART. Each MP3 command sends `&F1`
+(serial mode), selects direct mode and 9600 baud, then an eight-byte DFPlayer
+frame -- so it leaves the card in serial mode, and `|MIDIOFF` gets it out.
+
+| Command | Parameters | What it does | Notes |
+| --- | --- | --- | --- |
+| `\|MP3` | `n`: the track | Plays track n. | DFPlayer command 3. Only the low byte of n is sent. |
+| `\|MP3STOP` | none | Stops playback. | DFPlayer command &16. |
+| `\|MP3PAUSE` | none | Pauses playback. | DFPlayer command &0E. |
+| `\|MP3NEXT` | none | Plays the next track. | DFPlayer command &01. |
+| `\|MP3PREV` | none | Plays the previous track. | DFPlayer command &02. |
+| `\|MP3VOL` | `n`: 0-30 | Sets the MP3 volume. | DFPlayer command &06. |
+| `\|SERIAL` | `baud`: a rate index, 0-15 | Enters serial mode and sets the line rate. | `&F1`, then serial-mode command 30 and the index. 2 is 9600, 6 is 31250. `\|MIDIOFF` leaves. |
+
+## MIDI
+
+| Command | Parameters | What it does | Notes |
+| --- | --- | --- | --- |
+| `\|MIDI` | none | Ultimate MIDI Card emulation: every byte goes out of the MIDI port at 31250 baud. | `&EA`. Both ports decoded, so MIDI IN reads back. `\|MIDIOFF` leaves. |
+| `\|MIDISER` | none | LambdaSpeak 3's serial MIDI: serial mode at 31250 baud. | `&F1`, direct mode, baud index 6. `\|MIDIOFF` leaves. |
+| `\|MIDIOFF` | none | Leaves MIDI or serial mode. | `&FF &20`. Use only in those modes: in a speech mode `&FF` is the card reset, which unplugs this ROM. |
+| `\|MIDINOTE` | `chan` 1-16, `note` 0-127, `vel` 0-127, optional `frames` 0-255 | Sends a Note On. With `frames`, holds it that long (1/50 s each), then sends the Note Off. | `\|MIDI` first. Velocity 0 is the Note Off. Values over 127 are masked, not rejected. |
+| `\|MIDIPANIC` | none | Sends All Notes Off (controller 123) on all sixteen channels. | `\|MIDI` first. |
+| `\|MIDIPROG` | `chan` 1-16, `instr` 1-128 | Sends a Program Change: the General MIDI instrument. | `\|MIDI` first. Once per phrase, not per note. |
+| `\|MIDICC` | `chan` 1-16, `cc` 0-127, `value` 0-127 | Sends a Control Change. | `\|MIDI` first. 7 is volume, 10 pan, 64 sustain, 1 modulation, 123 All Notes Off. |
+| `\|MIDIPIANO` | optional `instrument` 1-128, `channel` 1-16 | Plays the CPC keyboard out of the MIDI port; a note lasts as long as its key is held. | Selects MIDI itself and leaves it on exit. MODE 2. f4/f6 instrument, f7/f9 channel, f0 all off. SPACE or ESC leaves. |
+
+## PlayCity
+
+| Command | Parameters | What it does | Notes |
+| --- | --- | --- | --- |
+| `\|PLAYCITY` | `n`: 1 on, 0 off | Switches the PlayCity emulation on or off. | `&C3` + n. Use 0 when real PlayCity hardware is in the chain. |
+| `\|PCINFO` | none | Prints on or off, the clock, and whether anything has played. | `&C6`, read as a getter. |
+| `\|PCCLOCK` | `i`: 0-15 | Sets the PSG clock. 1 is the CPC's 1 MHz. | An `OUT` to `&F880`, not a card command. The chips power up at 2 MHz, and no index selects that again; a CPC reset does (`&F8FF` resets the chips). |
+| `\|PCOFF` | none | Silences both chips and keeps the clock. | `&C3`, 2. |
+| `\|PCREG` | `chip` (0 left, else right), `reg`, `val` | Writes one PSG register. | `OUT`s to `&F988`/`&F888` (left) or `&F984`/`&F884` (right). |
+| `\|PCNOTE` | `chip`, `ch` 0-2, `period` (12 bits), `vol` 0-15 | Plays a tone without the register arithmetic. | Period as the CPC's `SOUND`: 239 is middle C at the CPC clock. Rewrites register 7, so only this tone stays enabled on that chip. |
+
+## Rhythm
+
+| Command | Parameters | What it does | Notes |
+| --- | --- | --- | --- |
+| `\|DRUM` | `v`: voices, 1-8 | LambdaDrum note mode: samples pitched to a note, with a velocity. | `&C1` + v. Then `\|HIT,ch,sample,note,velocity`; the sample is 1-based. |
+| `\|DRUMHZ` | `v`: voices, 1-8 | LambdaDrum rate mode: samples played at a rate given as Hz/125. | `&C0` + v. Then `\|HIT,ch,page,pages,rate`. |
+| `\|DRUMOLD` | `c`: channels, 1-4 | LambdaSpeak 3's drum mode. | `&FA`-`&FD`; 0 counts as 1. Then `\|HIT,ch,page,pages,speed`. |
+| `\|AMDRUM` | none | Amdrum emulation: 8-bit PCM written to `&FFxx`. | `&E3`. |
+| `\|HIT` | `ch`, `a`, `b`, `c`: each 1-255 | Fires one drum. What `a`, `b` and `c` mean depends on the drum mode. | A drum mode first. Each value follows a 0, so none may be 0. In four-channel modes channel 8 speaks allophone `a`. |
+
+Leave a drum mode with `|RESET`.
+
+## PCM samples
+
+A page is 512 bytes.
+
+| Command | Parameters | What it does | Notes |
+| --- | --- | --- | --- |
+| `\|PCMUP` | `page`, `n` pages (at most 127), `addr` | Copies n pages from RAM at addr into the sample store. | `&F9`. More than 127 pages takes a second call. |
+| `\|PCMGET` | `page`, `n` pages (at most 127), `addr` | Reads n pages from the store into RAM at addr. | `&F7`. Writes RAM: `MEMORY &3FFF` first. Refuses a transfer that would reach `&C000`. |
+| `\|PCMPLAY` | `page`, `n` pages, `rate` | Plays pages already in the store. | Rate is Hz/125: 128 is 16 kHz. Leaves the card in rate mode (`&C0`), one voice. |
+| `\|PCMERASE` | none | Erases the sample store. | `&F8`. |
+| `\|PCMTEST` | none | Plays the gong from the boot greeting, synthesised on the card. | `&C2`. Needs no uploaded kit and no DECtalk. |
+| `\|PCMDEF` | `sample`, `page`, `pages`, `rate`, `root` | Tells note mode where a sample is, its native rate and its root note. | Selects note mode (`&C1`, 8 voices). Rate is Hz/125; root a MIDI note, 60 is C4. Kept in the card's flash. |
+| `\|PIANO` | optional `sample` (default 1) | Plays a PCM sample from the CPC keyboard, polyphonically. | `\|PCMDEF` first, or nothing sounds. MODE 2. Cursor keys transpose. SPACE or ESC leaves, to the power-up mode. |
+
+## ROM slots
+
+| Command | Parameters | What it does | Notes |
+| --- | --- | --- | --- |
+| `\|ROMUP` | `slot` 0-7, `addr` | Writes 16 KB from RAM at addr into a ROM slot. | `&F6`. Cannot write the slot it runs from. New RSXs appear only after a CPC reset; a silent slot needs `\|ROMNUM`. |
+| `\|ROMNUM` | `slot` 0-7, `number` | Sets the ROM number a slot answers to; 255 silences it. | `&D0`. Changing the ROM map under a running CPC can crash it. Reset the CPC afterwards. |
+
+## Flash discs
+
+The card keeps up to 54 disc images in flash; the drive holds a working copy
+of one of them, which a power cut loses until it is saved. All five commands
+first check that the card is answering. In MIDI mode it is not, and they
+print `The card is not answering. In MIDI mode? |MIDIOFF first.`
+
+| Command | Parameters | What it does | Notes |
+| --- | --- | --- | --- |
+| `\|LOADFLASHDISC` | `n`: 1-54 | Puts flash disc n in the drive, and waits for it. | `&D0 &81 n`. If the drive's disc has changed, it goes back to its slot first and the command returns at once. |
+| `\|SAVEFLASHDISC` | `n`: 1-54 | Saves the drive's disc into slot n. | `&D0 &82 n`. Runs in the background; `\|FLASHDISCS` shows when it is done. |
+| `\|FLASHDISC` | none | Saves the drive's disc back to the slot it came from. | `&D0 &82 0`. Runs in the background. A disc from the PC has no slot: use `\|SAVEFLASHDISC,n`. |
+| `\|FLASHDISCS` | none | Lists the slots, the disc in the drive, and how far a job has got. | Pages: SPACE for more, ESC stops, SPACE held holds. Pauses a save harmlessly. |
+| `\|ERASEFLASHDISC` | `n`: 1-54 | Deletes flash disc n and frees every slot it used. | `&D0 &84 n`. Asks first; only Y erases. Runs in the background. The drive is not touched. |
+
+## Other
+
+| Command | Parameters | What it does | Notes |
+| --- | --- | --- | --- |
+| `\|RESET` | none | Puts the card back in the power-up mode, SSA-1 SP0. | `&E2`, not `&FF`. Clears the text and allophone buffers; keeps ROM slots, samples, settings. In MIDI or serial mode, `\|MIDIOFF` or a CPC reset first. |
+| `\|LED` | `n`: 0-255 | Shows a byte on the LED bar until the next mode change. | `&F0` + n. |
+| `\|BUSLED` | `n`: 0 off, else on | Turns the two bus activity LEDs off or on. | `&C5` + n. `\|RESET` does not bring them back; a power cycle does. |
+| `\|LSECHO` | none | Echo-byte mode: every byte written to `&FBEE` goes to the LED bar. | `&C4`. Swallows every byte until `&FF` (`OUT &FBEE,&FF`) or a CPC reset. |
+| `\|BIGCLOCK` | none | Shows the time in big digits, with the date and temperature under it. | MODE 2. SPACE speaks the time, date and temperature; Q quits. |
+| `\|LSINFO` | none | Prints the firmware and ROM versions and the credits. | MODE 2. |
+| `\|LSAIHELP` | none | Prints the command list, a page at a time. | MODE 2. Any key turns the page. |
+| `\|LSHELP` | none | The same as `\|LSAIHELP`. | LambdaSpeak 3's name. With LS3.ROM armed too, whichever ROM the CPC finds first answers. |
+
+## Examples
+
+All of these run on BASIC 1.0.
+
+### Speak a line with DECtalk
+
+```
+10 |DECTALK
+20 a$="Hello from the Amstrad."
+30 |SAY,@a$
+40 b$="This line is spoken by DECtalk."
+50 |SAY,@b$
+```
+
+`|DECTALK` comes first because `|SAY` sends only the text. To read what a
+program has printed instead, `|SPSCREEN,1,1,40,5` speaks the top five rows of
+a MODE 1 screen.
+
+### Read the time and date into variables
+
+```
+10 h%=0:m%=0:s%=0
+20 y%=0:mo%=0:d%=0:w%=0
+30 |TIME,@h%,@m%,@s%
+40 |DATE,@y%,@mo%,@d%,@w%
+50 PRINT "Time";h%;m%;s%
+60 PRINT "Date";2000+y%;mo%;d%;"weekday";w%
+```
+
+The variables are created first, and they are integers. At the keyboard,
+`|TIME` and `|DATE` on their own print the same thing.
+
+### Set the clock
+
+```
+|SETTIME,21,30,0
+|SETDATE,26,11,5,4
+|DATE
+```
+
+The year is two digits and the weekday counts from Monday, so this is
+Thursday 2026-11-05; `|DATE` prints `2026-11-05  Thu`.
+
+### Load a flash disc, and save it back
+
+```
+|FLASHDISCS
+|LOADFLASHDISC,3
+CAT
+```
+
+`|FLASHDISCS` shows what the slots hold, and `|LOADFLASHDISC,3` puts disc 3 in
+the drive. Anything saved to it lives only in the drive's copy until
+`|FLASHDISC` writes it back to slot 3, in the background; `|FLASHDISCS` says
+when that is done.
+
+### Play a phrase over MIDI
+
+```
+10 |MIDI
+20 |MIDIPROG,1,20
+30 FOR n=60 TO 72
+40 |MIDINOTE,1,n,100,10
+50 NEXT
+60 |MIDIOFF
+```
+
+`|MIDI` first, because `|MIDINOTE` writes MIDI bytes and nothing else.
+Instrument 20 is the Church Organ, and each note is held for ten frames,
+a fifth of a second. `|MIDIOFF` leaves MIDI mode at the end.

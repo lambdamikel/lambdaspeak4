@@ -285,6 +285,11 @@ decode swallows the card's own port or Amdrum. And `&F8FF` is the CPC's
 *generic peripheral reset*, which AMSDOS writes once at boot — so it resets
 the PSGs but must not make the card look *used*, or every machine would
 render six silent channels forever.
+Since 2026-11-04 it also takes the card out of any state that swallows bytes
+-- MIDI, echo or serial mode, a half-sent command -- but deliberately not out
+of a speech or drum mode, because PlayCity software writes `&F8FF` mid-tune
+too, and a DECtalk-and-PlayCity program like `PCDTALK.BAS` would lose its
+voice. `rom/README.md` has the list.
 
 ## Cross-checked against MAME's own PlayCity
 
