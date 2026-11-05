@@ -2400,7 +2400,7 @@ side to check against.
    That is the whole stack at once, and it settles a question: the SP0256
    emulation and the status encoding are compatible with period software,
    not merely with our own test programs. Where a game like *Alex Higgins'
-   World Snooker* fails to find the hardware, the fault is in the
+   World Pool* fails to find the hardware, the fault is in the
    particulars of its detection and not in the emulation -- its probe reads
    the port sixty-odd times, writes allophone `00` (`PA1`, a pause), reads
    twice more and gives up, which the protocol log shows outright.
