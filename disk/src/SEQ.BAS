@@ -13,7 +13,7 @@
 130 FOR i=1 TO 2000:NEXT
 140 OUT &FBEE,&FD : REM four channels, legacy mode
 150 FOR i=1 TO 2000:NEXT
-160 DIM sq(11,15),nm$(11),v(11),l(11),c(11)
+160 DIM pat(11,15),nm$(11),v(11),l(11),c(11)
 170 REM the kit, as tools/kitloader.py lays it out
 180 v(0)=1:l(0)=8:nm$(0)="Bass Drum"
 190 v(1)=9:l(1)=12:nm$(1)="Snare"
@@ -33,13 +33,13 @@
 330 c(6)=4:c(7)=4:c(8)=3:c(9)=3:c(10)=3
 340 REM a bar to start from
 350 a$="x..xx...x...x.x."
-360 FOR j=1 TO 16:IF MID$(a$,j,1)="x" THEN sq(0,j-1)=1
+360 FOR j=1 TO 16:IF MID$(a$,j,1)="x" THEN pat(0,j-1)=1
 370 NEXT
 380 CLS
 390 PEN 3:LOCATE 1,6:PRINT ":===:===:===:==="
 400 FOR i=0 TO 11:PEN 3:LOCATE 20,8+i:PRINT nm$(i):NEXT
 410 FOR i=0 TO 11:FOR j=0 TO 15
-420 PEN 2:LOCATE 1+j,8+i:IF sq(i,j)=0 THEN PRINT "." ELSE PRINT "x"
+420 PEN 2:LOCATE 1+j,8+i:IF pat(i,j)=0 THEN PRINT "." ELSE PRINT "x"
 430 NEXT:NEXT
 440 cnt=0:lc=15:x=0:lx=0
 450 p=15:s=10
@@ -53,7 +53,7 @@
 530 go=1-go
 540 IF go THEN EVERY p GOSUB 700 ELSE EVERY 0 GOSUB 700
 550 GOTO 500
-560 IF a=224 THEN DI:sq(x,cnt)=1-sq(x,cnt):GOSUB 900:EI:GOTO 500
+560 IF a=224 THEN DI:pat(x,cnt)=1-pat(x,cnt):GOSUB 900:EI:GOTO 500
 570 IF a=240 THEN x=MAX(x-1,0):GOSUB 900:GOTO 500
 580 IF a=241 THEN x=MIN(x+1,11):GOSUB 900:GOTO 500
 590 IF a=242 THEN cnt=cnt-1:IF cnt=-1 THEN cnt=15
@@ -70,7 +70,7 @@
 700 REM one step, from the EVERY interrupt
 710 DI:GOSUB 900
 720 FOR t=0 TO 11
-730 IF sq(t,cnt)=0 THEN 790
+730 IF pat(t,cnt)=0 THEN 790
 740 IF t<11 THEN 770
 750 REM channel 8 speaks: the allophone goes where the page would
 760 OUT &FBEE,0:OUT &FBEE,8:OUT &FBEE,0:OUT &FBEE,ROUND(RND(1)*62)+1:OUT &FBEE,0:OUT &FBEE,1:OUT &FBEE,0:OUT &FBEE,1:GOTO 790
@@ -82,10 +82,10 @@
 900 REM move the cursor, leaving the old cell as it was
 910 DI
 920 PEN 1:LOCATE 1+cnt,8+x
-930 IF sq(x,cnt)=0 THEN PRINT "." ELSE PRINT "X"
+930 IF pat(x,cnt)=0 THEN PRINT "." ELSE PRINT "X"
 940 IF lx=x AND lc=cnt THEN 970
 950 PEN 2:LOCATE 1+lc,8+lx
-960 IF sq(lx,lc)=0 THEN PRINT "." ELSE PRINT "x"
+960 IF pat(lx,lc)=0 THEN PRINT "." ELSE PRINT "x"
 970 lc=cnt:lx=x
 980 EI:RETURN
 1000 REM the two settings

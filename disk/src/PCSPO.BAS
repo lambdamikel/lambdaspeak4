@@ -4,8 +4,8 @@
 40 REM the words come out of the SP0256 emulation -- the 1985 chip -- and
 50 REM that changes how the program has to be written.
 60 REM
-70 REM |SPO IS NOT |SAY, and what it does was an open question until the
-80 REM card answered it: |SPO RETURNS BEFORE THE WORD IS SPOKEN. Its
+70 REM SPO IS NOT SAY, and what it does was an open question until the
+80 REM card answered it: SPO RETURNS BEFORE THE WORD IS SPOKEN. Its
 90 REM waitidle gives up as soon as the status bit reads ready, which in
 100 REM SSA-1 mode is almost at once, so BASIC runs on while the card is
 110 REM still talking.
@@ -15,7 +15,6 @@
 118 REM loop set its own speed and the whole arpeggio was over while the
 120 REM speech was still going. So a step waits in TWO parts: nd with
 122 REM the note sounding, ng with it silent -- else the note drones.
-110 REM
 130 REM   * set the music up FIRST and let it sustain. The chips hold
 140 REM     their note with no help from anyone, so a chord carries on
 150 REM     underneath the speech for nothing. Option 1.
@@ -23,7 +22,7 @@
 170 REM   * to make the music MOVE, step the note on a delay of your own
 180 REM     and queue a word at each step. Options 2, 3 and 5.
 190 REM
-200 REM |SPO is the card's own letter-to-sound: give it English, it picks
+200 REM SPO is the card's own letter-to-sound: give it English, it picks
 210 REM the allophones. Option 4 feeds allophone numbers straight to the
 220 REM chip instead, the way HELLO.BAS and a 1985 driver do it.
 230 REM
@@ -36,7 +35,7 @@
 300 |PCCLOCK,1
 310 |SSA1
 315 nd=900:ng=500:REM 2600 in one piece rang on and pushed the words
-316 REM too far apart. |SPO queues, so speech may outlast its step.
+316 REM too far apart. SPO queues, so speech may outlast its step.
 320 PRINT "LambdaSpeak AI -- PlayCity and SP0256":PRINT
 330 PRINT "1  the welcome, over a held chord"
 340 PRINT "2  a word at a time, note between words"
@@ -67,9 +66,9 @@
 1040 |PCREG,0,2,190:|PCREG,0,3,0:|PCREG,0,9,7
 1050 |PCREG,0,4,159:|PCREG,0,5,0:|PCREG,0,10,7
 1060 REM Three writes a channel and the chord is now self-sustaining.
-1070 REM Whatever |SPO does with the next two seconds, it keeps playing.
-1080 |SPO,"welcome to lambda speak A I"
-1090 |SPO,"this is the play city emulation"
+1070 REM Whatever SPO does with the next two seconds, it keeps playing.
+1080 w$="welcome to lambda speak A I":|SPO,@w$
+1090 w$="this is the play city emulation":|SPO,@w$
 1100 FOR t=1 TO 1500:NEXT
 1110 |PCOFF
 1120 RETURN
@@ -79,7 +78,7 @@
 2030 FOR i=1 TO 9
 2040 READ w$,n
 2050 |PCNOTE,0,0,n,8
-2060 |SPO,w$
+2060 |SPO,@w$
 2065 GOSUB 7000
 2070 NEXT
 2080 FOR t=1 TO 600:NEXT
@@ -95,7 +94,7 @@
 3050 FOR i=1 TO 6
 3060 READ w$,n
 3070 |PCNOTE,0,0,n,7
-3080 |SPO,w$
+3080 |SPO,@w$
 3085 GOSUB 7000
 3090 NEXT
 3100 FOR t=1 TO 800:NEXT
@@ -132,7 +131,7 @@
 5510 FOR i=1 TO 6
 5520 READ w$,n
 5530 |PCNOTE,0,0,n,v
-5540 |SPO,w$
+5540 |SPO,@w$
 5545 GOSUB 7000
 5550 NEXT
 5560 FOR t=1 TO 400:NEXT
@@ -147,7 +146,7 @@
 6050 |PCREG,0,0,239:|PCREG,0,1,0:|PCREG,0,8,7
 6060 |PCREG,0,2,159:|PCREG,0,3,0:|PCREG,0,9,7
 6070 |EMUSSA1
-6080 |SPO,"welcome to lambda speak A I"
+6080 w$="welcome to lambda speak A I":|SPO,@w$
 6090 FOR t=1 TO 2500:NEXT
 6100 |PCOFF
 6110 |SSA1

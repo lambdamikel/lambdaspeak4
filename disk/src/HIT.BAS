@@ -1,4 +1,4 @@
-10 REM LambdaSpeak AI -- the |HIT drum RSXs
+10 REM LambdaSpeak AI -- the HIT drum RSXs
 20 REM
 30 REM Needs LSAI.ROM in one of the card's slots, and a kit in the
 40 REM sample store. The card can synthesise its own: press 'k' on

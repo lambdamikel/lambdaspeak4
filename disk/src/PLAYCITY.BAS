@@ -8,7 +8,7 @@
 80 REM THE CLOCK IS THE THING TO KNOW. Real PlayCity hardware powers up
 90 REM with its chips at 2 MHz, which is an Atari ST, not a CPC: every
 100 REM note comes out an octave high. Software that wants CPC pitch
-110 REM programs the clock down to 1 MHz first. |PCCLOCK,1 does that,
+110 REM programs the clock down to 1 MHz first. PCCLOCK,1 does that,
 120 REM and option 1 below lets you hear the difference.
 130 REM
 140 REM Periods are the same numbers the CPC's own SOUND command takes,

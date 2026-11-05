@@ -1,8 +1,8 @@
 10 REM LambdaSpeak AI -- put a piano back in the sample store
 20 REM
-30 REM |PIANO with no argument plays sample 1, so sample 1 should be a
+30 REM PIANO with no argument plays sample 1, so sample 1 should be a
 40 REM piano. This puts one there, which is what you want after GHOST.BAS
-50 REM has filled the store with a film sample, or after |PCMERASE has
+50 REM has filled the store with a film sample, or after PCMERASE has
 60 REM emptied it altogether.
 70 REM
 80 REM PIANO.WAV is synthesised, not recorded -- tools/mkpiano.py builds
@@ -16,7 +16,7 @@
 160 REM 32 pages at 140-171, which leaves the drum kit on the low pages
 170 REM and GHOST.BAS's sample 2 at 180-247. Both can live there at once.
 180 REM
-190 REM |PCMERASE wipes the drum kit too. DRUMUP.BAS puts one back, or
+190 REM PCMERASE wipes the drum kit too. DRUMUP.BAS puts one back, or
 200 REM press 'k' on the card's USB console.
 210 MODE 1
 220 p=140:n=32:r=128:s=1

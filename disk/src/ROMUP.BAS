@@ -1,10 +1,10 @@
-10 REM LambdaSpeak AI -- |ROMUP: the CPC reflashes the card's ROM slots
+10 REM LambdaSpeak AI -- ROMUP: the CPC reflashes the card's ROM slots
 20 REM
 30 REM TEST.ROM is a 16 KB expansion ROM built from rom/testrom.asm. It is
 40 REM deliberately tiny and it is OURS -- the DK'tronics speech ROM and the
 50 REM game ROMs are not ours to put on a disc. It answers "did it work?"
 60 REM twice over: its init prints a banner during the ROM walk, so a reset
-70 REM shows it without typing anything, and it adds one RSX, |UPTEST.
+70 REM shows it without typing anything, and it adds one RSX, UPTEST.
 80 REM
 90 REM The card has eight slots. You CANNOT write the one you are running
 100 REM from -- rewriting the code underneath the program doing the writing

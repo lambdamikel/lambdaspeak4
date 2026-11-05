@@ -1,18 +1,18 @@
-10 REM LambdaSpeak AI -- |SPSCREEN: the card reads the screen aloud
+10 REM LambdaSpeak AI -- SPSCREEN: the card reads the screen aloud
 20 REM
 30 REM The point is retrofitting speech to a program you are not going to
 40 REM modify. Let it print as it always did, then read the part of the
 50 REM screen that matters. No patching of text output routines, no source.
 60 REM
-70 REM |SPSCREEN               the whole screen, width from the current mode
-80 REM |SPSCREEN,x1,y1,x2,y2   that window, 1-based and inclusive, which is
+70 REM SPSCREEN               the whole screen, width from the current mode
+80 REM SPSCREEN,x1,y1,x2,y2   that window, 1-based and inclusive, which is
 90 REM                        the same coordinates LOCATE uses
 100 REM
 110 REM It reads with TXT RD CHAR, so it sees what is ON the screen rather
 120 REM than what was printed -- anything another ROM or the firmware drew
 130 REM included. Trailing spaces go, and a row of nothing but spaces ends
 140 REM the utterance instead of being spoken, so a blank line becomes a
-150 REM pause. |STOP cuts it off mid-sentence at any point.
+150 REM pause. STOP cuts it off mid-sentence at any point.
 160 GOSUB 9000
 170 k$=INKEY$:IF k$="" THEN 170
 180 IF k$="q" THEN END

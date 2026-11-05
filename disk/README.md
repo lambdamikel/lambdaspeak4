@@ -21,6 +21,19 @@ Programs that are **typed in** rather than written to the disc live in
 `FDCTEST.BAS` tests the disc controller when `CAT` does not work, so a copy on
 the disc would be no use to anybody.
 
+## It must run on BASIC 1.0
+
+A 464 has BASIC 1.0, and `mkcpcdisk.py` refuses a `.BAS` that would not run
+there, before it writes anything: a `|` in a `REM` or `'` comment (1.0
+tokenises it and `RUN` loses the line after it, while `LIST` looks fine), a
+string handed straight to an RSX (`a$="text":|SAY,@a$`, never
+`|SAY,"text"`), or a keyword only 1.1 has. All three had got onto this disc
+unseen, because the 464 it was tried on had a 1.1 ROM switched in.
+
+MAME's `cpc464` is BASIC 1.0 and fails exactly as the real machine does, so
+it is a fair check that every program at least starts. On 2026-11-04 all 32
+did, a few of them then waiting for a card that MAME does not have.
+
 ## It is full
 
 Measured on 2026-11-02: **178 of 178 KB allocated**, 43 of 64 directory

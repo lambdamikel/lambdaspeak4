@@ -3,7 +3,7 @@
 30 REM GHOST1/GHOST2.WAV are the two halves of GHOSTBUS.WAV off LambdaSpeak
 40 REM 1 and 3's own sample disc. Not a RIFF file: raw unsigned 8-bit PCM,
 50 REM 34514 bytes. The rate it was RECORDED at is not written down
-60 REM anywhere: LambdaSpeak 3's |PLAY asked for 125 kHz, which its
+60 REM anywhere: LambdaSpeak 3's PLAY asked for 125 kHz, which its
 70 REM EEPROM could not do, so it simply ran flat out. 16 kHz was the
 80 REM first guess and played much too high; 8 kHz is the default now
 85 REM and option 7 cycles the rest. r*125 is the card's parameter.
@@ -19,7 +19,7 @@
 180 REM Option 1 writes into the card's FLASH, so it only needs running
 190 REM once -- the sample and its definition both survive a power cycle.
 200 REM Pages 180-247, and SAMPLE 2 -- sample 1 is where PIANO.BAS
-201 REM puts a piano, because |PIANO with no argument plays sample 1
+201 REM puts a piano, because PIANO with no argument plays sample 1
 202 REM and that is the one that ought to be a piano. The low pages
 203 REM stay free for the drum kit.
 205 REM The rate is a GUESS until someone hears it. 128 (16 kHz) came

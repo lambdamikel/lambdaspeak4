@@ -23,6 +23,19 @@ every command after it. See `docs/ls3-rom-commands.md`.
 * no getter-speed commands: `get_delay_ms` in the firmware is written and
   never read. Reads drive the sequence; there is nothing to wait for
 
+## On BASIC 1.0
+
+A 464 has BASIC 1.0, and it differs from 1.1 in two ways that matter here.
+
+* **A string goes to an RSX through a variable.** `|SAY,"hello"` is 1.1 only;
+  1.0 takes `a$="hello":|SAY,@a$`, and so does 1.1, so write that. The ROM
+  sees the same string descriptor either way.
+* **No `|` in a comment.** 1.0 tokenises `|NAME` even inside `REM` and `'`,
+  and `RUN` then loses the line after it -- the line vanishes, or the program
+  stops with a syntax error in a line number it does not have. `LIST` looks
+  fine. `tools/mkcpcdisk.py` refuses a disc with either, or with a 1.1-only
+  keyword, before it writes anything.
+
 ## Commands that write, and the ones that bite
 
 Four need saying out loud, because three of them were found the hard way on

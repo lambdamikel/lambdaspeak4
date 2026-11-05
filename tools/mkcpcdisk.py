@@ -12,7 +12,7 @@ well. That saves tokenising anything.
 
 Usage:  mkcpcdisk.py out_basename FILE.BAS [FILE2.BAS ...]
 """
-import sys, os, struct
+import sys, os, re, struct
 
 # --- AMSDOS DATA format ---------------------------------------------------
 TRACKS, SIDES, SPT, SECSZ = 40, 1, 9, 512
@@ -74,8 +74,68 @@ def preflight(files):
                      "payload to a second image.\n")
     raise SystemExit(1)
 
+# --- BASIC 1.0 ---------------------------------------------------------------
+#  A 464 ships with BASIC 1.0, and two things that 1.1 takes in its stride
+#  break it. Both were on this disc for weeks, unseen, because the 464 they
+#  were tried on had a 1.1 ROM switched in.
+#
+#   * A | in a comment. 1.0 tokenises |NAME even inside REM and ', and RUN
+#     then loses whatever follows: the next line vanishes, or the program
+#     jumps into nonsense -- PIANO.BAS said "Syntax error in 29296". LIST
+#     shows nothing wrong. MAME's cpc464 does exactly the same, which was
+#     once written off as an emulation artefact.
+#   * A string handed to an RSX directly. 1.0 takes only a variable's
+#     address: a$="text":|SAY,@a$.
+#
+#  And the keywords 1.1 added, which 1.0 reads as variable names.
+KW11 = ['FRAME', 'CLEAR INPUT', 'COPYCHR$', 'CURSOR', 'DEC$', 'FILL',
+        'GRAPHICS', 'MASK', 'DERR', 'ON BREAK CONT']
+
+def basic_split(line):
+    """(code, comment) -- the code with string contents blanked, and the
+    REM or ' comment, or ''."""
+    out, q = [], False
+    for i, c in enumerate(line):
+        if q:
+            out.append('"' if c == '"' else '_'); q = c != '"'
+        elif c == '"':
+            out.append(c); q = True
+        elif c == "'" or (line[i:i+3].upper() == 'REM' and
+                          not re.match(r'[A-Z0-9$]', line[i-1:i].upper())):
+            return ''.join(out), line[i:]
+        else:
+            out.append(c)
+    return ''.join(out), ''
+
+def basic10_check(files):
+    """Refuse a BASIC program that would not run on BASIC 1.0."""
+    bad = []
+    for f in files:
+        if not f.upper().endswith('.BAS'):
+            continue
+        for n, line in enumerate(open(f, encoding='latin1').read().splitlines(), 1):
+            code, comment = basic_split(line)
+            if '|' in comment:
+                bad.append((f, n, 'a | in a comment -- 1.0 loses the line after it', line))
+            for m in re.finditer(r'\|[A-Za-z][A-Za-z0-9.]*', code):
+                rest = line[m.end():].split(':', 1)[0]
+                if rest.startswith(',') and any(
+                        '"' in a or ('$' in a and not a.strip().startswith('@'))
+                        for a in rest[1:].split(',')):
+                    bad.append((f, n, 'a string to an RSX -- 1.0 wants a$="...":|X,@a$', line))
+            for k in KW11:
+                if re.search(r'(?<![A-Z$])' + re.escape(k) + r'(?![A-Z])', code.upper()):
+                    bad.append((f, n, k + ' is BASIC 1.1 only', line))
+    if not bad:
+        return
+    for f, n, why, line in bad:
+        sys.stderr.write("%s:%d: %s\n    %s\n" % (os.path.basename(f), n, why, line.strip()[:76]))
+    sys.stderr.write("%d BASIC 1.0 problem(s); the disc was not written.\n" % len(bad))
+    raise SystemExit(1)
+
 def build_filesystem(files):
     """Returns a flat image of TRACKS*SPT sectors, 512 bytes each."""
+    basic10_check(files)
     preflight(files)
     data = bytearray([FILLER]) * (lsec_count() * SECSZ)
 

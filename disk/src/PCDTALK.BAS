@@ -6,17 +6,17 @@
 60 REM
 70 REM Two things make this program possible.
 80 REM
-90 REM |SAY DOES NOT WAIT. It hands the line to the card and returns at
+90 REM SAY DOES NOT WAIT. It hands the line to the card and returns at
 100 REM once, and the card speaks on its own second core. So BASIC keeps
 110 REM running and can play notes while the words are still coming out.
-115 REM (|SPO, the SP0256 voice, is not like this -- it waits. See
+115 REM (SPO, the SP0256 voice, is not like this -- it waits. See
 116 REM PCSPO.BAS, which is the same idea built around that.)
 120 REM
 130 REM A PLAYCITY NOTE SUSTAINS. The chips hold what they were last
 140 REM told, so a chord costs three writes and then nothing at all. It
 150 REM carries on under the speech for free.
 160 REM
-170 REM Note that |PLAYCITY is not a mode. The card answers &F8xx
+170 REM Note that PLAYCITY is not a mode. The card answers &F8xx
 180 REM whatever mode it is in, so the music does not care that the card
 190 REM is in DECtalk mode for the speech.
 200 REM
@@ -51,8 +51,8 @@
 920 END
 1000 REM -- the welcome: speech and music, both at once
 1010 PRINT "speaking and playing together"
-1020 |SAY,"Welcome to Lambda Speak A I. This is the Play City emulation."
-1030 REM |SAY has already come back. The card is talking NOW, and
+1020 s$="Welcome to Lambda Speak A I. This is the Play City emulation.":|SAY,@s$
+1030 REM SAY has already come back. The card is talking NOW, and
 1040 REM everything below runs while it does.
 1050 FOR r=1 TO 5
 1060 RESTORE 1900
@@ -65,14 +65,14 @@
 1130 |PCOFF
 1140 RETURN
 1900 DATA 239,190,159,119,159,190
-2000 REM -- a chord, which needs |PCREG: |PCNOTE enables ONE channel and
+2000 REM -- a chord, which needs PCREG: PCNOTE enables ONE channel and
 2010 REM    silences the other two, so three of them is not a chord.
 2020 PRINT "C major held under the speech"
 2030 |PCREG,0,7,&38
 2040 |PCREG,0,0,239:|PCREG,0,1,0:|PCREG,0,8,7
 2050 |PCREG,0,2,190:|PCREG,0,3,0:|PCREG,0,9,7
 2060 |PCREG,0,4,159:|PCREG,0,5,0:|PCREG,0,10,7
-2070 |SAY,"The chord is holding by itself. It costs the card nothing."
+2070 s$="The chord is holding by itself. It costs the card nothing.":|SAY,@s$
 2080 FOR t=1 TO 6000:NEXT
 2090 |PCOFF
 2100 RETURN
@@ -80,7 +80,7 @@
 3010 PRINT "six channels, and a sentence over them"
 3020 |PCREG,1,7,&3E
 3030 |PCREG,1,0,239:|PCREG,1,1,1:|PCREG,1,8,9
-3040 |SAY,"Six more channels, two sound chips, emulated in the card."
+3040 s$="Six more channels, two sound chips, emulated in the card.":|SAY,@s$
 3050 FOR r=1 TO 5
 3060 RESTORE 3900
 3070 FOR i=1 TO 8
@@ -94,11 +94,11 @@
 3900 DATA 239,213,190,179,159,142,127,119
 4000 REM -- the headroom demonstration
 4010 PRINT "first at amplitude 13 -- listen for crackle"
-4020 |SAY,"The music is too loud for the mixer to hold both of us."
+4020 s$="The music is too loud for the mixer to hold both of us.":|SAY,@s$
 4030 GOSUB 4500
 4040 |PCOFF
 4050 PRINT "and the same line at amplitude 8"
-4060 |SAY,"The music is too loud for the mixer to hold both of us."
+4060 s$="The music is too loud for the mixer to hold both of us.":|SAY,@s$
 4070 v=8:GOSUB 4520
 4080 |PCOFF
 4090 RETURN

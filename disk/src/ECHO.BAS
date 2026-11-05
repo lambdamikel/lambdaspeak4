@@ -1,16 +1,16 @@
-10 REM LambdaSpeak AI -- |LSECHO: the LED bar as a live byte display
+10 REM LambdaSpeak AI -- LSECHO: the LED bar as a live byte display
 20 REM
-30 REM |LSECHO sends &C4, after which EVERY byte written to &FBEE lands on
+30 REM LSECHO sends &C4, after which EVERY byte written to &FBEE lands on
 40 REM the bar's bottom eight segments, until &FF takes you back out.
 50 REM
-60 REM That is the difference from |LED,n, which sets the bar once and
-70 REM loses it at the next mode change: |LSECHO holds whatever you last
+60 REM That is the difference from LED,n, which sets the bar once and
+70 REM loses it at the next mode change: LSECHO holds whatever you last
 80 REM wrote, indefinitely, at whatever speed you can write it. Pull the
 90 REM bar out of its socket and those eight segments are a
 100 REM general-purpose output port -- eight digital lines driven straight
 110 REM from a BASIC OUT loop. See docs/leds.md.
 120 REM
-130 REM No |command works while echo mode is on, because every byte is
+130 REM No RSX works while echo mode is on, because every byte is
 140 REM swallowed. OUT &FBEE,255 is the documented way out and the only
 150 REM one; that is why the loops below stop at 254.
 160 MODE 1
