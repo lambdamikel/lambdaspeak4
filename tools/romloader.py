@@ -471,12 +471,13 @@ KNOWN_DISCS = os.path.join(ROOT, 'disk', 'known.json')
 DISC_BUILTINS = [
     ('SSA-1 software',                 '../LambdaSpeak3/cpc/ssa1/SSA-1.DSK'),
     ('DK\u2019tronics speech software', '../LambdaSpeak3/cpc/dktronics/SPEECH.DSK'),
-    ('Roland in Space, SSA-1, side A', '../LambdaSpeak3/cpc/ssa1/speechgames/Roland in Space (Side A).dsk'),
-    ('Roland in Space, SSA-1, side B', '../LambdaSpeak3/cpc/ssa1/speechgames/Roland in Space (Side B).dsk'),
-    ('Roland in Space, DK, side A',    '../LambdaSpeak3/cpc/dktronics/speechgames/Roland in Space (Side A).dsk'),
-    ('Roland in Space, DK, side B',    '../LambdaSpeak3/cpc/dktronics/speechgames/Roland in Space (Side B).dsk'),
-    ('Alex Higgins World Pool, SSA-1', '../LambdaSpeak3/cpc/ssa1/speechgames/Alex Higgins World Pool (UK) (1985) [Original].dsk'),
-    ('Alex Higgins World Pool, DK',    '../LambdaSpeak3/cpc/dktronics/speechgames/Alex Higgins World Pool (UK) (1985) [Original].dsk'),
+    #  One entry per disc, not per file: LambdaSpeak3 keeps Roland in Space
+    #  four times -- SSA-1 and DK, "side A" and "side B" -- and all four are
+    #  the same image, as are its two copies of World Pool. Both games drive
+    #  either synthesiser.
+    ('Roland in Space, SSA-1 or DK',   '../LambdaSpeak3/cpc/ssa1/speechgames/Roland in Space (Side A).dsk'),
+    ('Alex Higgins World Pool, SSA-1 or DK (S or SHIFT+S: speech)',
+     '../LambdaSpeak3/cpc/ssa1/speechgames/Alex Higgins World Pool (UK) (1985) [Original].dsk'),
     ('Jump Jet, DK',                   '../LambdaSpeak3/cpc/dktronics/speechgames/jumpjet.dsk'),
     ('3D Stunt Rider, SSA-1',          '../LambdaSpeak3/cpc/ssa1/speechgames/3D_STUNT.DSK'),
     ('Tubaruba, SSA-1',                '../LambdaSpeak3/cpc/ssa1/speechgames/Tubaruba (UK) (1986) [Original].dsk'),

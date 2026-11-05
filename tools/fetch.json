@@ -17,27 +17,6 @@
    "sha256": "9fcb1dba0ed4e597352251757396e5ace294f1ea89558b49e777ff0dbe8fc20a",
    "size": 194816
   },
-  "../LambdaSpeak3/cpc/dktronics/speechgames/Alex Higgins World Pool (UK) (1985) [Original].dsk": {
-   "dsk_sum": 37096581,
-   "path": "cpc/dktronics/speechgames/Alex Higgins World Pool (UK) (1985) [Original].dsk",
-   "repo": "LambdaSpeak3",
-   "sha256": "f7d9312feb9e9ec7167ca5975ec3fd045b68914f3a8b39eac6f885ecdf535e73",
-   "size": 194816
-  },
-  "../LambdaSpeak3/cpc/dktronics/speechgames/Roland in Space (Side A).dsk": {
-   "dsk_sum": 34021753,
-   "path": "cpc/dktronics/speechgames/Roland in Space (Side A).dsk",
-   "repo": "LambdaSpeak3",
-   "sha256": "adfa7c5b44751c5a35a229945a21a6deced79559bdf24ca1925eae061bd37264",
-   "size": 194816
-  },
-  "../LambdaSpeak3/cpc/dktronics/speechgames/Roland in Space (Side B).dsk": {
-   "dsk_sum": 34021753,
-   "path": "cpc/dktronics/speechgames/Roland in Space (Side B).dsk",
-   "repo": "LambdaSpeak3",
-   "sha256": "adfa7c5b44751c5a35a229945a21a6deced79559bdf24ca1925eae061bd37264",
-   "size": 194816
-  },
   "../LambdaSpeak3/cpc/dktronics/speechgames/jumpjet.dsk": {
    "dsk_sum": 33148935,
    "path": "cpc/dktronics/speechgames/jumpjet.dsk",
@@ -213,13 +192,6 @@
   "../LambdaSpeak3/cpc/ssa1/speechgames/Roland in Space (Side A).dsk": {
    "dsk_sum": 34021753,
    "path": "cpc/ssa1/speechgames/Roland in Space (Side A).dsk",
-   "repo": "LambdaSpeak3",
-   "sha256": "adfa7c5b44751c5a35a229945a21a6deced79559bdf24ca1925eae061bd37264",
-   "size": 194816
-  },
-  "../LambdaSpeak3/cpc/ssa1/speechgames/Roland in Space (Side B).dsk": {
-   "dsk_sum": 34021753,
-   "path": "cpc/ssa1/speechgames/Roland in Space (Side B).dsk",
    "repo": "LambdaSpeak3",
    "sha256": "adfa7c5b44751c5a35a229945a21a6deced79559bdf24ca1925eae061bd37264",
    "size": 194816
