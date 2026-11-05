@@ -273,11 +273,18 @@ has them.
 
 **A card that is not answering is said so.** Every flash disc command first
 asks the job status, which is answered 0 to 10 and never 255 -- 255 is what a
-getter returns when the card never replied. A card left in MIDI mode (the
-tracker does that, and the card keeps its mode through a CPC reset) sends
-every byte out of its MIDI port, and `|ERASEFLASHDISC` used to read the 255s
-as a slot and a 255-character label: a screenful of arrows, slowly. Now each
+getter returns when the card never replied. A card in MIDI mode sends every
+byte out of its MIDI port, and `|ERASEFLASHDISC` used to read the 255s as a
+slot and a 255-character label: a screenful of arrows, slowly. Now each
 command stops at `The card is not answering. In MIDI mode? |MIDIOFF first.`
+
+**And a CPC reset gets the card back.** The card is USB-powered, so it used to
+keep MIDI mode -- left on by the tracker -- through any reset of the CPC. Now
+the `&F8FF` AMSDOS writes at every boot, soft or cold, makes it leave any
+state that swallows bytes: MIDI, echo and serial mode, `&F0` or `&C0`/`&C1`
+waiting for their byte, a half-sent command, an interrupted upload, `&E8`/`&E9`
+waiting for a carriage return. Nothing else -- not the speech or drum modes,
+which PlayCity players' own `&F8FF` must not knock out, and never the ROMs.
 
 ## Deliberately absent
 

@@ -729,6 +729,73 @@ static void enter(ls4_mode_t m)
     ls4_leds_mode(mode_leds(m));
 }
 
+/*  The CPC was reset: &F8FF, which AMSDOS writes at every boot.
+ *
+ *  The card is USB-powered, so it outlives the CPC -- and so does whatever
+ *  state the last program left it in. Most of that is harmless: a game wants
+ *  |SSA1 typed first anyway. But some states swallow every byte the ROM sends,
+ *  and then no |command can reach the card at all. MIDI mode passes them to
+ *  the UART, echo mode to the LEDs, serial mode to its own language; &F0 and
+ *  &C0/&C1 take the next byte as their argument; a half-sent command waits
+ *  for parameters, an upload for its payload, &E8/&E9 for a carriage return.
+ *  On 2026-11-04 the MIDI tracker left MIDI mode on, the next boot's &E4 went
+ *  out of the MIDI port, and |ERASEFLASHDISC printed a screenful of arrows.
+ *
+ *  So a reset clears exactly those, and nothing else.
+ *
+ *  NOT ls4_proto_reset(): it unplugs the ROMs, and AMSDOS is running its
+ *  init out of one of them when it writes &F8FF. NOT the speech modes, the
+ *  drums or speech in progress either: PlayCity players write &F8FF mid-tune
+ *  to reset the chips, and PCDTALK.BAS would lose DECtalk under it. Nor the
+ *  &C7 handshake, which another ROM's init may have chosen a moment before.
+ *
+ *  Returns what it left, for the console, or NULL if there was nothing. */
+const char *ls4_proto_cpc_reset(void)
+{
+    const char *left = NULL;
+
+    switch (mode) {
+    case LS4_MODE_MIDI:
+        /* &FF is MIDI's System Reset -- what |MIDIOFF's escape sends too,
+           and it stops any note the reset left hanging on the synth. */
+        ls4_serial_write(0xFFu);
+        midi_esc = 0;
+        enter(LS4_MODE_SSA1_SP0);
+        left = "MIDI mode";
+        break;
+    case LS4_MODE_ECHO:
+        ls4_leds_echo(0);
+        enter(LS4_MODE_SSA1_SP0);
+        left = "echo mode";
+        break;
+    case LS4_MODE_SERIAL:
+        ls4_serial_close();
+        enter(LS4_MODE_SSA1_SP0);
+        left = "serial mode";
+        break;
+    case LS4_MODE_LED:
+    case LS4_MODE_DRUM_ARM:
+        mode = mode_before_led;
+        ls4_leds_mode(mode_leds(mode));
+        left = "a command waiting for its byte";
+        break;
+    default:
+        break;
+    }
+    if (param_want || up_stage || nrl_pending) {
+        param_want = 0;
+        up_stage = 0;
+        up_fill = 0;
+        if (nrl_pending) { nrl_pending = 0; text_len = 0; }
+        if (!left) left = "a half-sent command";
+    }
+    /* A reply the CPC never finished reading belongs to a program that has
+       gone. dl_gen moves so the bus layer throws away what it queued. */
+    if (dl_off < dl_end) { dl_off = dl_end = 0; dl_gen++; }
+    get_state = GET_IDLE;
+    return left;
+}
+
 void ls4_proto_write(uint8_t b)
 {
     if (mode == LS4_MODE_ECHO) {        /* &C4: every byte, until &FF */

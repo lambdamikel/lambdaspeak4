@@ -97,6 +97,10 @@ void       ls4_pcm_test(void);
 void       ls4_act_leds(int on);
 
 void       ls4_proto_reset(void);
+/* The CPC was reset (&F8FF): leave any state that swallows bytes -- MIDI,
+   echo, serial, a half-sent command -- and touch nothing else. Returns what
+   it left, or NULL. */
+const char *ls4_proto_cpc_reset(void);
 
 /* Drives the flush timer for the buffered modes, which is how LambdaSpeak 3
    decides an utterance has ended: nothing new for a while, so speak what is

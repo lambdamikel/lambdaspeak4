@@ -1341,8 +1341,17 @@ void cpc_bus_poll(void)
          *  once at boot. MORE THAN ONE device answers it, so it must not be
          *  dispatched like an address that belongs to somebody: the
          *  controller is reset here and the write then falls through to
-         *  PlayCity, which resets its chips and claims it. */
-        if (addr == 0xF8FFu) fdc_bus_reset();
+         *  PlayCity, which resets its chips and claims it.
+         *
+         *  And the card leaves any state that swallows bytes -- MIDI, echo,
+         *  serial, a half-sent command -- which it would otherwise keep
+         *  through the CPC's reset, and the ROM could not reach it. See
+         *  ls4_proto_cpc_reset() for why that much and no more. */
+        if (addr == 0xF8FFu) {
+            fdc_bus_reset();
+            const char *left = ls4_proto_cpc_reset();
+            if (left) printf("cpc reset: left %s\n", left);
+        }
 
         /*  PlayCity: six more AY channels on &F8xx/&F9xx. Every one of its
          *  ports is write-only, so it needs nothing from the read path and

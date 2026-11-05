@@ -537,6 +537,25 @@ int main(void)
     ls4_proto_write(0xFF);
     check("&FF leaves echo-byte mode", ls4_proto_mode() != LS4_MODE_ECHO, 1);
 
+    /* A CPC reset (&F8FF) leaves what would swallow the ROM's bytes, and
+       nothing else. */
+    ls4_proto_write(LS4_CB_MIDI);
+    ser_n = 0;
+    check("&F8FF: from MIDI mode", ls4_proto_cpc_reset() != NULL, 1);
+    check("  back to the power-up mode", ls4_proto_mode(), LS4_MODE_SSA1_SP0);
+    check("  with a System Reset to the synth", ser_n == 1 && ser[0] == 0xFF, 1);
+    ls4_proto_write(LS4_CB_ECHO);
+    check("  from echo mode", ls4_proto_cpc_reset() != NULL, 1);
+    check("  likewise", ls4_proto_mode(), LS4_MODE_SSA1_SP0);
+    ls4_proto_write(0xD0); ls4_proto_write(0x83);       /* two of &D0's three */
+    check("  from a half-sent command", ls4_proto_cpc_reset() != NULL, 1);
+    ls4_proto_write(0xC9);
+    check("  and the next one works", read_getter(), LS4_FIRMWARE_VERSION);
+    ls4_proto_write(LS4_CB_DECTALK);
+    check("  DECtalk mode is left alone", ls4_proto_cpc_reset() == NULL, 1);
+    check("  still DECtalk", ls4_proto_mode(), LS4_MODE_DECTALK);
+    ls4_proto_write(0xE2);
+
     printf("\n%s\n", fails ? "FAILURES" : "all checks passed");
     return fails ? 1 : 0;
 }
