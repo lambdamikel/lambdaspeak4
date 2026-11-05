@@ -332,6 +332,9 @@ sp0256/host/sector_test        # what copy protection asks: dumped CRC errors,
                                #   weak sectors, ids with no data, FORMAT
 sp0256/host/fdcsim emu/traces/fixture.dsk   # the card's disc path, driven by
                                #   a model of Parados's own access routines
+sp0256/host/fdcsim emu/traces/fixture.dsk -t emu/traces/parados-save.txt
+                               # a real controller's capture, replayed through
+                               #   the card's fdc.c; any of the four traces
 
 ./tools/run_rom.sh             # the expansion ROM in MAME, against a stub card
 ./tools/run_midipiano.sh       # |MIDIPIANO, decoding the MIDI it puts on the bus

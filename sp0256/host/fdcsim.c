@@ -46,8 +46,13 @@ static unsigned ACCESS_US = 10;
  *  ISR because "the CPC reads 4 us after it writes". The question this models
  *  is whether the same trick closes the result-phase race -- Parados tests CB
  *  about 4 us after taking a byte, which is well inside one main-loop pass,
- *  so a status refreshed only by the loop is always one byte out of date. */
-static int ISR_REFRESH = 0;
+ *  so a status refreshed only by the loop is always one byte out of date.
+ *
+ *  It does, and the firmware has done it ever since -- so ON is the default,
+ *  or a plain `fdcsim fixture.dsk` tests a card that does not exist and
+ *  hangs (it did, for days, while the README offered it as the check). Pass
+ *  0 as the fourth argument to watch the race the refresh closed. */
+static int ISR_REFRESH = 1;
 
 /*  ---- the simulated read responders -------------------------------- */
 #define FIFO_N 4
@@ -304,7 +309,7 @@ int main(int argc, char **argv)
     uint8_t buf[600];
     unsigned i, bad = 0;
 
-    if (argc < 2) { puts("usage: fdcsim <image.dsk> [pass_us] [access_us]"); return 2; }
+    if (argc < 2) { puts("usage: fdcsim <image.dsk> [pass_us] [access_us] [isr_refresh 1|0]"); return 2; }
     if (argc > 2) PASS_US   = (unsigned)atoi(argv[2]);
     if (argc > 3) ACCESS_US = (unsigned)atoi(argv[3]);
     if (argc > 4) ISR_REFRESH = atoi(argv[4]);
@@ -451,6 +456,14 @@ static int trace_mode(const char *path, dsk_t *disc)
     FILE *f = fopen(path, "r");
     char line[64];
     unsigned ln = 0, checks = 0, bad = 0, msr_bad = 0, byte_bad = 0;
+    unsigned rotational = 0;
+    /*  The command the capture is in, and which result byte this is. READ
+        ID's record number (result byte 5) is the sector that happened to be
+        under the head, which is rotation and not logic -- upd765_test makes
+        the same allowance. Without it every capture with a READ ID in it
+        "failed" here, for as long as this mode has existed. */
+    uint8_t cmd = 0;
+    int res_i = -1;
 
     if (!f) { printf("cannot read %s\n", path); return 1; }
     fdc_init();
@@ -483,14 +496,20 @@ static int trace_mode(const char *path, dsk_t *disc)
         /*  As on the card: the watcher's interrupt sees the write first, then
          *  the controller is handed it. Applied back to back here because a
          *  capture has no timing -- the latency is am_read's business. */
-        if (k == 'W') { fdc_isr_after_data_write(); fdc_bus_write(FDC_DATA, (uint8_t)v); continue; }
+        if (k == 'W') {
+            if (!(msr & 0x10u)) { cmd = (uint8_t)(v & 0x1Fu); res_i = -1; }   /* CB clear: an opcode */
+            fdc_isr_after_data_write(); fdc_bus_write(FDC_DATA, (uint8_t)v); continue;
+        }
         if (k == 'R') {
             uint8_t got;
+            if ((msr & 0xF0u) == 0xD0u) res_i++;                 /* a result byte */
             cpc_bus_fdc_fill_data();
             if (!fifo_get(&f_data, &got)) got = 0x7F;
             rd[1]++;
             fdc_isr_after_data_read();
-            if (got != (uint8_t)v) {
+            if (got != (uint8_t)v && cmd == 0x0Au && res_i == 5) {
+                rotational++;                   /* READ ID: whichever sector */
+            } else if (got != (uint8_t)v) {
                 if (byte_bad < 6)
                     printf("  line %-6u byte  : real %02x, ours %02x\n",
                            ln, v, got);
@@ -499,8 +518,9 @@ static int trace_mode(const char *path, dsk_t *disc)
         }
     }
     fclose(f);
-    printf("\n%u accesses compared: %u status mismatches, %u byte mismatches\n",
-           checks, msr_bad, byte_bad);
+    printf("\n%u accesses compared: %u status mismatches, %u byte mismatches"
+           " (%u READ ID sector numbers differ: rotation, not logic)\n",
+           checks, msr_bad, byte_bad, rotational);
     puts(bad ? "*** the card answers differently from the real controller ***"
              : "every status and every byte matches the real controller");
     return bad ? 1 : 0;
