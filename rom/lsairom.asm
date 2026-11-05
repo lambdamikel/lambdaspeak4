@@ -433,14 +433,24 @@ getter:
     ;;  a freshly reset card.
     ;;
     ;;  So read the status once and choose:
-    ;;    status 0      -- an emulation mode, whose statuses are 00/40/80.
+    ;;    0 or 32       -- DECtalk, Epson or LambdaDrum: READY is 32, BUSY 0.
     ;;                     255 cannot be one, so the sentinel is reliable.
     ;;    anything else -- an SP0256 mode, 3F/7F/BF/FF. 0 cannot be one, so
     ;;                     the reply's LEADING zero is reliable instead.
     ;;  If the reply happens to be ready already, this first read takes its
     ;;  leading zero and the first branch handles it correctly anyway.
+    ;;
+    ;;  32 used to take the second branch, which waits for a 0 -- and in
+    ;;  those modes 0 IS a status. A card idle at the first read and talking
+    ;;  by the second answered BUSY, the wait took that for the reply's
+    ;;  leading zero, and the byte after it came back as the value: |BIGCLOCK
+    ;;  drew a wrong hour now and then, which is when SPACE had just set
+    ;;  DECtalk talking. MAME's stand-in card made |TIME print 00:41:07 for
+    ;;  23:41:07 the same way.
     in a,(c)
     or a
+    jr z,get_sentinel
+    cp 32
     jr z,get_sentinel
 
     ;; An SP0256 mode: wait for the leading zero, then take the next byte.
