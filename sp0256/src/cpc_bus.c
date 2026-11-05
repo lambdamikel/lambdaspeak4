@@ -1575,8 +1575,13 @@ void cpc_bus_poll(void)
      *  The DMA finished and the FIFO empty, with the RX reports above all
      *  applied, means exactly "everything was taken". A report still in
      *  flight for the last byte lands on no stream, which is harmless. */
+    /*  And the report FIFO empty too. A report still waiting there is not
+     *  lost -- the next pass applies it and the stream closes normally --
+     *  and finishing early for it would count a late report as a lost one,
+     *  so the counter below would claim more than it knows. */
     if (dl_dma_live && !dma_channel_is_busy(dl_dma) &&
-        pio_sm_is_tx_fifo_empty(pio, SM_READ0) && ls4_proto_dl_left()) {
+        pio_sm_is_tx_fifo_empty(pio, SM_READ0) &&
+        pio_sm_is_rx_fifo_empty(pio, SM_READ0) && ls4_proto_dl_left()) {
         ls4_proto_dl_finish();
         rd_healed++;
     }
