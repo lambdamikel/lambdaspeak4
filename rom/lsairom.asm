@@ -1212,9 +1212,15 @@ r_midiser:
 ;; MIDI System Reset rather than resetting the card, so it has to be &FF 20 --
 ;; and &FF 20 outside serial mode speaks allophone 20, which is how ALFSER
 ;; came to say "ehy". Worth one RSX to never think about again.
+;;
+;; 20 DECIMAL. LambdaSpeak 3 writes it `&FF 20` and means 255,20, as every
+;; program on the demo disc does. This sent #20 -- 32 -- until 2026-11-05,
+;; which serial mode takes as the parity command: |MIDIOFF never left serial
+;; mode, and the next RSX's first byte became the parity. MIDI mode takes
+;; both, so either ROM gets out of that one.
 r_midioff:
     ld a,#FF : call send
-    ld a,#20 : jp send
+    ld a,20  : jp send
 
 ;; ------------------------------------------------- MIDI from a program
 ;;

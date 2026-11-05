@@ -239,7 +239,7 @@ static uint8_t     get_value;
    obsolescence TFM predicted. */
 static uint32_t    get_delay_ms = 20;
 static uint8_t     handshake;             /* &C7: one read, one value      */
-static uint8_t     midi_esc;              /* an &FF went out; &20 would leave */
+static uint8_t     midi_esc;              /* an &FF went out; 20 or &20 leaves */
 static uint8_t     erase_verify;          /* &F5 asked; say so when it is done */
 static uint8_t     rom_refused;           /* |ROMUP aimed at the live slot    */
 static uint32_t    now_ms;                /* latched by ls4_proto_tick      */
@@ -861,7 +861,15 @@ void ls4_proto_write(uint8_t b)
     if (mode == LS4_MODE_MIDI) {
         if (midi_esc) {
             midi_esc = 0;
-            if (b == 0x20u) { enter(LS4_MODE_SSA1_SP0); return; }
+            /*  20 is the way out of serial mode -- decimal, LambdaSpeak 3's
+                `&FF 20`, which every program on the demo disc writes as
+                255,20. &20 is what this escape was built for, because the
+                ROM's |MIDIOFF sent `#20`: 32, which in serial mode is the
+                parity command and swallows the next byte as its argument.
+                So |MIDIOFF never left serial mode, and the next RSX's first
+                byte vanished into the parity. The ROM now sends 20; both
+                are taken here so an older ROM still gets out. */
+            if (b == 20u || b == 0x20u) { enter(LS4_MODE_SSA1_SP0); return; }
         }
         if (b == 0xFFu) midi_esc = 1;
         ls4_midi_meter(b, 0);           /* and light the bar as it goes */

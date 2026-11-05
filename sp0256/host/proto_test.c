@@ -488,12 +488,34 @@ int main(void)
     check("&FF leaves the selected ROM selected", ld_rom_active_slot(), 1);
     ls4_proto_write(0x20);
     ls4_proto_write(0xF1);
-    ls4_proto_write(0xFF); ls4_proto_write(0x20);
+    ls4_proto_write(0xFF); ls4_proto_write(20);
     check("leaving serial mode leaves it selected too", ld_rom_active_slot(), 1);
+    check("  which did leave", ls4_proto_mode() == LS4_MODE_SERIAL, 0);
     ls4_proto_write(0xEA);
     ls4_proto_write(0xFF); ls4_proto_write(0x20);
     check("and so does leaving MIDI mode", ld_rom_active_slot(), 1);
     check("  which did leave", ls4_proto_mode() == LS4_MODE_MIDI, 0);
+
+    /*  |MIDIOFF, exactly: &FF then 20 -- decimal, serial mode's way out.
+        It sent &20 until 2026-11-05, which serial mode takes as the parity
+        command: it stayed in serial mode, and the next RSX's first byte
+        became the parity. Mike: "after |MIDISER, |MIDIOFF, |FLASHDISCS
+        still said that MIDI is on". */
+    printf("\n|MIDIOFF (&FF 20) leaves both modes, and the next getter works:\n");
+    {   static const uint8_t midiser[] = { 0xF1, 0xFF, 16, 0xFF, 30, 6 };
+        for (unsigned i = 0; i < sizeof midiser; i++) ls4_proto_write(midiser[i]);
+        check("|MIDISER: serial mode", ls4_proto_mode() == LS4_MODE_SERIAL, 1);
+        ls4_proto_write(0xFF); ls4_proto_write(20);
+        check("|MIDIOFF leaves it", ls4_proto_mode() == LS4_MODE_SERIAL, 0);
+        ls4_proto_write(0xC9);
+        check("  and a getter answers", read_getter(), LS4_FIRMWARE_VERSION);
+        ls4_proto_write(0xEA);
+        check("|MIDI: MIDI mode", ls4_proto_mode() == LS4_MODE_MIDI, 1);
+        ls4_proto_write(0xFF); ls4_proto_write(20);
+        check("|MIDIOFF leaves that too", ls4_proto_mode() == LS4_MODE_MIDI, 0);
+        ls4_proto_write(0xC9);
+        check("  and a getter answers", read_getter(), LS4_FIRMWARE_VERSION);
+    }
 
     printf("\nflash discs (&D0, &80+sub, n -- and never &F2/&F3):\n");
     ls4_proto_reset();
