@@ -2404,6 +2404,9 @@ side to check against.
    particulars of its detection and not in the emulation -- its probe reads
    the port sixty-odd times, writes allophone `00` (`PA1`, a pause), reads
    twice more and gives up, which the protocol log shows outright.
+   (Since then: on 2026-11-05 World Pool found the card in SSA-1 mode and
+   spoke throughout, SHIFT+S for full speech -- the read-path fixes that
+   brought Roland in Space up brought it up too.)
 
    **`LS3.ROM` still hangs in its init.** That was written up as a protocol
    question rather than a bus one. Disassembling the init on 2026-10-22 says

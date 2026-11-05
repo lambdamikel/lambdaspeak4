@@ -134,6 +134,8 @@ card's. The disc numbers are the flash slots as they stood that night.
 | 9 | `\|ERASEFLASHDISC` | N, then Y | the erase runs once the CPC is quiet, so the slot goes a moment later |
 | 10 | Parados as the disc ROM | the loader's ROM tab, CPC off | |
 | 11 | `\|BIGCLOCK` | leave it, then SPACE | the hour drawn as a block of arrows was a bus bug, fixed |
+| 12 | Alex Higgins' World Pool | SSA-1 (the power-up mode), 30 `RUN"DISC`, then SHIFT+S in the game | added 2026-11-05, passed: full speech. S is limited speech, CTRL+S none |
+| 13 | `\|MIDIOFF` | `\|MIDISER` or `\|MIDI`, `\|MIDIOFF`, `\|FLASHDISCS` | added 2026-11-05, passed: the list, not "not answering". From a speech mode it says "ay" |
 
 For a fault that only shows after a disc load, arm the speech-port trace at
 the right moment: load the disc, `c` on the console, then `RUN`, then `d`.
