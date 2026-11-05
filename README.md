@@ -468,7 +468,7 @@ rather than offered and broken, so dropping a ROM into `roms/` makes its
 choice appear with no code change. `roms/README.md` has the paths.
 
 **The favourites download themselves.** `head`, `ls3`, `dk`, the speech
-discs and games on the *Flash discs* tab, and the DR-660 kits on the *Drum
+discs and games and the Schneider welcome disc on the *Flash discs* tab, and the DR-660 kits on the *Drum
 kit* tab live in two other public repositories, LambdaSpeak3 and the vector
 head, not in this one. A checkout of those beside this one is used first.
 Without one, the entry is still offered, marked *downloads on first use*,

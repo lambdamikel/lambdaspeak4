@@ -481,6 +481,8 @@ DISC_BUILTINS = [
     ('Jump Jet, DK',                   '../LambdaSpeak3/cpc/dktronics/speechgames/jumpjet.dsk'),
     ('3D Stunt Rider, SSA-1',          '../LambdaSpeak3/cpc/ssa1/speechgames/3D_STUNT.DSK'),
     ('Tubaruba, SSA-1',                '../LambdaSpeak3/cpc/ssa1/speechgames/Tubaruba (UK) (1986) [Original].dsk'),
+    ('Schneider CPC 464 welcome tape, on disc (RUN"WELCOME")',
+     '../LambdaSpeak3/cpc/schneider/Schneider_Demo.dsk'),
     #  CP/M 2.2's BIOS is in the disc ROM: |CPM needs AMSDOS or Parados at 7.
     #  The DDI-1's own two system discs, byte for byte CPCWiki's set; both
     #  boot under AMSDOS 0.5 and Parados. NOT ~/Downloads/DSK/CPM4.DSK, whose

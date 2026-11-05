@@ -168,6 +168,13 @@
    "sha256": "4e607ebb72a78576157fe927fe7293c1e93b3e994e905cb4b64ac4ca39cffa53",
    "size": 6471
   },
+  "../LambdaSpeak3/cpc/schneider/Schneider_Demo.dsk": {
+   "dsk_sum": 33891192,
+   "path": "cpc/schneider/Schneider_Demo.dsk",
+   "repo": "LambdaSpeak3",
+   "sha256": "45ddbb11afa78503d2ea67053fba5e4bf998636cc775e6c971abd83f6d4d8438",
+   "size": 194816
+  },
   "../LambdaSpeak3/cpc/ssa1/SSA-1.DSK": {
    "dsk_sum": 39646552,
    "path": "cpc/ssa1/SSA-1.DSK",
@@ -226,7 +233,7 @@
  },
  "repos": {
   "LambdaSpeak3": {
-   "commit": "08bf6012fdfe0c3c3fa0a482b42a2b77d183e17c",
+   "commit": "1115ce9ad51cd4c9bf4ae82b2eeb0958f23be34f",
    "github": "lambdamikel/LambdaSpeak3"
   },
   "animated-speaking-cpc-vector-head": {
