@@ -40,6 +40,15 @@ afterwards:
 `|MIDIOFF` is the way out of MIDI and serial mode; `|RESET` cannot leave
 either. A CPC reset also makes the card leave MIDI, serial and echo mode.
 
+**Use `|MIDIOFF` only in MIDI or serial mode.** In any other mode its `&FF`
+is the card's full reset, which unplugs this ROM while `|MIDIOFF` is still
+running from it. The CPC then runs whatever its own BASIC ROM holds at those
+addresses. On BASIC 1.0 that happens to be harmless: Mike's 464 came back to
+`Ready` (2026-11-05), and so did MAME's 464 at every one of 41 timings tried,
+sometimes with a stray `Syntax error`. On BASIC 1.1 it is not: in MAME's
+6128 about a third of the timings ended at `Press PLAY then any key:`, the
+Z80 having wandered into the cassette loader. So it is luck, not design.
+
 ## Speech
 
 | Command | Parameters | What it does | Notes |
@@ -120,7 +129,7 @@ frame -- so it leaves the card in serial mode, and `|MIDIOFF` gets it out.
 | --- | --- | --- | --- |
 | `\|MIDI` | none | Ultimate MIDI Card emulation: every byte goes out of the MIDI port at 31250 baud. | `&EA`. Both ports decoded, so MIDI IN reads back. `\|MIDIOFF` leaves. |
 | `\|MIDISER` | none | LambdaSpeak 3's serial MIDI: serial mode at 31250 baud. | `&F1`, direct mode, baud index 6. `\|MIDIOFF` leaves. |
-| `\|MIDIOFF` | none | Leaves MIDI or serial mode. | `&FF &20`. Use only in those modes: in a speech mode `&FF` is the card reset, which unplugs this ROM. |
+| `\|MIDIOFF` | none | Leaves MIDI or serial mode. | `&FF &20`. Use only in those modes: in any other mode `&FF` is the card reset, which unplugs this ROM -- see above. |
 | `\|MIDINOTE` | `chan` 1-16, `note` 0-127, `vel` 0-127, optional `frames` 0-255 | Sends a Note On. With `frames`, holds it that long (1/50 s each), then sends the Note Off. | `\|MIDI` first. Velocity 0 is the Note Off. Values over 127 are masked, not rejected. |
 | `\|MIDIPANIC` | none | Sends All Notes Off (controller 123) on all sixteen channels. | `\|MIDI` first. |
 | `\|MIDIPROG` | `chan` 1-16, `instr` 1-128 | Sends a Program Change: the General MIDI instrument. | `\|MIDI` first. Once per phrase, not per note. |

@@ -19,53 +19,85 @@ MP3 module, RTC and the UART carry over unchanged — the MP3 module is driven
 through serial mode, as it was. MIDI in and out share that UART, needing only an optocoupler and two
 resistors -- no breakout board.
 
+## Documentation
+
+**Using the card**
+
+| | |
+|---|---|
+| [`docs/rsx-commands.md`](docs/rsx-commands.md) | **Every RSX the LSAI ROM adds** -- parameters, what each does, the mode it needs, the bytes it sends -- with the BASIC 1.0 rules and worked examples |
+| [`rom/README.md`](rom/README.md) | The LSAI ROM itself: building it, getting it onto the card, how its getters read replies |
+| [`disk/README.md`](disk/README.md) | The demo disc: every program on it, and which ones need the ROM |
+| [`disk/typein/README.md`](disk/typein/README.md) | Programs to type in rather than load, such as the disc controller test |
+| [`roms/README.md`](roms/README.md) | Where the loader finds ROM images, and which ones are not ours to ship |
+| [The USB console](#the-usb-console) | Console commands, and the loader's ROM slots, Flash discs and Drum kit tabs |
+| [`docs/disc-emulation.md`](docs/disc-emulation.md) | The disc drive and the 54 flash discs: using them first, then how it was built |
+| [`docs/serial-and-midi.md`](docs/serial-and-midi.md) | Serial mode, the MP3 module, and MIDI in and out |
+| [`docs/stage5-lambdadrum.md`](docs/stage5-lambdadrum.md) | LambdaDrum: the sample store, the protocol, the pitch measurements |
+| [`docs/playcity.md`](docs/playcity.md) | PlayCity's six extra AY channels |
+| [`docs/leds.md`](docs/leds.md) | What the ten-segment LED bar shows in each mode |
+| [`docs/rom-emulation.md`](docs/rom-emulation.md) | How the card serves expansion ROMs from its eight slots |
+| [`docs/ls3-rom-commands.md`](docs/ls3-rom-commands.md) | What TFM's LambdaSpeak III ROM sends, decoded command by command -- the compatibility reference |
+| [`docs/allophone-mapping.md`](docs/allophone-mapping.md) | How SP0256-AL2 allophones are spoken in the DECtalk voice |
+
+**How it works**
+
+| | |
+|---|---|
+| [`docs/board.md`](docs/board.md) | Pin assignment, parts list, bring-up order, cost against LambdaSpeak 3 |
+| [`docs/rev2.md`](docs/rev2.md) | What the next board revision needs, and what building rev 1 taught |
+| [`docs/pio-primer.md`](docs/pio-primer.md) | PIO explained from this repository's own bus programs |
+| [`docs/flash-and-the-bus.md`](docs/flash-and-the-bus.md) | Writing flash while the CPC is fetching instructions from the card |
+| [`docs/read-triggered-handshake.md`](docs/read-triggered-handshake.md) | How a CPC read advances the card's reply |
+| [`sp0256/README.md`](sp0256/README.md) | The SP0256-AL2 emulation, and the standalone harness |
+| [`sp0256/vendor/README-VENDOR.md`](sp0256/vendor/README-VENDOR.md) | Where the vendored SP0256 core comes from, and its licence |
+| [`docs/upstream-sp0256-sustain.md`](docs/upstream-sp0256-sustain.md) | A report drafted for the SP0256 core's author, not yet filed |
+| [`emu/traces/README.md`](emu/traces/README.md) | Real floppy controller traces the emulated one is tested against |
+
+**Hardware design files**
+
+| | |
+|---|---|
+| [`hardware/README.md`](hardware/README.md) | The KiCad schematic and netlist |
+| [`hardware/OPENING-THIS.md`](hardware/OPENING-THIS.md) | Opening the project in KiCad |
+| [`hardware/conventions.md`](hardware/conventions.md) | Conventions carried over from Perfect Paul II |
+| [`kicad/README.md`](kicad/README.md) | The generated Waveshare Core2350B footprint |
+
+**Testing, history and licence**
+
+| | |
+|---|---|
+| [`docs/evening-tests.md`](docs/evening-tests.md) | Test lists run on the 464, ending with the full regression pass of 2026-11-04 |
+| [`docs/blog/2026-10-03-let-the-challenge-begin.md`](docs/blog/2026-10-03-let-the-challenge-begin.md), [`docs/blog/2026-10-16-halftime-it-speaks.md`](docs/blog/2026-10-16-halftime-it-speaks.md), [`docs/hackaday-final-log.md`](docs/hackaday-final-log.md) | The RetroChallenge blog posts and Hackaday log, as written at the time |
+| [`LICENSE-NOTE.md`](LICENSE-NOTE.md) | What is and is not in this repository, and why |
+
 ## Status
 
-**Stage 1: SP0256-AL2 emulation — working**, verified by rendering all 64
-allophones on a PC.
+**Everything below works on board 1, in a CPC 464.** A full regression pass
+on 2026-11-04 -- speech software and games, Amdrum, PlayCity, MIDI, the flash
+disc library, Parados, and every program on the demo disc on **BASIC 1.0** --
+passed. The list, and what each test needs, is at the end of
+[`docs/evening-tests.md`](docs/evening-tests.md). The stages are in the order
+they were built.
+
+**Stage 1: SP0256-AL2 emulation — working**, verified first by rendering all
+64 allophones on a PC. [`sp0256/`](sp0256/) remains the standalone harness,
+and still builds on its own for a plain Pico 2.
 
 **Stage 2: CPC interface — working on real hardware.** The `&FBEE`
 control-byte dispatcher reproduces LambdaSpeak 3's documented READY/BUSY
 indicators, and the PIO bus interface has been running on a CPC 464 since
-board 1 arrived. This paragraph said "no CPC has seen it" for rather longer
-than it was true.
+board 1 arrived.
 
-**Stage 3: Amdrum — routing working.**
+**Stage 3: Amdrum — working.** Every write to `&FFxx` is one PCM sample, and
+the card applies it from the bus interrupt the instant it arrives, because
+the sample *is* the output and there is no buffer to be late into.
 
-**Stage 4: DECtalk — building and linking.** [`firmware/`](firmware/) is the
-combined target: SP0256, the CPC bus, Amdrum and DECtalk in one image.
-
-**Disc emulation — working, on a CPC 464 with no disc interface fitted.**
-The card is a uPD765 floppy controller and a drive: AMSDOS or Parados runs
-from one of its ROM slots as ROM 7, and `CAT`, `LOAD`, `RUN` and `SAVE` all
-work against a disc image in its PSRAM. It keeps **54 discs in its own flash**
-and swaps them in and out of the drive (`|LOADFLASHDISC,n`,
-`|SAVEFLASHDISC,n`, `|FLASHDISC`, `|FLASHDISCS`, `|ERASEFLASHDISC,n`, or the
-loader's *Flash discs* tab); a power cut reloads the disc the drive held. D4 and D5 are the drive's
-READ and WRITE lights, and the bytes go past on the LED bar.
-[`docs/disc-emulation.md`](docs/disc-emulation.md) has how to use it and how it
-was got working. The CPC 664 and 6128 have a controller built in, so they will
-need a firmware build with this switched off -- not made yet.
-
-| | |
-|---|---|
-| Flash | 873 KB of the module's 16 MB, 388 KB of it DECtalk's dictionary |
-| RAM | 367 KB of 520 KB, 128 KB of it the eight ROM slot mirrors |
-| PSRAM | 8 MB: the drive's disc (1 MB) and a staging area for uploads into flash (1 MB) |
-| Flash for discs | 54 slots of 256 KB from 2.24 MB, below the ROM slots and the drum store |
-
-[`sp0256/`](sp0256/) remains the standalone harness, and still builds on its
-own for a plain Pico 2.
-
-**DECtalk is not vendored here** -- the core carries proprietary notices from
-DEC, Fonix and Force. Point the build at your own checkout:
-
-```sh
-cd firmware
-cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
-      -DDECTALKMINI_PATH=/path/to/DECtalkMini
-cmake --build build
-```
+**Stage 4: DECtalk — working.** [`firmware/`](firmware/) is the combined
+target: the SP0256, the CPC bus, Amdrum and DECtalk in one image. **DECtalk is
+not vendored here** -- the core carries proprietary notices from DEC, Fonix
+and Force -- so the build points at your own DECtalkMini checkout; see
+[Building and flashing](#building-and-flashing).
 
 **One audio path.** DECtalk, the SP0256 and Amdrum are mixed digitally and
 leave on a single pin, so the summing op-amp and the ten-way routing DIP switch
@@ -79,9 +111,10 @@ and against rendered audio: eleven of the 64 entries were wrong, the pause
 codes had lost their durations entirely, and a stray space after every
 allophone was breaking coarticulation across whole utterances. The details,
 with measurements, are in
-[`docs/allophone-mapping.md`](docs/allophone-mapping.md). `&ED` is also the
-reset default, as it is on LambdaSpeak 3, so SSA-1 software speaks without
-being configured first.
+[`docs/allophone-mapping.md`](docs/allophone-mapping.md). LambdaSpeak 3 came
+up in `&ED`; this card comes up in **`&E2`**, the same SSA-1 interface backed
+by the SP0256 emulation -- the chip a real SSA-1 had. SSA-1 software speaks
+without being configured first either way.
 
 **Stage 5: LambdaDrum — working.** Polyphonic PCM sample playback, with the
 128 KB EEPROM replaced by the top 128 KB of the module's flash, addressed by
@@ -94,11 +127,6 @@ pitch — legacy `&FA`-`&FD`, calibrated Hz `&B0`-`&B3`, and note-plus-velocity
 was EEPROM bandwidth. [`docs/stage5-lambdadrum.md`](docs/stage5-lambdadrum.md)
 has the reverse-engineered protocol and the measurements.
 
-| | |
-|---|---|
-| Flash | plus 128 KB reserved for samples, at the very top |
-| RAM | the mixer and eight voices, under 20 KB |
-
 **Stage 6: the rest of the control-byte table — working.** Voice, volume,
 speak rate and flush delay (`&8x`-`&Bx`), the getters and their 255-sync
 handshake (`&C9`-`&CF`), the DS3231 clock (`&D1`-`&DD`), serial/UART (`&F1`)
@@ -109,16 +137,16 @@ Serial mode is also the MP3 player: the Catalex module is a UART device, so
 there is no separate MP3 command group.
 
 **Stage 7: expansion-ROM emulation — working, and the card's whole point.**
-The PIO-to-DMA path has been serving a running CPC for weeks; the card carries
-**eight** 16 KB slots and answers to any ROM number from 0 to 15. This was going to be a second Pico; it is
-not, because the main chip already has A0-A15 and D0-D7 wired for the bus, so
-it costs two pins rather than a chip. Answering inside a Z80 memory cycle
-leaves no room for a CPU, so the path is PIO to DMA to DMA to PIO and never
-touches a core. One small gate on the board supplies
-`/ROMEN AND A14 AND A15`, because the CPC asserts `/ROMEN` for lower-ROM
-reads too and PIO cannot test three pins at one instant.
+The card carries **eight** 16 KB slots and answers to any ROM number from 0 to
+15. This was going to be a second Pico; it is not, because the main chip
+already has A0-A15 and D0-D7 wired for the bus, so it costs two pins rather
+than a chip. Answering inside a Z80 memory cycle leaves no room for a CPU, so
+the path is PIO to DMA to DMA to PIO and never touches a core. One small gate
+on the board supplies `/ROMEN AND A14 AND A15`, because the CPC asserts
+`/ROMEN` for lower-ROM reads too and PIO cannot test three pins at one instant.
 [`docs/rom-emulation.md`](docs/rom-emulation.md) has the details and the
-bring-up path. The image is **not vendored** -- it is uploaded over `&F6`.
+bring-up path. No image is **vendored**: they arrive over USB through the
+loader, or from the CPC itself with `|ROMUP`.
 
 **Stage 8: serial mode in full, and MIDI — working.** Serial mode turned out
 to be a command language rather than a byte pipe, with an `&FF` escape, a
@@ -130,7 +158,9 @@ baud, incoming notes play LambdaDrum samples directly, with the CPC not
 involved. [`docs/serial-and-midi.md`](docs/serial-and-midi.md).
 
 **Stage 9: the card's own expansion ROM, and flash that waits its turn.**
-73 RSX commands in `rom/lsairom.asm`, including two polyphonic keyboards —
+73 RSX commands in `rom/lsairom.asm`, all of them in
+[`docs/rsx-commands.md`](docs/rsx-commands.md), including two polyphonic
+keyboards —
 `|PIANO` playing PCM samples out of the card and `|MIDIPIANO` playing a
 synthesiser out of the MIDI port — `|MIDINOTE`, `|MIDIPROG`, `|MIDICC` and
 `|MIDIPANIC` so a BASIC program can play MIDI without a single `OUT`, a clock
@@ -146,16 +176,16 @@ that taught it and what it means for disc emulation. The demo disc is
 `disk/lambdaspeak-ai.dsk` and `.hfe`, both committed so it runs without a
 toolchain; [`disk/README.md`](disk/README.md) lists what is on it.
 
-**The board.** [`docs/board.md`](docs/board.md) is the pin assignment and
-parts list, with the bring-up order that was actually followed.
-
-**Rev 1 went to the fab on 2026-10-02 and board 1 has been running in a CPC
-464 since.** Speech, the four voice modes, the clock, LambdaDrum, the sampler,
-MIDI, MP3, PlayCity, eight ROM slots and the expansion ROM all work on it,
-with two bodges. [`docs/rev2.md`](docs/rev2.md) lists what rev 2 needs — a Schottky on
-`ROMDIS`, a pull-up on the level shifter's `DIR`, and silkscreen — and the
-traps that cost time building it. The gerbers as ordered are committed at
-`6d308fd`.
+**Letter-to-sound for the SP0256 — working.** English text spoken in the
+SP0256 voice with **neither the DK'tronics nor the SSA-1 ROM fitted**, which
+was the reason to want it: before this, their `|SAY` was the only way.
+`sp0256/src/nrl.c` implements the NRL rules (US Naval Research Laboratory,
+Elovitz et al., 1976), written fresh rather than extracted from Amstrad's 1985
+driver, because this repository carries no third-party binaries -- see
+[`LICENSE-NOTE.md`](LICENSE-NOTE.md). It lives in the firmware, so it works
+from BASIC with no ROM at all: `&E8`, the text and a carriage return speak it,
+and `&E9` hands the allophones back instead. The ROM wraps the two as `|SPO`
+and `|PHON`. `sp0256/host/say_rules` runs the rules on a PC.
 
 **Six more AY channels — PlayCity, playing on the 464.**
 On video: [the feature test](https://youtu.be/MEFUrOFwrFc), and
@@ -182,16 +212,44 @@ pinned in SRAM, because moving it in flash alone swung the main loop by 5 µs
 against a 10.25 µs budget. [`docs/playcity.md`](docs/playcity.md) has all
 three, with the measurements.
 
-The boot greeting now doubles its sung "LambdaSpeak A I ready" on the chips,
+The boot greeting doubles its sung "LambdaSpeak A I ready" on the chips,
 in chords over a bass; console `C` plays it on demand. Then the SP0256-AL2
 says it alone, DECtalk reads the time, and the gong ends it -- one voice at a
 time.
 
-**A full regression pass on 2026-11-04** -- speech software and games, Amdrum,
-PlayCity, MIDI, the flash disc library, Parados, and every program on the demo
-disc on **BASIC 1.0** -- passed on the 464. The list, and what each test
-needs, is at the end of [`docs/evening-tests.md`](docs/evening-tests.md).
-Every RSX the ROM adds is in [`docs/rsx-commands.md`](docs/rsx-commands.md).
+**Disc emulation — working, on a CPC 464 with no disc interface fitted.**
+The card is a uPD765 floppy controller and a drive: AMSDOS or Parados runs
+from one of its ROM slots as ROM 7, and `CAT`, `LOAD`, `RUN`, `SAVE` and
+CP/M's `FORMAT` all work against a disc image in its PSRAM. It keeps **54
+discs in its own flash** and swaps them in and out of the drive
+(`|LOADFLASHDISC,n`, `|SAVEFLASHDISC,n`, `|FLASHDISC`, `|FLASHDISCS`,
+`|ERASEFLASHDISC,n`, or the loader's *Flash discs* tab); a power cut reloads
+the disc the drive held. D4 and D5 are the drive's READ and WRITE lights, and
+the bytes go past on the LED bar.
+[`docs/disc-emulation.md`](docs/disc-emulation.md) has how to use it and how it
+was got working. The CPC 664 and 6128 have a controller built in, so they need
+a firmware build without it -- see [Wanted next](#wanted-next).
+
+**What the image uses**, as built on 2026-11-05:
+
+| | |
+|---|---|
+| Flash | 898 KB of the module's 16 MB, 388 KB of it DECtalk's dictionary |
+| RAM | 417 KB of 520 KB, 128 KB of it the eight ROM slot mirrors |
+| PSRAM | 8 MB: the drive's disc (1 MB) and a staging area for uploads into flash (1 MB) |
+| Flash for discs | 54 slots of 256 KB from 2.24 MB, below the ROM slots and the drum store |
+| Flash for samples | the top 128 KB, LambdaDrum's sample store |
+
+**The board.** [`docs/board.md`](docs/board.md) is the pin assignment and
+parts list, with the bring-up order that was actually followed.
+
+**Rev 1 went to the fab on 2026-10-02 and board 1 has been running in a CPC
+464 since.** Speech, the four voice modes, the clock, LambdaDrum, the sampler,
+MIDI, MP3, PlayCity, the disc drive, eight ROM slots and the expansion ROM all
+work on it, with two bodges. [`docs/rev2.md`](docs/rev2.md) lists what rev 2
+needs — a Schottky on `ROMDIS`, a pull-up on the level shifter's `DIR`, and
+silkscreen — and the traps that cost time building it. The gerbers as ordered
+are committed at `6d308fd`.
 
 ## What it replaces
 
@@ -215,53 +273,26 @@ The detail, and what to trust in it, is in
 
 ## Wanted next
 
-**Disc emulation is the next piece of work**, agreed 2026-10-29, and **tier
-2** — a real uPD765 at `&FB7E`, with the user's own AMSDOS or Parados in a
-ROM slot, so that software driving the controller directly works.
+**A firmware build for the CPC 664 and 6128.** Both have a uPD765 built in
+at `&FB7E` and AMSDOS inside as ROM 7, so the card's own controller has to be
+compiled out there, not just switched off: `GO` defaults on, and the card's
+read responders and the built-in controller would both drive the data bus.
+The same build keeps the card's ROM slots off number 7. Not made yet.
 
-Two thirds of it exist and are verified without hardware.
-[`dsk.c`](sp0256/src/dsk.c) reads `.dsk` and `.edsk` images, checked against
-every one of the 107 CPC images on this machine.
-[`upd765.c`](sp0256/src/upd765.c) is the controller, built from a
-*measurement* of what AMSDOS and Parados actually ask a real one for — seven
-commands, not the nine that were guessed — and tested by replaying those
-captures: **53,698 comparisons, 0 failures**, including the Main Status
-Register at every single access.
+**Rev 2 of the board.** [`docs/rev2.md`](docs/rev2.md) lists what it needs.
 
-What remains needs the card: wiring it to the bus runs `pio0` out of state
-machines, and the way out reworks a read path where every fault so far has
-lived. [`docs/disc-emulation.md`](docs/disc-emulation.md).
-
-The rest of this section is a list rather than a plan.
-
-### `|SAYSPO, "This is the navy text to speech"`
-
-`&ED` and `&EC` take allophone **bytes**, so the CPC has to spell everything
-out in SSA-1 codes. The want is an RSX that takes English and has the
-emulated SP0256 say it — and the point is that **neither the DK'tronics nor
-the SSA-1 ROM should be needed**. Their `|SAY` is the only way to do this
-today, and needing one of those ROMs fitted rather defeats emulating the
-chip.
-
-The algorithm is the **NRL letter-to-sound rules** (US Naval Research
-Laboratory, Elovitz et al., 1976) — the same rules the 1985 Amstrad driver
-implements, and the standard way English becomes SP0256 allophones.
-
-**The rules have to be written fresh, and that is deliberate.** A CPC
-program of Michael's already does this, but by *extracting* Amstrad's 1985
-SSA-1 driver — relocating it, patching a `JP` over the routine that fed the
-chip, and calling its rule engine as a subroutine. That works, and it is
-third-party code. This repository carries no third-party binaries at all:
-the same rule that keeps the DECtalk core and TFM's RSX ROM out of it, see
-[`LICENSE-NOTE.md`](LICENSE-NOTE.md). The NRL report is a US Government
-work, so the *rules* are free to reimplement; the 1985 *binary* is not.
-
-**Where it lives is open.** In the firmware it costs the CPC nothing and
-works from BASIC with no ROM fitted; in the RSX ROM the rule table sits in
-the CPC's own memory and the firmware stays a speech engine.
-
-None of this touches DECtalk, which has letter-to-sound rules of its own and
-has always taken plain text.
+**A bare `&FF` should not pull the ROM out.** Outside MIDI and serial mode,
+`&FF` is the card's full reset, `ls4_proto_reset()`, and that ends by
+deselecting the card's ROMs. An RSX that sends it is unplugging the ROM it is
+running from. `|MIDIOFF` sends `&FF &20` in every mode, and on 2026-11-05 the
+card logged exactly that deselect after a `|MIDIOFF` outside MIDI mode. The
+464 carried on regardless, but only because BASIC 1.0's bytes at the ROM's
+delay loop happen to be harmless; in MAME, BASIC 1.1 lands in the cassette
+loader a third of the time. The fix is
+for the reset to leave the selection alone: which ROM is selected is the
+CPC's state, written to `&DFxx`, and a peripheral reset on a real ROM board
+does not touch it. Until then, use `|MIDIOFF` only in MIDI or serial mode,
+which [`docs/rsx-commands.md`](docs/rsx-commands.md) says too.
 
 ## Building and flashing
 
@@ -390,7 +421,7 @@ on a loop that is also servicing the CPC bus.
 | `ROM` | upload a 16 KB ROM image — `tools/romloader.py` drives this |
 | `N` | `N<slot><number>`: give a ROM slot a number (255 silences it) without re-uploading it |
 | `F` | the disc controller: whether it answers reads, counters, the last command and result, the status it published |
-| `GO` | the card is the disc drive (on/off). Remembered in flash, on by default -- see the 664/6128 note above. It lends &FAEE/&FBFE to the controller only while the CPC is using the drive |
+| `GO` | the card is the disc drive (on/off). Remembered in flash, on by default -- see [Wanted next](#wanted-next) for the 664/6128. It lends &FAEE/&FBFE to the controller only while the CPC is using the drive |
 | `DSK` | `DSK<4-byte length><bytes>`: a `.dsk` straight into the drive (PSRAM) — `tools/dskloader.py` drives this |
 | `LL` | the flash disc library: which disc is in the drive, the job running, what the card is waiting on before it may erase, and every used slot |
 | `LG`/`LW`/`LX` | `LG<n>` puts flash disc n in the drive, `LW<n>` saves the drive into slot n (`0`: back where it came from), `LX<n>` erases slot n |
@@ -400,20 +431,19 @@ on a loop that is also servicing the CPC bus.
 | `M` | probe the PSRAM: GP47 into its QMI CS1 function, read-ID, and report the size. Needs the CPC off, since it leaves the bus for the duration |
 | `BL` | reboot into BOOTSEL — `tools/flash.sh` prefers the 1200-baud touch, which works whatever is already flashed |
 
-**Any flash write stops the card speaking, and it is loud enough to be
-mistaken for a bug.** `ld_rom_write()` and `ld_store_write()` call
-`multicore_lockout_start_blocking()`, and core 1 is DECtalk — so each erase
-and program parks the speech core for tens of milliseconds. A 16 KB ROM is
-four of those. Uploading one during the boot greeting chops it audibly, which
-once got diagnosed as a firmware regression and cost half an hour of
-bisecting a change that was innocent. The same applies to `&FE`/`&F9` sample
-uploads and `KIT` from the console.
+**Flash writes wait their turn.** An erase parks core 1, which is DECtalk,
+and turns interrupts off for tens of milliseconds -- while the CPC may be
+fetching its instructions from the card. So nothing is written to flash on
+arrival: a ROM from `ROM` or `|ROMUP`, a kit from `KIT`, samples from
+`&FE`/`&F9`, all land in SRAM first, and the main loop commits them a sector
+at a time, 40 ms apart, only once the bus has been quiet for 250 ms, nothing
+is speaking and the boot greeting has finished. The console says
+`rom: slot written` or `drum: store written` when it is done. A ROM is live
+the moment it is in SRAM; the commit is what makes it survive a power cut.
 
-So: let the card finish talking before writing its flash. `'a'` on the
-console reports `dectalk ring: 0 queued` and a zero peak when it is quiet,
-which is what a tool should wait for. `tools/romloader.py` does: it polls
-`'a'` and refuses the upload, rather than chopping the speech, if the card is
-still busy.
+`tools/romloader.py` also waits for the card to be quiet before it starts --
+it polls `'a'` until it reports `dectalk ring: 0 queued` and a zero peak --
+so an upload never competes with the greeting.
 
 ### The loader: ROMs, flash discs and drum kits
 
