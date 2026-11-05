@@ -31,6 +31,10 @@ card's 54 flash disc slots: one pulldown per slot, offering every .dsk found
 in disk/, emu/traces/ and ~/Downloads, `the drive's disc`, `empty` and
 `file...`. It talks the protocol in tools/dskloader.py, on the same worker
 thread, so a ROM upload and a disc store can never interleave.
+
+The third, **Drum kit**, puts a folder of samples into the sample store the
+way tools/kitloader.py does -- the DR-660 kit that SEQ.BAS and DRUMMER.BAS are
+laid out for is offered by name. It needs the CPC switched off, and checks.
 """
 import os, sys, re, json, time, threading, queue, zipfile
 import tkinter as tk
@@ -50,6 +54,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)            # the lambdaspeak4 checkout
 sys.path.insert(0, HERE)
 import dskloader                        # the flash disc protocol, shared with the CLI
+import kitloader                        # and the drum kit's
 
 #  What a slot can be set to, in the order the pulldown offers them, each
 #  with the places its image is kept. The first path that exists wins, and an
@@ -403,6 +408,28 @@ class Card:
         out = dskloader.upload_drive(s, data, lambda f: self._say('dprogress', f))
         self._say('ddone', 'the drive: ' + ('loaded' if 'loaded' in out
                   else (out.strip() or 'the card did not answer')))
+
+    # ---- drum kits: see tools/kitloader.py for the protocol ----------------
+    def send_kit(self, name, kit, rate, root):
+        s = self._open(name)
+        self._say('kphase', 'checking that the CPC is off')
+        if not kitloader.cpc_is_off(s):
+            self._say('kdone', 'Not sent: the CPC is on. Receiving a kit stops the '
+                               'card serving the bus, and a CPC running from one of '
+                               'its ROMs goes down with it. Switch the CPC off, then '
+                               'upload again.')
+            return
+        if not self.wait_idle(s):
+            self._say('kdone', 'Not sent: the card is still speaking, and the flash '
+                               'writes would chop it up. Try again in a moment.')
+            return
+        self._say('kphase', 'sending %d bytes' % (kitloader.pages_used(kit) * kitloader.PAGE))
+        said = kitloader.upload(s, kit, rate, root,
+                                progress=lambda f: self._say('kprogress', f),
+                                line=lambda t: self._say('kline', t))
+        self._say('kdone', 'the kit is in the store and the table saved'
+                  if 'table saved' in said else
+                  'the card did not confirm the kit -- see its answer above')
 
 
 #  ---- the disc images on this machine ----------------------------------
@@ -1333,6 +1360,192 @@ class DiscPanel(ttk.Frame):
         self.lock(True)
 
 
+#  ---- drum kits -------------------------------------------------------------
+#
+#  Folders offered by name, like the disc built-ins: paths only, and an entry
+#  whose folder is not there is left out. The rate goes with the folder.
+KIT_BUILTINS = [
+    ('Boss DR-660, 16 kHz — what SEQ and DRUMMER expect',
+     '../LambdaSpeak3/cpc/samples/lambdadrum boss dr660/16khz for cpc', 16000),
+    ('Boss DR-660, 11 kHz',
+     '../LambdaSpeak3/cpc/samples/lambdadrum boss dr660/11khz for cpc', 11025),
+]
+FOLDER = 'folder…'
+#  What else lives in the store, as the demo disc puts it there, so a kit
+#  that reaches it can say so before it is sent.
+OTHER_SAMPLES = [('PIANO.BAS’s piano', 140, 171),
+                 ('GHOST.BAS’s Ghostbusters sample', 180, 247)]
+
+
+class KitPanel(ttk.Frame):
+    """A folder of samples into the card's sample store, as a LambdaDrum kit.
+
+    Pick a folder and the panel lays the kit out exactly as it will land --
+    voice by voice, start page and length -- before anything is sent, because
+    the programs that play a kit by page number only work with the layout
+    they were written for. Upload replaces the store from page 1 up and the
+    whole sample table."""
+
+    def __init__(self, master, card, port_box):
+        super().__init__(master, padding=10)
+        self.card, self.port = card, port_box
+        self.busy, self.kit = False, None
+        self.columnconfigure(0, weight=1)
+        self.rowconfigure(1, weight=1)
+
+        top = ttk.LabelFrame(self, text='Samples', padding=8)
+        top.grid(row=0, column=0, sticky='ew')
+        top.columnconfigure(1, weight=1)
+        ttk.Label(top, text='Folder:').grid(row=0, column=0, sticky='w')
+        self.known = [(n, os.path.normpath(os.path.join(ROOT, p)), r)
+                      for n, p, r in KIT_BUILTINS
+                      if os.path.isdir(os.path.join(ROOT, p))]
+        self.folder = None
+        self.folder_box = ttk.Combobox(top, state='readonly', width=56,
+                                       values=[n for n, _, _ in self.known] + [FOLDER])
+        self.folder_box.grid(row=0, column=1, columnspan=5, sticky='w', padx=6)
+        self.folder_box.bind('<<ComboboxSelected>>', lambda e: self.pick())
+
+        ttk.Label(top, text='Rate (Hz):').grid(row=1, column=0, sticky='w', pady=(6, 0))
+        self.rate = ttk.Combobox(top, width=7, values=['16000', '11025', '8000', '22050'])
+        self.rate.set('16000')
+        self.rate.grid(row=1, column=1, sticky='w', padx=6, pady=(6, 0))
+        self.rate.bind('<<ComboboxSelected>>', lambda e: self.lay_out())
+        self.rate.bind('<Return>', lambda e: self.lay_out())
+        ttk.Label(top, text='Root note:').grid(row=1, column=2, sticky='e', pady=(6, 0))
+        self.root_note = ttk.Spinbox(top, from_=0, to=127, width=5, command=self.lay_out)
+        self.root_note.set(60)
+        self.root_note.grid(row=1, column=3, sticky='w', padx=6, pady=(6, 0))
+        self.trim = tk.BooleanVar(value=True)
+        ttk.Checkbutton(top, text='trim trailing silence', variable=self.trim,
+                        command=self.lay_out).grid(row=1, column=4, sticky='w', pady=(6, 0))
+
+        mid = ttk.LabelFrame(self, text='How it will sit in the store', padding=4)
+        mid.grid(row=1, column=0, sticky='nsew', pady=(10, 0))
+        mid.columnconfigure(0, weight=1)
+        mid.rowconfigure(0, weight=1)
+        cols = ('voice', 'start', 'pages', 'ms')
+        self.tree = ttk.Treeview(mid, columns=cols, show='headings', height=13)
+        for c, w in zip(cols, (120, 90, 90, 90)):
+            self.tree.heading(c, text={'voice': 'voice', 'start': 'start page',
+                                       'pages': 'pages', 'ms': 'ms'}[c])
+            self.tree.column(c, width=w, anchor='w' if c == 'voice' else 'e')
+        self.tree.grid(row=0, column=0, sticky='nsew')
+        self.sum = ttk.Label(mid, text='', wraplength=680, justify='left')
+        self.sum.grid(row=1, column=0, sticky='w', pady=(6, 0))
+
+        act = ttk.Frame(self)
+        act.grid(row=2, column=0, sticky='ew', pady=(10, 0))
+        act.columnconfigure(1, weight=1)
+        self.send_btn = ttk.Button(act, text='Upload to the card', command=self.send,
+                                   state='disabled')
+        self.send_btn.grid(row=0, column=0)
+        self.bar = ttk.Progressbar(act, mode='determinate', maximum=1.0)
+        self.bar.grid(row=0, column=1, sticky='ew', padx=(10, 0))
+
+        self.log = tk.Text(self, height=8, wrap='word', font=('monospace', 9))
+        self.log.grid(row=3, column=0, sticky='ew', pady=(10, 0))
+        self.say('Choose a folder of samples: headerless unsigned 8-bit PCM, 127 is\n'
+                 'silence -- which is what the DR-660 files are, despite .wav -- or real\n'
+                 'WAVs of the same. The table shows where each voice will land.\n'
+                 'Uploading replaces the store from page 1 up and the whole sample table.\n'
+                 'SWITCH THE CPC OFF FIRST: receiving a kit stops the card serving the\n'
+                 'bus. The upload checks, and will not send while the CPC is running.')
+        if self.known:
+            self.folder_box.set(self.known[0][0])
+            self.pick()
+
+    def say(self, t):
+        self.log.insert('end', t if t.endswith('\n') else t + '\n')
+        self.log.see('end')
+
+    def lock(self, on):
+        self.busy = on
+        self.folder_box.config(state='disabled' if on else 'readonly')
+        self.send_btn.config(state='disabled' if (on or not self.kit) else 'normal')
+
+    def pick(self):
+        name = self.folder_box.get()
+        if name == FOLDER:
+            path = filedialog.askdirectory(title='A folder of drum samples')
+            if not path:
+                self.folder_box.set(next((n for n, p, _ in self.known
+                                          if p == self.folder), ''))
+                return
+            self.folder = path
+            self.folder_box.set(path)
+        else:
+            hit = next(((p, r) for n, p, r in self.known if n == name), None)
+            if not hit:
+                return
+            self.folder = hit[0]
+            self.rate.set(str(hit[1]))
+        self.lay_out()
+
+    def numbers(self):
+        try:
+            rate, root = int(self.rate.get()), int(self.root_note.get())
+        except ValueError:
+            return None
+        if not (2000 <= rate <= 65535 and 0 <= root <= 127):
+            return None
+        return rate, root
+
+    def lay_out(self):
+        self.tree.delete(*self.tree.get_children())
+        self.kit = None
+        nums = self.numbers()
+        if not self.folder or not nums:
+            self.sum.config(text='a rate of 2000-65535 Hz and a root note of 0-127, please'
+                            if self.folder else '')
+            return self.lock(self.busy)
+        rate, _ = nums
+        try:
+            kit = kitloader.build(self.folder, rate, no_trim=not self.trim.get())
+        except (ValueError, OSError) as e:
+            self.sum.config(text=str(e), foreground='#b00')
+            return self.lock(self.busy)
+        for i, (n, st, pg, d) in enumerate(kit):
+            self.tree.insert('', 'end', values=(n, st, pg, len(d) * 1000 // rate))
+        used = kitloader.pages_used(kit)
+        note = f'{used} of {kitloader.PAGES - 1} pages, {kitloader.PAGES - 1 - used} spare'
+        over = [w for w, a, b in OTHER_SAMPLES if used >= a]
+        if over:
+            note += ' — reaches ' + ' and '.join(over) + '; their programs put them back'
+        self.sum.config(text=note, foreground='black')
+        self.kit = kit
+        self.lock(self.busy)
+
+    def send(self):
+        nums = self.numbers()
+        if self.busy or not self.kit or not nums:
+            return
+        used = kitloader.pages_used(self.kit)
+        if not messagebox.askyesno(
+                'Replace the drum kit?',
+                f'{len(self.kit)} voices into pages 1 to {used} of the sample store, '
+                f'and a new sample table.\n\nWhatever is in those pages now is '
+                f'gone. Is the CPC switched off?'):
+            return
+        self.say(f'{os.path.basename(self.folder)}: {len(self.kit)} voices, {used} pages\u2026')
+        self.bar['value'] = 0
+        self.lock(True)
+        self.card.submit(Card.send_kit, self.port.get(), self.kit, *nums)
+
+    def handle(self, kind, payload):
+        if kind == 'kprogress':
+            self.bar['value'] = payload
+        elif kind == 'kphase':
+            self.say('  ' + payload + '\u2026')
+        elif kind == 'kline':
+            self.say('  ' + payload)
+        elif kind == 'kdone':
+            self.say(payload)
+            self.lock(False)
+        elif kind == 'error':
+            self.lock(False)
+
+
 def main():
     root = tk.Tk()
     root.title('LambdaSpeak AI \u2014 ROMs and discs')
@@ -1361,9 +1574,12 @@ def main():
     nb.grid(row=1, column=0, sticky='nsew', padx=10, pady=10)
     roms = App(nb, card, port_box)
     discs = DiscPanel(nb, card, port_box)
+    kits = KitPanel(nb, card, port_box)
     roms.others.append(discs.handle)
+    roms.others.append(kits.handle)
     nb.add(roms, text='ROM slots')
     nb.add(discs, text='Flash discs')
+    nb.add(kits, text='Drum kit')
     root.mainloop()
 
 

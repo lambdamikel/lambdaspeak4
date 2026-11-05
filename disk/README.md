@@ -127,10 +127,15 @@ Several programs need `LSAI.ROM` in one of the card's slots, because they use
 its RSX commands: `ECHO`, `GHOST`, `HIT`, `PIANO`, `ROMUP` and `SCREEN`. The
 rest drive the card through `OUT` and `INP` alone and work on a bare card.
 
-The sample store holds all of this at once: the drum kit on the low pages, the
-piano at 140-171 as sample 1, and Ghostbusters at 180-247 as sample 2. Nothing
-treads on anything else, so `PIANO` and `GHOST` can both be run and both stay.
-`|PCMERASE` wipes the lot.
+The sample store holds all of this at once with the card's own kit (`k` on
+the USB console, pages 1-44): the piano at 140-171 as sample 1, and
+Ghostbusters at 180-247 as sample 2, so `PIANO` and `GHOST` can both be run
+and both stay. **`SEQ` and `DRUMMER` need the Boss DR-660 kit instead**, which
+they play by page number -- and that kit fills pages 1-193, over the piano and
+the start of Ghostbusters. Load it from the *Drum kit* tab of
+`tools/romloader.py` (or `tools/kitloader.py`) with the CPC switched off;
+`PIANO` and `GHOST` put their samples back afterwards, at the cost of the
+kit's crash and cymbal. `|PCMERASE` wipes the lot.
 
 The drum programs need a kit in the sample store. The card can synthesise its
 own — press `k` on the USB console — and `DRUMCHK` says whether one is there.
