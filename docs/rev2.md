@@ -11,10 +11,49 @@ not match the artwork, diff against that tag and not against `main`.
 **Rev 2 is tagged `rev2`** and is the current board: a substantially better
 route, the J2/J3 silkscreen fix, and a revision marking. It has NOT been
 fabricated. The remaining items below are for whatever comes after it, and
-the most useful ones will come out of bringing rev 1 up.
+the most useful ones came out of bringing rev 1 up.
 
-Nothing in this project has ever been connected to a CPC. Everything below
-that says "verify" means exactly that.
+Board 1 — rev 1 — has been running in a CPC 464 since 2026-10-16, with the
+`ROMDIS` diode bodged in, and passed a full regression pass on 2026-11-04
+(`evening-tests.md`). What it taught is below. (This file was started before
+any of that, when nothing in this project had ever been connected to a CPC.)
+
+## Fix before fabricating rev 2
+
+Board 1 argued for both of these, and the `rev2` tag has neither:
+`hardware/netlist.py` puts `U5` pin 3 straight onto `ROMDIS_OUT`, and `GP27`
+reaches `U1` pin 1 with nothing else on the net. The full story of each is in
+[`board.md`](board.md).
+
+### A Schottky on `ROMDIS` — proven necessary
+
+`U5` is push-pull, so it holds the shared `ROMDIS` line **low** for as long as
+the card is powered, and no other ROM card in the machine can ever assert it.
+A DDI-3 running Parados lost its ROM entirely on 2026-10-16. Put a 1N5817
+between `U5` pin 3 and `J1` pin 43, **anode on `U5`, cathode (the band) toward
+`J1` pin 43**: `U5` can then pull the line high and never low, `R3`'s 2k2
+provides the idle state, and two ROM cards or-together. It drops about 0.25 V
+at the 1.4 mA `R3` draws, leaving ~3.05 V against the CPC's 2.0 V V_IH. A
+Schottky, not a 1N4148, which leaves 2.70 V. The alternative is a buffer with
+an output enable.
+
+Board 1 is bodged exactly this way — the back trace from `U5` to `J1` pin 43
+cut, the diode across the cut — and Parados and the card's own ROMs now
+coexist.
+
+### A 10 kΩ pull-up on `U1` pin 1 (`DIR`) — cheap insurance
+
+The RP2350 brings its pads up with the pull-down on, so `DIR` sits low — the
+card driving the Z80's data bus — from power-on until `cpc_bus_init()` runs,
+and firmware cannot run before the boot ROM has loaded it. 10 kΩ from
+`U1` pin 1 to pin 20, which sit directly opposite each other at the top of the
+package: one resistor, no layout grief. **No symptom has been seen on board 1**
+once the polarity was right, so this is hygiene rather than a fix; `R27`–`R34`
+bound any contention meanwhile.
+
+Then the silkscreen pass below. `board.md`'s *The next revision* names a third
+item, the three connector pins a RAM expansion would need — a feature rather
+than a fix.
 
 ## Fix before anything else
 
@@ -138,29 +177,40 @@ decision was deliberate (back labels would sit under the modules once fitted,
 and the front labels are what you read while soldering the header), but it is
 worth revisiting if anyone other than Michael ever builds one.
 
-## Verify on rev 1 before changing anything
+## Verified on board 1
 
-These are the things the design rests on that have never been tested:
+These were the things the design rested on that had never been tested. All
+of them have now met board 1 in a CPC 464; the dates and the detail are in
+`board.md`'s *Bring-up order*.
 
-* **The PIO bus timing.** `rom_emu.pio` asserts ROMDIS from side-set on the
-  same instruction that turns the data pins around. Correct on paper.
-* **ROMDIS polarity and the 2k2 pull-down.** If this is wrong the CPC does
-  not boot with the card fitted.
-* **`J4` pin order.** `TX RX VCC GND`, host side, derived from LambdaSpeak
-  III's sources and its module photo — never measured on an LS4. This one
-  was wrong once already and corrected before fabrication.
-* **`J5` pin order.** `SCL SDA 3V3 GND`, same provenance.
-* **The audio path** end to end: PWM → filter → `U6` → `RV1` → `J9`, and the
-  CPC injection through `SW2.1` → `R18`/`RV2` → `C15` → connector pin 1.
-* **The LED bar orientation.** `led_hw.c` remaps the two halves so the mode
-  group reads `EPS SPO AM DK SSA1` left to right with the notch at the left.
-  Verified in the disassembly, never seen lit.
-* **`PICO_BOARD` is `pimoroni_pga2350`** in `firmware/build/CMakeCache.txt`,
-  but the card carries a **Waveshare Core2350B**. Both are RP2350B so the
-  core setup matches and the firmware addresses GPIOs explicitly, but the
-  board header also sets things like `PICO_FLASH_SIZE_BYTES`. Nobody has
-  checked whether the two differ. A mismatch shows up as a failed flash or a
-  corrupt filesystem, not a compile error.
+* **The PIO bus timing.** Works: `&FBEE` reads back on 2026-10-16, a ROM
+  runs out of the card on 2026-10-18, and `LS3.ROM`'s back-to-back 16 KB pull
+  passed on 2026-10-22. One change on the way: `ROMDIS` is no longer side-set
+  on the instruction that turns the data pins around, which left the
+  machine's own ROM enabled at the start of every cycle. `rom_emu.pio` now
+  asserts it on the first instruction of `upper` (`mov isr, y side 1`), about
+  13 ns after `/ROMEN` falls.
+* **ROMDIS polarity and the 2k2 pull-down.** Right — the CPC boots with the
+  card fitted — but `U5` being push-pull locks out every other ROM card, and
+  needed the diode in *Fix before fabricating rev 2*.
+* **`J4` pin order.** Right: the YX5300 obeys play, pause, next, previous and
+  volume, and a track plays (2026-10-16). It never transmits anything, so
+  nothing may wait on its answer.
+* **`J5` pin order.** Right: the bus scan finds the DS3231 at `0x68` and the
+  AT24C32 at `0x57`, and the clock keeps time through a power cycle
+  (2026-10-16).
+* **The audio path.** A 1 kHz tone comes out of `J9` clean and a stepped
+  sweep holds level from 100 Hz to 10 kHz; `SW2`'s pole pairing meters right;
+  and speech comes out of the 464's own speaker through `SW2.1` (2026-10-16).
+* **The LED bar orientation.** Right: all ten segments walk
+  `EPS SPO AM DK SSA1` left to right with the notch at the left (2026-10-16).
+* **`PICO_BOARD` is still `pimoroni_pga2350`**, and it does no harm: its
+  header sets `PICO_FLASH_SIZE_BYTES` to 16 MB, which is what the Core2350B
+  carries, and the firmware uses flash right up to the top — the drum store,
+  eight ROM slots and 54 disc slots of 256 KB.
+* **PSRAM**, which was not on this list: board 1 has the 8 MB variant
+  (read-ID, 2026-10-30), enabled at boot with its chip select on GP47 since
+  2026-11-03, and it holds the drive's disc.
 
 ## Wanted, not yet designed
 
@@ -203,15 +253,20 @@ If detection turns out to matter for real software, it needs a spare GPIO
 driving `/NMI` through an open-drain transistor. **`GP47` cannot be it** — it
 reaches the header *through* `R11`, so removing that link disconnects it
 rather than freeing it. Nor can an address line, which arrives as a '245
-output. The realistic candidates are a segment of the LED bar or `GP45`.
-That is a rev 2 item and `playcity.md` has the circuit. **Decide it with
-evidence** — build the sound first and see what refuses.
+output. The realistic candidates are a segment of the LED bar or `GP45`
+(which drives `D4`/`D5` now). That is a rev 2 item and `playcity.md` has the
+circuit. **Decide it with evidence** — build the sound first and see what
+refuses.
+
+**Built, and playing on the 464** — `sp0256/src/playcity.c`. `/NMI` is still
+not wired, and what has been run so far, `ARKOSPC.DSK` and ReSeT #10 among it,
+plays without it.
 
 This also bears on the Waveblaster question above: PlayCity's successor
 `Play2CPC` puts an OPN3 on the same ports, so FM synthesis is reachable as a
 later firmware extension rather than a socket needing 33 x 6 mm.
 
-### `|SAYSPO` — NRL text-to-speech
+### `|SPO` — NRL text-to-speech — done
 
 **The rules are written.** `sp0256/src/nrl.{c,h}` implements NRL Report 7948,
 *Automatic Translation of English Text to Phonetic Codes* (Elovitz, Johnson,
@@ -242,13 +297,10 @@ exception table began as the 35 words measured against the 1985 engine in the
 vector-head project; **17 proved unnecessary or harmful** against the full
 ruleset, because that engine held a cut-down version in 5170 bytes of Z80.
 
-**What remains is the wiring, and it is a decision rather than work.** The
-engine is plain C with no platform dependency and compiles for the firmware as
-it stands; nothing calls it yet. Still open, exactly as before: a firmware
-command (which costs the CPC nothing and works with no ROM fitted) or TFM's
-RSX ROM (which keeps the rule table in the CPC's memory). Pick the interface —
-`|SAYSPO, "..."` through the existing `ls4_proto` path is the obvious shape —
-and it is a call away.
+**Wired, as a firmware command**, so it costs the CPC nothing and works with
+no ROM fitted: `&E8`, the text and a carriage return speak it, and `&E9` hands
+the allophones back instead (`sp0256/src/ls4_proto.c`). The card's own ROM
+wraps the two as `|SPO` and `|PHON` (`rom/lsairom.asm`).
 
 ## Lessons from building rev 1
 

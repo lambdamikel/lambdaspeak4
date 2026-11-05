@@ -8,12 +8,18 @@ KiCad's own collection.
 
 | | |
 |---|---|
-| `netlist.py` | the authoritative netlist — 129 nets, generated rather than typed |
+| `netlist.py` | the authoritative netlist — 131 nets, generated rather than typed |
 | `core2350b_pins.py` | the module's signal list, from Waveshare's interface diagram |
 | `lib/cpc.kicad_sym` | converted from LambdaSpeak 1.5's rescue library |
 | `lib/ls4.pretty/` | project footprints: the CPC connector, the module, the MIDI socket |
 | `lib/ls4.kicad_sym` | project symbols: `74LVC245_A2B` and `MCP6002`, built by `gen_symbols.py` |
+| `gen_core2350b.py` | the module's symbol (`lib/core2350b.kicad_sym`) and footprint, from one pad map |
+| `gen_bargraph.py` | the ten-segment bar graph symbol, `lib/bargraph.kicad_sym` |
+| `gen_midi_din.py` | the MIDI socket footprint, from the manufacturer's drilling pattern |
 | `gen_sch.py` | places every part and writes the sheet; nothing is positioned by hand |
+| `diff_netlist.py` | diffs KiCad's exported netlist against `netlist.py`, node for node |
+| `lambdaspeak4.kicad_pcb` | the routed board — rev 2, tagged `rev2` |
+| `gerbers/`, `lambdaspeak4-gerbers.zip` | rev 2's fabrication outputs; rev 1's, as ordered, are at tag `rev1-fabricated` |
 
 ## Symbols: what exists and what has to be drawn
 
@@ -27,8 +33,9 @@ MIDI sockets, and the usual passives.
 `.lib` format: `CPC_EXPANSION_PORT`, and useful company — `POT`, `SW_Push`,
 `Audio-Jack-5`, `D_Schottky_Small`, `R_Network08`.
 
-**Still to draw:** the Core2350B module symbol, and a ten-segment bar graph,
-which KiCad has no symbol for.
+**Drawn here, by generator:** the Core2350B module symbol
+(`gen_core2350b.py`), and a ten-segment bar graph, which KiCad has no symbol
+for (`gen_bargraph.py`). Both are in `sym-lib-table`.
 
 ## Two things that were verified rather than assumed
 
@@ -114,7 +121,7 @@ connection, so there is no routing to get subtly wrong.
 
 The check that matters is `diff_netlist.py`: export KiCad's netlist and
 compare it against `netlist.py` node for node. **It currently matches
-exactly** -- 129 nets, no mismatches, and **ERC is clean**: no errors and
+exactly** -- 131 nets, no mismatches, and **ERC is clean**: no errors and
 no warnings.
 
 ### Readability
@@ -203,16 +210,17 @@ Every one of these looked fine until the netlist was diffed:
   to ground, which is what you do with a CMOS input you are not using.
   KiCad's stock '245 calls every A and B pin tri-state -- right for U1,
   whose DIR is driven by GP27, and wrong for U2, U3 and U4, which have DIR
-  strapped to +3V3. `gen_lvc245.py` derives `ls4:74LVC245_A2B` with A as
+  strapped to +3V3. `gen_symbols.py` derives `ls4:74LVC245_A2B` with A as
   inputs and B as outputs, which is what those three actually are.
 * **Three footprints that do not exist.** The MIDI sockets pointed at
   KiCad's Lumberg part rather than `ls4:MIDI_DIN5`, drawn from the
   manufacturer's drawing for the socket actually bought; the DIP switch body
   is 9.78 x 7.26 mm, not 9.78 x 6.7.
 * **Two labels reaching one pin each.** `GP45` and `GP47` were spare GPIO
-  brought out to a label and nothing else. `GP45` carries the DS3231's
-  `SQW` now; `GP47` is out of the netlist entirely, because on a Core2350B
-  it is linked to `BOOTSEL` and must not be driven.
+  brought out to a label and nothing else. `GP45` drives the `D4`/`D5`
+  activity LEDs now (`SQW` is unwired); `GP47` is out of the netlist
+  entirely, because on a Core2350B it is linked to `BOOTSEL` and must not be
+  driven.
 * **A symbol that matched no library.** The flattened `MCP6002` differed
   from KiCad's `extends` form, which ERC reports. Keeping our own copy
   under our own name is both honest and quiet.

@@ -11,7 +11,9 @@ installed separately (`MA_Connector_AppleII`, `Module_RaspberryPi_Pico`).
 
 This project needs the same treatment for `cpc.kicad_sym` and the Core2350B,
 so they are either installed globally or added to a project table. The
-converted CPC library lives in `lib/` either way.
+converted CPC library lives in `lib/` either way. (Settled: project tables.
+`sym-lib-table` and `fp-lib-table` name every library in `lib/` through
+`${KIPRJMOD}`, so nothing has to be installed.)
 
 ## Symbols
 
@@ -25,8 +27,8 @@ converted CPC library lives in `lib/` either way.
 | optocoupler | `Isolator:6N138` or `Isolator:H11L1` | |
 | MIDI | `Connector:DIN-5_180degree` | |
 | CPC bus | `cpc:CPC_EXPANSION_PORT` | converted from LambdaSpeak 1.5; pin numbering verified |
-| module | **to draw** | Core2350B |
-| LED bar | **to draw** | KiCad has no bar-graph symbol |
+| module | `core2350b:Core2350B` | drawn by `gen_core2350b.py` |
+| LED bar | `bargraph:LED_Bargraph_10` | drawn by `gen_bargraph.py`; KiCad has no bar-graph symbol |
 
 ## Footprints
 

@@ -1,5 +1,14 @@
 # KiCad parts
 
+**Superseded.** This footprint is the first draft, generated from the
+dimension drawing on 2026-09-25, before the pad map was read off a physical
+board. The board uses `ls4:Core2350B`, which
+[`../hardware/gen_core2350b.py`](../hardware/gen_core2350b.py) generates
+with its symbol from that pad map, into
+[`../hardware/lib/ls4.pretty/`](../hardware/lib/ls4.pretty/). Its
+description in `lambdaspeak4.kicad_pcb` reads "Pad map read from a physical
+board". The file is kept for the record below; do not place it.
+
 ## `Waveshare_Core2350B.kicad_mod`
 
 No library exists for this module -- the RP2350 KiCad repositories all cover
@@ -33,8 +42,9 @@ anything transcribed from a photograph. The four *corner* pads in particular
 are ambiguous in the published images, because it is not clear which edge's
 header they belong to.
 
-**So: place the footprint, then assign signals from the board itself.** The
-schematic's header groups are the guide —
+**So: place the footprint, then assign signals from the board itself.**
+(Done -- see the note at the top.) The schematic's header groups are the
+guide —
 
 | header | edge | carries |
 |---|---|---|
