@@ -1963,6 +1963,36 @@ void cpc_bus_ald_test(void)
                ok ? "ok" : "FAIL");
     }
 
+    /*  And once more the way a game meets it: just after a disc load, with
+     *  &FBFE's responder still on loan to the disc controller.
+     *
+     *  Every line above passed on 2026-11-05 while Roland in Space and World
+     *  Pool, run from the drive in DK'tronics mode, found no synthesiser --
+     *  the handshake was right and the responder was elsewhere. The probe
+     *  reads &FBFE, writes 11 us later and reads again 1 us after that, so
+     *  the loan has to be back inside the interrupt that saw the first read,
+     *  with a status already loaded. This lends the responders as a disc
+     *  access would, touches &FBFE as the watcher's interrupt does, and
+     *  checks both, before the main loop has had a pass. */
+    if (fdc_reads_on()) {
+        const uint sm = SM_READ0 + LENT_DATA;
+        int lent_before, lent_after, loaded;
+        fdc_isr_port_seen(FDC_MSR);          /* a disc access: claim ...    */
+        fdc_tick();                          /* ... which the loop grants   */
+        lent_before = cpc_bus_fdc_lent();
+        { const uint32_t ints = save_and_disable_interrupts();
+          fdc_isr_port_seen(LS4_ADDR_DK);    /* the probe's first read      */
+          lent_after = cpc_bus_fdc_lent();
+          loaded     = (int)pio_sm_get_tx_fifo_level(pio, sm);
+          restore_interrupts(ints); }
+        printf("  %-10s on loan %s, back %s, %d status byte%s waiting  %s\n",
+               "after load", lent_before ? "yes" : "NO", lent_after ? "NO" : "at once",
+               loaded, loaded == 1 ? "" : "s",
+               (lent_before && !lent_after && loaded) ? "ok" : "FAIL");
+    } else {
+        puts("  after load  GO is off, so nothing is lent -- skipped");
+    }
+
     ls4_proto_write(was == LS4_MODE_SSA1_SP0 ? LS4_CB_SSA1_SP0 :
                     was == LS4_MODE_DK_SP0   ? LS4_CB_DK_SP0   :
                     was == LS4_MODE_SSA1_EMU ? LS4_CB_SSA1_EMU :

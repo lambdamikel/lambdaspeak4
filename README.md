@@ -390,7 +390,7 @@ on a loop that is also servicing the CPC bus.
 | key | what it does |
 |---|---|
 | `d` | bus dump: the status byte, every read state machine's PC and FIFO levels, counters, and the `/IORQ`-`/RD`-`/WR` pull probe |
-| `h` | replay Roland in Space's three-read detection handshake, in all four speech modes, without the CPC |
+| `h` | replay Roland in Space's three-read detection handshake, in all four speech modes, without the CPC -- and once more as a game meets it after a disc load, checking that the disc controller hands `&FBFE` back at once |
 | `c` | re-arm the speech-port trace (`d` dumps it) |
 | `a` | audio probe: the mixer's sources and peak levels |
 | `C` | the PlayCity ready sequence — the greeting's sung melody doubled on the chips, with chords and bass. It drives `playcity_bus_write()` directly, so it tests the decode, both chips and the mixer without the CPC |
