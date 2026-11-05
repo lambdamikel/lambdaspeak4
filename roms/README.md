@@ -3,8 +3,10 @@
 Where `tools/romloader.py` looks for the images its slot pulldowns offer.
 
 Each slot's pulldown lists `empty`, one entry per image found, and `file…`.
-Three images live in the sibling repos, so nothing needs to be here for the
-usual jobs:
+Three images live in Mike's other public repos, so nothing needs to be here
+for the usual jobs: a checkout of them beside this one is used if it is
+there, and otherwise the loader downloads the image from GitHub the first
+time it is picked (`tools/fetch.py`, checked against `tools/fetch.json`):
 
 | Pulldown entry | Found at |
 | --- | --- |
@@ -29,8 +31,9 @@ appears. No code change.
 
 Each entry's paths are a list in `BUILTINS`, first match wins, and the
 sibling-repo path comes first — so a copy left here never shadows the freshly
-built one. Put a copy here if you want the loader to work on a machine that
-does not have the other repos checked out.
+built one. After those comes the download cache, `~/.cache/lambdaspeak4`, and
+only then the download itself. AMSDOS and Parados are never downloaded:
+they are not ours to publish, so they come from wherever you keep them.
 
 **There is no SSA-1 ROM, and there never was.** The Amstrad SSA-1 shipped its
 software on tape and disc, not in an expansion ROM; `LambdaSpeak/cpc/ssa1/`

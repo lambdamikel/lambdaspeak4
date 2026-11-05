@@ -1,0 +1,265 @@
+{
+ "files": {
+  "../LambdaSpeak3/cpc/dktronics/DKSPEECH.ROM": {
+   "fingerprint": [
+    "01 02 01 01",
+    "c024"
+   ],
+   "path": "cpc/dktronics/DKSPEECH.ROM",
+   "repo": "LambdaSpeak3",
+   "sha256": "c1d65c5b756957f72fbc0d0a97ee9886b6e7cd47564cabe08cbb269c7513727d",
+   "size": 16384
+  },
+  "../LambdaSpeak3/cpc/dktronics/SPEECH.DSK": {
+   "dsk_sum": 23770694,
+   "path": "cpc/dktronics/SPEECH.DSK",
+   "repo": "LambdaSpeak3",
+   "sha256": "9fcb1dba0ed4e597352251757396e5ace294f1ea89558b49e777ff0dbe8fc20a",
+   "size": 194816
+  },
+  "../LambdaSpeak3/cpc/dktronics/speechgames/Alex Higgins World Pool (UK) (1985) [Original].dsk": {
+   "dsk_sum": 37096581,
+   "path": "cpc/dktronics/speechgames/Alex Higgins World Pool (UK) (1985) [Original].dsk",
+   "repo": "LambdaSpeak3",
+   "sha256": "f7d9312feb9e9ec7167ca5975ec3fd045b68914f3a8b39eac6f885ecdf535e73",
+   "size": 194816
+  },
+  "../LambdaSpeak3/cpc/dktronics/speechgames/Roland in Space (Side A).dsk": {
+   "dsk_sum": 34021753,
+   "path": "cpc/dktronics/speechgames/Roland in Space (Side A).dsk",
+   "repo": "LambdaSpeak3",
+   "sha256": "adfa7c5b44751c5a35a229945a21a6deced79559bdf24ca1925eae061bd37264",
+   "size": 194816
+  },
+  "../LambdaSpeak3/cpc/dktronics/speechgames/Roland in Space (Side B).dsk": {
+   "dsk_sum": 34021753,
+   "path": "cpc/dktronics/speechgames/Roland in Space (Side B).dsk",
+   "repo": "LambdaSpeak3",
+   "sha256": "adfa7c5b44751c5a35a229945a21a6deced79559bdf24ca1925eae061bd37264",
+   "size": 194816
+  },
+  "../LambdaSpeak3/cpc/dktronics/speechgames/jumpjet.dsk": {
+   "dsk_sum": 33148935,
+   "path": "cpc/dktronics/speechgames/jumpjet.dsk",
+   "repo": "LambdaSpeak3",
+   "sha256": "99eec7aee192b8d1c921b7c75153f0fd11671a38a16abd9bb91e02fcd943035e",
+   "size": 194816
+  },
+  "../LambdaSpeak3/cpc/samples/lambdadrum boss dr660/11khz for cpc/bd.wav": {
+   "path": "cpc/samples/lambdadrum boss dr660/11khz for cpc/bd.wav",
+   "repo": "LambdaSpeak3",
+   "sha256": "db0b99777faa7dd075ae295d07527fb585181b45d3f3a76d82033002e7adc2f7",
+   "size": 3056
+  },
+  "../LambdaSpeak3/cpc/samples/lambdadrum boss dr660/11khz for cpc/clap.wav": {
+   "path": "cpc/samples/lambdadrum boss dr660/11khz for cpc/clap.wav",
+   "repo": "LambdaSpeak3",
+   "sha256": "c71409100f79ec499a16d57167abb68e4dc52ebf65f4a6848e51433367850d62",
+   "size": 4927
+  },
+  "../LambdaSpeak3/cpc/samples/lambdadrum boss dr660/11khz for cpc/crash.wav": {
+   "path": "cpc/samples/lambdadrum boss dr660/11khz for cpc/crash.wav",
+   "repo": "LambdaSpeak3",
+   "sha256": "ae7a38453ca575dc4a6df8eddd93e213507f0d0a1bddb52b223ee5194d45e31e",
+   "size": 20060
+  },
+  "../LambdaSpeak3/cpc/samples/lambdadrum boss dr660/11khz for cpc/cymbal.wav": {
+   "path": "cpc/samples/lambdadrum boss dr660/11khz for cpc/cymbal.wav",
+   "repo": "LambdaSpeak3",
+   "sha256": "96f51c41625256b30a4fee2c59514515628134443c4d0250333ceb6badca7f1f",
+   "size": 20416
+  },
+  "../LambdaSpeak3/cpc/samples/lambdadrum boss dr660/11khz for cpc/finger.wav": {
+   "path": "cpc/samples/lambdadrum boss dr660/11khz for cpc/finger.wav",
+   "repo": "LambdaSpeak3",
+   "sha256": "20a479ec5cf4a3a93e9335b5aa535c4cf85eab8ee47d6b9532747c2017cfb9ea",
+   "size": 1074
+  },
+  "../LambdaSpeak3/cpc/samples/lambdadrum boss dr660/11khz for cpc/hhcl.wav": {
+   "path": "cpc/samples/lambdadrum boss dr660/11khz for cpc/hhcl.wav",
+   "repo": "LambdaSpeak3",
+   "sha256": "5dd9e52212496ba253e605e86944822b87fafd9b510c8351036c655f3d2a18c0",
+   "size": 2876
+  },
+  "../LambdaSpeak3/cpc/samples/lambdadrum boss dr660/11khz for cpc/hhop.wav": {
+   "path": "cpc/samples/lambdadrum boss dr660/11khz for cpc/hhop.wav",
+   "repo": "LambdaSpeak3",
+   "sha256": "350b3b0789508b26bfad2b9f47cdf6c6556e7c67286ad81e68ed2741f3ecb13f",
+   "size": 5656
+  },
+  "../LambdaSpeak3/cpc/samples/lambdadrum boss dr660/11khz for cpc/lolotom.wav": {
+   "path": "cpc/samples/lambdadrum boss dr660/11khz for cpc/lolotom.wav",
+   "repo": "LambdaSpeak3",
+   "sha256": "0e14bf91facafa05647632a11b4f732c4540b8406872fa5b132f7e4f3951e473",
+   "size": 3702
+  },
+  "../LambdaSpeak3/cpc/samples/lambdadrum boss dr660/11khz for cpc/lotom.wav": {
+   "path": "cpc/samples/lambdadrum boss dr660/11khz for cpc/lotom.wav",
+   "repo": "LambdaSpeak3",
+   "sha256": "4b99883f28f4bd420d26948e4a1ec34f1c9082e1c7c53657f5d7fe4b29b7eb86",
+   "size": 3722
+  },
+  "../LambdaSpeak3/cpc/samples/lambdadrum boss dr660/11khz for cpc/midtom.wav": {
+   "path": "cpc/samples/lambdadrum boss dr660/11khz for cpc/midtom.wav",
+   "repo": "LambdaSpeak3",
+   "sha256": "4e5a5de4b5dd66e1762947f3d38ac7ca13131278fac80c5336f9371b16c1214a",
+   "size": 3890
+  },
+  "../LambdaSpeak3/cpc/samples/lambdadrum boss dr660/11khz for cpc/ride.wav": {
+   "path": "cpc/samples/lambdadrum boss dr660/11khz for cpc/ride.wav",
+   "repo": "LambdaSpeak3",
+   "sha256": "1d6213dcfe5eac3cc4a306d4bfed222d332ceb932ee8fee889560b532913c458",
+   "size": 14770
+  },
+  "../LambdaSpeak3/cpc/samples/lambdadrum boss dr660/11khz for cpc/snare.wav": {
+   "path": "cpc/samples/lambdadrum boss dr660/11khz for cpc/snare.wav",
+   "repo": "LambdaSpeak3",
+   "sha256": "8a0a5d5ddd34c01883e61bd9733d4352c60eee0c89817c6e6a79a0c149828938",
+   "size": 4459
+  },
+  "../LambdaSpeak3/cpc/samples/lambdadrum boss dr660/16khz for cpc/bd.wav": {
+   "path": "cpc/samples/lambdadrum boss dr660/16khz for cpc/bd.wav",
+   "repo": "LambdaSpeak3",
+   "sha256": "61338e9b5a2828634ff76eba126d52d958f395bbedd211106ec4e79dacdfbab0",
+   "size": 4435
+  },
+  "../LambdaSpeak3/cpc/samples/lambdadrum boss dr660/16khz for cpc/clap.wav": {
+   "path": "cpc/samples/lambdadrum boss dr660/16khz for cpc/clap.wav",
+   "repo": "LambdaSpeak3",
+   "sha256": "57281bafb1481fb9a33160474ca57d773f4f9c910b7d09c1d82ac3a73f71e514",
+   "size": 7151
+  },
+  "../LambdaSpeak3/cpc/samples/lambdadrum boss dr660/16khz for cpc/crash.wav": {
+   "path": "cpc/samples/lambdadrum boss dr660/16khz for cpc/crash.wav",
+   "repo": "LambdaSpeak3",
+   "sha256": "3371dc795b97df3c23eaa7c72febb953e61ccd89bcad1bacba053074d6718964",
+   "size": 29112
+  },
+  "../LambdaSpeak3/cpc/samples/lambdadrum boss dr660/16khz for cpc/cymbal.wav": {
+   "path": "cpc/samples/lambdadrum boss dr660/16khz for cpc/cymbal.wav",
+   "repo": "LambdaSpeak3",
+   "sha256": "93e726409adabbef359c6977594f7c66bc2bab4a58f3b9c2158afa7649060751",
+   "size": 29628
+  },
+  "../LambdaSpeak3/cpc/samples/lambdadrum boss dr660/16khz for cpc/finger.wav": {
+   "path": "cpc/samples/lambdadrum boss dr660/16khz for cpc/finger.wav",
+   "repo": "LambdaSpeak3",
+   "sha256": "ada5b88f183e8ddccdce25154f44790df13545f0e01e514a238287682020c7ad",
+   "size": 1559
+  },
+  "../LambdaSpeak3/cpc/samples/lambdadrum boss dr660/16khz for cpc/hhcl.wav": {
+   "path": "cpc/samples/lambdadrum boss dr660/16khz for cpc/hhcl.wav",
+   "repo": "LambdaSpeak3",
+   "sha256": "0da8af3f1f44324397fa578f288df79a42eccffec937b4d988274e1aff592d5d",
+   "size": 4174
+  },
+  "../LambdaSpeak3/cpc/samples/lambdadrum boss dr660/16khz for cpc/hhop.wav": {
+   "path": "cpc/samples/lambdadrum boss dr660/16khz for cpc/hhop.wav",
+   "repo": "LambdaSpeak3",
+   "sha256": "85cc076f5957e88f2b0d69943449a99589bfd01231dcb123e487586f99fadf75",
+   "size": 8208
+  },
+  "../LambdaSpeak3/cpc/samples/lambdadrum boss dr660/16khz for cpc/lolotom.wav": {
+   "path": "cpc/samples/lambdadrum boss dr660/16khz for cpc/lolotom.wav",
+   "repo": "LambdaSpeak3",
+   "sha256": "68f5253895507f8836c0d1b0d78a8ad177706e9d27b0d03212ea06daa5e69d5b",
+   "size": 5373
+  },
+  "../LambdaSpeak3/cpc/samples/lambdadrum boss dr660/16khz for cpc/lotom.wav": {
+   "path": "cpc/samples/lambdadrum boss dr660/16khz for cpc/lotom.wav",
+   "repo": "LambdaSpeak3",
+   "sha256": "7666112f681a95d47f6eb67c9e1a5352618b2930ad96f24d0f3a813d65531c61",
+   "size": 5402
+  },
+  "../LambdaSpeak3/cpc/samples/lambdadrum boss dr660/16khz for cpc/midtom.wav": {
+   "path": "cpc/samples/lambdadrum boss dr660/16khz for cpc/midtom.wav",
+   "repo": "LambdaSpeak3",
+   "sha256": "a7177db08e98c8f77f063812c8e352bf2bc5aeb5db99ec488b8792a51918a60b",
+   "size": 5645
+  },
+  "../LambdaSpeak3/cpc/samples/lambdadrum boss dr660/16khz for cpc/ride.wav": {
+   "path": "cpc/samples/lambdadrum boss dr660/16khz for cpc/ride.wav",
+   "repo": "LambdaSpeak3",
+   "sha256": "180a94cf861982ef3ac5eaa037531540d2badfd8cd35606037dc8af522a62bc1",
+   "size": 21435
+  },
+  "../LambdaSpeak3/cpc/samples/lambdadrum boss dr660/16khz for cpc/snare.wav": {
+   "path": "cpc/samples/lambdadrum boss dr660/16khz for cpc/snare.wav",
+   "repo": "LambdaSpeak3",
+   "sha256": "4e607ebb72a78576157fe927fe7293c1e93b3e994e905cb4b64ac4ca39cffa53",
+   "size": 6471
+  },
+  "../LambdaSpeak3/cpc/ssa1/SSA-1.DSK": {
+   "dsk_sum": 39646552,
+   "path": "cpc/ssa1/SSA-1.DSK",
+   "repo": "LambdaSpeak3",
+   "sha256": "60ad51a583c09cd027f65d69bd3213ea518c4df094e480812e57ef214cff6ac4",
+   "size": 194816
+  },
+  "../LambdaSpeak3/cpc/ssa1/speechgames/3D_STUNT.DSK": {
+   "dsk_sum": 33627987,
+   "path": "cpc/ssa1/speechgames/3D_STUNT.DSK",
+   "repo": "LambdaSpeak3",
+   "sha256": "05eb03fce809675eb54303d86be59d5e30a2d6f2abebf9d08a1a80fd5142607e",
+   "size": 194816
+  },
+  "../LambdaSpeak3/cpc/ssa1/speechgames/Alex Higgins World Pool (UK) (1985) [Original].dsk": {
+   "dsk_sum": 37096581,
+   "path": "cpc/ssa1/speechgames/Alex Higgins World Pool (UK) (1985) [Original].dsk",
+   "repo": "LambdaSpeak3",
+   "sha256": "f7d9312feb9e9ec7167ca5975ec3fd045b68914f3a8b39eac6f885ecdf535e73",
+   "size": 194816
+  },
+  "../LambdaSpeak3/cpc/ssa1/speechgames/Roland in Space (Side A).dsk": {
+   "dsk_sum": 34021753,
+   "path": "cpc/ssa1/speechgames/Roland in Space (Side A).dsk",
+   "repo": "LambdaSpeak3",
+   "sha256": "adfa7c5b44751c5a35a229945a21a6deced79559bdf24ca1925eae061bd37264",
+   "size": 194816
+  },
+  "../LambdaSpeak3/cpc/ssa1/speechgames/Roland in Space (Side B).dsk": {
+   "dsk_sum": 34021753,
+   "path": "cpc/ssa1/speechgames/Roland in Space (Side B).dsk",
+   "repo": "LambdaSpeak3",
+   "sha256": "adfa7c5b44751c5a35a229945a21a6deced79559bdf24ca1925eae061bd37264",
+   "size": 194816
+  },
+  "../LambdaSpeak3/cpc/ssa1/speechgames/Tubaruba (UK) (1986) [Original].dsk": {
+   "dsk_sum": 11189529,
+   "path": "cpc/ssa1/speechgames/Tubaruba (UK) (1986) [Original].dsk",
+   "repo": "LambdaSpeak3",
+   "sha256": "786c43cf2ed255fcd45d7995442f654568bd2e43f61f38d2bd07ead9bdbcfbd9",
+   "size": 78467
+  },
+  "../LambdaSpeak3/cpc/tfm/LS3.ROM": {
+   "fingerprint": [
+    "01 01 03 01",
+    "c0f6"
+   ],
+   "path": "cpc/tfm/LS3.ROM",
+   "repo": "LambdaSpeak3",
+   "sha256": "fa9ecf285df79e144e32e6c1519592f84610ee77f12b211f86bd3518a0c2f15b",
+   "size": 16384
+  },
+  "../animated-speaking-cpc-vector-head/rom/VHLSAI.ROM": {
+   "fingerprint": [
+    "01 00 01 00",
+    "c00c"
+   ],
+   "path": "rom/VHLSAI.ROM",
+   "repo": "animated-speaking-cpc-vector-head",
+   "sha256": "0fe33d3aabf4bb8e7e0a57f620a7c03754c9bef64b35b038d9bf7858087ee8b3",
+   "size": 16384
+  }
+ },
+ "repos": {
+  "LambdaSpeak3": {
+   "commit": "08bf6012fdfe0c3c3fa0a482b42a2b77d183e17c",
+   "github": "lambdamikel/LambdaSpeak3"
+  },
+  "animated-speaking-cpc-vector-head": {
+   "commit": "74e91d10d830b8940f6b022d10eca55c17bb8dd9",
+   "github": "lambdamikel/animated-speaking-cpc-vector-head"
+  }
+ }
+}

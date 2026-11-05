@@ -22,7 +22,10 @@ number has its own pulldown on the row, because an old version of this tool
 moved a working ROM from 1 to 6 without being asked to.
 
 The images that live in the sibling repos are offered directly, so the usual
-job -- put the vector head back -- is two clicks and no file dialog.
+job -- put the vector head back -- is two clicks and no file dialog. Without
+a checkout of those repos beside this one, they are downloaded from GitHub
+the first time they are picked, checked and cached -- tools/fetch.py. The
+same goes for the speech discs and the DR-660 kits on the other two tabs.
 
     python3 tools/romloader.py [port]
 
@@ -55,6 +58,7 @@ ROOT = os.path.dirname(HERE)            # the lambdaspeak4 checkout
 sys.path.insert(0, HERE)
 import dskloader                        # the flash disc protocol, shared with the CLI
 import kitloader                        # and the drum kit's
+import fetch                            # favourites from GitHub, on first use
 
 #  What a slot can be set to, in the order the pulldown offers them, each
 #  with the places its image is kept. The first path that exists wins, and an
@@ -178,11 +182,29 @@ def builtin_path(cands):
                     return full + '::' + member
         except (OSError, zipfile.BadZipFile):
             pass
+    #  Not beside us: a copy fetched earlier, or one that can be fetched when
+    #  it is picked. See tools/fetch.py.
+    for c in cands:
+        if fetch.cached(c):
+            return fetch.cached(c)
+    for c in cands:
+        if fetch.known(c):
+            return fetch.PREFIX + c
     return None
 
 
+def rom_fingerprint(path):
+    """fingerprint() of a built-in, without downloading one that is not here
+    yet: the manifest records it."""
+    if fetch.is_remote(path):
+        return tuple(fetch.entry(path[len(fetch.PREFIX):])['fingerprint'])
+    return fingerprint(read_rom(path))
+
+
 def read_rom(path):
-    """An image's bytes, from a file or from inside a zip (`archive.zip::MEMBER`)."""
+    """An image's bytes, from a file or from inside a zip (`archive.zip::MEMBER`).
+    A favourite not downloaded yet is downloaded first."""
+    path = fetch.resolve(path)
     if '::' in path:
         z, member = path.split('::', 1)
         with zipfile.ZipFile(z) as zf:
@@ -501,12 +523,19 @@ def find_discs():
     are what identifies a slot's contents -- by measurement, the way the ROM
     tab names an image by its header rather than by remembering. Names are
     the file names, with the folder added where two would read the same."""
-    named = {}
+    named, remote = {}, []
     for name, rel in DISC_BUILTINS:
         p = os.path.expanduser(rel)
         p = p if os.path.isabs(p) else os.path.normpath(os.path.join(ROOT, p))
-        if os.path.isfile(p):
+        if not os.path.isfile(p):
+            p = fetch.cached(rel)          # fetched on an earlier run
+        if p:
             named[os.path.realpath(p)] = name
+        elif fetch.known(rel):             # or fetched when it is picked
+            e = fetch.entry(rel)
+            remote.append({'name': name + '  (downloads on first use)',
+                           'path': fetch.PREFIX + rel,
+                           'len': e['size'], 'sum': e['dsk_sum']})
     paths = [p for p in named]
     for top in DISC_DIRS:
         if not os.path.isdir(top):
@@ -536,6 +565,7 @@ def find_discs():
             continue
         out.append({'name': named.get(real, os.path.basename(p)), 'path': p,
                     'len': len(data), 'sum': dskloader.sum32(data)})
+    out += remote
     count = {}
     for d in out:
         count[d['name']] = count.get(d['name'], 0) + 1
@@ -577,7 +607,8 @@ class App(ttk.Frame):
         #  what triggers the load.
         self.have = [(k, note, builtin_path(c)) for k, note, c in BUILTINS
                      if builtin_path(c)]
-        self.notes = {k: note for k, note, _ in self.have}
+        self.notes = {k: note + ('  (downloads on first use)' if fetch.is_remote(full) else '')
+                      for k, note, full in self.have}
         self.paths = {k: full for k, _, full in self.have}
         self.values = [EMPTY] + [k for k, _, _ in self.have] + [FILE]
 
@@ -623,7 +654,7 @@ class App(ttk.Frame):
                  '  empty   silences the slot -- the gentle way out of a ROM\n'
                  '          that hangs the CPC at boot\n'
                  '  ' + ', '.join(k for k, _, _ in self.have) +
-                 '   the images it knows -- sibling repos, roms/,\n'
+                 '   the images it knows -- sibling repos or GitHub, roms/,\n'
                  '          and the disc ROMs from the system-ROM zips\n'
                  'Disc ROM above puts AMSDOS or Parados at 7 and silences\n'
                  '  the other: one disc ROM at a time, and 7 is only for it.\n'
@@ -636,6 +667,13 @@ class App(ttk.Frame):
     def say(self, t):
         self.log.insert('end', t if t.endswith('\n') else t + '\n')
         self.log.see('end')
+
+    def fetching(self, path):
+        """Say so before a favourite is downloaded, since the window waits."""
+        if fetch.is_remote(path) and not fetch.path(path[len(fetch.PREFIX):]):
+            e = fetch.entry(path[len(fetch.PREFIX):])
+            self.say(f'downloading {os.path.basename(e["path"])} from GitHub\u2026')
+            self.update_idletasks()
 
     def number_for(self, slot):
         """Whatever that slot's ROM box shows. It is set from the card on
@@ -696,6 +734,7 @@ class App(ttk.Frame):
                 return
         else:
             path = self.paths[pick]
+        self.fetching(path)
 
         try:
             data = read_rom(path)
@@ -830,6 +869,7 @@ class App(ttk.Frame):
                 'Replace a ROM?', f'Slot {target} holds '
                 f'{self.shown.get(target) or "a ROM"}. Put {pick} there instead?'):
             return self.show_disc_rom()
+        self.fetching(self.paths[pick])
         try:
             data = read_rom(self.paths[pick])
         except (OSError, KeyError, zipfile.BadZipFile) as e:
@@ -901,7 +941,7 @@ class App(ttk.Frame):
     @staticmethod
     def matches(path, r):
         try:
-            return fingerprint(read_rom(path)) == (r['header'], r['table'])
+            return rom_fingerprint(path) == (r['header'], r['table'])
         except (OSError, KeyError, zipfile.BadZipFile):
             return False
 
@@ -913,7 +953,7 @@ class App(ttk.Frame):
         marks = {}
         for k, _, full in self.have:
             try:
-                marks[fingerprint(read_rom(full))] = k
+                marks[rom_fingerprint(full)] = k
             except (OSError, KeyError, zipfile.BadZipFile):
                 pass
 
@@ -1276,6 +1316,10 @@ class DiscPanel(ttk.Frame):
         else:
             path = self.by_name[pick]['path']
         try:
+            if fetch.is_remote(path):
+                self.say(f'downloading {pick.split("  (")[0]} from GitHub\u2026')
+                self.update_idletasks()
+                path = fetch.resolve(path)
             data = open(path, 'rb').read()
         except OSError as e:
             self.say(f'!! {e}')
@@ -1397,9 +1441,14 @@ class KitPanel(ttk.Frame):
         top.grid(row=0, column=0, sticky='ew')
         top.columnconfigure(1, weight=1)
         ttk.Label(top, text='Folder:').grid(row=0, column=0, sticky='w')
-        self.known = [(n, os.path.normpath(os.path.join(ROOT, p)), r)
-                      for n, p, r in KIT_BUILTINS
-                      if os.path.isdir(os.path.join(ROOT, p))]
+        self.known = []
+        for n, p, r in KIT_BUILTINS:
+            d = fetch.dir_path(p)          # beside us, or fetched before
+            if d:
+                self.known.append((n, d, r))
+            elif fetch.known_dir(p):       # or fetched when it is picked
+                self.known.append((n + '  (downloads on first use)',
+                                   fetch.PREFIX + p, r))
         self.folder = None
         self.folder_box = ttk.Combobox(top, state='readonly', width=56,
                                        values=[n for n, _, _ in self.known] + [FOLDER])
@@ -1478,6 +1527,15 @@ class KitPanel(ttk.Frame):
             hit = next(((p, r) for n, p, r in self.known if n == name), None)
             if not hit:
                 return
+            if fetch.is_remote(hit[0]):
+                self.say('downloading the kit from GitHub\u2026')
+                self.update_idletasks()
+                try:
+                    hit = (fetch.get_dir(hit[0][len(fetch.PREFIX):]), hit[1])
+                except OSError as e:
+                    self.say(f'!! {e}')
+                    self.folder_box.set('')
+                    return
             self.folder = hit[0]
             self.rate.set(str(hit[1]))
         self.lay_out()

@@ -81,8 +81,9 @@ passed. The list, and what each test needs, is at the end of
 they were built.
 
 **Stage 1: SP0256-AL2 emulation — working**, verified first by rendering all
-64 allophones on a PC. [`sp0256/`](sp0256/) remains the standalone harness,
-and still builds on its own for a plain Pico 2.
+64 allophones on a PC. [`sp0256/`](sp0256/) holds the emulation and the
+protocol code the firmware is built from, and the host tests; its own CMake
+target was the stage-1 bring-up build and no longer links.
 
 **Stage 2: CPC interface — working on real hardware.** The `&FBEE`
 control-byte dispatcher reproduces LambdaSpeak 3's documented READY/BUSY
@@ -141,9 +142,9 @@ The card carries **eight** 16 KB slots and answers to any ROM number from 0 to
 15. This was going to be a second Pico; it is not, because the main chip
 already has A0-A15 and D0-D7 wired for the bus, so it costs two pins rather
 than a chip. Answering inside a Z80 memory cycle leaves no room for a CPU, so
-the path is PIO to DMA to DMA to PIO and never touches a core. One small gate
-on the board supplies `/ROMEN AND A14 AND A15`, because the CPC asserts
-`/ROMEN` for lower-ROM reads too and PIO cannot test three pins at one instant.
+the path is PIO to DMA to DMA to PIO and never touches a core. No decode
+logic either: the gate array only asserts `/ROMEN` with A14 and A15 agreeing,
+so one PIO `jmp pin` on A15 tells an upper-ROM read from a lower-ROM one.
 [`docs/rom-emulation.md`](docs/rom-emulation.md) has the details and the
 bring-up path. No image is **vendored**: they arrive over USB through the
 loader, or from the CPC itself with `|ROMUP`.
@@ -236,7 +237,7 @@ a firmware build without it -- see [Wanted next](#wanted-next).
 |---|---|
 | Flash | 898 KB of the module's 16 MB, 388 KB of it DECtalk's dictionary |
 | RAM | 417 KB of 520 KB, 128 KB of it the eight ROM slot mirrors |
-| PSRAM | 8 MB: the drive's disc (1 MB) and a staging area for uploads into flash (1 MB) |
+| PSRAM | 2 MB and 24 bytes of the module's 8 MB: the drive's disc (1 MB), the disc's bookkeeping, and a staging area for disc uploads into flash (1 MB). On a 2 MB module only the staging area's last 24 bytes would fall off the end, and only a disc image within 24 bytes of 1 MB reaches them |
 | Flash for discs | 54 slots of 256 KB from 2.24 MB, below the ROM slots and the drum store |
 | Flash for samples | the top 128 KB, LambdaDrum's sample store |
 
@@ -280,19 +281,6 @@ read responders and the built-in controller would both drive the data bus.
 The same build keeps the card's ROM slots off number 7. Not made yet.
 
 **Rev 2 of the board.** [`docs/rev2.md`](docs/rev2.md) lists what it needs.
-
-**A bare `&FF` should not pull the ROM out.** Outside MIDI and serial mode,
-`&FF` is the card's full reset, `ls4_proto_reset()`, and that ends by
-deselecting the card's ROMs. An RSX that sends it is unplugging the ROM it is
-running from. `|MIDIOFF` sends `&FF &20` in every mode, and on 2026-11-05 the
-card logged exactly that deselect after a `|MIDIOFF` outside MIDI mode. The
-464 carried on regardless, but only because BASIC 1.0's bytes at the ROM's
-delay loop happen to be harmless; in MAME, BASIC 1.1 lands in the cassette
-loader a third of the time. The fix is
-for the reset to leave the selection alone: which ROM is selected is the
-CPC's state, written to `&DFxx`, and a peripheral reset on a real ROM board
-does not touch it. Until then, use `|MIDIOFF` only in MIDI or serial mode,
-which [`docs/rsx-commands.md`](docs/rsx-commands.md) says too.
 
 ## Building and flashing
 
@@ -473,11 +461,25 @@ Slot 2   [      v]  ROM [5 v]   an image this tool does not recognise
 Slot 3   [empty v]  ROM [6 v]   empty — silent, would be stored as ROM 6
 ```
 
-The image choices are `empty`, one per image found in the sibling repos —
-`head`, `ls3`, `dk` — and `file…`, which asks for any 16 KB CPC ROM on disk.
-An image that is not there is left out rather than offered and broken, so
-dropping `LSAI.ROM` into `roms/` makes an `lsai` choice appear with no code
-change. `roms/README.md` has the paths.
+The image choices are `empty`, one per image the loader knows — `lsai`,
+`head`, `ls3`, `dk`, and the disc ROMs if you have them — and `file…`, which
+asks for any 16 KB CPC ROM on disk. An image that is not there is left out
+rather than offered and broken, so dropping a ROM into `roms/` makes its
+choice appear with no code change. `roms/README.md` has the paths.
+
+**The favourites download themselves.** `head`, `ls3`, `dk`, the speech
+discs and games on the *Flash discs* tab, and the DR-660 kits on the *Drum
+kit* tab live in two other public repositories, LambdaSpeak3 and the vector
+head, not in this one. A checkout of those beside this one is used first.
+Without one, the entry is still offered, marked *downloads on first use*,
+and picking it fetches the file from GitHub at a fixed commit, checks it
+against the SHA-256 in `tools/fetch.json`, and keeps it in
+`~/.cache/lambdaspeak4`. `python3 tools/fetch.py` lists what is local, cached
+or still remote; `--get` fetches everything at once, before going offline;
+`--update` rebuilds the manifest after those repositories change. AMSDOS,
+Parados and the CP/M discs are not ours or Mike's to publish, so they are
+found only where you keep them -- `roms/`, or the `~/Downloads` paths the
+loader looks in.
 
 Each pulldown comes up showing what is actually in its slot. A programmatic
 set does not fire the load, so reading the card back never uploads anything by
