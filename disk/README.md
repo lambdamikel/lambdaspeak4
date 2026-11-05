@@ -123,9 +123,12 @@ it, so an oversized disk would have come out silently broken.
 
 ## Notes
 
-Several programs need `LSAI.ROM` in one of the card's slots, because they use
-its RSX commands: `ECHO`, `GHOST`, `HIT`, `PIANO`, `ROMUP` and `SCREEN`. The
-rest drive the card through `OUT` and `INP` alone and work on a bare card.
+Ten programs need `LSAI.ROM` in one of the card's slots, because they use
+its RSX commands: `ECHO`, `GHOST`, `HIT`, `MIDIRSX`, `PCDTALK`, `PCSPO`,
+`PIANO`, `PLAYCITY`, `ROMUP` and `SCREEN`. The other 22 drive the card
+through `OUT` and `INP` alone and work on a bare card. (The list is every
+`|` outside a comment or a string, AMSDOS's own commands aside -- worth
+re-running when a program changes.)
 
 The sample store holds all of this at once with the card's own kit (`k` on
 the USB console, pages 1-44): the piano at 140-171 as sample 1, and

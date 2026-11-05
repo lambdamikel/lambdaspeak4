@@ -62,12 +62,15 @@ puts:
     pop hl
     jr puts
 
+;; Every line within 39 columns: the banner prints during the ROM walk, which
+;; is always MODE 1, and the first version wrapped there.
 banner:
-    db "UPLOAD TEST ROM 1.0 -- got here in one piece.",13,10,0
+    db "UPLOAD TEST ROM 1.0 -- in one piece.",13,10,0
 msg:
-    db "|UPTEST works, so |ROMUP wrote this ROM and the card",13,10
-    db "is serving it. Its jump block and name table survived",13,10
-    db "the trip out through &FBEE and into flash.",13,10,0
+    db "|UPTEST works, so |ROMUP wrote this ROM",13,10
+    db "and the card is serving it. Its jump",13,10
+    db "block and name table survived the trip",13,10
+    db "out through &FBEE and into flash.",13,10,0
 
     assert $-#C000 <= #4000
 
