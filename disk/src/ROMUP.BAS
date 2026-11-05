@@ -13,10 +13,10 @@
 125 REM are empty. The card refuses its own slot out loud
 130 REM and still swallows the 16 KB, so the protocol stays in step.
 140 REM
-150 REM The new ROM is live the moment the last byte lands: the card writes
-160 REM the SRAM image the bus reads and commits it to flash afterwards,
-170 REM when nothing is being fetched or spoken. Give it a second before
-180 REM you power off.
+150 REM The card serves the new image the moment the last byte lands, and
+160 REM commits it to flash afterwards. But the CPC learns a ROM's commands
+170 REM only in the ROM walk at a reset, so UPTEST needs a ROM number and a
+180 REM reset. Give the flash a second before you power off.
 190 MODE 2
 200 PRINT "LambdaSpeak AI -- |ROMUP"
 210 PRINT STRING$(24,"-"):PRINT
@@ -41,14 +41,13 @@
 400 |ROMUP,s,&4000
 410 PRINT "sent.":PRINT
 420 PRINT "If the card just said it is the slot it runs from, pick"
-430 PRINT "another one. Otherwise the ROM is already live:":PRINT
-440 PRINT "  |UPTEST          should answer now, with no reset"
-450 PRINT "  |ROMNUM,";s;",n       to give it a ROM number, if it has none"
-460 PRINT "  then reset        and its banner joins the boot messages"
-470 PRINT
-480 PRINT "A slot with no ROM number answers to nothing, so a slot"
-490 PRINT "that was silent stays silent until |ROMNUM gives it one."
-500 PRINT "255 silences a slot again.":PRINT
-510 PRINT "Trying |UPTEST now:"
-520 |UPTEST
-530 END
+430 PRINT "another one. Otherwise it is stored. The CPC learns a"
+440 PRINT "ROM's commands only when it resets, so:":PRINT
+450 PRINT "  |ROMNUM,";s;",n   to give it a ROM number, if it has none"
+460 PRINT "  then reset        its banner joins the boot messages,"
+470 PRINT "                    and |UPTEST answers"
+480 PRINT
+490 PRINT "A slot with no ROM number answers to nothing, so a slot"
+500 PRINT "that was silent stays silent until |ROMNUM gives it one."
+510 PRINT "255 silences a slot again."
+520 END
