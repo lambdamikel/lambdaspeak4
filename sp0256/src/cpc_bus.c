@@ -1268,6 +1268,12 @@ static void dl_dma_arm(void)
     dl_dma_live = true;
 }
 
+/*  Whether a read-advanced sequence was in flight last pass, and which
+    stream was last loaded onto the bus. File scope because the read loop
+    near the top of cpc_bus_poll() needs them as well as the refill below. */
+static bool     was_pending;
+static uint32_t dl_gen_seen;
+
 void cpc_bus_poll(void)
 {
     /* Writes the state machine caught. */
@@ -1423,6 +1429,22 @@ void cpc_bus_poll(void)
      * is what advances a getter or a download -- the bus cycle itself,
      * rather than a timer on either side. */
     const bool midi_mode = ls4_proto_mode() == LS4_MODE_MIDI;
+    /*  A sequence that exists but is not on the bus yet: the writes above
+     *  have just set it up -- ls4_proto_write() runs a getter the moment its
+     *  last parameter lands -- and the refill further down is what loads it.
+     *  Every read waiting here was therefore served something else, the
+     *  status or the ISR's primed busy byte, and must not count as a step.
+     *
+     *  The transition drain below already said this, but it runs AFTER this
+     *  loop, so it only ever saw reads that arrived in between. A read that
+     *  came in before was applied here: the getter's leading 0 counted as
+     *  taken, the DMA started at the value, and an SP0256-mode reader --
+     *  which waits for the 0 and takes the byte after it -- found the
+     *  trailing 0 instead and read past the end of the reply: &EE. Mike saw
+     *  it as the CPC's "sun", character 238, in place of a label's first
+     *  letter in |FLASHDISCS. */
+    const bool fresh = (ls4_proto_read_pending() && !was_pending) ||
+                       ls4_proto_dl_gen() != dl_gen_seen;
     for (uint i = 0; i < N_PORTS; i++) {
         uint sm = SM_READ0 + i;
         if (is_lent(i)) continue;   /* on loan to the disc controller */
@@ -1485,6 +1507,8 @@ void cpc_bus_poll(void)
                                          : (served > 0xFFu);
             if (starved) {
                 rd_starved++;
+            } else if (fresh) {
+                rd_predated++;              /* see `fresh` above */
             } else {
                 ls4_proto_read_event_at(ports[i]);
                 if (midi_mode) midi_read_seen = true;
@@ -1538,7 +1562,6 @@ void cpc_bus_poll(void)
     }
     /*  Whether a read-advanced sequence is in flight, and whether it was
         last time round: the transition is what matters. */
-    static bool was_pending;
     const bool pending = ls4_proto_read_pending();
 
     const uint32_t gen0 = ald_gen;
@@ -1622,7 +1645,6 @@ void cpc_bus_poll(void)
             minutes where it wanted hours, minutes, seconds. The generation
             counter is the only thing that distinguishes the two cases, since
             the old stream never finished and so `pending` never went false. */
-        static uint32_t dl_gen_seen;
         const uint32_t gen = ls4_proto_dl_gen();
         if (gen != dl_gen_seen) {
             dl_gen_seen = gen;

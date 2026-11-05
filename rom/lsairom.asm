@@ -2765,8 +2765,15 @@ fd_dr:
 
 ;; E = sub, D = slot -> A = the card's answer. Everything else preserved
 ;; except BC and HL, which send and getter use.
+;;
+;; fd_ask_nd skips the drain. That is eight paced reads, about 7 ms -- most
+;; of what one question costs -- and |FLASHDISCS asked one per character of
+;; every label, which is why the list crawled. A getter that has run to its
+;; trailing zero leaves nothing behind, so back-to-back questions within one
+;; line need no drain; each line still starts with one.
 fd_ask:
     call fd_drain
+fd_ask_nd:
     push de
     ld a,#D0 : call send
     pop de : push de
@@ -3103,7 +3110,7 @@ fds_one:
 fds_label:
     pop de
     push de
-    ld e,5 : call fd_ask        ; the label's length; then its characters
+    ld e,5 : call fd_ask_nd     ; the label's length; then its characters
     pop de
     push de
     ld b,a
@@ -3111,7 +3118,7 @@ fds_label:
     jr z,fds_eol
 fds_ch:
     push bc
-    ld e,6 : ld d,0 : call fd_ask
+    ld e,6 : ld d,0 : call fd_ask_nd
     call TXT_OUTPUT
     call fds_esc
     pop bc
