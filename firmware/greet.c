@@ -1,11 +1,15 @@
 /* The boot announcement for LambdaSpeak AI.  GPL-3.
  *
- * Three engines in turn, because the point is to show what the card is:
- * DECtalk speaks, then the SP0256-AL2 emulation says the same thing in its
- * own 1985 voice, then a synthesised gong goes through the PCM path. The
- * clock joins in too, so a cold start reads out the time -- the time only.
- * It used to say the date and the temperature as well, which was three
- * sentences of clock on a boot nobody is waiting to hear the weather from.
+ * The engines in turn, because the point is to show what the card is:
+ * DECtalk sings "LambdaSpeak A I ready" with PlayCity chords under it, the
+ * SP0256-AL2 emulation says it again in its own 1985 voice, DECtalk reads
+ * out the time if a clock is fitted, and a synthesised gong goes through the
+ * PCM path. One at a time: the SP0256 used to come in over the time, and
+ * Mike found it hard to understand with DECtalk talking across it.
+ *
+ * The time only. It used to say the date and the temperature as well, which
+ * was three sentences of clock on a boot nobody is waiting to hear the
+ * weather from.
  *
  * It is a state machine driven from the main loop rather than a blocking
  * sequence, because it lasts the better part of ten seconds and the CPC bus
@@ -78,9 +82,11 @@ static const float par_t[NPART] = { 0.40f, 0.34f, 0.30f, 0.30f,
 static int16_t sine[256];
 static uint32_t phase[NPART], inc[NPART];
 
-enum { G_IDLE, G_SAY, G_SAY_WAIT, G_ALLO, G_ALLO_WAIT, G_GONG, G_PC, G_DONE };
+enum { G_IDLE, G_SING, G_DT_START, G_DT_WAIT, G_DUET_TAIL, G_ALLO,
+       G_ALLO_WAIT, G_TIME, G_GONG, G_PC, G_DONE };
 static int   st = G_IDLE;
-static int   line;
+static int   after;             /* where G_DT_WAIT goes when DECtalk is done */
+static uint64_t t_mark;
 static uint32_t gong_n;
 
 static void prepare(void)
@@ -97,7 +103,7 @@ static void prepare(void)
 void greet_start(void)
 {
     prepare();
-    st = G_SAY; line = 0;
+    st = G_SING;
 }
 
 /*  The chime on its own, which is what |PCMTEST wants: the PCM path end to
@@ -118,53 +124,47 @@ void ls4_pcm_test(void) { greet_chime(); }
 
 static void duet_start(void);           /* the chords under the singing */
 
-/* One DECtalk line per call, and only when the queue will take it, so a
- * full queue costs a tick rather than a stall. */
-static int say_next(void)
+/* It sings it.
+ *
+ * DECtalk's phoneme notation carries a duration and a pitch per phoneme --
+ * [ax<300,20>] is 300 ms at pitch 20 -- and the pitch scale was measured
+ * rather than assumed: rendering single vowels at known numbers and reading
+ * the fundamental back by autocorrelation gives one semitone per unit, with
+ * 8 = G2, 98 Hz. So 20 is G3, 25 is C4, 29 is E4 and 32 is G4.
+ *
+ * The tune is a major triad climbing through "Speak A I" and resolving back
+ * down on "ready" -- G3 G3, C4, E4, G4, E4, C4. DECtalk glides between the
+ * notes by itself, which is what stops it sounding like a doorbell.
+ *
+ * This replaces three attempts at punctuating it as speech. "A. I." put
+ * 1.4 s of sentence pause in; "ay eye" was read as the word AYE, so it said
+ * "I I"; and [_<250>] fixed the gap but never did sound like anything but a
+ * machine pausing. Singing sidesteps the question: every duration is stated
+ * outright. */
+static const char sung[] =
+    "[:phoneme arpabet speak on]"
+    "[l<110,20>ae<230,20>m<90,20>b<60,20>d<60,20>ax<190,20>"
+    "s<110,25>p<60,25>iy<270,25>k<90,25>"
+    "ey<380,29>ay<480,32>"
+    "r<90,29>eh<210,29>d<60,25>iy<520,25>]";
+
+/* DECtalk has taken the line and is speaking it. dectalk_idle() alone will
+ * not do for "started": core 1 takes the line off the queue a moment before
+ * it sets `speaking`, and in between it reads idle. */
+static int dectalk_started(void)
 {
-    char buf[128];
-    switch (line) {
-    case 0:
-        /* It sings it.
-         *
-         * DECtalk's phoneme notation carries a duration and a pitch per
-         * phoneme -- [ax<300,20>] is 300 ms at pitch 20 -- and the pitch
-         * scale was measured rather than assumed: rendering single vowels
-         * at known numbers and reading the fundamental back by
-         * autocorrelation gives one semitone per unit, with 8 = G2, 98 Hz.
-         * So 20 is G3, 25 is C4, 29 is E4 and 32 is G4.
-         *
-         * The tune is a major triad climbing through "Speak A I" and
-         * resolving back down on "ready" -- G3 G3, C4, E4, G4, E4, C4.
-         * DECtalk glides between the notes by itself, which is what stops
-         * it sounding like a doorbell.
-         *
-         * This replaces three attempts at punctuating it as speech. "A. I."
-         * put 1.4 s of sentence pause in; "ay eye" was read as the word
-         * AYE, so it said "I I"; and [_<250>] fixed the gap but never did
-         * sound like anything but a machine pausing. Singing sidesteps the
-         * question: every duration is stated outright. */
-        if (!dectalk_say(
-                "[:phoneme arpabet speak on]"
-                "[l<110,20>ae<230,20>m<90,20>b<60,20>d<60,20>ax<190,20>"
-                "s<110,25>p<60,25>iy<270,25>k<90,25>"
-                "ey<380,29>ay<480,32>"
-                "r<90,29>eh<210,29>d<60,25>iy<520,25>]")) return 0;
-        duet_start();                   /* the chords come in with the voice */
-        break;
-    case 1:
-        if (!ls4_rtc_say_time(buf, sizeof buf)) { line++; return 1; }
-        if (!dectalk_say(buf)) return 0;
-        break;
-    /*  The date and the temperature used to be cases 2 and 3 here.
-     *  ls4_rtc_say_date() and ls4_rtc_say_temp() are still there and the
-     *  CLOCK.BAS demo and console 'T' still use them -- it is only the boot
-     *  announcement that is shorter. */
-    default:
-        return -1;                      /* nothing left to queue */
-    }
-    line++;
-    return 1;
+    return dectalk_queued() == 0 && !dectalk_idle();
+}
+
+/* Finished AND played: nothing queued, nothing speaking, and the ring
+ * drained. The gong writes that ring from core 0, and core 1 still pushing
+ * its last samples would put two writers on one head index -- a gong that
+ * came out garbled on the first boot after a flash, when a cold XIP cache
+ * left core 1 lagging, and clean after a reset. */
+static int dectalk_done(void)
+{
+    return dectalk_idle() &&
+           audio_mix_dectalk_space() >= DECTALK_RING_NEARLY_EMPTY;
 }
 
 
@@ -328,8 +328,8 @@ static void duet_stop(void)
     du_cur  = -1;
 }
 
-/*  Every tick, whatever the greeting's own state: the duet runs alongside the
- *  SP0256 hand-over rather than inside any one stage of it. */
+/*  Every tick, whatever the greeting's own state: the duet keeps DECtalk's
+ *  clock, not the state machine's. G_DUET_TAIL ends it before the SP0256. */
 static void duet_step(void)
 {
     if (du_next < 0) return;
@@ -373,71 +373,64 @@ void greet_tick(void)
     case G_DONE:
         return;
 
-    case G_SAY: {
-        const int r = say_next();
-        if (r < 0) st = G_SAY_WAIT;
+    case G_SING:
+        if (!dectalk_say(sung)) return;
+        duet_start();                   /* the chords come in with the voice */
+        after  = G_DUET_TAIL;
+        t_mark = time_us_64();
+        st     = G_DT_START;
         return;
-    }
 
-    case G_SAY_WAIT:
-        /*  Hand over once the LAST line has started, so the SP0256 voice comes
-         *  in over it. Deliberately overlapping, and it needs saying why,
-         *  because this used to try for the opposite.
-         *
-         *  It waited on dectalk_idle() and called that "let the whole queue
-         *  drain, so the two voices do not end up talking across each other".
-         *  That did not work, for the reason G_ALLO_WAIT below spells out:
-         *  dectalk_idle() means nothing queued and nothing speaking, which
-         *  does not mean core 1 has finished pushing its samples. So the
-         *  allophones already overlapped the tail -- further on a cold boot,
-         *  where core 1 lags with an empty XIP cache and a dictionary coming
-         *  off flash, and hardly at all on a warm one. Sequential by
-         *  intention, overlapping in practice, and unpredictably so.
-         *
-         *  Overlapping is the better behaviour: hearing DECtalk and the
-         *  SP0256 at once is a demonstration in itself, and it takes a couple
-         *  of seconds off the boot. So it is now chosen rather than suffered.
-         *  Waiting for the queue to empty -- not for playback to finish --
-         *  starts the allophones as the last line begins, which with a clock
-         *  fitted is the time.
-         *
-         *  This is safe where the gong is not. The allophones go through the
-         *  SP0256's own queue and the mixer sums the two sources; the gong
-         *  writes the DECtalk ring from core 0, which puts two writers on one
-         *  head index, and that is why G_ALLO_WAIT still waits for the ring
-         *  itself to drain.  */
-        if (dectalk_queued() == 0) st = G_ALLO;
+    case G_DT_START:
+        /*  The cap only matters if the line never starts at all; G_DT_WAIT
+         *  still waits for the queue to empty either way. */
+        if (dectalk_started() || time_us_64() - t_mark > 3000000u)
+            st = G_DT_WAIT;
+        return;
+
+    case G_DT_WAIT:
+        if (!dectalk_done()) return;
+        t_mark = time_us_64();
+        st     = after;
+        return;
+
+    case G_DUET_TAIL:
+        /*  The chords' last two entries ring out after the voice, on a clock
+         *  that is DECtalk samples PLAYED -- which stops when the singing
+         *  does. If DECtalk's own trailing silence did not carry them that
+         *  far, they would sound under the SP0256 until duet_step()'s 15 s
+         *  cap. So give them 400 ms, then stop them. */
+        if (du_next >= 0 && time_us_64() - t_mark < 400000u) return;
+        if (du_next >= 0) duet_stop();
+        st = G_ALLO;
         return;
 
     case G_ALLO:
-        /* The same sentence again, in the voice the SSA-1 actually had.
-           Hearing them back to back is the demonstration. */
+        /* The same sentence again, in the voice the SSA-1 actually had,
+           alone. Hearing them back to back is the demonstration. */
         for (unsigned i = 0; i < sizeof greeting; i++)
             if (!sp0256_speak_push(greeting[i])) break;
         st = G_ALLO_WAIT;
         return;
 
     case G_ALLO_WAIT:
-        /* Both: the allophones finished, AND the DECtalk ring has actually
-         * drained.
-         *
-         * audio_mix_push_dectalk is documented single-producer -- core 1
-         * writes it, core 0 reads it -- and the gong below makes core 0 a
-         * second writer. dectalk_idle() means "nothing queued and nothing
-         * speaking", which does not mean core 1 has finished pushing its
-         * last samples; it can still be draining. Starting the gong then
-         * puts two writers on one head index.
-         *
-         * It showed up as a gong that was garbled on the first boot after a
-         * flash and clean after a reset -- the first boot being slower,
-         * with a cold XIP cache and DECtalk reading its dictionary out of
-         * flash, so core 1 lagged far enough to still be writing. Waiting
-         * for the ring to empty removes the overlap rather than hoping the
-         * timing stays lucky. */
-        if (sp0256_speak_idle() &&
-            audio_mix_dectalk_space() >= DECTALK_RING_NEARLY_EMPTY)
-            st = G_GONG;
+        if (sp0256_speak_idle()) st = G_TIME;
         return;
+
+    case G_TIME: {
+        /*  The date and the temperature used to follow the time here.
+         *  ls4_rtc_say_date() and ls4_rtc_say_temp() are still there and the
+         *  CLOCK.BAS demo and console 'T' still use them -- it is only the
+         *  boot announcement that is shorter. No clock, no time: straight to
+         *  the gong, and the ring drained before the SP0256 began. */
+        char buf[128];
+        if (!ls4_rtc_say_time(buf, sizeof buf)) { st = G_GONG; return; }
+        if (!dectalk_say(buf)) return;
+        after  = G_GONG;
+        t_mark = time_us_64();
+        st     = G_DT_START;
+        return;
+    }
 
     case G_PC:
         if (time_us_64() < pc_due) return;

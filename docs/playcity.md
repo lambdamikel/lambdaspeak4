@@ -474,11 +474,11 @@ every run was paying the full six-channel cost for silence.
 
 **And it has now been heard.** `PCDTALK.BAS` and `PCSPO.BAS` both play
 PlayCity under speech on the card -- the thing those two changes were for --
-and it is in [the feature test](https://youtu.be/MEFUrOFwrFc). Note that the
-boot greeting is *not* evidence of this: `greet.c` runs `G_SAY` to `G_GONG` to
-`G_PC` in sequence, so its sung line and its chords never overlap. The demos
-are where the two sources genuinely mix, and the section below is what writing
-them taught.
+and it is in [the feature test](https://youtu.be/MEFUrOFwrFc). When this was
+written the boot greeting was *not* evidence of it -- `greet.c` played its sung
+line, the gong and the chords in sequence. It has since put the chords under
+the singing (the duet in `greet.c`), but the demos are where the two sources
+genuinely mix, and the section below is what writing them taught.
 
 **Earlier note, kept for the figures.** The firmware builds with it — RAM
 unchanged — but at the time of writing no CPC had played a PlayCity tune

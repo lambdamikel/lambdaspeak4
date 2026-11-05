@@ -183,7 +183,9 @@ against a 10.25 µs budget. [`docs/playcity.md`](docs/playcity.md) has all
 three, with the measurements.
 
 The boot greeting now doubles its sung "LambdaSpeak A I ready" on the chips,
-in chords over a bass; console `C` plays it on demand.
+in chords over a bass; console `C` plays it on demand. Then the SP0256-AL2
+says it alone, DECtalk reads the time, and the gong ends it -- one voice at a
+time.
 
 ## What it replaces
 
