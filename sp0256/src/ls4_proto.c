@@ -462,8 +462,9 @@ static int drum_write(uint8_t b)
             discarded it. Here the mode selectors are let through instead,
             because otherwise there is no way to change drum mode at all:
             every byte is a parameter, &C0 and &C1 included, and the one
-            documented escape -- channel 255 -- calls ls4_proto_reset(),
-            which deselects a card-served ROM and takes the CPC with it.
+            documented escape -- channel 255 -- called ls4_proto_reset(),
+            which deselected a card-served ROM (until 2026-11-05) and took
+            the CPC with it.
             
             That is why HIT.BAS could only ever use one drum mode per CPC
             reset: the first selector worked and every later one vanished, so
@@ -508,7 +509,7 @@ static int drum_write(uint8_t b)
             return 1;
         /*  Channel 255 means "leave the mode", which is LambdaDrum's escape
             exactly as &FF 20 is serial mode's. It called the full reset,
-            and that ends with ld_rom_select(ROM_NUM_NONE) -- so the
+            and that ended with ld_rom_select(ROM_NUM_NONE) -- so the
             documented way out of drum mode unplugged any card-served ROM
             that used it, which is why the LSAI ROM could not offer it.
             
@@ -652,8 +653,17 @@ void ls4_proto_reset(void)
     /* Deliberately not ld_rom_init(): the slot-to-ROM-number map is
        configuration held in flash, and the CPC can only act on it during
        its boot ROM walk. Clearing it on &FF would silently unplug the ROM
-       until it was reassigned *and* the machine reset. */
-    ld_rom_select(ROM_NUM_NONE);
+       until it was reassigned *and* the machine reset.
+
+       And deliberately not ld_rom_select(ROM_NUM_NONE) either, which this
+       ended with until 2026-11-05. Which ROM is selected is the CPC's
+       state, written to &DFxx, and a peripheral reset on a real ROM board
+       leaves it alone. Deselecting here pulled a card-served ROM out from
+       under whatever RSX had sent the &FF -- |MIDIOFF sends &FF &20 in any
+       mode, and leaving serial mode lands here too. A 464 survived it by
+       luck: BASIC 1.0's bytes at the ROM's delay loop happen to be
+       harmless, where MAME's 6128 ended in the cassette loader a third of
+       the time. */
     ld_stop_all();
     sp0256_speak_init();
 }
@@ -703,8 +713,9 @@ static void enter(ls4_mode_t m)
      *  repeatedly with the vector head and with |SPO: "switching back to SSA1
      *  or RESET does not always bring back speech".
      *
-     *  ls4_proto_reset() has always done this much. The trouble is that it
-     *  also calls ld_rom_select(ROM_NUM_NONE), which unplugs the ROM a
+     *  ls4_proto_reset() has always done this much. The trouble was that
+     *  it also called ld_rom_select(ROM_NUM_NONE) (until 2026-11-05),
+     *  which unplugs the ROM a
      *  card-served RSX is executing from -- so a ROM cannot ask for it, and
      *  |RESET sends &E2 instead. That made the one path a ROM can take the
      *  one path that did not recover anything.
@@ -743,8 +754,10 @@ static void enter(ls4_mode_t m)
  *
  *  So a reset clears exactly those, and nothing else.
  *
- *  NOT ls4_proto_reset(): it unplugs the ROMs, and AMSDOS is running its
- *  init out of one of them when it writes &F8FF. NOT the speech modes, the
+ *  NOT ls4_proto_reset(): it stops speech and the drums and forgets the
+ *  mode, which is more than a CPC reset should cost (it also unplugged the
+ *  ROMs until 2026-11-05, while AMSDOS was running its init out of one of
+ *  them when it wrote &F8FF). NOT the speech modes, the
  *  drums or speech in progress either: PlayCity players write &F8FF mid-tune
  *  to reset the chips, and PCDTALK.BAS would lose DECtalk under it. Nor the
  *  &C7 handshake, which another ROM's init may have chosen a moment before.
@@ -801,8 +814,9 @@ void ls4_proto_write(uint8_t b)
     if (mode == LS4_MODE_ECHO) {        /* &C4: every byte, until &FF */
         /*  &FF leaves, and leaving must not reset.
          *
-         *  ls4_proto_reset() ends with ld_rom_select(ROM_NUM_NONE), which
-         *  unplugs a card-served ROM and takes the CPC down with it. That is
+         *  ls4_proto_reset() ended with ld_rom_select(ROM_NUM_NONE) until
+         *  2026-11-05, which unplugs a card-served ROM and takes the CPC
+         *  down with it. That is
          *  exactly the trap LambdaDrum's channel 255 had, and echo mode had
          *  it too: the documented way out of the mode was the one thing an
          *  RSX could not use, because |ECHO is reached from the ROM that

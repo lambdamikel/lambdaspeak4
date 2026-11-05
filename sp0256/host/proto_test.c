@@ -480,6 +480,21 @@ int main(void)
     ld_rom_select(6);
     check("and it still answers",       ld_rom_active_slot(), 1);
 
+    /*  Nor may a reset deselect it. The CPC's ROM select is the CPC's state,
+        and an RSX sending &FF is executing from the ROM in question: until
+        2026-11-05 the reset ended with ld_rom_select(ROM_NUM_NONE), so
+        |MIDIOFF outside MIDI mode -- &FF &20 -- pulled its own ROM out. */
+    ls4_proto_write(0xFF);
+    check("&FF leaves the selected ROM selected", ld_rom_active_slot(), 1);
+    ls4_proto_write(0x20);
+    ls4_proto_write(0xF1);
+    ls4_proto_write(0xFF); ls4_proto_write(0x20);
+    check("leaving serial mode leaves it selected too", ld_rom_active_slot(), 1);
+    ls4_proto_write(0xEA);
+    ls4_proto_write(0xFF); ls4_proto_write(0x20);
+    check("and so does leaving MIDI mode", ld_rom_active_slot(), 1);
+    check("  which did leave", ls4_proto_mode() == LS4_MODE_MIDI, 0);
+
     printf("\nflash discs (&D0, &80+sub, n -- and never &F2/&F3):\n");
     ls4_proto_reset();
     ls4_proto_write(0xD0); ls4_proto_write(0x84); ls4_proto_write(3);
