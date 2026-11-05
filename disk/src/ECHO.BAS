@@ -1,10 +1,10 @@
-10 REM LambdaSpeak AI -- |ECHO: the LED bar as a live byte display
+10 REM LambdaSpeak AI -- |LSECHO: the LED bar as a live byte display
 20 REM
-30 REM |ECHO sends &C4, after which EVERY byte written to &FBEE lands on
+30 REM |LSECHO sends &C4, after which EVERY byte written to &FBEE lands on
 40 REM the bar's bottom eight segments, until &FF takes you back out.
 50 REM
 60 REM That is the difference from |LED,n, which sets the bar once and
-70 REM loses it at the next mode change: |ECHO holds whatever you last
+70 REM loses it at the next mode change: |LSECHO holds whatever you last
 80 REM wrote, indefinitely, at whatever speed you can write it. Pull the
 90 REM bar out of its socket and those eight segments are a
 100 REM general-purpose output port -- eight digital lines driven straight
@@ -14,7 +14,7 @@
 140 REM swallowed. OUT &FBEE,255 is the documented way out and the only
 150 REM one; that is why the loops below stop at 254.
 160 MODE 1
-170 PRINT "LambdaSpeak AI -- |ECHO":PRINT
+170 PRINT "LambdaSpeak AI -- |LSECHO":PRINT
 180 PRINT "1  count 0 to 254 in binary"
 190 PRINT "2  random bytes"
 200 PRINT "q  quit":PRINT
@@ -33,7 +33,7 @@
 330 GOTO 220
 1000 REM -- a binary counter, which is unmistakable on the bar
 1010 PRINT "counting 0 to 254 ";
-1020 |ECHO
+1020 |LSECHO
 1030 FOR i=0 TO 254
 1040 OUT &FBEE,i
 1050 FOR t=1 TO 25:NEXT
@@ -54,7 +54,7 @@
 2080 REM over an &EE and an &F1 that went to the bar and not the
 2090 REM dispatch. Shorter, and it says how far it has got.
 2100 PRINT "random ";
-2110 |ECHO
+2110 |LSECHO
 2120 FOR i=1 TO 160
 2130 OUT &FBEE,INT(RND*255)
 2140 FOR t=1 TO 12:NEXT

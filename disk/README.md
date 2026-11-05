@@ -74,7 +74,7 @@ it, so an oversized disk would have come out silently broken.
 | `CLOCK` | the DS3231 speaks the time |
 | `RTC` | the clock in full: read it into variables, speak it, set it |
 | `STATUS` | watch the status byte at `&FBEE` change |
-| `ECHO` | `\|ECHO`: the LED bar as a live byte display, counting in binary or at random. The bottom eight segments are also a general-purpose output port |
+| `ECHO` | `\|LSECHO`: the LED bar as a live byte display, counting in binary or at random. The bottom eight segments are also a general-purpose output port |
 | `DRUMMER` | LambdaDrum, the 1999 8-bit 16 kHz PCM drum computer, ported |
 | `SEQ` | the LambdaDrum BASIC sequencer: sixteen steps, eleven drum tracks and an SP0256 track |
 | `DRUM8` | note mode — eight voices addressed by pitch, with no page arithmetic |

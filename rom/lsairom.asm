@@ -244,7 +244,9 @@ names:
     db "RESE","T"+#80
     db "LE","D"+#80
     db "BUSLE","D"+#80
-    db "ECH","O"+#80
+    ;;  LSECHO, not ECHO: the SSA-1 software's loader tests for its own |ECHO
+    ;;  with ON ERROR -- "SSA1 Software already installed" -- and found ours.
+    db "LSECH","O"+#80
     db "BIGCLOC","K"+#80
     db "LSINF","O"+#80
     db "LSAIHEL","P"+#80
@@ -3615,7 +3617,7 @@ helptext:
     db "         |FLASHDISC saves it back  |FLASHDISCS lists them",13,10
     db "         |ERASEFLASHDISC,n deletes one, and frees its slots",13,10
     db "clock+   |BIGCLOCK   info |LSINFO",13,10
-    db "other    |RESET (to power-up mode) |LED,n |ECHO",13,10
+    db "other    |RESET (to power-up mode) |LED,n |LSECHO",13,10
     db "         |BUSLED,n turns the bus activity LEDs off (0) and on",13,10
     db "playcity |PLAYCITY,n  |PCINFO  |PCCLOCK,i  |PCOFF",13,10
     db "         |PCREG,chip,reg,val   |PCNOTE,chip,ch,period,vol",13,10
