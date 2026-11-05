@@ -160,6 +160,9 @@ uint32_t       ls4_proto_dl_left(void);
 /* Changes when a different stream starts, so the bus layer knows to throw
    away whatever the last one left queued. */
 uint32_t       ls4_proto_dl_gen(void);
+/* The bus layer saw the stream fully taken -- every byte handed to the
+   reader -- while its count says some are left: read reports were lost. */
+void           ls4_proto_dl_finish(void);
 ls4_mode_t ls4_proto_mode(void);
 uint8_t    ls4_proto_led(void);          /* last byte sent to the LED bar   */
 

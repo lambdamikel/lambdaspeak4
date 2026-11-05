@@ -444,11 +444,19 @@ static void step_save(void)
     finish(FD_OK);
 }
 
+/*  A load's slice a pass. It was 32 KB, plus one sum over the whole image at
+ *  the end -- milliseconds a pass in which the bus loop did not run, while
+ *  the ROM's |LOADFLASHDISC wait was polling the card. Read reports were lost
+ *  in those gaps and a getter's reply wedged the port (cpc_bus.c has that
+ *  story). 4 KB keeps a pass well under a millisecond; the sum is taken a
+ *  slice at a time from what landed in PSRAM, so it still checks the copy. */
+#define LOAD_SLICE 4096u
+
 static void step_load(void)
 {
     if (job.verify) {
         uint32_t k = job.len - job.sec;
-        if (k > 32768u) k = 32768u;
+        if (k > LOAD_SLICE) k = LOAD_SLICE;
         job.acc += sum32(data_of(job.slot) + job.sec, k);
         job.sec += k;
         if (job.sec < job.len) return;
@@ -457,16 +465,18 @@ static void step_load(void)
         (void)fdc_image_buffer(&cap);   /* the drive is empty from here */
         job.verify = 0;
         job.sec = 0;
+        job.acc = 0;
         return;
     }
     uint8_t *dst = (uint8_t *)(uintptr_t)fdc_image_data();
     uint32_t n = job.len - job.sec;
-    if (n > 32768u) n = 32768u;         /* a slice a pass */
+    if (n > LOAD_SLICE) n = LOAD_SLICE;
     memcpy(dst + job.sec, data_of(job.slot) + job.sec, n);
+    job.acc += sum32(dst + job.sec, n); /* what landed, read back from PSRAM */
     job.sec += n;
     if (job.sec < job.len) return;
 
-    if (sum32(dst, job.len) != hdr_of(job.slot)->sum) { finish(FD_DAMAGED); return; }
+    if (job.acc != hdr_of(job.slot)->sum) { finish(FD_DAMAGED); return; }
     if (!fdc_image_commit(job.len))                    { finish(FD_DAMAGED); return; }
     seen_image_gen = fdc_image_gen();   /* ours, not an upload */
     seen_write_gen = fdc_write_gen();

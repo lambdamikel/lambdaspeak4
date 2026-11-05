@@ -2759,6 +2759,44 @@ Three things worth keeping from it:
     sentinel". A fault that reads as unreliable is usually one race, not
     several bugs.
 
+### Roland again, and the clear that undid the alarm -- 4 Nov 2026
+
+Roland in Space went silent again, in the regression pass after the flash disc
+work, and spoke after a reset. The same symptom as October, and this time the
+cause was a line left over from before the October fixes.
+
+When the main loop drains a write to the speech port it used to clear every
+read FIFO, on the reasoning that up to four copies of the pre-write status were
+sitting there. That was right before the write interrupt primed the FIFOs
+itself. Since then the FIFO holds the busy byte from the instant of the write,
+and the alarm's taken byte 12 us later -- so the clear, arriving a pass later,
+threw the taken byte away and left the port **empty** until the refill at the
+end of the same pass. The game's third read, about 30 us after its write,
+landed in that gap often enough:
+
+```
+  L  fbee  003f  tx=4                 the alarm: four copies of the taken byte
+  r  fbee  0078  tx=0                 18 us later the third read finds none
+  R  fbee  fbee  AND C0 = c0          served the address, &EE -- "no SSA-1"
+  M  fbee  003f  tx=0                 the main loop's refill, too late
+```
+
+Each queued write now carries whether the interrupt primed for it, and the
+drain clears only when it did not. Verified the same evening: the third read
+came back `3f` with the FIFO still full, and Roland spoke on three CPC power
+cycles in a row.
+
+Two smaller things fell out of the same reading. The "status changed" test
+compared the held copies of the two ports lent to the disc controller, which
+nothing updates while they are lent, so during every utterance each pass
+counted as a change and the speech port was cleared and refilled under the
+CPC's polling. And a write to the `&FAEE` mirror would have primed the FDC's
+lent state machine with a speech status byte. Both are guarded now.
+
+The trace only holds 64 events from the moment it is armed, so for a fault
+that happens after a disc load: load, re-arm it with `c` on the console, then
+`RUN`.
+
 ## Disk emulation: how feasible?
 
 Asked 2026-10-21. The verdict is that it is very feasible, and that the

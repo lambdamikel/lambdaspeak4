@@ -88,6 +88,8 @@ static volatile uint32_t pri_last, pri_min = 0xFFFFFFFFu, pri_max, pri_n, pri_la
    the status byte. The PIO reports what it served, and anything above 0xFF
    could only have come from `pull noblock` falling back to X. */
 static volatile uint32_t rd_starved;
+static volatile uint32_t rd_healed;     /* streams finished by the rule above
+                                          the refill: their last reports lost */
 static volatile uint32_t rd_predated;   /* reads that beat the sequence they
                                            would otherwise have advanced */
 /* Reads of a port the current mode does not answer on -- a foreign ROM
@@ -265,6 +267,9 @@ static unsigned seen_at, seen_total, seen_full;
 #define WQ_N 256                        /* power of two */
 static volatile uint32_t wq[WQ_N];
 static volatile uint32_t wq_head, wq_tail, wq_drops;
+/* Whether the ISR primed the read FIFOs for that word, so the drain knows
+   not to throw the primed bytes away. See the drain. */
+static volatile uint8_t  wq_primed[WQ_N];
 /* I/O cycles the main loop would have ignored, filtered in the ISR rather
    than queued. This is most of them: the watcher triggers on /IORQ. */
 static volatile uint32_t wq_foreign;
@@ -419,6 +424,11 @@ static inline void clear_read_fifos(uint sm)
 
 static void __not_in_flash_func(prime_one)(uint sm, uint8_t byte)
 {
+    /* A write to the &FAEE mirror lands here with its state machine lent to
+       the disc controller, and a status byte in that FIFO would be the next
+       thing the CPC read from the FDC. */
+    if (sm >= SM_READ0 && sm < SM_READ0 + N_PORTS && is_lent(sm - SM_READ0))
+        return;
     clear_read_fifos(sm);
     pio_sm_put(pio, sm, byte);
 }
@@ -535,6 +545,7 @@ static void __isr __not_in_flash_func(cpc_write_isr)(void)
     uint32_t words = 0;
     while (!pio_sm_is_rx_fifo_empty(wpio, SM_WRITE)) {
         const uint32_t w    = pio_sm_get(wpio, SM_WRITE);
+        bool primed = false;
         words++;
         const uint16_t addr = (uint16_t)((w >> 8) & 0xFFFFu);
         const bool iorq = (w >> (CPC_IORQ_PIN - CPC_D0_PIN)) & 1u;
@@ -660,6 +671,7 @@ static void __isr __not_in_flash_func(cpc_write_isr)(void)
                        until that is done. */
                     sp0256_speak_note_ald_at(t0);
                     prime_one(SM_READ0 + i, busy);
+                    primed = true;
                     /* Armed by writing the register, not through the SDK: that
                        call lives in flash, which is exactly what this handler
                        cannot afford. */
@@ -753,6 +765,7 @@ static void __isr __not_in_flash_func(cpc_write_isr)(void)
         const uint32_t next = (wq_head + 1u) & (WQ_N - 1u);
         if (next == wq_tail) { wq_drops++; continue; }   /* queue full */
         wq[wq_head] = w;
+        wq_primed[wq_head] = primed;
         wq_head = next;
 
         /*  A write to the controller's data register: it is busy from this
@@ -850,6 +863,16 @@ void cpc_bus_debug(void)
                "queued in FIFOs: %02x%s\n",
                now, now & 0xC0u, status_held[0],
                status_primed ? "" : " (not primed)");
+        /*  What the write ISR will prime with, and why it might not. A
+         *  stream or getter still pending makes ls4_proto_status_ald()
+         *  answer 0, and then nothing is primed at all -- the read straight
+         *  after an allophone write sees the idle byte, which is how Roland
+         *  in Space decides there is no SSA-1. */
+        printf("write ISR primes: busy %02x taken %02x   reply pending: %s"
+               " (%u bytes of a stream left)\n",
+               ald_busy_byte, ald_taken_byte,
+               ls4_proto_read_pending() ? "YES" : "no",
+               (unsigned)ls4_proto_dl_left());
     }
     for (uint i = 0; i < N_PORTS; i++) {
         uint sm = SM_READ0 + i;
@@ -885,6 +908,9 @@ void cpc_bus_debug(void)
         if (rd_foreign)
         printf("reads of ports this mode ignores: %u  (a foreign ROM polling "
                "its own port)\n", (unsigned)rd_foreign);
+    if (rd_healed)
+        printf("streams finished with reports lost: %u  (a slow pass dropped read reports)\n",
+               (unsigned)rd_healed);
     if (rd_predated)
         printf("reads that beat their sequence : %u  (discarded, not advanced)\n",
                (unsigned)rd_predated);
@@ -1284,6 +1310,7 @@ void cpc_bus_poll(void)
 
     while (wq_tail != wq_head) {
         uint32_t w = wq[wq_tail];
+        const bool primed = wq_primed[wq_tail];
         wq_tail = (wq_tail + 1u) & (WQ_N - 1u);
         seen[seen_at] = w; seen_at = (seen_at + 1) % SEEN_N; seen_total++;
         uint8_t  data = w & 0xFF;
@@ -1359,8 +1386,23 @@ void cpc_bus_poll(void)
                    and immediately polls for BUSY gets an idle byte queued
                    before its write, and concludes nothing reacted. Throw
                    them away; cpc_bus_poll refills below with the new value. */
-                for (uint k = 0; k < N_PORTS; k++)
-                    clear_read_fifos(SM_READ0 + k);
+                /*  Unless the write ISR primed them, and then they are not
+                 *  old at all. The ISR put the busy byte there the instant
+                 *  the write landed, and the latch alarm replaced it with
+                 *  the taken byte 12 us later -- the bytes Roland in Space's
+                 *  second and third reads exist to check. This clear was
+                 *  written before either, and it ran a pass later, so it
+                 *  threw the taken byte away and left the port EMPTY until
+                 *  the refill further down. The third read, 30 us after the
+                 *  write, landed in that gap often enough: it was served
+                 *  &EE, AND &C0 gave &C0 where the game wanted 0, and it
+                 *  played silently -- then spoke after a reset, because the
+                 *  gap is the length of a main-loop pass. Caught by the
+                 *  speech-port trace on 2026-11-04: L 3f tx=4, then the read
+                 *  at tx=0, then the main loop's refill. */
+                if (!primed)
+                    for (uint k = 0; k < N_PORTS; k++)
+                        clear_read_fifos(SM_READ0 + k);
                 break;
             }
         }
@@ -1515,6 +1557,28 @@ void cpc_bus_poll(void)
             }
             act_blip(false);
         }
+    }
+
+    /*  A stream the CPC has taken all of, whatever the count says.
+     *
+     *  Every read is reported with `push noblock` into a four-deep RX FIFO,
+     *  and a main-loop pass long enough for five reads loses the fifth
+     *  report. Then the count stops one short of the end: the DMA has handed
+     *  over every byte, the CPC has read every byte, and the card still waits
+     *  for the last one to be taken. It never is -- each further read finds
+     *  the FIFO empty, serves &EE, and a starved read rightly advances
+     *  nothing. The port is wedged on &EE until something starts a new
+     *  stream: Mike read INP(&FBEE) = 238 five times running, and Roland in
+     *  Space found no SSA-1. A |LOADFLASHDISC wait did it, polling the card
+     *  while flashdisc.c spent milliseconds a pass copying into PSRAM.
+     *
+     *  The DMA finished and the FIFO empty, with the RX reports above all
+     *  applied, means exactly "everything was taken". A report still in
+     *  flight for the last byte lands on no stream, which is harmless. */
+    if (dl_dma_live && !dma_channel_is_busy(dl_dma) &&
+        pio_sm_is_tx_fifo_empty(pio, SM_READ0) && ls4_proto_dl_left()) {
+        ls4_proto_dl_finish();
+        rd_healed++;
     }
 
     /* Refill. While a sequence is in flight only ONE byte may be queued: a
@@ -1716,8 +1780,13 @@ void cpc_bus_poll(void)
             that fast: IN A,(C) alone is 3 us on a gate-array-stretched
             464, and a poll-then-fetch pair is twice that. */
         bool changed = !status_primed || midi_read_seen;
+        /*  Not the lent ports: the disc controller serves those, nothing
+            here updates their held copy, and comparing it anyway made every
+            pass a "change" while the status differed from what it was when
+            they were lent -- the whole of an utterance -- so the port was
+            cleared and refilled each time round, with the CPC polling it. */
         for (uint i = 0; i < N_PORTS; i++)
-            if (status[i] != status_held[i]) changed = true;
+            if (!is_lent(i) && status[i] != status_held[i]) changed = true;
         if (changed) {
             /* Drain, recompute, then clear -- in that order; see above. */
             bool late = false;

@@ -716,6 +716,15 @@ static void enter(ls4_mode_t m)
         ld_stop_all();
         sp0256_speak_init();
     }
+    /*  And no half-read reply survives it. A getter or download the CPC
+     *  never finished reading is abandoned: whatever asked has moved on, and
+     *  a stream left pending owns the port -- ls4_proto_status_at() serves
+     *  its next byte instead of the mode's status. A |LOADFLASHDISC wait
+     *  left one like that, and Roland in Space then read an SSA-1 that was
+     *  never idle, through |SSA1 and all. dl_gen moves so the bus layer
+     *  throws away what was queued for it. */
+    if (dl_off < dl_end) { dl_off = dl_end = 0; dl_gen++; }
+    if (!handshake) get_state = GET_IDLE;
     mode = m;
     ls4_leds_mode(mode_leds(m));
 }
@@ -1277,6 +1286,8 @@ uint32_t ls4_proto_dl_left(void)
 }
 
 uint32_t ls4_proto_dl_gen(void) { return dl_gen; }
+
+void ls4_proto_dl_finish(void) { dl_off = dl_end; }
 
 /*  True while &C7 handshake mode is on: one command, one read, one value.
     The bus layer needs to know because a handshake value is *static* until
