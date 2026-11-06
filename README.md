@@ -21,12 +21,16 @@ resistors -- no breakout board.
 
 ## Videos
 
+All of them, in order: the playlist
+[RetroChallenge 2026/10 — The Making of LambdaSpeak AI](https://www.youtube.com/playlist?list=PLa1DevUxKDmU).
+
 | | |
 |---|---|
 | [Halftime update: LambdaSpeak AI is up and running](https://youtu.be/C0OppRmCkzM) | First light, 2026-10-16: board 1 speaking in a CPC 464 |
 | [The Halloween Ghostbusters piano -- the RetroChallenge final update](https://youtu.be/47bMKX4lLx4) | The sampler, the screen reader and the self-reflashing ROM board ([`docs/hackaday-final-log.md`](docs/hackaday-final-log.md)) |
 | [A breakthrough: PlayCity emulation](https://youtu.be/MEFUrOFwrFc) | The PlayCity feature test -- the RSXs, the clock, six channels, two BASIC demos |
 | [PlayCity: ReSeT #10, six-channel sound](https://youtu.be/uOQfZ--aUxk) | Karbofos/TotO/SyX's music disc, on a 464 with Revaldhino's RAM expansion |
+| [LambdaSpeak AI with the CPC 6128 -- works!](https://youtu.be/BUJfYy5Dpf0) | The 664/6128 build on a 6128, 2026-11-06 |
 
 ## Documentation
 
@@ -254,7 +258,7 @@ the bytes go past on the LED bar.
 was got working. The CPC 664 and 6128 have a controller built in, so they run a
 firmware build without it (`-DCPC_664_6128=ON`, see *Building and flashing*):
 it never answers the controller's ports or ROM 7, and the flash disc library
-is off. **A 6128 ran it on 2026-11-06** and passed everything tried: Star Wars
+is off. **A 6128 ran it on 2026-11-06** ([on video](https://youtu.be/BUJfYy5Dpf0)) and passed everything tried: Star Wars
 from the machine's own drive (a Gotek) with the card on the bus, `SAVE` and
 `LOAD` on a real disc, CP/M Plus from system disc 1 -- the 128K bank switching
 -- the vector head, Roland in Space in SSA-1 and DK'tronics mode, the Arkos
