@@ -44,7 +44,10 @@ either. A CPC reset also makes the card leave MIDI, serial and echo mode.
 2026-11-05 every control byte LambdaSpeak 3 defines means what it meant --
 `&E8` is confirmations off, `&EA` blocking speech -- and this card's own
 commands, which these RSXs send, go through `&D0`. The table is in
-[`ls3-rom-commands.md`](ls3-rom-commands.md).
+[`ls3-rom-commands.md`](ls3-rom-commands.md). The voices are numbered as
+LambdaSpeak 3's chip numbered them, and in Epson mode (`&EF`) a `:-)n` in the
+text switches to voice n for the rest of the line, as that chip's Epson parser
+did (n is `|VOICE`'s number minus one).
 
 **`|MIDIOFF` in any other mode is harmless.** Its `&FF` is then the card's
 full reset -- back to SSA-1 SP0, speech and drums stopped -- and the card
@@ -108,7 +111,7 @@ The value is the low four bits of the control byte, and 0 selects the default.
 | Command | Parameters | What it does | Notes |
 | --- | --- | --- | --- |
 | `\|VOLUME` | `n`: 0-15 | Sets the speech volume. | `&A0`+n. 0 is the default. |
-| `\|VOICE` | `n`: 0-15 | Sets the voice. | `&B0`+n. 0 is the default. |
+| `\|VOICE` | `n`: 0-9 | Sets the DECtalk voice: 1 Paul, 2 Harry, 3 Betty, 4 Ursula, 5 Dennis, 6 Kit, 7 Frank, 8 Rita, 9 Wendy; 0 the default, Paul. | `&B0`+n. LambdaSpeak 3's numbering, its chip's. |
 | `\|RATE` | `n`: 0-15 | Sets the speaking rate. | `&90`+n. 0 is the default. |
 | `\|FLUSHDELAY` | `n`: 0-15 | Sets the flush delay. | `&80`+n. 0 is the default. |
 

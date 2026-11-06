@@ -32,6 +32,28 @@ this card can:
 
 `&FF` turns confirmations back on, as LambdaSpeak 3's restart did.
 
+**The voices, too.** LambdaSpeak 3 had one speech chip, the Epson S1V30120,
+which is Fonix DECtalk 5 with an Epson front end; its "DECtalk" and "Epson"
+modes were that chip with two parsers. `&Bn` picked the chip's voice n-1, and
+the chip numbers them its own way -- 0 Paul, 1 Harry, 4 Dennis, 8 Wendy in its
+Message Protocol Specification (figure 15; `manuals/id001875.pdf` in the
+LambdaSpeak 3 repository), and 2 Betty, 3 Ursula, 5 Kit, 6 Frank, 7 Rita on
+Parallax's Emic 2, the same chip. This card used DECtalk's own order until
+2026-11-05, so Wrath's MCPC (`&B2`) spoke as Betty instead of Harry, and its
+Bit (`&B4`) as Frank instead of Ursula.
+
+| `&Bn` | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| voice | Paul | Harry | Betty | Ursula | Dennis | Kit | Frank | Rita | Wendy |
+
+**And the Epson parser.** In `&EF` mode the chip read text-message icons out of
+the text (specification, 5.8.1.4). `:-)X` selects voice X (`&B` X+1) for the
+rest of the line, and becomes DECtalk's `[:n]` here -- Wrath starts every line
+with one. The others, `\/` and `/\` (pitch), `>>` and `<<` (rate), `__`
+(emphasis) and `##` (whisper), are removed rather than rendered: the
+specification gives no step sizes. `&EE` DECtalk mode passes text through as
+the chip's DECtalk parser did.
+
 What this card adds lives behind `&D0`, which LambdaSpeak 3 never sends:
 **`&D0`, sub-command, argument** -- three bytes, always.
 

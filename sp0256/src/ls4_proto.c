@@ -73,8 +73,16 @@ static uint8_t set_lang;           /* 0 English (&E7), 1 Spanish (&E6)    */
 /* DECtalk names its voices by letter. LambdaSpeak 3 emitted "[:n%d]" with a
    digit, which DECtalk does not recognise -- it reads the command out loud
    instead of obeying it, turning every utterance into "colon en zero...".
-   Measured: "[:n0]test" runs 2.31 s against 0.73 s for "[:np]test". */
-static const char voice_letter[] = "pbhfdkurw";
+   Measured: "[:n0]test" runs 2.31 s against 0.73 s for "[:np]test".
+
+   In LambdaSpeak 3's order, which is its chip's: &Bn picked the S1V30120's
+   voice n-1, and that chip numbers them 0 Paul, 1 Harry, 4 Dennis, 8 Wendy
+   (Message Protocol Specification, figure 15) -- the others "reserved" there,
+   and 2 Betty, 3 Ursula, 5 Kit, 6 Frank, 7 Rita on Parallax's Emic 2, the
+   same chip. This was DECtalk's own order, p b h f d k u r w, until
+   2026-11-05, so &B2 gave Betty where LambdaSpeak 3 gave Harry: The Wrath of
+   the MCPC's MCPC spoke as a woman, and its Bit as Frank, not Ursula. */
+static const char voice_letter[] = "phbudkfrw";
 
 static uint32_t flush_delay_ms(void) { return 10u + 10u * set_flush_x; }
 static unsigned speak_rate_wpm(void) { return 15u + 25u * set_rate_x; }
@@ -615,16 +623,52 @@ static void speak_allophones(void)
     if (ls4_speak_line(line)) allo_len = 0;
 }
 
+/*  The Epson parser, which LambdaSpeak 3's chip ran ahead of its TTS engine
+ *  in &EF mode (S1V30120 Message Protocol Specification, 5.8.1.4): icons in
+ *  the text that control the voice. ":-)X" selects voice X -- the chip's
+ *  numbering, which is &Bx's minus one -- and becomes DECtalk's [:n], for
+ *  the rest of that line. The others -- \/ and /\ pitch, >> and << rate,
+ *  __ emphasis, ## whisper -- are dropped: the specification gives no step
+ *  sizes, so rendering them would be a guess, and speaking them is wrong.
+ *  The Wrath of the MCPC starts every line with one, ":-)1 End of line.",
+ *  and this card read them out. */
+static void epson_parse(const char *in, char *out, size_t cap)
+{
+    size_t o = 0;
+    while (*in && o + 6 < cap) {
+        if (in[0] == ':' && in[1] == '-' && in[2] == ')' && in[3] >= '0' && in[3] <= '9') {
+            const unsigned v = (unsigned)(in[3] - '0');
+            if (v < sizeof voice_letter - 1u) {      /* 9 is the chip's custom one */
+                out[o++] = '['; out[o++] = ':'; out[o++] = 'n';
+                out[o++] = voice_letter[v]; out[o++] = ']';
+            }
+            in += 4;
+            continue;
+        }
+        if ((in[0] == '\\' && in[1] == '/') || (in[0] == '/' && in[1] == '\\') ||
+            (in[0] == '>'  && in[1] == '>') || (in[0] == '<' && in[1] == '<')  ||
+            (in[0] == '_'  && in[1] == '_') || (in[0] == '#' && in[1] == '#')) {
+            in += 2;
+            continue;
+        }
+        out[o++] = *in++;
+    }
+    out[o] = 0;
+}
+
 static void speak_buffered(void)
 {
-    char line[64 + TEXT_MAX + 1];
+    char line[64 + TEXT_MAX + TEXT_MAX / 4 + 1];    /* ":-)X" grows by one */
     int  n;
 
     if (mode_is_allo_emu(mode)) { speak_allophones(); return; }
     if (!text_len) return;
     text_buf[text_len] = 0;
     n = settings_prefix(line, sizeof line);
-    snprintf(line + n, sizeof line - (size_t)n, "%s", text_buf);
+    if (mode == LS4_MODE_EPSON)
+        epson_parse(text_buf, line + n, sizeof line - (size_t)n);
+    else
+        snprintf(line + n, sizeof line - (size_t)n, "%s", text_buf);
     ls4_speak_line(line);
     text_len = 0;
 }

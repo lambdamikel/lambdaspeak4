@@ -111,7 +111,8 @@ int main(void)
     for (const char *p = "hi"; *p; p++) ls4_proto_write((uint8_t)*p);
     ls4_proto_write(0xDE);                       /* flush */
     printf("  %s\n", last_line);
-    check("voice letter used, not a digit", strstr(last_line,"[:nb]") != NULL, 1);
+    check("voice letter used, not a digit -- &B2 is Harry, as on LS3",
+          strstr(last_line,"[:nh]") != NULL, 1);
     check("rate 6 -> 165 words/min", strstr(last_line,"[:rate 165]") != NULL, 1);
 
     printf("\nread-triggered handshake:\n");
@@ -560,6 +561,31 @@ int main(void)
         check("  and nothing by the SP0256", sp0256_speak_queued(), 0);
         ls4_proto_write(0xC9);
         check("  and a getter still answers", read_getter(), LS4_FIRMWARE_VERSION);
+    }
+    /*  Its voices: &B2 for the MCPC, &B4 for Bit, &B1 for Tron -- LambdaSpeak
+        3's chip's numbering, Harry, Ursula, Paul. And the Epson parser's
+        ":-)X" inside the text, which this card read out until 2026-11-05. */
+    {   static const struct { uint8_t b; const char *letter; } v[] = {
+            { 0xB1, "[:np]" }, { 0xB2, "[:nh]" }, { 0xB3, "[:nb]" }, { 0xB4, "[:nu]" },
+            { 0xB5, "[:nd]" }, { 0xB6, "[:nk]" }, { 0xB7, "[:nf]" }, { 0xB8, "[:nr]" },
+            { 0xB9, "[:nw]" } };
+        int bad = 0;
+        for (unsigned i = 0; i < sizeof v / sizeof v[0]; i++) {
+            ls4_proto_write(v[i].b);
+            ls4_proto_write('a'); ls4_proto_write(13);
+            if (!strstr(last_line, v[i].letter)) { bad++; printf("  &%02X -> %s\n", v[i].b, last_line); }
+        }
+        check("&B1-&B9 are LambdaSpeak 3's voices, Paul to Wendy", bad, 0);
+        { const char *t = ":-)1 End of line. :-)4 /\\hi\\/ >>fast<< __now ##psst";
+          while (*t) ls4_proto_write((uint8_t)*t++); }
+        ls4_proto_write(13);
+        printf("  %s\n", last_line);
+        check("  :-)1 is Harry and :-)4 Dennis, in the line",
+              strstr(last_line, "[:nh] End of line. [:nd] hi fast now psst") != NULL, 1);
+        ls4_proto_write(0xEE);
+        { const char *t = ":-)1 x"; while (*t) ls4_proto_write((uint8_t)*t++); }
+        ls4_proto_write(13);
+        check("  DECtalk mode leaves them alone", strstr(last_line, ":-)1 x") != NULL, 1);
     }
     ls4_proto_reset();
     ls4_proto_write(0xEA);
