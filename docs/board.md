@@ -924,7 +924,8 @@ and it works.** On the boards as built, rev 2 and rev 3, `OK1` pin 8 is on
 +3V3 and pin 7, the 6N137's enable, is not connected. A 6N137 is specified
 for **Vcc 4.5–5.5 V**, and an earlier version of this text put it on +5 V,
 but the netlist never did -- and board 1 decodes live MIDI with it
-(*Bring-up*, below), so the board stays as it is. If a batch ever proved
+(*Bring-up*, below; `MIDIIN.BAS` again on 2026-11-06), so the board stays
+as it is. If a batch ever proved
 marginal at 3.3 V, a 3.3 V-rated part with the same pinout would be the fix,
 not a board change.
 
