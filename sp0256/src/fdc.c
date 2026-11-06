@@ -530,6 +530,14 @@ static void answer(int on)
 
 void fdc_reads(int on)
 {
+#ifdef LS4_CPC_664_6128
+    /*  A 664 or 6128 has its own uPD765 on &FB7E/&FB7F. Every way of turning
+     *  reads on comes through here -- the console's GO, the setting kept in
+     *  flash, the library's fallback when it cannot start -- so this is the
+     *  one place to refuse them all. Writes are still watched; that is the
+     *  464-with-a-DDI-1 configuration, GO off, and costs the bus nothing. */
+    on = 0;
+#endif
     tick_busy = 1;
     go = (uint8_t)(on ? 1 : 0);
     claim_req = release_req = 0;

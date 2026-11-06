@@ -285,6 +285,10 @@ int main(void)
 
     printf("LambdaSpeak 4: SP0256 + Amdrum + DECtalk + drum + ROM, %u MHz\n",
            (unsigned)(clock_get_hz(clk_sys) / 1000000));
+#ifdef LS4_CPC_664_6128
+    puts("  built for the CPC 664/6128: the machine's own disc controller "
+         "answers, the card's never does");
+#endif
 
     /*  LambdaDrum's output rate, which nothing was setting.
      *
@@ -412,6 +416,12 @@ int main(void)
              *  to it, and both cards would drive D0-D7 on the same cycle. */
             if (c == 'G') {
                 const bool armed = (getchar_timeout_us(1000000) == 'O');
+#ifdef LS4_CPC_664_6128
+                if (armed)
+                    puts("fdc: not in this build -- it is for the CPC 664/6128, "
+                         "whose own controller answers &FB7E/&FB7F");
+                else
+#endif
                 if (!armed) {
                     puts("fdc: 'GO' to answer reads -- and take the real disc "
                          "interface out FIRST, or two cards drive the bus");

@@ -773,6 +773,17 @@ void flashdisc_init(void)
     const uint32_t fw_end = (uint32_t)(uintptr_t)&__flash_binary_end - XIP_BASE;
 
     sram_irqs = cpc_bus_sram_irqs() | (1ull << DMA_IRQ_1);   /* rom_dma_isr */
+#ifdef LS4_CPC_664_6128
+    /*  The machine's own drive is the drive. The slots are not touched --
+     *  not read, not written -- so they are all still there when the card
+     *  goes back into a 464 with the 464 firmware. */
+    (void)fw_end;
+    lib_ok = 0;
+    fdc_reads(0);
+    puts("flashdisc: off -- this firmware is for the CPC 664/6128, "
+         "whose own drive is the drive");
+    return;
+#endif
     lib_ok = fw_end <= FD_CFG;
     if (!lib_ok) {
         printf("flashdisc: the firmware ends at %u and the library starts at %u"

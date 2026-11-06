@@ -86,6 +86,19 @@ if(NO_ROM_EMU)
     target_compile_definitions(lambdaspeak4 PRIVATE NO_ROM_EMU=1)
 endif()
 
+# The build for a CPC 664 or 6128. Both have a uPD765 of their own at
+# &FB7E/&FB7F, so the card must never answer those reads: both would drive
+# D0-D7 on the same cycle. Not a setting -- the 464 build remembers GO in
+# flash and starts with it on -- but compiled in, so nothing can turn it on.
+# The flash disc library is off too; its slots are left as they are, for when
+# the card goes back into a 464. Build it in its own directory:
+#   cmake -S . -B build-6128 -G Ninja -DCMAKE_BUILD_TYPE=Release \
+#         -DDECTALKMINI_PATH=... -DCPC_664_6128=ON
+option(CPC_664_6128 "Build for a CPC 664/6128: their own disc controller answers" OFF)
+if(CPC_664_6128)
+    target_compile_definitions(lambdaspeak4 PRIVATE LS4_CPC_664_6128=1)
+endif()
+
 target_include_directories(lambdaspeak4 PRIVATE
     ${CMAKE_CURRENT_LIST_DIR}
     ${LS4}/src

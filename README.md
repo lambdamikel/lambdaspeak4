@@ -289,11 +289,11 @@ The detail, and what to trust in it, is in
 
 ## Wanted next
 
-**A firmware build for the CPC 664 and 6128.** Both have a uPD765 built in
-at `&FB7E` and AMSDOS inside as ROM 7, so the card's own controller has to be
-compiled out there, not just switched off: `GO` defaults on, and the card's
-read responders and the built-in controller would both drive the data bus.
-The same build keeps the card's ROM slots off number 7. Not made yet.
+**Running the 664/6128 build on a 664 and a 6128.** Built with
+`-DCPC_664_6128=ON` (see *Building and flashing*): it never answers the
+machine's own disc controller ports, whatever `GO` says, and the flash disc
+library is off. The host model proves the first -- `fdcsim` built with the
+flag gets no answer to a single status read. Not yet run on either machine.
 
 **Bringing up rev 3.** At JLCPCB, due back the week after 2026-11-06. Once it
 is confirmed working, the rev 1 and rev 2 files and docs go.
@@ -309,6 +309,24 @@ DECtalk core is not ours to redistribute — see
 cmake -S firmware -B firmware/build -DDECTALKMINI_PATH=/path/to/DECtalkMini
 cmake --build firmware/build -j8          # -> firmware/build/lambdaspeak4.uf2
 ```
+
+**For a CPC 664 or 6128**, build it again with `-DCPC_664_6128=ON`, in a
+directory of its own:
+
+```
+cmake -S firmware -B firmware/build-6128 -DDECTALKMINI_PATH=/path/to/DECtalkMini \
+      -DCPC_664_6128=ON
+cmake --build firmware/build-6128 -j8     # -> firmware/build-6128/lambdaspeak4.uf2
+./tools/flash.sh firmware/build-6128/lambdaspeak4.uf2
+```
+
+Those machines have their own uPD765 on `&FB7E`/`&FB7F`, so this build never
+answers those reads -- the card and the machine would drive the data bus on
+the same cycle -- and leaves the flash disc library off, its slots untouched
+for when the card goes back into a 464. Its console banner says which build
+it is. The ROM slots are not touched either: a ROM the card answers to as 7
+replaces the machine's own AMSDOS through `ROMDIS`, which is how Parados is
+run on a 6128, so set the loader's disc ROM to `none` unless that is wanted.
 
 Flashing needs no button, no `sudo` and no `picotool`:
 
@@ -348,7 +366,9 @@ sp0256/host/geometry_test      # every sector of 40- and 80-track, one- and
 sp0256/host/sector_test        # what copy protection asks: dumped CRC errors,
                                #   weak sectors, ids with no data, FORMAT
 sp0256/host/fdcsim emu/traces/fixture.dsk   # the card's disc path, driven by
-                               #   a model of Parados's own access routines
+                               #   a model of Parados's own access routines.
+                               #   Built with -DLS4_CPC_664_6128=1 it must FAIL:
+                               #   the card answers no status read at all
 sp0256/host/fdcsim emu/traces/fixture.dsk -t emu/traces/parados-save.txt
                                # a real controller's capture, replayed through
                                #   the card's fdc.c; any of the four traces
