@@ -6,6 +6,8 @@ disc emulation with 54 flash discs, PlayCity, the LambdaSpeak 4 extras behind
 
 **Video:** [LambdaSpeak AI — the final RetroChallenge entry](https://youtu.be/47bMKX4lLx4)
 
+**Project page, with all the logs:** [hackaday.io/project/206813](https://hackaday.io/project/206813-lambdaspeak-4-aka-lambdaspeak-ai)
+
 The last stretch turned the card into something I hadn't planned at the start. It was a speech and sound card; it ended up a sampler the CPC can load and play from BASIC, and — the one I'm happiest about — a way to give speech to software that was never written for it.
 
 ## It brings its own ROMs

@@ -19,9 +19,11 @@ MP3 module, RTC and the UART carry over unchanged — the MP3 module is driven
 through serial mode, as it was. MIDI in and out share that UART, needing only an optocoupler and two
 resistors -- no breakout board.
 
-## Videos
+## Videos and logs
 
-All of them, in order: the playlist
+The build logs are on Hackaday.io:
+[LambdaSpeak 4, aka LambdaSpeak AI](https://hackaday.io/project/206813-lambdaspeak-4-aka-lambdaspeak-ai).
+The videos, in order: the playlist
 [RetroChallenge 2026/10 — The Making of LambdaSpeak AI](https://www.youtube.com/playlist?list=PLa1DevUxKDmU).
 
 | | |
