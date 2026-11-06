@@ -708,7 +708,11 @@ cable and no CPC. MIDI, the MP3 module and the FTDI path all hang off it.
 inside 25 µs, which is too tight to judge from BASIC and too tight for the
 main loop to serve. `h` walks that timeline in firmware and prints what the
 CPC would have been handed, so a change to the read path can be checked
-without loading anything.
+without loading anything. Each timeline runs twice and only the second
+counts, because the test itself calls code in flash and its first pass after
+a reflash read "+4 µs" at +11; and it waits for the boot greeting, since the
+Emu modes take their busy bit from DECtalk and really are busy while it
+plays.
 
 **`d` reports what the CPC received, not what the firmware intended.** That
 distinction is the one that broke a two-day deadlock: the trace first logged

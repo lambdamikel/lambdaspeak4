@@ -575,7 +575,17 @@ int main(void)
                     puts("fd: LL | LG<n> | LW<n> | LX<n> | LR<n> | LS<n><len><label>...");
                 }
             }
-            if (c == 'h') cpc_bus_ald_test();
+            /*  The Emu modes take SBY from DECtalk, so an `h` typed during
+                the boot announcement read 3f -- speaking -- where it wanted
+                the idle byte, and failed both (2026-11-05). The card was
+                right: it was speaking. */
+            if (c == 'h') {
+                if (greet_busy())
+                    puts("h: the boot greeting is still playing, and this test "
+                         "needs a quiet card -- h again in a moment");
+                else
+                    cpc_bus_ald_test();
+            }
             if (c == 'k') drum_kit_build();
             if (c == 't') drum_kit_play(0);
             if (c == 'y') drum_kit_play(1);

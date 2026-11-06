@@ -1928,8 +1928,6 @@ void cpc_bus_ald_test(void)
             printf("  %-10s does not answer the handshake\n", m[k].name);
             continue;
         }
-        idle = ls4_proto_status();
-
         /*  Exactly what cpc_write_isr does, minus the FIFO work -- with
          *  interrupts off and the real offsets measured.
          *
@@ -1938,18 +1936,29 @@ void cpc_bus_ald_test(void)
          *  the previous line's printf landed between the write and the 4 us
          *  read and pushed it past the 12 us latch window. The firmware was
          *  right and the harness was not, which is the sort of thing a test
-         *  should be able to tell you rather than leave you to guess. */
-        { const uint32_t ints = save_and_disable_interrupts();
-          const uint32_t t0 = time_us_32();
-          sp0256_speak_note_ald_at(t0);
-          busy_wait_us(4);
-          d4   = time_us_32() - t0;
-          at4  = ls4_proto_status();
-          busy_wait_us(21);
-          d25  = time_us_32() - t0;
-          at25 = ls4_proto_status();
-          restore_interrupts(ints); }
-        sp0256_ald_pending = 0u;            /* leave nothing behind */
+         *  should be able to tell you rather than leave you to guess.
+         *
+         *  And twice, the first pass thrown away. Unlike the write ISR, which
+         *  runs from RAM and hands the CPC a byte worked out beforehand, this
+         *  block calls busy_wait_us() and ls4_proto_status() in flash. The
+         *  first `h` after a reflash (2026-11-05) fetched them through a cold
+         *  cache, read "+4 us" at +11 and failed SSA-1 SP0; every run after
+         *  that passed. The pass between the two lets the 12 us latch run
+         *  out, and clearing pending leaves the chip idle again. */
+        for (unsigned pass = 0; pass < 2; pass++) {
+            idle = ls4_proto_status();
+            { const uint32_t ints = save_and_disable_interrupts();
+              const uint32_t t0 = time_us_32();
+              sp0256_speak_note_ald_at(t0);
+              busy_wait_us(4);
+              d4   = time_us_32() - t0;
+              at4  = ls4_proto_status();
+              busy_wait_us(21);
+              d25  = time_us_32() - t0;
+              at25 = ls4_proto_status();
+              restore_interrupts(ints); }
+            sp0256_ald_pending = 0u;        /* leave nothing behind */
+        }
 
         /* The DK modes carry SBY and /LRQ the other way round, so the byte a
            DK probe wants differs -- it tests bit 7 on its own, not &C0. */
