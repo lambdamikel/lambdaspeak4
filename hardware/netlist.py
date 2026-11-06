@@ -53,6 +53,12 @@ nets = []
 # contention to 50 mA, and against the bus's ~100 pF it costs 10 ns of edge
 # -- one percent of a 1 us CPC cycle.
 nets += lvc245("U1", [(f"D{i}_BUF", f"GP{i}") for i in range(8)], "GP27")
+# R37 holds DIR high -- the buffer facing the card, not the CPC -- from
+# power-on until cpc_bus_init() drives GP27. The RP2350 brings its pads up
+# with the pull-down on, so without this the card drives the Z80's data bus
+# for as long as the boot ROM takes. Board 1 has shown no symptom (R27-R34
+# bound the contention), so this is hygiene, not a fix: docs/rev2.md.
+nets += [("R37.1", "GP27"), ("R37.2", "+3V3")]
 for i in range(8):
     nets += [(f"R{27+i}.1", f"D{i}_BUF"), (f"R{27+i}.2", f"D{i}")]
 # U2  A0-A7, U3  A8-A15, both CPC -> chip, so DIR tied for A->B
@@ -65,8 +71,16 @@ nets += lvc245("U4", [("nIORQ","GP24"), ("nRD","GP25"), ("nWR","GP26"),
 
 # --- 74LVC32 quad OR, SOIC-14: ROMDIS buffer on gate 1 ---------------------
 #   1,2 in / 3 out | 4,5 in / 6 out | 7 GND | 8 out / 9,10 in | 11 out / 12,13 in | 14 VCC
-nets += [("U5.1","GP29"), ("U5.2","GND"), ("U5.3","ROMDIS_OUT"),
-         ("U5.7","GND"), ("U5.14","+3V3")]
+# D6 lets U5 pull ROMDIS high and never low. U5 is push-pull, so wired
+# straight to the connector it held the shared line low whenever the card
+# was powered, and no other ROM card could assert it: a DDI-3 lost Parados
+# on 2026-10-16. Board 1 carries this diode as a bodge across a cut trace.
+# Anode on U5, cathode toward J1 pin 43; R3 sets the idle level, and other
+# ROM cards now OR in. A Schottky: ~3.05 V high against the CPC's 2.0 V
+# V_IH, where a 1N4148 leaves 2.70. docs/rev2.md, docs/board.md.
+nets += [("U5.1","GP29"), ("U5.2","GND"), ("U5.3","ROMDIS_DRV"),
+         ("U5.7","GND"), ("U5.14","+3V3"),
+         ("D6.A","ROMDIS_DRV"), ("D6.K","ROMDIS_OUT")]
 for p in (4,5,9,10,12,13):                        # unused gate inputs
     nets.append((f"U5.{p}", "GND"))
 

@@ -21,9 +21,17 @@ any of that, when nothing in this project had ever been connected to a CPC.)
 ## Fix before fabricating rev 2
 
 Board 1 argued for both of these, and the `rev2` tag has neither:
-`hardware/netlist.py` puts `U5` pin 3 straight onto `ROMDIS_OUT`, and `GP27`
-reaches `U1` pin 1 with nothing else on the net. The full story of each is in
+`hardware/netlist.py` put `U5` pin 3 straight onto `ROMDIS_OUT`, and `GP27`
+reached `U1` pin 1 with nothing else on the net. The full story of each is in
 [`board.md`](board.md).
+
+**Status, 2026-11-05: both are in the schematic, not yet on the board.**
+`D6` (1N5817, DO-41 -- the same part and footprint as `D1`) sits between
+`U5` pin 3, now net `ROMDIS_DRV`, and `ROMDIS_OUT`; `R37` (10k, DIN0207)
+ties `GP27` to `+3V3`. KiCad's exported netlist matches `netlist.py` on all
+132 nets and ERC is clean. The layout is the next step: quit KiCad, reopen,
+`F8` brings in the two footprints, then place and route them and regenerate
+the gerbers.
 
 ### A Schottky on `ROMDIS` — proven necessary
 

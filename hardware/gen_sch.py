@@ -67,6 +67,8 @@ PARTS = {
  "SW4":("Switch:SW_Push","BOOTSEL", FP_SW,1),
  "SW2":("Switch:SW_DIP_x03","DIP x3","Button_Switch_THT:SW_DIP_SPSTx03_Slide_9.78x9.8mm_W7.62mm_P2.54mm",1),
  "D1": ("Device:D_Schottky","1N5817","Diode_THT:D_DO-41_SOD81_P10.16mm_Horizontal",1),
+ # ROMDIS: the same 1N5817 as D1, so one part on the shelf does both.
+ "D6": ("Device:D_Schottky","1N5817","Diode_THT:D_DO-41_SOD81_P10.16mm_Horizontal",1),
  "D4": ("Device:LED","READ","LED_THT:LED_D5.0mm",1),
  "D5": ("Device:LED","WRITE","LED_THT:LED_D5.0mm",1),
  "D2": ("Device:D","1N4148","Diode_THT:D_DO-35_SOD27_P7.62mm_Horizontal",1),
@@ -88,7 +90,8 @@ SCH_ONLY = set(FLAGS)
 RVALS = {"R1":"1k","R2":"1k","R3":"2k2","R14":"220R","R15":"220R",
          "R16":"10k","R17":"10k","R18":"4k7","R19":"220R","R20":"1k",
          "R21":"6k8","R22":"10k","R23":"22k","R24":"22k","R25":"10k","R26":"10k",
-         "R35":"220R","R36":"220R"}
+         "R35":"220R","R36":"220R",
+         "R37":"10k"}                           # U1's DIR pull-up
 for i in range(8): RVALS[f"R{27+i}"] = "100R"   # series, D0-D7
 CVALS = {"C1":"10n","C2":"10n","C3":"10u","C9":"10u","C11":"47u","C12":"100n",
          "C13":"100n","C14":"10u","C16":"100n",
@@ -267,7 +270,7 @@ def extent(ref):
 # neighbours so thoroughly that every pin shorted into one net.
 GROUPS = [
  ("CPC bus",   ["J1"]),
- ("Buffers",   ["U1","U2","U3","U4","U5"]
+ ("Buffers",   ["U1","U2","U3","U4","U5","D6","R37"]
                + [f"R{27+i}" for i in range(8)]),
  ("Module",    ["A1"]),
  ("Audio",     ["R1","C1","R2","C2","SW2","C3","RV1","R16","R17","J9",
