@@ -299,7 +299,8 @@ the bus, `SAVE` and `LOAD` worked on a real disc, CP/M Plus booted cleanly
 from system disc 1 -- the 128K bank switching with the card on the bus -- the
 vector head spoke, Roland in Space spoke in SSA-1 and in DK'tronics mode, the
 Arkos PlayCity player played, `|BIGCLOCK` showed and spoke the time, MIDI
-worked -- `|MIDIPIANO` and TRACKER -- and so did the rest of the test discs, and
+worked -- `|MIDIPIANO` and TRACKER -- LambdaDrum's samples and Amdrum played,
+and so did the rest of the test discs, and
 `|FLASHDISCS` says there are no flash discs in this firmware. The discs came
 through a Gotek on the 6128's own controller. The 664 is still to try.
 
