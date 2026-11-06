@@ -281,14 +281,18 @@ class MFM:
         for b in bs:
             self.byte(b)
     def mark_a1(self):
-        """A1 with the clock between bits 4 and 5 suppressed."""
+        """A1 with the clock between bits 4 and 5 suppressed -- the clock
+        cell of bit 5, counting from the top, so n == 5 below. It was n == 4
+        until 2026-11-06, which made every mark 0x4429: four zero cells in a
+        row, which MFM never has and no controller syncs on. The .dsk was
+        always right. tools/hfe2dsk.py --check now catches it."""
         v, bits = 0xA1, []
         for i in range(7, -1, -1):
             bits.append((v >> i) & 1)
         for n, d in enumerate(bits):
             c = 1 if (self.prev == 0 and d == 0) else 0
-            if n == 4:
-                c = 0                      # the missing clock
+            if n == 5:
+                c = 0                      # the missing clock: 0x4489
             self._bit(c, d)
             self.prev = d
     def mark_c2(self):
@@ -297,8 +301,8 @@ class MFM:
             bits.append((v >> i) & 1)
         for n, d in enumerate(bits):
             c = 1 if (self.prev == 0 and d == 0) else 0
-            if n == 3:
-                c = 0
+            if n == 4:
+                c = 0                      # the missing clock: 0x5224
             self._bit(c, d)
             self.prev = d
     def packed(self, length):

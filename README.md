@@ -347,6 +347,9 @@ sp0256/host/fdcsim emu/traces/fixture.dsk   # the card's disc path, driven by
 sp0256/host/fdcsim emu/traces/fixture.dsk -t emu/traces/parados-save.txt
                                # a real controller's capture, replayed through
                                #   the card's fdc.c; any of the four traces
+tools/hfe2dsk.py disk/lambdaspeak-ai.hfe --check disk/lambdaspeak-ai.dsk
+                               # the Gotek image holds the same sectors as the
+                               #   .dsk (and hfe2dsk.py turns any .hfe into one)
 
 ./tools/run_rom.sh             # the expansion ROM in MAME, against a stub card
 ./tools/run_midipiano.sh       # |MIDIPIANO, decoding the MIDI it puts on the bus

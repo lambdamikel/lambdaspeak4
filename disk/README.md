@@ -10,6 +10,18 @@ which writes both `lambdaspeak-ai.dsk` (for MAME) and `lambdaspeak-ai.hfe`
 (for a hardware floppy emulator). Both are committed, so the disc can be run
 without a toolchain. BASIC goes on as plain ASCII, which `RUN"` handles.
 
+**The `.hfe` was unreadable until 2026-11-06.** `mkcpcdisk.py` dropped the
+A1 sync mark's missing clock one cell early, so every address mark came out
+as `0x4429` instead of `0x4489`: not the pattern a 765 synchronises on (it
+even has four zero cells in a row, which MFM never does). The `.dsk` was
+always right, and a Gotek reads that too. Both are checked now by decoding
+the one back and comparing it with the other:
+
+    python3 tools/hfe2dsk.py disk/lambdaspeak-ai.hfe --check disk/lambdaspeak-ai.dsk
+
+`tools/hfe2dsk.py` is also the way in for discs that only exist as Gotek
+images: it turns an `.hfe` into a `.dsk` the card can put in a flash slot.
+
 **On the card itself** the disc needs no drive at all: the card emulates the
 controller and keeps discs in its own flash. Put this one in a flash slot with
 `tools/dskloader.py disk/lambdaspeak-ai.dsk --slot 1`, or pick it in the
