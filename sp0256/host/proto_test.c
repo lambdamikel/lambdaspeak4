@@ -11,6 +11,7 @@
 #include "rom_emu.h"
 #include "ls4_serial_mode.h"
 #include "ls4_leds.h"
+#include "sp0256_speak.h"
 
 static int fails;
 static void check(const char *what, long got, long want)
@@ -515,6 +516,26 @@ int main(void)
         check("|MIDIOFF leaves that too", ls4_proto_mode() == LS4_MODE_MIDI, 0);
         ls4_proto_write(0xC9);
         check("  and a getter answers", read_getter(), LS4_FIRMWARE_VERSION);
+    }
+
+    /*  ... and from a speech mode it says nothing. The &FF resets, and the
+        20 used to be spoken: allophone 20, "ay". LambdaSpeak 3 was rebooting
+        for 15 ms after &FF and never heard it. */
+    printf("\n|MIDIOFF from a speech mode is silent:\n");
+    {   /* &FF empties the queue, so each count starts from it. */
+        ls4_proto_reset(); ls4_proto_tick(1000);
+        ls4_proto_write(0xFF); ls4_proto_write(20);
+        check("&FF 20: no allophone", sp0256_speak_queued(), 0);
+        ls4_proto_write(20);
+        check("  a second 20 is speech", sp0256_speak_queued(), 1);
+        ls4_proto_write(0xFF); ls4_proto_write(21);
+        check("&FF 21: any other byte is speech", sp0256_speak_queued(), 1);
+        ls4_proto_write(0xFF); ls4_proto_tick(1020); ls4_proto_write(20);
+        check("&FF, 20 ms, 20: speech", sp0256_speak_queued(), 1);
+        ls4_proto_write(0xE1); ls4_proto_write(0xFF); ls4_proto_tick(1025);
+        ls4_proto_write(20);
+        check("from |DK, &FF 20 is silent too", sp0256_speak_queued(), 0);
+        check("  and leaves SSA-1 SP0", ls4_proto_mode() == LS4_MODE_SSA1_SP0, 1);
     }
 
     printf("\nflash discs (&D0, &80+sub, n -- and never &F2/&F3):\n");

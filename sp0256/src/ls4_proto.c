@@ -243,6 +243,8 @@ static uint8_t     midi_esc;              /* an &FF went out; 20 or &20 leaves *
 static uint8_t     erase_verify;          /* &F5 asked; say so when it is done */
 static uint8_t     rom_refused;           /* |ROMUP aimed at the live slot    */
 static uint32_t    now_ms;                /* latched by ls4_proto_tick      */
+static uint8_t     ff_fresh;              /* an &FF reset; is a 20 next?     */
+static uint32_t    ff_ms;                 /*   and when it came              */
 
 static uint8_t get_buf[4];
 
@@ -809,8 +811,24 @@ const char *ls4_proto_cpc_reset(void)
     return left;
 }
 
+/*  How long after an &FF reset a 20 is still the second half of &FF 20.
+ *
+ *  &FF 20 is serial mode's way out, and |MIDIOFF sends it whatever mode the
+ *  card is in, because it cannot ask -- a card in MIDI mode does not answer.
+ *  In a speech mode the &FF resets and the 20 used to be spoken: allophone
+ *  20, "ay". LambdaSpeak 3 never said it. Its &FF restarted the ATmega
+ *  through a 15 ms watchdog, so whatever followed inside that was lost.
+ *  This drops a 20 in the same window and nothing else: a 20 that comes
+ *  later is speech, and so is any other byte. */
+#define FF_DEAF_MS 15u
+
 void ls4_proto_write(uint8_t b)
 {
+    if (ff_fresh) {
+        ff_fresh = 0;
+        if (b == 20u && (uint32_t)(now_ms - ff_ms) < FF_DEAF_MS) return;
+    }
+
     if (mode == LS4_MODE_ECHO) {        /* &C4: every byte, until &FF */
         /*  &FF leaves, and leaving must not reset.
          *
@@ -1054,7 +1072,8 @@ void ls4_proto_write(uint8_t b)
 
     if (b >= 0x80) {
         switch (b) {
-        case LS4_CB_RESET:    ls4_proto_reset();          return;
+        case LS4_CB_RESET:    ls4_proto_reset();
+                              ff_fresh = 1; ff_ms = now_ms; return;
         case LS4_CB_SSA1_SP0: speak_buffered(); enter(LS4_MODE_SSA1_SP0); return;
         case LS4_CB_DK_SP0:   speak_buffered(); enter(LS4_MODE_DK_SP0);   return;
         case LS4_CB_SSA1_EMU: speak_buffered(); enter(LS4_MODE_SSA1_EMU); return;

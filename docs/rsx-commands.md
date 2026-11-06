@@ -41,11 +41,14 @@ afterwards:
 either. A CPC reset also makes the card leave MIDI, serial and echo mode.
 
 **`|MIDIOFF` in any other mode is harmless.** Its `&FF` is then the card's
-full reset -- back to SSA-1 SP0, speech and drums stopped -- and the 20
-behind it is spoken as allophone 20, a short "ay". Firmware before
-2026-11-05 also unplugged this ROM in that reset, while `|MIDIOFF` was still
-running from it; a 464 came back by luck, and BASIC 1.1 in MAME ended up in
-the cassette loader a third of the time.
+full reset -- back to SSA-1 SP0, speech and drums stopped -- and the card
+drops the 20 behind it. It used to speak it, as allophone 20, a short "ay";
+LambdaSpeak 3 never did, because its `&FF` rebooted the ATmega and lost
+whatever came in the next 15 ms. A 20 within 15 ms of an `&FF` reset is now
+dropped the same way, and nothing else is. Firmware before 2026-11-05 also
+unplugged this ROM in that reset, while `|MIDIOFF` was still running from
+it; a 464 came back by luck, and BASIC 1.1 in MAME ended up in the cassette
+loader a third of the time.
 
 **`|MIDIOFF` sends `&FF` and decimal 20**, LambdaSpeak 3's way out of serial
 mode. Until 2026-11-05 it sent `&FF &20` -- 32 -- which serial mode takes as
@@ -153,7 +156,7 @@ frame -- so it leaves the card in serial mode, and `|MIDIOFF` gets it out.
 | --- | --- | --- | --- |
 | `\|MIDI` | none | Ultimate MIDI Card emulation: every byte goes out of the MIDI port at 31250 baud. | `&EA`. Both ports decoded, so MIDI IN reads back. `\|MIDIOFF` leaves. |
 | `\|MIDISER` | none | LambdaSpeak 3's serial MIDI: serial mode at 31250 baud. | `&F1`, direct mode, baud index 6. `\|MIDIOFF` leaves. |
-| `\|MIDIOFF` | none | Leaves MIDI or serial mode. | `&FF`, then 20 decimal. In any other mode it resets the card and says "ay" -- see above. |
+| `\|MIDIOFF` | none | Leaves MIDI or serial mode. | `&FF`, then 20 decimal. In any other mode it resets the card, silently -- see above. |
 | `\|MIDINOTE` | `chan` 1-16, `note` 0-127, `vel` 0-127, optional `frames` 0-255 | Sends a Note On. With `frames`, holds it that long (1/50 s each), then sends the Note Off. | `\|MIDI` first. Velocity 0 is the Note Off. Values over 127 are masked, not rejected. |
 | `\|MIDIPANIC` | none | Sends All Notes Off (controller 123) on all sixteen channels. | `\|MIDI` first. |
 | `\|MIDIPROG` | `chan` 1-16, `instr` 1-128 | Sends a Program Change: the General MIDI instrument. | `\|MIDI` first. Once per phrase, not per note. |

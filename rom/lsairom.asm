@@ -1210,8 +1210,10 @@ r_midiser:
 
 ;; |MIDIOFF -- the only way out of either. A bare &FF goes OUT OF THE WIRE as
 ;; MIDI System Reset rather than resetting the card, so it has to be &FF 20 --
-;; and &FF 20 outside serial mode speaks allophone 20, which is how ALFSER
-;; came to say "ehy". Worth one RSX to never think about again.
+;; and &FF 20 outside serial mode spoke allophone 20, which is how ALFSER
+;; came to say "ehy" -- until the firmware learnt to drop a 20 straight
+;; after an &FF reset, as LambdaSpeak 3, rebooting, always had. Worth one
+;; RSX to never think about again.
 ;;
 ;; 20 DECIMAL. LambdaSpeak 3 writes it `&FF 20` and means 255,20, as every
 ;; program on the demo disc does. This sent #20 -- 32 -- until 2026-11-05,
