@@ -589,6 +589,16 @@ seconds, a cap for software that leaves it on for good -- and nothing
 speaking. The CPC can stay on throughout; a store started while it is busy
 just runs a little later.
 
+**Done, refused, or stopped.** A store ends with `flash disc N: done ✓  …
+checksum matches` -- the tool reads the slot back and compares, rather than
+taking the card's word. Nothing is sent until the card has said it is taking
+the disc (`-> stage`), so a card that refuses, or does not answer at all,
+gets a message in a second or two instead of 200 KB it would read as
+commands. A card that stops answering during a job is given up on after
+5 s. **Cancel**, beside the bar, stops the upload -- nothing is stored, the
+card drops a stream that stops -- or stops waiting for a job, which the card
+then finishes on its own; *Rescan* shows when it has.
+
 **It reads the card when it opens, after each of its own jobs, and whenever
 the tab is opened.** A disc changed from the CPC with `|LOADFLASHDISC` while
 the tab is showing appears after *Rescan* at the top, which reads the ROM

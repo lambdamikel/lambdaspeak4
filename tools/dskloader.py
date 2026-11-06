@@ -50,7 +50,13 @@ REASONS = {
     4: 'the drive is empty', 5: 'the disc in the drive did not come from a slot',
     6: 'that slot is damaged', 7: 'no room there', 8: 'no flash disc library',
     9: 'too big for the drive', 10: 'ok -- writing the old disc back first',
+    -1: 'no answer from the card for 5 s -- it may still finish; --list shows',
+    -2: 'still busy after 5 minutes -- it may still finish; --list shows',
 }
+
+
+class Cancelled(Exception):
+    """Raised from a progress callback to stop a stream or a wait."""
 
 
 def sum32(data):
@@ -120,7 +126,37 @@ def collect(p, secs, until=None):
     return out.decode('utf-8', 'replace')
 
 
-def listing(p):
+def accepted(p, marker, prefix, secs=2.0):
+    """(True, text) once the card has printed the line saying it took a
+    header -- `-> stage`, `-> psram` -- and is reading the bytes; (False,
+    text) if it refused or said nothing.
+
+    The image must not go before this. A refused header leaves the console
+    reading the next 200 KB as commands, and a .dsk is full of byte pairs
+    that spell them: `LX` and a slot number is an erase. And a card that
+    is not listing on the console at all -- reset, or another port -- says
+    nothing, which is the case that used to look like a hang."""
+    t0, out = time.time(), b''
+    while time.time() - t0 < secs:
+        out += p.read(256)
+        lines = out.split(b'\n')[:-1]          # whole lines only
+        if any(marker in l for l in lines):
+            return True, out.decode('utf-8', 'replace')
+        refused = [l for l in lines if l.startswith(prefix)]
+        if refused:                            # its answer, and not that one
+            said = refused[0].decode('utf-8', 'replace').strip()
+            return False, said if 'nothing' in said else said + ' -- nothing sent'
+    return False, 'the card did not answer -- nothing sent (is it on this port?)'
+
+
+def drain_stream(p):
+    """After a stream stopped part way, let the card give up on it: it
+    waits 2 s for each byte, then says so. Anything sent meanwhile would be
+    taken as image bytes."""
+    return collect(p, 3.0, b'stopped')
+
+
+def listing(p, secs=4.0):
     """The card's LL, parsed into a dict:
 
         summary   the first line, as printed
@@ -135,7 +171,7 @@ def listing(p):
     """
     p.reset_input_buffer()
     p.write(b'LL'); p.flush()
-    txt = collect(p, 4.0, b'fd end')
+    txt = collect(p, secs, b'fd end')
     r = {'summary': '', 'gate': '', 'slots': [], 'drive': 0, 'changed': False,
          'empty': True, 'job': '?', 'job_slot': 0, 'job_done': 0,
          'job_total': 0, 'status': -1}
@@ -174,19 +210,26 @@ def command(p, cmd, n):
     return collect(p, 1.5, b'\n').strip()
 
 
-def wait_job(p, progress=None, limit=300.0):
-    """Poll until the card's job is idle; return its status (0 is success).
-    progress(listing) is called with every poll, so a caller can show how far
-    a save has got -- or the gate line, if it is not getting anywhere."""
-    t0 = time.time()
+def wait_job(p, progress=None, limit=300.0, silent=5.0):
+    """Poll until the card's job is idle; return its status (0 is success),
+    -1 if it has not answered for `silent` seconds, -2 if it is still busy
+    after `limit` -- a card that stops answering is not going to finish anything
+    we can see. progress(listing) is called with every poll, so a caller can
+    show how far a save has got -- or the gate line, if it is not getting
+    anywhere -- and can raise Cancelled to stop waiting."""
+    t0 = heard = time.time()
     while time.time() - t0 < limit:
-        r = listing(p)
+        r = listing(p, 2.0)
+        if r['job'] != '?':
+            heard = time.time()
+        elif time.time() - heard > silent:
+            return -1
         if progress:
             progress(r)
         if r['job'] == 'idle':
             return r['status']
         time.sleep(0.5)
-    return -1
+    return -2
 
 
 def download(p, slot, progress=None, limit=300.0):
@@ -238,8 +281,14 @@ def upload_slot(p, slot, img, label, progress=None):
     p.write(b'LS' + bytes([slot & 0xFF]) + struct.pack('<I', len(img))
             + bytes([len(label)]) + label)
     p.flush()
-    time.sleep(0.05)
-    stream(p, img, progress)
+    ok, said = accepted(p, b'-> stage', b'fd:')
+    if not ok:
+        return said
+    try:
+        stream(p, img, progress)
+    except Cancelled:
+        drain_stream(p)
+        raise
     return collect(p, 3.0, b'-> ')
 
 
@@ -247,8 +296,14 @@ def upload_drive(p, img, progress=None):
     """Put img straight in the drive (PSRAM). Returns what the card said."""
     p.reset_input_buffer()
     p.write(b'DSK' + struct.pack('<I', len(img))); p.flush()
-    time.sleep(0.05)
-    stream(p, img, progress)
+    ok, said = accepted(p, b'-> psram', b'dsk:')
+    if not ok:
+        return said
+    try:
+        stream(p, img, progress)
+    except Cancelled:
+        drain_stream(p)
+        raise
     return collect(p, 4.0)
 
 
@@ -330,7 +385,7 @@ def main():
     if args.slot is None:
         print("%s: %d bytes, %s -> the drive" % (args.image, len(img), kind))
         out = upload_drive(p, img, bytes_sent)
-        sys.stdout.write(out)
+        print(out.rstrip('\n'))
         if 'loaded' not in out:
             sys.exit("the card did not report a loaded image")
         return
@@ -339,7 +394,7 @@ def main():
     print("%s: %d bytes, %s -> flash disc %d (%s)"
           % (args.image, len(img), kind, args.slot, label[:47]))
     out = upload_slot(p, args.slot, img, label, bytes_sent)
-    sys.stdout.write(out)
+    print(out.rstrip('\n'))
     if '-> ok' not in out:
         sys.exit("the card did not accept it for the slot")
     code = wait_job(p, show)

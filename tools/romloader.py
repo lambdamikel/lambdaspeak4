@@ -274,6 +274,7 @@ class Card:
         self.port = None
         self.jobs = queue.Queue()
         self.out  = queue.Queue()
+        self.cancel = threading.Event()   # the disc tab's Cancel button
         threading.Thread(target=self._run, daemon=True).start()
 
     def submit(self, fn, *a):
@@ -281,6 +282,13 @@ class Card:
 
     def _say(self, kind, payload):
         self.out.put((kind, payload))
+
+    def _step(self, kind, payload):
+        """_say, from a progress callback -- which is where Cancel bites,
+        since every stream and every wait calls one."""
+        if self.cancel.is_set():
+            raise dskloader.Cancelled()
+        self._say(kind, payload)
 
     def _open(self, name):
         if self.port and self.port.port == name and self.port.is_open:
@@ -383,21 +391,41 @@ class Card:
     def read_discs(self, name):
         self._say('discs', dskloader.listing(self._open(name)))
 
-    def _follow(self, s, what):
-        """Wait for the card's job, passing every listing on, and report."""
-        code = dskloader.wait_job(s, lambda r: self._say('djob', r))
-        self._say('ddone', '%s: %s' % (what, dskloader.REASONS.get(
-            code, 'no answer' if code < 0 else 'failed, status %d' % code)))
+    def _follow(self, s, what, verify=None):
+        """Wait for the card's job, passing every listing on, and report.
+        verify(port) -> the words for a job that says it is done."""
+        try:
+            code = dskloader.wait_job(s, lambda r: self._step('djob', r))
+        except dskloader.Cancelled:
+            self._say('ddone', '%s: stopped waiting -- the card still has the '
+                      'job and finishes it when the CPC lets it; Rescan shows '
+                      'when it has' % what)
+            return
+        msg = dskloader.REASONS.get(code, 'failed, status %d' % code)
+        if code == 0 and verify:
+            msg = verify(s)
+        self._say('ddone', '%s: %s' % (what, msg))
 
     def store_disc(self, name, slot, data, label):
         s = self._open(name)
-        out = dskloader.upload_slot(s, slot, data, label,
-                                    lambda f: self._say('dprogress', 0.5 * f))
+        try:
+            out = dskloader.upload_slot(s, slot, data, label,
+                                        lambda f: self._step('dprogress', 0.5 * f))
+        except dskloader.Cancelled:
+            self._say('ddone', 'cancelled -- nothing stored, flash disc %d is as it was' % slot)
+            return
         if '-> ok' not in out:
             self._say('ddone', out.strip() or 'the card did not answer')
             return
         self._say('dphase', 'writing it to flash')
-        self._follow(s, 'flash disc %d' % slot)
+
+        def check(s):
+            """Done means the card says so AND the slot reads back as sent."""
+            got = {x['slot']: x for x in dskloader.listing(s)['slots']}.get(slot)
+            if got and got['len'] == len(data) and got['sum'] == dskloader.sum32(data):
+                return 'done \u2713  %d bytes, checksum matches' % len(data)
+            return 'FAILED -- the slot does not read back as what was sent'
+        self._follow(s, 'flash disc %d' % slot, check)
 
     def disc_cmd(self, name, cmd, slot, what):
         s = self._open(name)
@@ -427,8 +455,12 @@ class Card:
 
     def drive_disc(self, name, data):
         s = self._open(name)
-        out = dskloader.upload_drive(s, data, lambda f: self._say('dprogress', f))
-        self._say('ddone', 'the drive: ' + ('loaded' if 'loaded' in out
+        try:
+            out = dskloader.upload_drive(s, data, lambda f: self._step('dprogress', f))
+        except dskloader.Cancelled:
+            self._say('ddone', 'cancelled -- the drive is empty now')
+            return
+        self._say('ddone', 'the drive: ' + ('loaded \u2713' if 'loaded' in out
                   else (out.strip() or 'the card did not answer')))
 
     # ---- drum kits: see tools/kitloader.py for the protocol ----------------
@@ -1119,8 +1151,17 @@ class DiscPanel(ttk.Frame):
             what.grid(row=n, column=2, sticky='w')
             self.rows[n] = {'name': name, 'box': box, 'what': what}
 
-        self.bar = ttk.Progressbar(self, mode='determinate', maximum=1.0)
-        self.bar.grid(row=2, column=0, sticky='ew', pady=10)
+        prog = ttk.Frame(self)
+        prog.grid(row=2, column=0, sticky='ew', pady=10)
+        prog.columnconfigure(0, weight=1)
+        self.bar = ttk.Progressbar(prog, mode='determinate', maximum=1.0)
+        self.bar.grid(row=0, column=0, sticky='ew')
+        #  Stops a stream (nothing is stored: the card drops a stream that
+        #  stops) or the wait for a job (the card still finishes it).
+        self.cancellable = False
+        self.cancel_btn = ttk.Button(prog, text='Cancel', state='disabled',
+                                     command=self.cancel)
+        self.cancel_btn.grid(row=0, column=1, padx=(8, 0))
         self.log = tk.Text(self, height=7, wrap='word', font=('monospace', 9))
         self.log.grid(row=3, column=0, sticky='ew')
         self.say('Set a disc\'s pulldown and it is stored there, there and then:\n'
@@ -1160,6 +1201,12 @@ class DiscPanel(ttk.Frame):
         self.save_btn.config(state='disabled' if (on or not self.home()) else 'normal')
         self.only_btn.config(state='disabled' if on else 'normal')
         self.topc_btn.config(state='disabled' if on else 'normal')
+        self.cancel_btn.config(state='normal' if (on and self.cancellable) else 'disabled')
+
+    def cancel(self):
+        self.card.cancel.set()
+        self.cancel_btn.config(state='disabled')
+        self.say('  cancelling\u2026')
 
     def slots(self):
         return {s['slot']: s for s in (self.state or {}).get('slots', [])}
@@ -1264,6 +1311,11 @@ class DiscPanel(ttk.Frame):
             self.lock(False)
             self.refresh()
         elif kind == 'error':
+            #  Said here too: the ROM tab's log is not where anybody looking
+            #  at a disc job is looking, and without it the tab just stopped
+            #  at "... bytes..." -- which read as a hang.
+            if self.busy:
+                self.say('!! ' + str(payload))
             self.lock(False)
 
     # ---- the actions -----------------------------------------------------
@@ -1398,12 +1450,17 @@ class DiscPanel(ttk.Frame):
             filetypes=[('CPC disc images', '*.dsk *.DSK'), ('All files', '*')])
         if not path:
             return
-        self.go(("the drive's disc" if n == 0 else f'flash disc {n}') + f' \u2192 {path}')
+        #  Not cancellable: the card prints the disc a line per pass and
+        #  would go on printing it into whatever was asked next.
+        self.go(("the drive's disc" if n == 0 else f'flash disc {n}') + f' \u2192 {path}',
+                cancellable=False)
         self.card.submit(Card.download_disc, self.port.get(), n, path)
 
-    def go(self, what):
+    def go(self, what, cancellable=True):
         self.say(what + '\u2026')
         self.bar['value'] = 0
+        self.card.cancel.clear()
+        self.cancellable = cancellable
         self.lock(True)
 
 
