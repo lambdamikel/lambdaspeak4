@@ -327,9 +327,11 @@ Those machines have their own uPD765 on `&FB7E`/`&FB7F`, so this build never
 answers those reads -- the card and the machine would drive the data bus on
 the same cycle -- and leaves the flash disc library off, its slots untouched
 for when the card goes back into a 464. Its console banner says which build
-it is. The ROM slots are not touched either: a ROM the card answers to as 7
-replaces the machine's own AMSDOS through `ROMDIS`, which is how Parados is
-run on a 6128, so set the loader's disc ROM to `none` unless that is wanted.
+it is. **It never answers ROM 7**, whatever a slot is set to: the 664/6128's
+own AMSDOS answers 7 regardless of `ROMDIS`. Tried on a 6128 with Parados in a
+slot at 7 (2026-11-06): the card served Parados's code, no Parados banner
+appeared, and the machine came up on its own AMSDOS -- both were driving the
+data bus. A slot can still be set to 7 for when the card goes back into a 464.
 
 Flashing needs no button, no `sudo` and no `picotool`:
 

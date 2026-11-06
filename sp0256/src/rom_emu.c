@@ -129,8 +129,16 @@ void LS4_HOT(ld_rom_select)(uint8_t n)
     /* A slot with no number assigned answers to nothing, which is the whole
        of the enable logic: there is no separate on switch, because &D0 with
        a ROM number of 255 already is one. */
+    /*  On a 664 or 6128, never 7. Their AMSDOS answers ROM 7 whatever ROMDIS
+     *  says: tried on a 6128 on 2026-11-06 with Parados in a slot at 7, the
+     *  card served Parados's code, no Parados banner appeared, and the
+     *  machine came up on its own AMSDOS -- both were driving the data bus. */
     for (s = 0; s < ROM_SLOTS; s++) {
-        if (rom_number[s] != ROM_NUM_NONE && rom_number[s] == n) {
+        if (rom_number[s] != ROM_NUM_NONE && rom_number[s] == n
+#ifdef LS4_CPC_664_6128
+            && n != 7u
+#endif
+           ) {
             found = (int)s;
             sel_hits++;
             break;

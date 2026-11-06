@@ -407,6 +407,11 @@ int main(void)
                     ld_rom_set_number((unsigned)slot, (uint8_t)num);
                     printf("rom: slot %d now answers to %d%s\n", slot, num,
                            num == 255 ? " (silent)" : "");
+#ifdef LS4_CPC_664_6128
+                    if (num == 7)
+                        puts("rom: kept, but this build never answers 7 -- the "
+                             "664/6128's own AMSDOS does, ROMDIS or not");
+#endif
                 }
             }
 
