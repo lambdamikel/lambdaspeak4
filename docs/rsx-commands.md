@@ -243,6 +243,10 @@ then load the disc, then `|DK` again for a DK'tronics game.
 | `\|FLASHDISCS` | none | Lists the slots, the disc in the drive, and how far a job has got. | Pages: SPACE for more, ESC stops, SPACE held holds. Pauses a save harmlessly. |
 | `\|ERASEFLASHDISC` | `n`: 1-54 | Deletes flash disc n and frees every slot it used. | `&D0 &84 n`. Asks first; only Y erases. Runs in the background. The drive is not touched. |
 
+On the **CPC 664/6128 firmware** the library is off -- the machine's own
+drive is the drive -- and all five say `No flash discs in this firmware.`
+instead.
+
 ## Other
 
 | Command | Parameters | What it does | Notes |

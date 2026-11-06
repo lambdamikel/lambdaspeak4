@@ -322,14 +322,17 @@ static void set_active(unsigned slot)
     if (cfg.active != slot) { cfg.active = (uint8_t)slot; cfg_dirty = 1; }
 }
 
+/*  lib_ok first: PSRAM keeps its disc, and this record of where it came
+ *  from, across a reflash -- so the 664/6128 build, its library off, said a
+ *  disc from the 464 session was "in the drive" (2026-11-06). */
 unsigned flashdisc_drive_slot(void)
 {
-    return (fdc_image_len() && meta.magic == META_MAGIC) ? meta.slot : 0u;
+    return (lib_ok && fdc_image_len() && meta.magic == META_MAGIC) ? meta.slot : 0u;
 }
 
 int flashdisc_drive_changed(void)
 {
-    return fdc_image_len() && meta.magic == META_MAGIC && meta.changed;
+    return lib_ok && fdc_image_len() && meta.magic == META_MAGIC && meta.changed;
 }
 
 /*  Notice what happened to the drive since the last pass: the CPC wrote to

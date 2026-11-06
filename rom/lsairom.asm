@@ -2958,9 +2958,15 @@ fd_alive:
     ld e,0 : ld d,0 : call fd_ask
     pop de
     cp 255
-    scf
-    ret nz
+    jr z,fd_mute
+    cp 8                        ; FD_NOLIB: the library is off -- the 664/6128
+    scf                         ; build, where the machine's own drive is the
+    ret nz                      ; drive. Before this, |FLASHDISCS listed 54 free
+    ld hl,msg_fd_nolib          ; slots and a disc "in the drive" anyway.
+    jr fd_dead
+fd_mute:
     ld hl,msg_fd_mute
+fd_dead:
     call puts
     or a
     ret
@@ -2968,6 +2974,9 @@ fd_alive:
 msg_fd_mute:    db "The card is not answering.",13,10
                 db "In MIDI mode? |MIDIOFF first.",13,10
                 db "In DK mode? |SSA1 first.",13,10,0
+msg_fd_nolib:   db "No flash discs in this firmware.",13,10
+                db "The 664/6128 build leaves them off:",13,10
+                db "the machine's own drive is the drive.",13,10,0
 
 r_loadfd:
     ld c,1 : call needc
