@@ -88,8 +88,9 @@ is long over. The map therefore lives in its own flash sector below the
 images, is loaded at start-up, and is **not** cleared by a protocol reset.
 Set the number once; from then on the ROM is simply there.
 
-Numbers 1-15 are the usual range. Avoid 0, which is BASIC, and 7 on a
-machine with a disc drive, which is AMSDOS.
+Numbers 1-15 are the usual range. Avoid 0, which is BASIC. 7 is for the disc ROM:
+on a 464 the card's own AMSDOS or Parados goes there, and the 664/6128 build
+never answers 7.
 
 ## Off until told otherwise
 
@@ -180,7 +181,7 @@ through an evening of ROM swapping:
 > should be as simple as possible. chosing a file and asigning it to a slot
 > doesn't seem to work reliably, etc.
 
-Recorded as observed, without a diagnosis, because none has been made yet. The
+Recorded as observed, without a diagnosis, because none had been made then. The
 one bug found and fixed so far was adjacent to this and is worth remembering as
 a clue rather than as the answer: the slot's ROM-number field defaulted to 6
 regardless of what the slot already answered to, so loading a replacement image
@@ -190,7 +191,7 @@ that fix suggests the file-to-slot binding is wrong somewhere else too, not
 that the fix was incomplete.
 
 **The design note matters more than the bug list.** "As simple as possible" is
-a direct instruction and the current GUI does not meet it: it asks for a file,
+a direct instruction and the GUI of the time did not meet it: it asked for a file,
 a slot and a ROM number as three independent choices, which means three ways to
 get it wrong and no feedback until the CPC fails to list the ROM. What is
 actually wanted is picking a file and having the obvious thing happen.

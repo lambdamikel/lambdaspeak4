@@ -321,10 +321,11 @@ reset in MIDI or serial mode, `|MIDIOFF`; the flash disc commands say so.
 
 ## Deliberately absent
 
-`|EPSON`, because `&EF` is accepted but behaves exactly like DECtalk — the
-Epson control language is not implemented, so an RSX for it would be a lie.
-And LS3's `|CONFON`, `|CONFOFF`, `|BLOCKON`, `|BLOCKOFF` and `|SPEAKMODE`,
-whose bytes mean other things here.
+`|EPSON`: `&EF` is reachable from LambdaSpeak 3 software, and the card's Epson
+parser handles only `:-)n` (it strips the icons), so an RSX would promise more
+than it does. Nor LS3's `|CONFON`, `|CONFOFF`, `|BLOCKON`, `|BLOCKOFF` and
+`|SPEAKMODE`: LS3.ROM covers them, and since 2026-11-05 their bytes mean on
+this card what they meant there.
 
 ## |BIGCLOCK
 

@@ -74,7 +74,7 @@ Then the silkscreen pass below. `board.md`'s *The next revision* names a third
 item, the three connector pins a RAM expansion would need — a feature rather
 than a fix.
 
-## Fix before anything else
+## Fixed in rev 2
 
 ### The J2/J3 labels — already done
 
@@ -184,8 +184,8 @@ rediscovering it. If not, pull both jacks in by a millimetre.
 
 ## Silkscreen
 
-17 DRC violations remain, all cosmetic. Worth a pass when the layout is
-otherwise frozen:
+12 cosmetic silkscreen items remain on rev 3, left as they were when it went
+to JLCPCB on 2026-11-06:
 
 * **8 silk-over-edge**, all footprint outlines rather than labels: `J1` ×4
   (the CPC connector, at the tab corners), `J9` ×2, `J8` ×2. They get

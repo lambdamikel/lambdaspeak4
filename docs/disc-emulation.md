@@ -132,8 +132,9 @@ RQM clear, and every loop in this loader just reads again.
 
 **`GO`** -- whether the card answers the controller's reads -- is remembered
 in flash and on by default. **The CPC 664 and 6128 have a controller built in**
-and must not run with it on: they need a firmware build that compiles it out,
-which is planned and not made yet.
+and must not run with it on: they run the 664/6128 build
+(`-DCPC_664_6128=ON`), which compiles the read responders out, refuses `GO`
+and turns the flash disc library off. It passed on a 6128 on 2026-11-06.
 
 The rest of this document is how it was got working, in the order it
 happened: the decode, the controller, the bus, the fault that held it up, and
@@ -972,7 +973,8 @@ PC `&283F` with the lower ROM disabled -- the CPC executing RAM.
 
 The drive's disc is a working copy in PSRAM, which survives a reflash and a
 card reset but not a power cut. `firmware/flashdisc.c` keeps up to **54 discs
-in flash**, 256 KB a slot, from 2.24 MB to just below the ROM slot map: a
+in flash**, 256 KB a slot, from `0x23E000` up to the LambdaDrum sample table (the settings sector is
+the one below, `0x23D000`): a
 standard 178K disc (a 190 KB `.dsk`) is one slot, and a bigger image runs on
 into the next ones. Each slot is a header sector (magic, length, sum, label)
 and then the image.
@@ -987,7 +989,7 @@ and then the image.
 
 On the CPC side the commands are `&D0, &80+sub, n`, answered as a getter, and
 `&D0, &80, 0` for the job's status. `&D0`'s first byte is otherwise a ROM slot,
-0-7, so its top bit was free -- and it had to be there, because for a day they
+0-7, or since 2026-11-05 one of the LS4 extras `&40`-`&45`, so its top bit was free -- and it had to be there, because for a day they
 were `&F2`/`&F3`, chosen as "absent from LambdaSpeak 3's command set". They are
 not: TFM's `|GETFMODE` and `|BIGWATCH` send `&F2` and `|XBLKON` sends `&F3`,
 as `docs/ls3-rom-commands.md` already said. `|GETFMODE` sends `&F2` and reads
@@ -1051,7 +1053,7 @@ ROM, left the screen untouched; the same 48 with the CPC waiting in an RSX
 loop fetched from the card garbled the screen and froze it, twice. Each erase
 draws enough current to be heard on the audio output, and the bytes the CPC
 fetches from us during one cannot be trusted. So `quiet()` also requires no
-ROM byte served for 20 ms and the drive motor off (AMSDOS turns it off from a
+ROM byte served for 20 ms and the drive motor off, or on for over ten seconds (AMSDOS turns it off from a
 ticker event that far-calls into ROM 7) -- and the RSXs no longer wait for a
 save: `|SAVEFLASHDISC` and `|FLASHDISC` start it and return to BASIC, where
 the card does the work, and `|FLASHDISCS` shows how far it has got. A plain
@@ -1081,17 +1083,18 @@ controller goes idle the sum is updated and the cache cleaned.
 
 ## Still to do
 
-Only the first of these is still open; the other two are kept as the record
-of how they were closed.
+The first two are closed and kept as the record of how; the third still
+wants one capture.
 
-* **The CPC 664 and 6128 need a build with the disc emulation off.** They
-  have the uPD765 built in at `&FB7E`/`&FB7F` and AMSDOS as ROM 7, and since
-  the flash disc library this firmware defaults `GO` to on when its settings
-  sector is blank -- in one of those machines that is two drivers on the data
-  bus. The plan is a separate firmware build that compiles the controller's
-  read responders out (writes are only observed, and harmless), and keeps the
-  card's ROM slots off number 7. Planned, not built: `firmware/CMakeLists.txt`
-  has no option for it yet.
+* **The CPC 664 and 6128 build -- done 2026-11-06** (560e667, 8cbac39). They
+  have the uPD765 built in at `&FB7E`/`&FB7F` and AMSDOS as ROM 7, and the 464
+  build defaults `GO` to on when its settings sector is blank -- in one of
+  those machines that would be two drivers on the data bus.
+  `-DCPC_664_6128=ON` compiles the controller's read responders out (writes
+  are only observed, and harmless), turns the flash disc library off, and
+  never answers ROM 7: on a 6128, Parados at 7 on the card came up with the
+  machine's own AMSDOS answering too, ROMDIS or not. Passed every test on a
+  6128 on 2026-11-06; the 664 is untried.
 * **Parados, verified 2026-11-03** with the RQM fix: CAT, `RUN "ALFEA"` and
   SAVE all work, served from the card as ROM 7, and a flash disc save waits
   for its motor-off timer before erasing.

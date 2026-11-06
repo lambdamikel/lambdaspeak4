@@ -99,8 +99,8 @@ stall. The plan here was to buffer a whole track — nine 512-byte sectors,
 write storm into one commit. What was built goes further: CPC writes never
 reach flash at all.
 
-The `PGA2350` carries **8 MB of PSRAM** (chip select on GP47, cuttable trace;
-`docs/board.md`), and the disc emulation is what changed this design from
+The Core2350B carries **8 MB of PSRAM** (chip select on GP47, which the module
+also links to `BOOTSEL` through `R11`; `docs/board.md`), and the disc emulation is what changed this design from
 leaving it unused. The drive's disc is a working copy in PSRAM, written in
 place by every SAVE, with no wear limit and no erase stall at all, and flash
 is what it should be: where the image lives when the card is off. One of the
@@ -108,7 +108,7 @@ is what it should be: where the image lives when the card is off. One of the
 saved or swapped for another — and then only the 4 KB sectors that differ, one
 or two erases after a small file rather than forty-eight, each waiting for
 `quiet()` in `firmware/flashdisc.c`: speech idle, no ROM byte fetched for
-20 ms, the drive's motor off.
+20 ms, the drive's motor off (or on for over ten seconds).
 
 ## The other half of the same day
 

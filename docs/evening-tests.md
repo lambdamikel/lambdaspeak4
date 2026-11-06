@@ -4,8 +4,8 @@ Everything below is new or untouched-on-hardware as of this evening. It is
 ordered so that a failure early tells you something about everything later —
 run it in order, and stop at round 0 if that fails.
 
-Flash `firmware/build/lambdaspeak4.uf2` first. See
-`docs/lambdaspeak4-flashing` habits: 1200-baud touch, no picotool needed.
+Flash `firmware/build/lambdaspeak4.uf2` first. `tools/flash.sh`
+does it: a 1200-baud touch, no picotool needed (README, *Building and flashing*).
 
 ## Round 0 — two minutes, nothing connected
 
@@ -92,7 +92,7 @@ silence looks exactly like a broken engine, mixer or bus.
 is non-destructive — page 255, saved and restored — so it cannot cost a loaded
 kit.
 
-## Round 5 — the ROM, and `&E9`
+## Round 5 — the ROM, and `&E9` (now `&D0 &41`)
 
 | | | expect |
 |---|---|---|
@@ -101,7 +101,8 @@ kit.
 
 `&E9` has never run on real hardware. It passes in MAME against a stub card
 (`tools/run_lsai.sh` in the vector head repo), so the ROM side is proved and
-the card side is not.
+the card side is not. (Written for that round. It passed on the card on
+2026-11-05, as `&D0 &41` -- test 25.)
 
 ## Round 6 — after LambdaSpeak 3's bytes came back (2026-11-05)
 
@@ -168,3 +169,23 @@ card's. The disc numbers are the flash slots as they stood that night.
 
 For a fault that only shows after a disc load, arm the speech-port trace at
 the right moment: load the disc, `c` on the console, then `RUN`, then `d`.
+
+## The 6128, 2026-11-06 — the 664/6128 build
+
+Board 1 in a 6128, built with `-DCPC_664_6128=ON`, no disc ROM on the card,
+discs from a Gotek on the machine's own controller. All passed:
+
+| | test | |
+|---|---|---|
+| 1 | Star Wars from the 6128's drive, the card on the bus | the built-in controller is the only one answering |
+| 2 | `SAVE` and `LOAD` on a real disc | |
+| 3 | CP/M Plus, system disc 1 | boots, 61K TPA: the 128K bank switching with the card on the bus |
+| 4 | `\|VH`, `\|FLASHDISCS` | the head speaks; "No flash discs in this firmware" |
+| 5 | Roland in Space in `\|SSA1` and in `\|DK` | |
+| 6 | the Arkos PlayCity player | |
+| 7 | `\|BIGCLOCK` | time, date, temperature, spoken |
+| 8 | `\|MIDIPIANO`, TRACKER (`\|MIDI` first) | |
+| 9 | LambdaDrum (`\|PIANOA`), `SEQ`, Amdrum | |
+
+Parados as ROM 7 on the card does **not** work there: the 6128's AMSDOS
+answers 7 whatever ROMDIS says, so the build never answers it (8cbac39).

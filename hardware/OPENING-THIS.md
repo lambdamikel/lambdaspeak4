@@ -60,8 +60,8 @@ then be made redundant by the zones.
 | `lambdaspeak4.net` | the netlist as KiCad exports it |
 | `lambdaspeak4-bom.csv` | bill of materials, grouped by value |
 | `lambdaspeak4-schematic.pdf` | the sheet, for reading away from KiCad |
-| `lambdaspeak4.dsn` | Specctra export, for the autorouter — regenerate it after *every* board change |
-| `lambdaspeak4.ses` | the routed session coming back from Freerouting |
+| `lambdaspeak4.dsn` | Specctra export, for the autorouter — regenerate it after *every* board change (made per routing run, not committed) |
+| `lambdaspeak4.ses` | the routed session coming back from Freerouting (not committed) |
 | `lib/` | the symbols and footprints this project defines |
 
 `.dsn` and `.ses` are intermediates. Keep exactly one of each, here beside

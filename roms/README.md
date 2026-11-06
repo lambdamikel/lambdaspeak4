@@ -63,6 +63,5 @@ than believed.
 
 Six bytes is a weak identity, and the file keeps a *list* per fingerprint for
 that reason. When two known files answer to one fingerprint the loader says so
-and names neither — and leaves that slot's ROM number locked, since moving a
-number re-sends the image and re-sending the wrong one is worse than not
-offering it.
+and names neither. Its ROM number can still be changed: renumbering uses the
+console's `N`, which sends no image (since 2026-11-04).

@@ -466,8 +466,8 @@ the fault presents as bad soldering.
 window.** Firmware cannot run before the boot ROM has loaded it, and for
 those few tens of milliseconds the internal pull-down still rules. The two
 pins are directly opposite each other at the top of the package, so it is a
-tack-on across the chip rather than a redesign, and it belongs in the next
-revision properly.
+tack-on across the chip rather than a redesign, and rev 3 builds it in
+as `R37`.
 
 ### The 3.3 V data bus
 
@@ -706,7 +706,7 @@ drive headphones directly, which `J9` was never for. 100 pF of cable against
 case where you want both sources, and the switch is there for when you do
 not want the CPC repeating what the amplifier is already playing.
 
-**`C15` and `C17` block DC, positive toward the CPC.** The AY's output is
+**`C15` and `C17` block DC.** The AY's output is
 unipolar, so SOUND sits at a positive bias; without the blocking caps both
 injection paths would drag that bias toward ground through 15–35 kΩ. `C15`
 belonged to the existing path all along -- it was in this table and in no
@@ -832,16 +832,16 @@ already replaced here. These are two followers with no gain in the path.
 |---|---|---|
 | F | `R2`, `C2` | `U6` pins 3 and 5, `LK1`, `LK2` |
 | — | `U6` pin 1 | `U6` pin 2, `C3`, `LK1` |
-| — | `U6` pin 7 | `U6` pin 6, `C15`, `LK2` |
+| — | `U6` pin 7 | `U6` pin 6, `SW2.1`, `LK2` |
 | — | `U6` pin 8 | +3.3 V, `C16` |
 | — | `U6` pin 4 | GND, `C16` |
 | LINE | `C3` | `RV1` pin 1 |
-| INJECT | `C15` | `SW2.1` |
+| SND_C | `RV2` pin 3 | `C15`, then SOUND |
 
 ### Levels
 
 The filter output swings about 3.3 Vpp centred on 1.65 V. `C3` removes the
-DC once, for both destinations. `RV1`, Perfect Paul II's 20 kΩ Piher
+DC on the line out; `C15` and `C17` do it on the paths into the CPC. `RV1`, Perfect Paul II's 20 kΩ Piher
 trimmer, sets the line-out level -- about a third of travel gives roughly
 1 Vpp, consumer line level.
 
@@ -1052,7 +1052,7 @@ Running it at +5 V makes its TX a 5 V output, and **GP31 is not 5 V
 tolerant**, so it arrives through a divider instead of directly:
 
 ```
-   J4 pin 3 (module TX) ──[R21 6k8]──┬── GP31
+   J4 pin 2 (module TX) ──[R21 6k8]──┬── GP31
                                      │
                                   [R22 10k]
                                      │
@@ -1162,6 +1162,7 @@ does not need.
 | `U6` | 1 | `MCP6002-I/P` | `DIP-8_W7.62mm_Socket` | the two output buffers — see Audio. `LK1`/`LK2` bypass it |
 | `D1` | 1 | `1N5817` | DO-41 | CPC +5 V into the card's rail |
 | `D2` | 1 | `1N4148` | DO-35 | across `OK1`'s LED, reverse protection |
+| `D6` | 1 | `1N5817` | DO-41 | **rev 3:** on `ROMDIS`, so the card shares the line with other ROM boards |
 | `R1`,`R2` | 2 | 1 kΩ | axial | PWM low-pass, series |
 | `R3` | 1 | 2.2 kΩ | axial | ROMDIS pull-down |
 | `RN1` | 1 | 470 Ω | SIP-9 bussed, 8 resistors | LED bar series — see The LED resistors are a network |
@@ -1198,6 +1199,7 @@ does not need.
 | `R25`,`R26` | 2 | 10 kΩ | axial | `J8` L and R into the line out, kept stereo |
 | `R27`–`R34` | 8 | 100 Ω | axial | series on D0–D7, between `U1` and `J1` — see Level shifting |
 | `C17` | 1 | 2.2 µF or more, **non-polarised** | film, X7R, or a bipolar (NP) electrolytic | DC block on the MP3 injection path |
+| `C18` | 1 | 100 µF | radial electrolytic, 5 mm | **rev 3:** reservoir at `J4`, the MP3 module's supply |
 | `J8` | 1 | — | **Ledino KB3SPRS**, 3.5 mm stereo, horizontal | **MP3 audio in**, from the module's headphone jack |
 | `J2` | 1 | — | 1 × 4 header | UART breakout: FTDI, or anything serial |
 | `J3` | 1 | — | 1 × 4 header | I2C breakout |
@@ -1208,6 +1210,7 @@ does not need.
 | `J10` | 1 | — | 1 × 5 header | **USB**, `VCC D- D+ ID GND` — the socket arrives on a breakout, see Programming |
 | `D4`,`D5` | 2 | 5 mm LED | `LED_D5.0mm` | port activity, READ and WRITE — see `leds.md` |
 | `R35`,`R36` | 2 | 220 Ω | axial | one per activity LED |
+| `R37` | 1 | 10 kΩ | axial | **rev 3:** `DIR` pull-up, `U1` pin 1 to pin 20 |
 | `J11` | 1 | — | 1 × 3 header | SWD: `SWD`, `SWCLK`, GND |
 | — | 1 | DIP-20 socket | for `DS1` | **required**, not optional — see The socket |
 | — | 1 | DIP-8 socket | for `OK1` | optional |
@@ -1292,8 +1295,8 @@ connector vary most by source.
 | `DS1` LED bar | $1.00 |
 | jacks, trimmers, optocoupler | $2.00 |
 | switches, links, headers | $1.45 |
-| all 17 capacitors | $0.85 |
-| **all 26 resistors and both networks** | **$0.88** |
+| all 18 capacitors | $0.85 |
+| **all 27 resistors and both networks** | **$0.88** |
 | `U5` 74LVC32, the diodes, and the rest | ~$1.50 |
 | DIP sockets for `DS1`, `U6`, `OK1` | ~$0.60 |
 | **board parts** | **≈ $19** |
@@ -1620,7 +1623,7 @@ the module's 3.3 V rail.
 ```
    CPC pin 27 (+5 V) ──▷|── VBUS ──┬── A1 VBUS   (the module's regulator)
                          D1        ├── J10 pin 1 (USB, via the breakout)
-                       1N5817      ├── J4 pin 2  (the MP3 module)
+                       1N5817      ├── J4 pin 3  (the MP3 module)
                                    └── C9 10u
 ```
 
@@ -1919,9 +1922,9 @@ side to check against.
    It is deliberately the thing with the fewest prerequisites, because the
    question it answers is *"did I just solder for an afternoon onto a module
    that never worked?"* -- and it answers it before any of the passives are
-   in. **It drives GP35 to GP45 and nothing else:** the bus pins go to the
-   '245s, which with no CPC attached and `DIR` floating may be driving toward
-   the Pico, and GP47 is linked to `BOOTSEL` through `R11`.
+   in. **It drives GP35 to GP45, GP32 (audio) and GP27 (`DIR`, held high) and
+   nothing else:** the other bus pins go to the '245s, and GP47 is linked to
+   `BOOTSEL` through `R11`.
 
    Nothing will light until the series resistors are fitted -- `R35`/`R36`
    for the activity LEDs, `RN1`/`RN2` for the bar -- which is the cheapest
@@ -2511,9 +2514,12 @@ side to check against.
    the *whole* of a read: assert it late and the machine's own ROM is still
    enabled at the start of the cycle and drives the bus itself, which is
    exactly what "byte 0 reads wrong and the CPC gives up after two or three
-   reads" looks like. It is now a plain output, asserted by
-   `ld_rom_point_at()` for as long as one of our slots is the selected bank,
-   which is the way real expansion ROM boards do it.
+   reads" looks like. It was then made a plain output, held for as long
+   as one of our slots was the selected bank -- and that crashed the CPC,
+   because `ROMDIS` also silences the lower ROM the firmware runs from. Since
+   2026-10-18 it is side-set on the first instruction of `upper`, about 13 ns
+   after `/ROMEN` falls, and lasts exactly one upper-ROM read -- see
+   `sp0256/src/rom_emu.pio`.
 
    **`-DROM_HW_CPU_LOOP=ON` cannot be used against a live CPC**, which this
    step's own instructions got wrong. It hands the address to the main loop

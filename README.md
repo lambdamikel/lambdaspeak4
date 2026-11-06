@@ -52,7 +52,7 @@ resistors -- no breakout board.
 | [`docs/read-triggered-handshake.md`](docs/read-triggered-handshake.md) | How a CPC read advances the card's reply |
 | [`sp0256/README.md`](sp0256/README.md) | The SP0256-AL2 emulation, and the standalone harness |
 | [`sp0256/vendor/README-VENDOR.md`](sp0256/vendor/README-VENDOR.md) | Where the vendored SP0256 core comes from, and its licence |
-| [`docs/upstream-sp0256-sustain.md`](docs/upstream-sp0256-sustain.md) | A report drafted for the SP0256 core's author, not yet filed |
+| [`docs/upstream-sp0256-sustain.md`](docs/upstream-sp0256-sustain.md) | The SP0256 halt-to-silence report, filed upstream as GmEsoft PR #10 |
 | [`emu/traces/README.md`](emu/traces/README.md) | Real floppy controller traces the emulated one is tested against |
 
 **Hardware design files**
@@ -68,7 +68,7 @@ resistors -- no breakout board.
 
 | | |
 |---|---|
-| [`docs/evening-tests.md`](docs/evening-tests.md) | Test lists run on the 464, ending with the full regression pass of 2026-11-04 |
+| [`docs/evening-tests.md`](docs/evening-tests.md) | Test lists run on the 464, ending with the full regression pass of 2026-11-04, and the 6128 run of 2026-11-06 |
 | [`docs/blog/2026-10-03-let-the-challenge-begin.md`](docs/blog/2026-10-03-let-the-challenge-begin.md), [`docs/blog/2026-10-16-halftime-it-speaks.md`](docs/blog/2026-10-16-halftime-it-speaks.md), [`docs/hackaday-final-log.md`](docs/hackaday-final-log.md) | The RetroChallenge blog posts and Hackaday log, as written at the time |
 | [`LICENSE-NOTE.md`](LICENSE-NOTE.md) | What is and is not in this repository, and why |
 
@@ -79,7 +79,8 @@ on 2026-11-04 -- speech software and games, Amdrum, PlayCity, MIDI, the flash
 disc library, Parados, and every program on the demo disc on **BASIC 1.0** --
 passed, and a sixth round on 2026-11-05 after the protocol changes below.
 The list, and what each test needs, is in
-[`docs/evening-tests.md`](docs/evening-tests.md). The stages are in the order
+[`docs/evening-tests.md`](docs/evening-tests.md). A 6128 passed the same
+ground on 2026-11-06 with the 664/6128 build -- below, under the disc drive. The stages are in the order
 they were built.
 
 **Stage 1: SP0256-AL2 emulation — working**, verified first by rendering all
@@ -241,8 +242,16 @@ discs in its own flash** and swaps them in and out of the drive
 the disc the drive held. D4 and D5 are the drive's READ and WRITE lights, and
 the bytes go past on the LED bar.
 [`docs/disc-emulation.md`](docs/disc-emulation.md) has how to use it and how it
-was got working. The CPC 664 and 6128 have a controller built in, so they need
-a firmware build without it -- see [Wanted next](#wanted-next).
+was got working. The CPC 664 and 6128 have a controller built in, so they run a
+firmware build without it (`-DCPC_664_6128=ON`, see *Building and flashing*):
+it never answers the controller's ports or ROM 7, and the flash disc library
+is off. **A 6128 ran it on 2026-11-06** and passed everything tried: Star Wars
+from the machine's own drive (a Gotek) with the card on the bus, `SAVE` and
+`LOAD` on a real disc, CP/M Plus from system disc 1 -- the 128K bank switching
+-- the vector head, Roland in Space in SSA-1 and DK'tronics mode, the Arkos
+PlayCity player, `|BIGCLOCK`, MIDI (`|MIDIPIANO`, TRACKER), LambdaDrum, `SEQ`
+and Amdrum; `|FLASHDISCS` says there are no flash discs in this firmware. The
+664 is untried.
 
 **What the image uses**, as built on 2026-11-05:
 
@@ -261,8 +270,8 @@ parts list, with the bring-up order that was actually followed.
 2026-10-16.** (Rev 1 was ordered on 2026-10-02 and never built.) Speech, the
 four voice modes, the clock, LambdaDrum, the sampler, MIDI, MP3, PlayCity,
 the disc drive, eight ROM slots and the expansion ROM all work on it, with
-two bodges. **Rev 3** builds both in — a Schottky on `ROMDIS` and a pull-up
-on the level shifter's `DIR` — plus a reservoir capacitor at the MP3 module;
+one bodge, a Schottky on `ROMDIS`. **Rev 3** builds it in, and adds a pull-up
+on the level shifter's `DIR` and a reservoir capacitor at the MP3 module;
 it went to JLCPCB on 2026-11-06. [`docs/rev2.md`](docs/rev2.md) has the
 detail. Each revision's gerbers are at its tag: `rev1-fabricated`, `rev2`,
 `rev3`.
@@ -289,20 +298,10 @@ The detail, and what to trust in it, is in
 
 ## Wanted next
 
-**Running the 664/6128 build on a 664.** Built with
-`-DCPC_664_6128=ON` (see *Building and flashing*): it never answers the
-machine's own disc controller ports, whatever `GO` says, and the flash disc
-library is off. The host model proves the first -- `fdcsim` built with the
-flag gets no answer to a single status read -- and **a 6128 ran it on
-2026-11-06**: Star Wars loaded from the machine's own drive with the card on
-the bus, `SAVE` and `LOAD` worked on a real disc, CP/M Plus booted cleanly
-from system disc 1 -- the 128K bank switching with the card on the bus -- the
-vector head spoke, Roland in Space spoke in SSA-1 and in DK'tronics mode, the
-Arkos PlayCity player played, `|BIGCLOCK` showed and spoke the time, MIDI
-worked -- `|MIDIPIANO` and TRACKER -- LambdaDrum's samples and Amdrum played,
-and so did the rest of the test discs, and
-`|FLASHDISCS` says there are no flash discs in this firmware. The discs came
-through a Gotek on the 6128's own controller. The 664 is still to try.
+**Running the 664/6128 build on a 664.** It passed everything tried on a
+6128 on 2026-11-06 (*Status*, under the disc drive). The 664 has the same
+built-in controller and AMSDOS at ROM 7, so it is expected to work, but it has
+not been tried.
 
 **Bringing up rev 3.** At JLCPCB, due back the week after 2026-11-06. Once it
 is confirmed working, the rev 1 and rev 2 files and docs go.
@@ -430,9 +429,9 @@ screen /dev/ttyACM0             # exit with ctrl-A k
 To watch without typing, `cat /dev/ttyACM0` is enough. The card prints its
 help on boot.
 
-**Commands are single keys and need no Enter.** Three are spelled out —
-`BL`, `KIT` and `ROM` — and those want their letters within a second of each
-other. They are spelled out on purpose: a stray `R` on this port would
+**Commands are single keys and need no Enter.** A few are spelled out —
+`BL`, `KIT`, `ROM`, `GO`, `DSK` and the `L` family (`LL`, `LG`, `LW`, `LX`,
+`LS`, `LR`) — and those want their letters within a second of each other. They are spelled out on purpose: a stray `R` on this port would
 otherwise start a 16 KB transfer and sit waiting for data nobody is sending,
 on a loop that is also servicing the CPC bus.
 
@@ -444,9 +443,12 @@ on a loop that is also servicing the CPC bus.
 | `h` | replay Roland in Space's three-read detection handshake, in all four speech modes, without the CPC -- and once more as a game meets it after a disc load, checking that the disc controller hands `&FBFE` back at once |
 | `c` | re-arm the speech-port trace (`d` dumps it) |
 | `a` | audio probe: the mixer's sources and peak levels |
+| `f` | profile the main loop: its worst pass, and where the time went |
+| `l` | print every DECtalk line the card builds (on/off) |
+| `w` | speak a numbered test line ("This is line 1.") through DECtalk, without the CPC |
 | `C` | the PlayCity ready sequence — the greeting's sung melody doubled on the chips, with chords and bass. It drives `playcity_bus_write()` directly, so it tests the decode, both chips and the mixer without the CPC |
-| `o` | cycle the SP0256 release tail: sustain-until-next-allophone (what the real chip does), silence, 300 ms, 900 ms |
-| `v` | cycle the `&ED`/`&EC` allophone timing: `PAUSES` (default), `FULL` (native lengths), `NONE` (DECtalk chooses) |
+| `o` | cycle the SP0256 release tail: sustain-until-next-allophone (what the real chip does), silence, 150 ms (the boot default), 300 ms, 900 ms |
+| `v` | cycle the `&ED`/`&EC` allophone timing: `FULL` (native lengths, the default), then `NONE` (DECtalk chooses), then `PAUSES` |
 | `k` | build the five-voice kit into the sample store |
 | `t` | play a drum pattern |
 | `y` | play a scale in note mode |
@@ -463,7 +465,7 @@ on a loop that is also servicing the CPC bus.
 | `ROM` | upload a 16 KB ROM image — `tools/romloader.py` drives this |
 | `N` | `N<slot><number>`: give a ROM slot a number (255 silences it) without re-uploading it |
 | `F` | the disc controller: whether it answers reads, counters, the last command and result, the status it published |
-| `GO` | the card is the disc drive (on/off). Remembered in flash, on by default -- see [Wanted next](#wanted-next) for the 664/6128. It lends &FAEE/&FBFE to the controller only while the CPC is using the drive |
+| `GO` | the card is the disc drive (on/off). Remembered in flash, on by default; the 664/6128 build refuses it -- see *Building and flashing*. It lends &FAEE/&FBFE to the controller only while the CPC is using the drive |
 | `DSK` | `DSK<4-byte length><bytes>`: a `.dsk` straight into the drive (PSRAM) — `tools/dskloader.py` drives this |
 | `LL` | the flash disc library: which disc is in the drive, the job running, what the card is waiting on before it may erase, and every used slot |
 | `LG`/`LW`/`LX` | `LG<n>` puts flash disc n in the drive, `LW<n>` saves the drive into slot n (`0`: back where it came from), `LX<n>` erases slot n |
@@ -757,7 +759,6 @@ map lives in flash precisely so it survives that reset.
 Worth checking before blaming anything else, too: a slot left assigned from an
 earlier session is a card claiming a ROM number that unrelated software may
 expect to be empty. `n` lists them.
-| `BL` | reboot into BOOTSEL |
 
 ### Three worth knowing
 
@@ -772,8 +773,8 @@ main loop to serve. `h` walks that timeline in firmware and prints what the
 CPC would have been handed, so a change to the read path can be checked
 without loading anything. Each timeline runs twice and only the second
 counts, because the test itself calls code in flash and its first pass after
-a reflash read "+4 µs" at +11; and it waits for the boot greeting, since the
-Emu modes take their busy bit from DECtalk and really are busy while it
+a reflash read "+4 µs" at +11; and during the boot greeting it refuses ("h again in a
+moment") rather than fail, since the Emu modes take their busy bit from DECtalk and really are busy while it
 plays.
 
 **`d` reports what the CPC received, not what the firmware intended.** That

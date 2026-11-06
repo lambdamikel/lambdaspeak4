@@ -23,8 +23,8 @@ converted CPC library lives in `lib/` either way. (Settled: project tables.
 | 74LVC32 | `74xx:74LS32` | same |
 | passives | `Device:R`, `Device:C`, `Device:C_Polarized`, `Device:D` | |
 | trimmers | `Device:R_Potentiometer` | |
-| switches | `Switch:SW_Push`, `Switch:SW_DIP_x02` | Perfect Paul II uses `x04` |
-| optocoupler | `Isolator:6N138` or `Isolator:H11L1` | |
+| switches | `Switch:SW_Push`, `Switch:SW_DIP_x03` | Perfect Paul II uses `x04` |
+| optocoupler | `Isolator:6N138` | |
 | MIDI | `Connector:DIN-5_180degree` | |
 | CPC bus | `cpc:CPC_EXPANSION_PORT` | converted from LambdaSpeak 1.5; pin numbering verified |
 | module | `core2350b:Core2350B` | drawn by `gen_core2350b.py` |
@@ -38,12 +38,12 @@ Straight from Perfect Paul II, so the parts bin already matches:
 |---|---|
 | `Package_SO:SOIC-20W_7.5x12.8mm_P1.27mm` | U1–U4, the '245s |
 | `Package_SO:SOIC-14_3.9x8.7mm_P1.27mm` | U5, the '32 |
-| `Resistor_THT:R_Axial_DIN0411_L9.9mm_D3.6mm_P12.70mm_Horizontal` | all resistors |
+| `Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P7.62mm_Horizontal` | all resistors |
 | `Capacitor_THT:C_Disc_D7.0mm_W2.5mm_P5.00mm` | ceramics |
 | `Capacitor_THT:CP_Radial_D5.0mm_P2.50mm` | electrolytics |
-| `Diode_THT:D_DO-41_SOD81_P10.16mm_Horizontal` | D1, the 1N5817 |
+| `Diode_THT:D_DO-41_SOD81_P10.16mm_Horizontal` | D1 and D6, the 1N5817s |
 | `Potentiometer_THT:Potentiometer_Piher_PT-6-V_Vertical` | RV1, RV2 — the same Piher trimmer the BOM already specifies |
-| `Button_Switch_THT:SW_PUSH_6mm` | SW1 |
+| `Button_Switch_THT:SW_PUSH_6mm` | SW1, SW3, SW4 |
 
 Perfect Paul II footprints its Pico from KiCad's stock
 `Module_RaspberryPi_Pico:RaspberryPi_Pico_Common`. There is no stock

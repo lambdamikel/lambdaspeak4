@@ -283,12 +283,14 @@ which also sets bit 2 says a time constant follows. Bit 0 clear is an
 interrupt vector. Get that wrong and ordinary CTC traffic retunes the card
 mid-tune. `&FBEE` and `&FFxx` must be **refused**, or this
 decode swallows the card's own port or Amdrum. And `&F8FF` is the CPC's
-*generic peripheral reset*, which AMSDOS writes once at boot — so it resets
+*generic peripheral reset*, which AMSDOS writes once at boot, and the 464's
+firmware again whenever `RUN"` starts a machine-code program — so it resets
 the PSGs but must not make the card look *used*, or every machine would
 render six silent channels forever.
-Since 2026-11-04 it also takes the card out of any state that swallows bytes
--- MIDI, echo or serial mode, a half-sent command -- but deliberately not out
-of a speech or drum mode, because PlayCity software writes `&F8FF` mid-tune
+It also clears a half-sent command, an upload or an unfinished `|SPO`/`|PHON`
+line -- but not MIDI, echo or serial mode (it did from 2026-11-04 to
+2026-11-05, until that broke `|MIDI`, `RUN"TRACKER`), and deliberately not
+a speech or drum mode, because PlayCity software writes `&F8FF` mid-tune
 too, and a DECtalk-and-PlayCity program like `PCDTALK.BAS` would lose its
 voice. `rom/README.md` has the list.
 

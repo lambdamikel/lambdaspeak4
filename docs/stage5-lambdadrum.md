@@ -151,7 +151,7 @@ for summing that many voices before the clip.
 
 The RP2350 has **no EEPROM**. Its 8 KB of OTP is one-time programmable and
 meant for boot configuration, so it is no use here. The storage lives on the
-module: the PGA2350 carries **16 MB of QSPI flash** and **8 MB of PSRAM**.
+module: the Core2350B carries **16 MB of QSPI flash** and **8 MB of PSRAM**.
 
 - Reserve the top **128 KB** as pages 0–255 × 512 bytes, numbered exactly as
   the EEPROM was, so legacy software is unaffected.
@@ -195,7 +195,7 @@ sample is pitched down. Two loads and a multiply per voice.
 
 ## And then MIDI
 
-MIDI IN is already wanted on this board. Note mode plus MIDI IN makes
+MIDI IN is on this board. Note mode plus MIDI IN makes
 LambdaSpeak 4 a playable PCM sampler — from a keyboard directly, with the CPC
 sequencing it or not involved at all. (Built since: serial mode's realtime
 monitor at MIDI baud — `&FF 30 6`, then `&FF 10` or `&FF 50` — plays incoming

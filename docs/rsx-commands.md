@@ -38,8 +38,9 @@ afterwards:
 * `|LSECHO` selects echo mode.
 
 `|MIDIOFF` is the way out of MIDI and serial mode; `|RESET` cannot leave
-either. A CPC reset does **not** leave them, any more than a mode switch on the
-card does: The firmware writes `&F8FF` when `RUN"` starts a machine-code program, not only at a reset, so `|MIDI`, `RUN"TRACKER` lost MIDI mode before TRACKER played a note. If the card is still in one after a reset, `|MIDIOFF`
+either. A CPC reset does **not** leave them (since 2026-11-05): the firmware also
+writes `&F8FF` when `RUN"` starts a machine-code program, and leaving MIDI
+mode there made `|MIDI`, `RUN"TRACKER` lose it before TRACKER played a note. If the card is still in one after a reset, `|MIDIOFF`
 (MIDI, serial) or `OUT &FBEE,&FF` (echo) gets it out, and so does the card's own
 reset button.
 
@@ -72,7 +73,7 @@ RSX's first byte. MIDI mode accepts either.
 | Command | Parameters | What it does | Notes |
 | --- | --- | --- | --- |
 | `\|SAY` | `@a$`: the text | Speaks the text in the current mode, at once. | `\|DECTALK` first. Sends the text and `&0D`, no mode byte. |
-| `\|SPO` | `@a$`: the text | Speaks the text through the card's own letter-to-sound and the SP0256. | `&D0 &40 0`, the text, `&0D`. Then waits, at most two seconds, for the card to go ready. |
+| `\|SPO` | `@a$`: the text | Speaks the text through the card's own letter-to-sound and the SP0256 (in `\|EMUSSA1` and `\|EMUDK`, DECtalk speaks the allophones). | `&D0 &40 0`, the text, `&0D`. Then waits, at most two seconds, for the card to go ready. |
 | `\|PHON` | `@a$`: the text; optionally `@b$` to receive them | Turns the text into allophones instead of speaking it. With `@b$`, for a program: they go into `b$`, one character each, and `LEN(b$)` is the count -- `ASC(MID$(b$,i,1))` is the i-th. Without it, they are printed. | `&D0 &41 0`, the text, `&0D`, then the ROM reads `&AA`, the count and the allophones. Make `b$` first with `b$=SPACE$(100)` -- it must not be a literal in the program, which would be overwritten; too short and the rest are dropped, with a message. Needs a mode that answers at `&FBEE` (SSA-1, DECtalk, Epson); in a DK or MIDI mode it says the card is not answering and leaves `b$` empty. |
 | `\|FLUSH` | none | Speaks what is buffered now. | `&DE`. |
 | `\|STOP` | none | Stops the speech. | `&DF`. |
@@ -194,7 +195,7 @@ frame -- so it leaves the card in serial mode, and `|MIDIOFF` gets it out.
 | `\|DRUMHZ` | `v`: voices, 1-8 | LambdaDrum rate mode: samples played at a rate given as Hz/125. | `&C0` + v. Then `\|HIT,ch,page,pages,rate`. |
 | `\|DRUMOLD` | `c`: channels, 1-4 | LambdaSpeak 3's drum mode. | `&FA`-`&FD`; 0 counts as 1. Then `\|HIT,ch,page,pages,speed`. |
 | `\|AMDRUM` | none | Amdrum emulation: 8-bit PCM written to `&FFxx`. | `&E3`. |
-| `\|HIT` | `ch`, `a`, `b`, `c`: each 1-255 | Fires one drum. What `a`, `b` and `c` mean depends on the drum mode. | A drum mode first. Each value follows a 0, so none may be 0. In four-channel modes channel 8 speaks allophone `a`. |
+| `\|HIT` | `ch`, `a`, `b`, `c`: each 1-255 | Fires one drum. What `a`, `b` and `c` mean depends on the drum mode. | A drum mode first. Each value follows a 0, so none may be 0. In every drum mode but `\|DRUM` (note mode), channel 8 speaks allophone `a`. |
 
 Leave a drum mode with `|RESET`.
 
@@ -251,7 +252,7 @@ instead.
 
 | Command | Parameters | What it does | Notes |
 | --- | --- | --- | --- |
-| `\|RESET` | none | Puts the card back in the power-up mode, SSA-1 SP0. | `&E2`, not `&FF`. Clears the text and allophone buffers; keeps ROM slots, samples, settings. In MIDI or serial mode, `\|MIDIOFF` or a CPC reset first. |
+| `\|RESET` | none | Puts the card back in the power-up mode, SSA-1 SP0. | `&E2`, not `&FF`. Clears the text and allophone buffers; keeps ROM slots, samples, settings. In MIDI or serial mode, `\|MIDIOFF` first (or the card's reset button). |
 | `\|LED` | `n`: 0-255 | Shows a byte on the LED bar until the next mode change. | `&F0` + n. |
 | `\|BUSLED` | `n`: 0 off, else on | Turns off or on the blink of the two activity LEDs on every access to the speech ports. | `&D0 &45` n. The same LEDs are also the emulated drive's light -- READ and WRITE while a sector moves -- and that is never switched off, so a `CAT` still flickers them. `\|RESET` does not bring the blink back; a power cycle does. |
 | `\|LSECHO` | none | Echo-byte mode: every byte written to `&FBEE` goes to the LED bar. | `&C4`. Swallows every byte until `&FF` (`OUT &FBEE,&FF`), or the card's reset button. |

@@ -113,7 +113,8 @@ and it is the thing you want to see.
 
 The bottom **eight** segments are also a general-purpose 8-bit output port.
 Pull the bar out of its socket, put DuPont wires in, and the CPC has eight
-digital lines.
+digital lines -- 3.3 V and unprotected, since the 470 Ω networks are on the
+bar's cathode side: whatever is wired in must limit its own current.
 
 | | |
 |---|---|
@@ -158,8 +159,10 @@ changes. No option, and no control byte spent on one.
 
 ## Electrically
 
-`DS1`, a ten-segment bar in a DIP-20 socket on GP35–GP44, each segment
-through a 330 Ω resistor (`R4`–`R13`).
+`DS1`, a ten-segment bar in a DIP-20 socket on GP35–GP44, each segment's
+cathode going to ground through a 470 Ω element of `RN1` (segments 0-7) or
+`RN2` (8-9). The resistors are on the cathode side, so the socket's anode pins are raw
+GPIO with no current limit.
 
 **Colour is a constraint, not a preference.** A GPIO is not a 3.3 V source:
 `VOH` is guaranteed only to **2.62 V** at IOVDD = 3.3 V while delivering the
@@ -167,12 +170,12 @@ selected drive current, so the pin behaves like 3.3 V behind about 170 Ω.
 That is a bigger term than the series resistor, and it decides which bars
 light.
 
-| colour | Vf | 220 Ω | **330 Ω** | 470 Ω | 680 Ω |
+| colour | Vf | 220 Ω | 330 Ω | **470 Ω** | 680 Ω |
 |---|---:|---:|---:|---:|---:|
-| red, DC-10EWA | 1.95 V | 3.5 mA | **2.7 mA** | 2.1 mA | 1.6 mA |
-| yellow, DC-10YWA | 2.10 V | 3.1 mA | **2.4 mA** | 1.9 mA | 1.4 mA |
-| green, DC-10GWA | 2.20 V | 2.8 mA | **2.2 mA** | 1.7 mA | 1.3 mA |
-| blue, InGaN | ~3.2 V | 0.3 mA | **0.2 mA** | 0.2 mA | dark |
+| red, DC-10EWA | 1.95 V | 3.5 mA | 2.7 mA | **2.1 mA** | 1.6 mA |
+| yellow, DC-10YWA | 2.10 V | 3.1 mA | 2.4 mA | **1.9 mA** | 1.4 mA |
+| green, DC-10GWA | 2.20 V | 2.8 mA | 2.2 mA | **1.7 mA** | 1.3 mA |
+| blue, InGaN | ~3.2 V | 0.3 mA | 0.2 mA | **0.2 mA** | dark |
 
 **Red, yellow, green and orange work. Blue does not**, and neither does
 "pure green", which is the same InGaN chemistry at about 3.2 V forward --
@@ -182,14 +185,14 @@ same fact approached from the other side. A blue bar would have to be driven
 from +5 V through 74HCT buffers, whose TTL input thresholds accept 3.3 V, at
 the cost of two more SOIC-20 packages for ten channels.
 
-330 Ω gives 2.2–2.7 mA a segment on any workable colour. These bars are
+470 Ω gives 1.7–2.1 mA a segment on any workable colour. These bars are
 efficient and that is bright.
 
 **The budget.** RP2350 allows **100 mA** summed across all GPIO sourcing
 (`IIOVDD_MAX`) and the same sunk — a bank limit, separate from the core
 supply, so speech and drums never compete with the bar. (Forum answers give
-50 mA; that is not this part.) Ten segments at 330 Ω is **27 mA**, about a
-quarter, and the pins stay on the 4 mA drive setting, which `led_hw.c` sets
+50 mA; that is not this part.) Ten segments at 470 Ω is about **21 mA**, a
+fifth, and the pins stay on the 4 mA drive setting, which `led_hw.c` sets
 explicitly so it does not get raised to 12 mA by accident.
 
 All ten genuinely can be lit at once, so that is the worst case and not a

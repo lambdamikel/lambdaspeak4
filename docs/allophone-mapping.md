@@ -192,7 +192,9 @@ MAME-derived and returns zero whenever `halted` is set, and `docs/` previously
 argued from that model that the gaps between allophones in Amstrad's SSA-1
 demo were the CPC's feeding rate and nothing else. The gaps are the CPC's; the
 silence in them was ours. **`sp0256_set_sustain()` now lets the filter run on,
-which is all that was needed** -- `sp0256_micro()`'s HALT branch already parks
+which is all that was needed** (on the card the hold is bounded to 150 ms by
+default since 2026-10-22, because the endless hum read as a drone; the console's
+`o` selects the chip's own behaviour) -- `sp0256_micro()`'s HALT branch already parks
 `filt.rpt` at 1, so the filter is re-entered continuously with the
 coefficients it has, and a pending ALD is still picked up ahead of it.
 

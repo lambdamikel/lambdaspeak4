@@ -8,7 +8,7 @@ and without guessing.
 Taken from `LambdaSpeak3/cpc/tfm/LS3.ROM`, 2026-10-22, with the vector head
 repo's `tools/dz80.py`. Our side is every `LS4_CB_*` in `ls4_proto.h` plus
 every literal `case 0x..:` in `ls4_proto.c`: 56 bytes at the time of writing,
-60 since `#C2`, `#C3`, `#C5` and `#C6`.
+60 since `#C2`, `#C3`, `#C5` and `#C6` (more since 2026-11-05, below).
 
 ## Since 2026-11-05: LambdaSpeak 3's bytes mean what they meant
 
@@ -126,7 +126,8 @@ allophone 1, not a command at all.
 
 ### Since this snapshot
 
-The table above is as of 2026-10-22 and four bytes have moved on:
+The table above is as of 2026-10-22 and four bytes have moved on (and since
+2026-11-05, `#C3`, `#EB` and `#E8`-`#EA` have cases too -- the top of this file):
 
 - `#C2` **is** a command here now. `|PCMTEST` was the one Mike missed from
   LambdaSpeak 3, so it got implemented rather than left unclaimed: it plays
@@ -145,10 +146,12 @@ The table above is as of 2026-10-22 and four bytes have moved on:
 
 ## Why this argues for our own ROM
 
-Mike's suggestion, and the table is the argument for it. Of 79 RSXs, 8 send
-bytes we do not implement and 6 send bytes we implement as something else --
-11 and 4 when this was written, before `#C2`, `#C3` and `#C6` were claimed,
-and not counting `|HAL9000`, whose `#C7` is the handshake here. The
+Mike's suggestion, and the table was the argument for it. Before
+2026-11-05, of 79 RSXs, 8 sent bytes we did not implement and 6 sent bytes we
+implemented as something else -- 11 and 4 when this was written, before
+`#C2`, `#C3` and `#C6` were claimed, and not counting `|HAL9000`, whose `#C7`
+is the handshake here. Since 2026-11-05 only `#C7` means something else, and
+`#C8`, `#01` and `#F2`-`#F4` are unclaimed. The
 overlap is real -- `|SP`, `|SAYTIME`, the getters, the mode switches and the
 settings all work, and were confirmed working on hardware -- but chasing the
 remainder means debugging someone else's command surface against a card whose
@@ -160,6 +163,8 @@ loop in BASIC again. That ROM exists: `rom/lsairom.asm`, built as
 `roms/LSAI.ROM`, below.
 
 ## Every RSX, with its byte
+
+The *ours* column is as of 2026-11-05, after LambdaSpeak 3's bytes came back.
 
 | RSX | byte | ours |
 | --- | --- | --- |
@@ -179,22 +184,22 @@ loop in BASIC again. That ROM exists: `rom/lsairom.asm`, built as
 | `|GETLANGUAGE` | `#CB` | (handled) |
 | `|ENGLISH` | `#E7` | (handled) |
 | `|SPANISH` | `#E6` | (handled) |
-| `|SPEAKMODE` | `#C3` | PlayCity on/off |
+| `|SPEAKMODE` | `#C3` | (handled) |
 | `|SSA1` | `#ED` | SSA1_EMU |
-| `|LAMBDA` | `#EF` | EPSON |
+| `|LAMBDA` | `#EF` | (handled: Epson, `:-)n` only) |
 | `|DECTALK` | `#EE` | DECTALK |
 | `|DKTRONICS` | `#EC` | DK_EMU |
 | `|GETMODE` | `#CF` | (handled) |
-| `|BLOCKON` | `#EA` | MIDI |
-| `|BLOCKOFF` | `#EB` | -- |
-| `|CONFON` | `#E9` | GETSPO |
-| `|CONFOFF` | `#E8` | SAYSPO |
+| `|BLOCKON` | `#EA` | accepted, ignored |
+| `|BLOCKOFF` | `#EB` | accepted, ignored |
+| `|CONFON` | `#E9` | (handled) |
+| `|CONFOFF` | `#E8` | (handled) |
 | `|GETSLOW` | `#E4` | (handled) |
 | `|GETFAST` | `#E5` | (handled) |
 | `|GETVER` | `#C9` | (handled) |
 | `|SPEAKINFO` | `#C8` | -- |
 | `|HAL9000` | `#C7` | HANDSHAKE |
-| `|DAISY` | `#C6` | PlayCity status |
+| `|DAISY` | `#C6` | accepted, not implemented |
 | `|SPSCREEN` | parameters | -- |
 | `|PCMTEST` | `#C2` | (handled) |
 | `|PLAY` | parameters | -- |
@@ -212,13 +217,13 @@ loop in BASIC again. That ROM exists: `rom/lsairom.asm`, built as
 | `|SAYDATE` | `#DC` | (handled) |
 | `|EECLR` | `#F8` | (handled) |
 | `|EETEST` | `#F5` | (handled) |
-| `|PCMUP` | `#E8` | SAYSPO |
+| `|PCMUP` | `#E8` | (handled) |
 | `|PCMMODE` | parameters | -- |
 | `|PCMPLAY` | parameters | -- |
 | `|GETTIME` | parameters | -- |
 | `|GETDATE` | parameters | -- |
-| `|SETTIME` | `#E8` | SAYSPO |
-| `|SETDATE` | `#E8` | SAYSPO |
+| `|SETTIME` | `#E8` | (handled) |
+| `|SETDATE` | `#E8` | (handled) |
 | `|GETTEMP` | parameters | -- |
 | `|MP3PLAY` | parameters | -- |
 | `|MP3XPLAY` | parameters | -- |
@@ -237,8 +242,8 @@ loop in BASIC again. That ROM exists: `rom/lsairom.asm`, built as
 | `|EEUP` | parameters | -- |
 | `|EEGET` | `#F7` | (handled) |
 | `|SAYTEMP` | `#D1` | (handled) |
-| `|HIBERNATE` | `#E8` | SAYSPO |
-| `|RESUME` | `#E8` | SAYSPO |
+| `|HIBERNATE` | `#E8` | (handled) |
+| `|RESUME` | `#E8` | (handled) |
 | `|LED` | `#F0` | LED |
 | `|BIGWATCH` | `#F2` | -- |
 | `|GETMED` | `#E0` | (handled) |

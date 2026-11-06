@@ -85,7 +85,7 @@ One UART, as on LambdaSpeak 3, shared four ways: `J4` for the MP3 module,
 `J2` for an FTDI cable, and the two MIDI sockets. Which one is fitted is a
 board decision, not a firmware one, since the protocol only ever exposes a
 single serial mode. **There is no GPIO left for a second UART** — 47 of the
-48 are used, and the one that is not is GP47, which cannot be driven. See
+48 are used, and the 48th, GP47, is the module's PSRAM chip select. See
 `docs/board.md`.
 
 `J4` runs from +5 V, so the module's TX comes back through `R21`/`R22`

@@ -205,7 +205,8 @@ in 16-sample chunks (~5 µs) rather than whole 256-sample buffers (~85 µs).
 
 ## |SPO and |PHON: letter-to-sound, from the card
 
-`&D0 &40 0` speaks a line of English through the SP0256; `&D0 &41 0` hands
+`&D0 &40 0` speaks a line of English through the SP0256 (through DECtalk in
+the SSA-1 and DK'tronics emulations); `&D0 &41 0` hands
 the allophones back instead. Both take the text a byte at a time and act on a
 carriage return. (They were `&E8` and `&E9` until 2026-11-05 -- LambdaSpeak 3's
 "confirmations off" and "on", which its programs send.)
@@ -216,7 +217,7 @@ own notation. That file already existed and was already shared verbatim with
 the Perfect Paul ][ Apple II card; it was simply never built into the firmware
 or reachable from the CPC. It is both now.
 
-**Why this is worth a control byte.** Amstrad's 1985 expression of the same
+**Why this is worth a command.** Amstrad's 1985 expression of the same
 rules, the SSA-1 driver's `|SAY`, is a relocatable Z80 blob that is not
 redistributable, so every CPC program wanting letter-to-sound has had to
 extract it from a driver the user owns -- `extract_nrl.sh` in the vector head

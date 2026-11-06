@@ -1,5 +1,9 @@
 # Done for this year: a sampler, a screen reader, and a CPC that reflashes its own ROM board
 
+*Posted 2026-10-29 and kept as written. Since then: eight ROM slots, 73 RSXs,
+disc emulation with 54 flash discs, PlayCity, the LambdaSpeak 4 extras behind
+`&D0` (`&E9` is now `&D0 &41`), and a 664/6128 build.*
+
 **Video:** [LambdaSpeak AI — the final RetroChallenge entry](https://youtu.be/47bMKX4lLx4)
 
 The last stretch turned the card into something I hadn't planned at the start. It was a speech and sound card; it ended up a sampler the CPC can load and play from BASIC, and — the one I'm happiest about — a way to give speech to software that was never written for it.

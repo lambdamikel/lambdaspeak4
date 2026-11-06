@@ -78,7 +78,7 @@ happens to be placed when the disk runs out -- so it named `TEST.ROM` and
 advised shedding bytes from it, when `PCSPO.BAS` was the thing that had
 changed. A guard that names the wrong file is worse than a late one.
 
-So the next program needs room made for it. Four payloads are 100 KB of the
+So the next program needs room made for it. Five payloads take 86 KB of the
 178 — `GHOST1.WAV` and `GHOST2.WAV` 17.5 KB each, `PIANO.WAV` and `TEST.ROM`
 16.5 KB each, `ALF.BIN` 16 KB — and a second image is the obvious answer,
 since none of them is a program anyone runs directly.

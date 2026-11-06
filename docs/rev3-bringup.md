@@ -2,7 +2,8 @@
 
 Rev 3 is board 1's circuit -- a rev 2 PCB that has run everything since
 2026-10-16 -- plus three parts, `D6`, `R37` and `C18` ([`rev2.md`](rev2.md)).
-Nothing moved to another GPIO, so **the firmware is the same build**, and
+Nothing moved to another GPIO, so **the firmware builds are the same** --
+the 464 one, and `-DCPC_664_6128=ON` for a 664/6128 -- and
 most of this is board 1's [bring-up order](board.md#bring-up-order) again.
 What is new is checking the three parts. Each one has a step below where it
 shows, and the step says what rev 2 did there instead, so a wrong reading
@@ -81,5 +82,6 @@ Board 1's place, the same expansion chain.
 ## 6. The regression pass
 
 [`evening-tests.md`](evening-tests.md), every round, as board 1 passed it on
-2026-11-04 and 2026-11-05. Then rev 3 replaces board 1, and the rev 1 and
+2026-11-04 and 2026-11-05, and on a 6128 with the 664/6128 build if one is to
+hand (board 1 passed that on 2026-11-06). Then rev 3 replaces board 1, and the rev 1 and
 rev 2 material in these docs goes.
