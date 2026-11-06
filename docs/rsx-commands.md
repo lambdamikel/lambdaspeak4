@@ -246,7 +246,7 @@ then load the disc, then `|DK` again for a DK'tronics game.
 | --- | --- | --- | --- |
 | `\|RESET` | none | Puts the card back in the power-up mode, SSA-1 SP0. | `&E2`, not `&FF`. Clears the text and allophone buffers; keeps ROM slots, samples, settings. In MIDI or serial mode, `\|MIDIOFF` or a CPC reset first. |
 | `\|LED` | `n`: 0-255 | Shows a byte on the LED bar until the next mode change. | `&F0` + n. |
-| `\|BUSLED` | `n`: 0 off, else on | Turns the two bus activity LEDs off or on. | `&D0 &45` n. `\|RESET` does not bring them back; a power cycle does. |
+| `\|BUSLED` | `n`: 0 off, else on | Turns off or on the blink of the two activity LEDs on every access to the speech ports. | `&D0 &45` n. The same LEDs are also the emulated drive's light -- READ and WRITE while a sector moves -- and that is never switched off, so a `CAT` still flickers them. `\|RESET` does not bring the blink back; a power cycle does. |
 | `\|LSECHO` | none | Echo-byte mode: every byte written to `&FBEE` goes to the LED bar. | `&C4`. Swallows every byte until `&FF` (`OUT &FBEE,&FF`) or a CPC reset. |
 | `\|BIGCLOCK` | none | Shows the time in big digits, with the date and temperature under it. | MODE 2. SPACE speaks the time, date and temperature; Q quits. |
 | `\|LSINFO` | none | Prints the firmware and ROM versions and the credits. | MODE 2. |
@@ -270,6 +270,40 @@ All of these run on BASIC 1.0.
 `|DECTALK` comes first because `|SAY` sends only the text. To read what a
 program has printed instead, `|SPSCREEN,1,1,40,5` speaks the top five rows of
 a MODE 1 screen.
+
+### Turn text into allophones in a program
+
+```
+10 |SSA1
+20 a$="HELLO"
+30 b$=SPACE$(100)
+40 |PHON,@a$,@b$
+50 PRINT LEN(b$);"allophones:";
+60 FOR i=1 TO LEN(b$):PRINT ASC(MID$(b$,i,1));:NEXT:PRINT
+70 FOR i=1 TO LEN(b$):WHILE INP(&FBEE) AND 64:WEND:OUT &FBEE,ASC(MID$(b$,i,1)):NEXT
+```
+
+`|PHON` runs the card's letter-to-sound rules and puts the result into `b$`,
+one allophone per character: `5 allophones: 27 7 45 53 4` for HELLO. Line 70
+speaks them the way SSA-1 software does, one allophone at a time, waiting
+while bit 6 of the status says the chip cannot take another -- so the codes
+can be changed first, stretched, or timed to something on the screen, which
+is what the vector head does with them.
+
+`b$` has to exist, long enough, in string space -- `SPACE$` makes it so. A
+`b$="..."` literal would point into the program itself, and `|PHON` would
+overwrite the program. If the card does not answer -- a DK'tronics or MIDI
+mode -- `|PHON` says so and `LEN(b$)` is 0. `|PHON,@a$` alone prints them.
+
+Use `WHILE ... WEND` rather than `WAIT &FBEE,64,64` on BASIC 1.0: in MAME's
+464 the three-argument `WAIT` never returned, while `INP` read the same port
+correctly -- the inversion argument is parsed after the port is loaded into
+BC.
+
+The exchange underneath is `OUT &FBEE,&D0:OUT &FBEE,&41:OUT &FBEE,0`, the
+text, `13`, then `INP(&FBEE)` until it reads `&AA`, then the count and the
+allophones; [`read-triggered-handshake.md`](read-triggered-handshake.md)
+has it in BASIC.
 
 ### Read the time and date into variables
 

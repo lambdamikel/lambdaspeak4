@@ -116,7 +116,7 @@ are the ones only the card can show. BASIC 1.0: strings go to an RSX as `@a$`.
 | 24 | `a$="HELLO":b$=SPACE$(20):\|PHON,@a$,@b$:PRINT LEN(b$);:FOR i=1 TO LEN(b$):PRINT ASC(MID$(b$,i,1));:NEXT`, in `\|SSA1`, `\|DECTALK`, then `\|DK`; and `\|PHON,@a$` | `5 27 7 45 53 4` for HELLO; in DK mode "The card is not answering ... In DK mode? \|SSA1 first." and LEN 0; the one-parameter form prints `5 allophones: 27 7 45 53 4`. Before the ROM read them itself, DK mode gave 120: the floating bus |
 | 25 | `\|SSA1`, `\|VH`, type a sentence | the head says what was typed -- the `&D0 &41` exchange on real hardware |
 | 26 | `\|PLAYCITY,1`, `\|PCINFO`; flash disc 27 `RUN"RST10`; `\|PCOFF`; `\|PLAYCITY,0`, `\|PCINFO` | on; music; silence; off |
-| 27 | `\|BUSLED,0`, `CAT`; `\|BUSLED,1`, `CAT` | the two activity LEDs dark, then flickering |
+| 27 | `\|BUSLED,0`, then `FOR i=1 TO 3000:x=INP(&FBEE):NEXT`; `\|BUSLED,1`, the same; then `CAT` | dark, then flickering; `CAT` flickers them either way -- that is the drive light, which `\|BUSLED` deliberately leaves alone. (First written as `CAT` alone, which tested the drive light) |
 | 28 | `\|DECTALK`, then `\|VOICE,n` and `a$="voice test":\|SAY,@a$` for n = 1 to 9 | Paul, Harry, Betty, Ursula, Dennis, Kit, Frank, Rita, Wendy |
 | 29 | in DECtalk mode: `OUT &FBEE,&C3`; `OUT &FBEE,&E8:OUT &FBEE,&C3`; `OUT &FBEE,&E9`; `OUT &FBEE,&EA`, `\|MODE` | "DecTalk mode."; silence; -; still DECtalk, not MIDI |
 | 30 | MIDI device on J7: `\|MIDIPIANO`; flash disc 29 `RUN"ALFEA`, `RUN"MIDIU`, `RUN"ALFSER`; then `\|MIDIOFF`, `\|FLASHDISCS` | notes; the song, keys 1-8, the song again -- ALFSER no longer asks for the RESET button; the list |
