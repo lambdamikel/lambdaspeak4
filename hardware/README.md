@@ -18,8 +18,8 @@ KiCad's own collection.
 | `gen_midi_din.py` | the MIDI socket footprint, from the manufacturer's drilling pattern |
 | `gen_sch.py` | places every part and writes the sheet; nothing is positioned by hand |
 | `diff_netlist.py` | diffs KiCad's exported netlist against `netlist.py`, node for node |
-| `lambdaspeak4.kicad_pcb` | the routed board — rev 2, tagged `rev2` |
-| `gerbers/`, `lambdaspeak4-gerbers.zip` | rev 2's fabrication outputs; rev 1's, as ordered, are at tag `rev1-fabricated` |
+| `lambdaspeak4.kicad_pcb` | the routed board — rev 3, tagged `rev3` (rev 2's route is at `rev2`) |
+| `gerbers/`, `lambdaspeak4-gerbers.zip` | rev 3's fabrication outputs; rev 1's, as ordered, are at tag `rev1-fabricated` |
 
 ## Symbols: what exists and what has to be drawn
 

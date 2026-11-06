@@ -1,4 +1,4 @@
-# Rev 2
+# Rev 2 and rev 3
 
 Started 2026-10-02, the day rev 1 went to the fab. Everything here is either
 a known defect in rev 1, a decision deferred, or something that can only be
@@ -8,10 +8,15 @@ settled once a board has met a CPC.
 gerbers that were actually ordered. When the boards arrive and something does
 not match the artwork, diff against that tag and not against `main`.
 
-**Rev 2 is tagged `rev2`** and is the current board: a substantially better
-route, the J2/J3 silkscreen fix, and a revision marking. It has NOT been
-fabricated. The remaining items below are for whatever comes after it, and
-the most useful ones came out of bringing rev 1 up.
+**Rev 2 is tagged `rev2`**: a substantially better route than rev 1, the
+J2/J3 silkscreen fix, and a revision marking. It was never fabricated, and it
+lacks both fixes board 1 proved necessary.
+
+**Rev 3 is tagged `rev3`** and is the current board (2026-11-06): rev 2 with
+`D6` on `ROMDIS`, `R37` on `DIR` and `C18` at the MP3 module, re-placed,
+re-routed and marked `REV 3`. It has NOT been fabricated. "Rev 3" rather
+than a second rev 2 so that a board in the hand says whether it has the
+`ROMDIS` diode. The remaining items below are for whatever comes after it.
 
 Board 1 — rev 1 — has been running in a CPC 464 since 2026-10-16, with the
 `ROMDIS` diode bodged in, and passed a full regression pass on 2026-11-04
@@ -25,15 +30,21 @@ Board 1 argued for both of these, and the `rev2` tag has neither:
 reached `U1` pin 1 with nothing else on the net. The full story of each is in
 [`board.md`](board.md).
 
-**Status, 2026-11-06: both are in the schematic, not yet on the board,**
-and so is the bulk capacitor at `J4` (below).
+**Status, 2026-11-06: both are on the board, as rev 3,** and so is the bulk
+capacitor at `J4` (below).
 `D6` (1N5817, DO-41 -- the same part and footprint as `D1`) sits between
 `U5` pin 3, now net `ROMDIS_DRV`, and `ROMDIS_OUT`; `R37` (10k, DIN0207)
 ties `GP27` to `+3V3`; `C18` (100 µF, 10 V, the 5 mm radial footprint of
 `C3`/`C9`/`C14`) sits across `J4`'s `VBUS` and `GND`. KiCad's exported
-netlist matches `netlist.py` on all 132 nets and ERC is clean. The layout is
-the next step: quit KiCad, reopen, `F8` brings in the three footprints, then
-place them, re-run Freerouting, and regenerate the gerbers.
+netlist matches `netlist.py` on all 132 nets and ERC is clean.
+
+On the board: every one of the 420 pads carries the net `lambdaspeak4.net`
+gives it; DRC has 0 unconnected items and no clearance errors, leaving the 12
+cosmetic silkscreen items below and 3 single-spoke thermals (`J2.4`, `A1.19`,
+`A1.42`). 1564 segments and 97 vias -- 94 from Freerouting, the same as rev 2,
+and three `GND` stitching vias that joined the pour islands hanging off
+`J5.4`, `RN1.1` and `RN2.1`. The drill file grew by exactly those: +3 vias,
++4 holes for `R37` and `C18`, +2 for `D6`. The outline is unchanged.
 
 ### A Schottky on `ROMDIS` — proven necessary
 
@@ -124,9 +135,8 @@ If the MP3 module's current spikes pull VBUS down, they modulate the rail
 feeding `A1`'s regulator, and `A1` is what generates the audio. The symptom
 would be ticking or whine on the line out, correlated with SD card activity.
 
-**Add a 10 µF (or 100 µF) directly at `J4` pins 3 and 4.** -- In the
-schematic since 2026-11-06 as `C18`, 100 µF / 10 V: place it right against
-`J4` on the board. One part, and it
+**Add a 10 µF (or 100 µF) directly at `J4` pins 3 and 4.** -- Done in rev 3
+as `C18`, 100 µF / 10 V, about 6 mm below `J4`. One part, and it
 decouples the noisiest thing on the board at source rather than 23 mm away.
 
 Two honest caveats: this infers the YX5300's transient behaviour from its
@@ -135,7 +145,12 @@ from a 5 V rail without this being a reported problem. Treat it as cheap
 insurance, not a known defect — and **listen for it during bring-up step 6**
 before deciding how much it matters.
 
-### Three pour islands that need a track, not a via
+### Pour islands that need a track, not a via
+
+**Rev 3:** the route and the pour are new, so the islands are too. Three
+were stitched with vias (above). The one left worth a track is a 125 mm²
+patch of `F.Cu` held by `A1.1`, with no plane under it on `B.Cu`; the rest
+are under 31 mm². The table below is rev 2's.
 
 | pad | island | layer |
 |---|---|---|

@@ -259,10 +259,11 @@ parts list, with the bring-up order that was actually followed.
 **Rev 1 went to the fab on 2026-10-02 and board 1 has been running in a CPC
 464 since.** Speech, the four voice modes, the clock, LambdaDrum, the sampler,
 MIDI, MP3, PlayCity, the disc drive, eight ROM slots and the expansion ROM all
-work on it, with two bodges. [`docs/rev2.md`](docs/rev2.md) lists what rev 2
-needs — a Schottky on `ROMDIS`, a pull-up on the level shifter's `DIR`, and
-silkscreen — and the traps that cost time building it. The gerbers as ordered
-are committed at `6d308fd`.
+work on it, with two bodges. Rev 3 builds both in — a Schottky on `ROMDIS`
+and a pull-up on the level shifter's `DIR` — plus a reservoir capacitor at the
+MP3 module; it is routed, checked and tagged `rev3`, not fabricated yet.
+[`docs/rev2.md`](docs/rev2.md) has the detail and the traps that cost time
+building rev 1. The gerbers as ordered are committed at `6d308fd`.
 
 ## What it replaces
 
@@ -292,7 +293,8 @@ compiled out there, not just switched off: `GO` defaults on, and the card's
 read responders and the built-in controller would both drive the data bus.
 The same build keeps the card's ROM slots off number 7. Not made yet.
 
-**Rev 2 of the board.** [`docs/rev2.md`](docs/rev2.md) lists what it needs.
+**Fabricating rev 3.** Routed and checked; the gerbers are committed and tagged
+`rev3`. [`docs/rev2.md`](docs/rev2.md) lists what is left for the one after.
 
 ## Building and flashing
 

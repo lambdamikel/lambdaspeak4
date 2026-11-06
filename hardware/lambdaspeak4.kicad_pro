@@ -607,7 +607,7 @@
       "idf": "",
       "netlist": "lambdaspeak4.net",
       "plot": "",
-      "specctra_dsn": "../../../pico/pico-examples/DECtalkMini-dectalk-develop/lambdaspeak4.dsn",
+      "specctra_dsn": "../../../pico/pico-examples/DECtalkMini-dectalk-develop/lambdaspeak4-3.dsn",
       "step": "",
       "vrml": ""
     },

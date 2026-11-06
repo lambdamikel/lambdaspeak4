@@ -130,6 +130,23 @@ previous run to two decimal places.
 **The route exists only inside Freerouting** until *Export Specctra Session*.
 Closing the window throws it away.
 
+### Rev 3's route, and what to do again
+
+* **Delete the two pours before exporting the DSN, and copy them back after.**
+  Freerouting routes `GND` as track either way. The zone blocks are in the
+  board at tag `rev3`; paste the two `(zone ...)` blocks back without their
+  `(filled_polygon ...)`, with Pcbnew closed, then refill.
+* **Route `J9_TIP` and `J9_RING` by hand first.** Freerouting left `R16.2` ->
+  `R25.2` on `J9_TIP` unrouted on both rev 2 and rev 3. Drawn in Pcbnew before
+  the export, the DSN carries them as fixed wiring and the router works
+  around them. Keep `J9_TIP`'s bend 0.6 mm or more off the chamfered top-right
+  edge: at 0.476 mm Freerouting flagged it against the 0.5 mm rule, which
+  KiCad's DRC rounds to a pass.
+* **Count vias in the `.ses`, not the popup.** Freerouting's window said 106;
+  the exported session held 94.
+* **Changing the via cost on a routed board does nothing.** The autorouter only
+  routes what is unrouted; set it before the first pass, on a fresh DSN.
+
 **Refill the zones before believing DRC.** Moving any via, pad or track
 leaves the pours stale: the fill still has its cut-out where the item used to
 be and solid copper where it now is. That reports as clearance violations of
@@ -191,7 +208,9 @@ $MNT/bin/kicad-cli sch erc --severity-error --severity-warning \
     --output /tmp/erc.rpt lambdaspeak4.kicad_sch
 ```
 
-There is no CLI for *Update PCB from Schematic*, zone refill or Specctra DSN
+Zones can be refilled from the CLI after all: `kicad-cli pcb drc
+--refill-zones --save-board` fills them, runs DRC and writes the board (with
+Pcbnew closed). There is no CLI for *Update PCB from Schematic* or Specctra DSN
 export — those are GUI-only.
 
 Two things to know when parsing the board file directly:
