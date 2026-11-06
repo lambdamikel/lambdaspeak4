@@ -80,9 +80,10 @@ synthesiser at both addresses decides the hardware is wrong. But every reply
 the ROM reads comes back through `&FBEE`, so in `|DK` and `|EMUDK` nothing
 that reads a value from the card can work: `|VERSION`, `|MODE`, `|TEMP`,
 `|TIME`, `|DATE`, `|BIGCLOCK`, `|PCINFO` and the five flash disc commands.
-The flash disc commands print `The card is not answering. In MIDI mode?
-|MIDIOFF first.` -- in DK mode that means `|SSA1` first. A CPC reset does
-not leave DK mode, so do what needs a reply in an SSA-1 mode, then switch:
+The flash disc commands say so -- `The card is not answering.`, then
+`In MIDI mode? |MIDIOFF first.` and `In DK mode? |SSA1 first.` A CPC reset
+does not leave DK mode, so do what needs a reply in an SSA-1 mode, then
+switch:
 
 ```
 |SSA1
@@ -208,10 +209,16 @@ A page is 512 bytes.
 The card keeps up to 54 disc images in flash; the drive holds a working copy
 of one of them, which a power cut loses until it is saved. All five commands
 first check that the card is answering. In MIDI, serial or echo mode it is
-not, nor in the DK'tronics modes, and they print `The card is not answering.
-In MIDI mode? |MIDIOFF first.` From MIDI or serial mode, `|MIDIOFF`; from
-`|DK` or `|EMUDK`, `|SSA1` -- then load the disc, then `|DK` again for a
-DK'tronics game.
+not, nor in the DK'tronics modes, and they print:
+
+```
+The card is not answering.
+In MIDI mode? |MIDIOFF first.
+In DK mode? |SSA1 first.
+```
+
+From MIDI or serial mode, `|MIDIOFF`; from `|DK` or `|EMUDK`, `|SSA1` --
+then load the disc, then `|DK` again for a DK'tronics game.
 
 | Command | Parameters | What it does | Notes |
 | --- | --- | --- | --- |

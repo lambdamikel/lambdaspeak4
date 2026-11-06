@@ -2829,7 +2829,8 @@ fd_alive:
     ret
 
 msg_fd_mute:    db "The card is not answering.",13,10
-                db "In MIDI mode? |MIDIOFF first.",13,10,0
+                db "In MIDI mode? |MIDIOFF first.",13,10
+                db "In DK mode? |SSA1 first.",13,10,0
 
 r_loadfd:
     ld c,1 : call needc
@@ -3528,24 +3529,26 @@ infotext:
 
 ;; |RESET -- back to the power-up mode, and NOT a &FF.
 ;;
-;; A real &FF cannot be issued from this ROM at all. ls4_proto_reset() ends
-;; with ld_rom_select(ROM_NUM_NONE), so the card stops serving the very ROM
-;; the Z80 is executing from, and the next instruction fetch gets nothing.
-;; After that the card will not answer for that ROM number again until the
-;; CPC's next boot ROM walk, so there is nowhere safe to return to either.
-;; That is what made |RESET behave differently every time: garbage, a crash a
-;; moment later, or a BASIC error like "Operand missing" when the corruption
-;; landed in BASIC's state rather than in the code.
+;; A real &FF could not be issued from this ROM at first. ls4_proto_reset()
+;; ended with ld_rom_select(ROM_NUM_NONE), so the card stopped serving the
+;; very ROM the Z80 was executing from, and the next instruction fetch got
+;; nothing. After that the card would not answer for that ROM number again
+;; until the CPC's next boot ROM walk, so there was nowhere safe to return to
+;; either. That is what made |RESET behave differently every time: garbage, a
+;; crash a moment later, or a BASIC error like "Operand missing" when the
+;; corruption landed in BASIC's state rather than in the code. The firmware
+;; no longer deselects on &FF (2026-11-05), which is what lets |MIDIOFF send
+;; one.
 ;;
-;; So this sends &E2 -- the authentic SSA-1, which is the card's power-up mode
+;; |RESET sends &E2 instead -- the authentic SSA-1, which is the card's power-up mode
 ;; -- which is what anyone typing |RESET actually wants: put it back how it
 ;; started. It resets the mode, the text buffer and the allophone buffer,
 ;; because entering a mode does all three. It does not touch the ROM slots,
 ;; the sample store or the settings.
 ;;
-;; The one thing it cannot do is escape serial mode, because the way out is
-;; &FF 20 and a bare &FF outside serial mode is the reset that unplugs us.
-;; |MIDIOFF is the command for that, and it says so below.
+;; The one thing it cannot do is escape serial mode, where &E2 is just a byte
+;; to send on. The way out is &FF 20, and |MIDIOFF is the command for that,
+;; as it says below.
 r_reset:
     ld a,#E2
     call send

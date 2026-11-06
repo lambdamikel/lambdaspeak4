@@ -228,8 +228,8 @@ dispatch, and `|MODE` and the other getters answer as usual.
 The DK'tronics modes, `&E1` and `&EC`, are the other case where nothing
 comes back, for a different reason: the card is silent at `&FBEE` there, as
 a DK'tronics synthesiser is, and every getter reads `&FBEE`. So `|MODE`, the
-clock readers and the flash disc commands want `|SSA1` first -- the flash
-disc commands' "card is not answering" means exactly that in DK mode. See
+clock readers and the flash disc commands want `|SSA1` first, and the flash
+disc commands' "card is not answering" says so: `In DK mode? |SSA1 first.` See
 `docs/rsx-commands.md`, *Modes*.
 
 ## MODE 2, or fit in 40?
@@ -305,7 +305,8 @@ asks the job status, which is answered 0 to 10 and never 255 -- 255 is what a
 getter returns when the card never replied. A card in MIDI mode sends every
 byte out of its MIDI port, and `|ERASEFLASHDISC` used to read the 255s as a
 slot and a 255-character label: a screenful of arrows, slowly. Now each
-command stops at `The card is not answering. In MIDI mode? |MIDIOFF first.`
+command stops at `The card is not answering.`, with the two ways out: `In
+MIDI mode? |MIDIOFF first.` and `In DK mode? |SSA1 first.`
 
 **And a CPC reset gets the card back.** The card is USB-powered, so it used to
 keep MIDI mode -- left on by the tracker -- through any reset of the CPC. Now
