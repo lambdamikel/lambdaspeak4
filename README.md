@@ -19,6 +19,15 @@ MP3 module, RTC and the UART carry over unchanged — the MP3 module is driven
 through serial mode, as it was. MIDI in and out share that UART, needing only an optocoupler and two
 resistors -- no breakout board.
 
+## Videos
+
+| | |
+|---|---|
+| [Halftime update: LambdaSpeak AI is up and running](https://youtu.be/C0OppRmCkzM) | First light, 2026-10-16: board 1 speaking in a CPC 464 |
+| [The Halloween Ghostbusters piano -- the RetroChallenge final update](https://youtu.be/47bMKX4lLx4) | The sampler, the screen reader and the self-reflashing ROM board ([`docs/hackaday-final-log.md`](docs/hackaday-final-log.md)) |
+| [A breakthrough: PlayCity emulation](https://youtu.be/MEFUrOFwrFc) | The PlayCity feature test -- the RSXs, the clock, six channels, two BASIC demos |
+| [PlayCity: ReSeT #10, six-channel sound](https://youtu.be/uOQfZ--aUxk) | Karbofos/TotO/SyX's music disc, on a 464 with Revaldhino's RAM expansion |
+
 ## Documentation
 
 **Using the card**
