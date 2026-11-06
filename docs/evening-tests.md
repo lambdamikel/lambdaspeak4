@@ -110,17 +110,20 @@ and gave `&E8`-`&EB`, `&C3`, `&C5`, `&C6` back to LambdaSpeak 3; `e556633` put
 the voices in LambdaSpeak 3's order. All pass on the host and in MAME; these
 are the ones only the card can show. BASIC 1.0: strings go to an RSX as `@a$`.
 
+**All of round 6 passed on the 464 on 2026-11-05**, card firmware c61e6ee,
+LSAI.ROM 00214603 -- and Tab Composer 2.0 through `|MIDI`.
+
 | | | expect |
 |---|---|---|
-| 23 | `a$="HELLO":\|SPO,@a$` | the SP0256 says it |
-| 24 | `a$="HELLO":b$=SPACE$(20):\|PHON,@a$,@b$:PRINT LEN(b$);:FOR i=1 TO LEN(b$):PRINT ASC(MID$(b$,i,1));:NEXT`, in `\|SSA1`, `\|DECTALK`, then `\|DK`; and `\|PHON,@a$` | `5 27 7 45 53 4` for HELLO; in DK mode "The card is not answering ... In DK mode? \|SSA1 first." and LEN 0; the one-parameter form prints `5 allophones: 27 7 45 53 4`. Before the ROM read them itself, DK mode gave 120: the floating bus |
+| 23 | `a$="HELLO":\|SPO,@a$` | the SP0256 says it -- passed 2026-11-05 |
+| 24 | `a$="HELLO":b$=SPACE$(20):\|PHON,@a$,@b$:PRINT LEN(b$);:FOR i=1 TO LEN(b$):PRINT ASC(MID$(b$,i,1));:NEXT`, in `\|SSA1`, `\|DECTALK`, then `\|DK`; and `\|PHON,@a$` | `5 27 7 45 53 4` for HELLO; in DK mode "The card is not answering ... In DK mode? \|SSA1 first." and LEN 0; the one-parameter form prints `5 allophones: 27 7 45 53 4`. Before the ROM read them itself, DK mode gave 120: the floating bus -- passed 2026-11-05 |
 | 25 | `\|SSA1`, `\|VH`, type a sentence | the head says what was typed -- the `&D0 &41` exchange on real hardware -- passed 2026-11-05 |
-| 26 | `\|PLAYCITY,1`, `\|PCINFO`; flash disc 27 `RUN"RST10`; `\|PCOFF`; `\|PLAYCITY,0`, `\|PCINFO` | on; music; silence; off |
+| 26 | `\|PLAYCITY,1`, `\|PCINFO`; flash disc 27 `RUN"RST10`; `\|PCOFF`; `\|PLAYCITY,0`, `\|PCINFO` | on; music; silence; off -- passed 2026-11-05 |
 | 27 | `\|BUSLED,0`, then `FOR i=1 TO 3000:x=INP(&FBEE):NEXT`; `\|BUSLED,1`, the same; then `CAT` | dark, then flickering; `CAT` flickers them either way -- that is the drive light, which `\|BUSLED` deliberately leaves alone. (First written as `CAT` alone, which tested the drive light) -- passed 2026-11-05 |
-| 28 | `\|DECTALK`, then `\|VOICE,n` and `a$="voice test":\|SAY,@a$` for n = 1 to 9 | Paul, Harry, Betty, Ursula, Dennis, Kit, Frank, Rita, Wendy |
-| 29 | in DECtalk mode: `OUT &FBEE,&C3`; `OUT &FBEE,&E8:OUT &FBEE,&C3`; `OUT &FBEE,&E9`; `OUT &FBEE,&EA`, `\|MODE` | "DecTalk mode."; silence; -; still DECtalk, not MIDI |
-| 30 | MIDI device on J7: `\|MIDIPIANO`; flash disc 29 `RUN"ALFEA`, `RUN"MIDIU`, `RUN"ALFSER`; then `\|MIDIOFF`, `\|FLASHDISCS` | notes; the song, keys 1-8, the song again -- ALFSER no longer asks for the RESET button; the list |
-| 31 | after `\|MIDI` (or TRACKER), reset the CPC; `\|FLASHDISCS`; `\|MIDIOFF`; `\|FLASHDISCS` | "not answering ... In MIDI mode? \|MIDIOFF first."; then the list -- a CPC reset keeps MIDI mode since c61e6ee |
+| 28 | `\|DECTALK`, then `\|VOICE,n` and `a$="voice test":\|SAY,@a$` for n = 1 to 9 | Paul, Harry, Betty, Ursula, Dennis, Kit, Frank, Rita, Wendy -- passed 2026-11-05 |
+| 29 | in DECtalk mode: `OUT &FBEE,&C3`; `OUT &FBEE,&E8:OUT &FBEE,&C3`; `OUT &FBEE,&E9`; `OUT &FBEE,&EA`, `\|MODE` | "DecTalk mode."; silence; -; still DECtalk, not MIDI -- passed 2026-11-05 |
+| 30 | MIDI device on J7: `\|MIDIPIANO`; flash disc 29 `RUN"ALFEA`, `RUN"MIDIU`, `RUN"ALFSER`; then `\|MIDIOFF`, `\|FLASHDISCS` | notes; the song, keys 1-8, the song again -- ALFSER no longer asks for the RESET button; the list -- passed 2026-11-05 |
+| 31 | after `\|MIDI` (or TRACKER), reset the CPC; `\|FLASHDISCS`; `\|MIDIOFF`; `\|FLASHDISCS` | "not answering ... In MIDI mode? \|MIDIOFF first."; then the list -- a CPC reset keeps MIDI mode since c61e6ee -- passed 2026-11-05 |
 
 ## What I would expect to break, in order
 
