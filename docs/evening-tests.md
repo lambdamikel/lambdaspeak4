@@ -135,7 +135,7 @@ card's. The disc numbers are the flash slots as they stood that night.
 | 10 | Parados as the disc ROM | the loader's ROM tab, CPC off | |
 | 11 | `\|BIGCLOCK` | leave it, then SPACE | the hour drawn as a block of arrows was a bus bug, fixed |
 | 12 | Alex Higgins' World Pool | SSA-1 (the power-up mode), 30 `RUN"DISC`, then SHIFT+S in the game | added 2026-11-05, passed: full speech. S is limited speech, CTRL+S none |
-| 12b | the same, and Roland in Space, in DK'tronics mode | `\|SSA1`, `\|LOADFLASHDISC,30` (or 21), `\|DK`, `RUN"DISC` | added 2026-11-05. Failed first -- "no synthesiser": the disc controller still held &FBFE's responder when the probe read it -- and passed after the hand-back moved into the interrupt. `\|LOADFLASHDISC` must come before `\|DK`: in DK mode nothing that reads a reply works |
+| 12b | the same, and Roland in Space, in DK'tronics mode | `\|SSA1`, `\|LOADFLASHDISC,30` (or 21), `\|DK`, `RUN"DISC` | added 2026-11-05. Failed first -- "no synthesiser": the disc controller still held &FBFE's responder when the probe read it -- and passed after the hand-back moved into the interrupt. `\|LOADFLASHDISC` must come before `\|DK`: in DK mode nothing that reads a reply works. World Pool passed again, SSA-1 and DK, on b2b12a6 |
 | 13 | `\|MIDIOFF` | `\|MIDISER` or `\|MIDI`, `\|MIDIOFF`, `\|FLASHDISCS` | added 2026-11-05, passed: the list, not "not answering". From a speech mode it said "ay"; silent since the card drops a 20 straight after `&FF` -- to hear on the 464 |
 | 13b | the way back from DK mode | `\|DK`, `\|FLASHDISCS`, then `\|SSA1`, `\|FLASHDISCS` | added 2026-11-05: the first prints "The card is not answering." with `In MIDI mode? \|MIDIOFF first.` and `In DK mode? \|SSA1 first.`; the second, the list. Passed on the 464 |
 
