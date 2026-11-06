@@ -46,6 +46,7 @@ resistors -- no breakout board.
 |---|---|
 | [`docs/board.md`](docs/board.md) | Pin assignment, parts list, bring-up order, cost against LambdaSpeak 3 |
 | [`docs/rev2.md`](docs/rev2.md) | The three board revisions, and what building board 1 (rev 2) taught |
+| [`docs/rev3-bringup.md`](docs/rev3-bringup.md) | Bringing up rev 3: the checks for `D6`, `R37` and `C18`, in order |
 | [`docs/pio-primer.md`](docs/pio-primer.md) | PIO explained from this repository's own bus programs |
 | [`docs/flash-and-the-bus.md`](docs/flash-and-the-bus.md) | Writing flash while the CPC is fetching instructions from the card |
 | [`docs/read-triggered-handshake.md`](docs/read-triggered-handshake.md) | How a CPC read advances the card's reply |

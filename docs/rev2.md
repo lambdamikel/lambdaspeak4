@@ -12,7 +12,8 @@ revisions, and which is which:
 "Rev 3" rather than a second rev 2 so that a board in the hand says whether
 it has the `ROMDIS` diode. When the board in your hand disagrees with the
 artwork, diff against its tag, not against `main`. Once rev 3 is confirmed
-working, the rev 1 and rev 2 material here goes.
+working, the rev 1 and rev 2 material here goes. Bringing it up:
+[`rev3-bringup.md`](rev3-bringup.md).
 
 Board 1 — rev 2 — has been running in a CPC 464 since 2026-10-16, with the
 `ROMDIS` diode bodged in, and passed a full regression pass on 2026-11-04
