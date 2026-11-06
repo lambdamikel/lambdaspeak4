@@ -289,11 +289,14 @@ The detail, and what to trust in it, is in
 
 ## Wanted next
 
-**Running the 664/6128 build on a 664 and a 6128.** Built with
+**Running the 664/6128 build on a 664.** Built with
 `-DCPC_664_6128=ON` (see *Building and flashing*): it never answers the
 machine's own disc controller ports, whatever `GO` says, and the flash disc
 library is off. The host model proves the first -- `fdcsim` built with the
-flag gets no answer to a single status read. Not yet run on either machine.
+flag gets no answer to a single status read -- and **a 6128 ran it on
+2026-11-06**: Star Wars loaded from the machine's own drive with the card on
+the bus, the vector head spoke, and `|FLASHDISCS` says there are no flash
+discs in this firmware. The 664 is still to try.
 
 **Bringing up rev 3.** At JLCPCB, due back the week after 2026-11-06. Once it
 is confirmed working, the rev 1 and rev 2 files and docs go.
