@@ -135,7 +135,7 @@ LambdaSpeak 3's own table notes it needs a reset to escape, which is
 hostile. It was written after all, because LS3.ROM's `|PCMTEST` sends it
 and was getting nothing; the chime does the job without the hostility.
 `&C3`, `&C5` and `&C6` went to PlayCity and the activity LEDs at first, and
-came back on 2026-11-05: `&C3` takes a parameter here but not in LambdaSpeak 3,
+came back on 2026-11-05: `&C3` took a parameter here but not in LambdaSpeak 3,
 so its programs lost the byte after it. PlayCity and the LEDs are `&D0`
 sub-commands now ([`ls3-rom-commands.md`](ls3-rom-commands.md)).
 

@@ -133,6 +133,10 @@ LSAI.ROM 00214603 -- and Tab Composer 2.0 through `|MIDI`.
 4. the `&FE` upload from the CPC — never run
 5. `&E9` on the card — never run
 
+(Written for that round. Since then 3 has passed with Roland in Space and
+World Pool, and 5 -- now `&D0 &41` -- with `|PHON` and the vector head on
+2026-11-05; MIDI mode is `&D0 &42` since that day.)
+
 Everything in round 0 and tests 5, 6, 18, 19, 20 are regressions: they worked
 before today and today's refill rewrite is the thing that could have cost them.
 

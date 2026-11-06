@@ -76,7 +76,8 @@ resistors -- no breakout board.
 **Everything below works on board 1, in a CPC 464.** A full regression pass
 on 2026-11-04 -- speech software and games, Amdrum, PlayCity, MIDI, the flash
 disc library, Parados, and every program on the demo disc on **BASIC 1.0** --
-passed. The list, and what each test needs, is at the end of
+passed, and a sixth round on 2026-11-05 after the protocol changes below.
+The list, and what each test needs, is in
 [`docs/evening-tests.md`](docs/evening-tests.md). The stages are in the order
 they were built.
 
@@ -89,6 +90,15 @@ target was the stage-1 bring-up build and no longer links.
 control-byte dispatcher reproduces LambdaSpeak 3's documented READY/BUSY
 indicators, and the PIO bus interface has been running on a CPC 464 since
 board 1 arrived.
+
+**LambdaSpeak 3 programs run unchanged.** Every control byte LambdaSpeak 3
+defines means what it meant there -- `&E8` confirmations off, `&EA` blocking
+speech, `&C3` speak the mode -- the voices `&B1`-`&B9` are numbered as its
+Epson chip numbered them, and Epson mode obeys the chip's `:-)n` voice
+switches. What this card adds goes behind `&D0`, which LambdaSpeak 3 never
+sends. Until 2026-11-05 six of those bytes meant something else here, and
+*The Wrath of the MCPC* spoke its English as SP0256 allophones. The table is in
+[`docs/ls3-rom-commands.md`](docs/ls3-rom-commands.md).
 
 **Stage 3: Amdrum — working.** Every write to `&FFxx` is one PCM sample, and
 the card applies it from the bus interrupt the instant it arrives, because
