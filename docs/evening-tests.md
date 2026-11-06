@@ -148,7 +148,7 @@ card's. The disc numbers are the flash slots as they stood that night.
 | 5 | Amdrum | `\|AMDRUM`, 24 `RUN"DISC`, kits on 25 | |
 | 6 | PlayCity | 26 `RUN"ARKOS`, 27 `RUN"RST10` | |
 | 7 | the demo disc | 29: RTC, PIANO, PCSPO, PCDTALK, ECHO, SEQ, ROMUP | on **BASIC 1.0** -- see `disk/README.md`. SEQ needs the DR-660 kit (the loader's *Drum kit* tab, CPC off) |
-| 8 | the MIDI tracker | 4, `\|MIDI` first, `RUN"TRACKER`, `!` to play | MIDI out, no SP0256 noise and no chime -- broke on 2026-11-05 when `&F8FF` left MIDI mode, because `RUN"` writes `&F8FF` too; fixed by not leaving it. `\|MIDIOFF` afterwards |
+| 8 | the MIDI tracker | 4, `\|MIDI` first, `RUN"TRACKER`, `!` to play | MIDI out, no SP0256 noise and no chime -- broke on 2026-11-05 when `&F8FF` left MIDI mode, because `RUN"` writes `&F8FF` too; fixed by not leaving it (c61e6ee) -- passed on the 464 the same evening. `\|MIDIOFF` afterwards |
 | 9 | `\|ERASEFLASHDISC` | N, then Y | the erase runs once the CPC is quiet, so the slot goes a moment later |
 | 10 | Parados as the disc ROM | the loader's ROM tab, CPC off | |
 | 11 | `\|BIGCLOCK` | leave it, then SPACE | the hour drawn as a block of arrows was a bus bug, fixed |
