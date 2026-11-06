@@ -227,7 +227,7 @@
    ],
    "path": "rom/VHLSAI.ROM",
    "repo": "animated-speaking-cpc-vector-head",
-   "sha256": "0fe33d3aabf4bb8e7e0a57f620a7c03754c9bef64b35b038d9bf7858087ee8b3",
+   "sha256": "ccbabea8cd3f0392b084d434a3698d55f2291677893702d33a0301d7a2432620",
    "size": 16384
   }
  },
@@ -237,7 +237,7 @@
    "github": "lambdamikel/LambdaSpeak3"
   },
   "animated-speaking-cpc-vector-head": {
-   "commit": "74e91d10d830b8940f6b022d10eca55c17bb8dd9",
+   "commit": "44e6a87a71f02c65d1d379e169dc0e77f0b0e675",
    "github": "lambdamikel/animated-speaking-cpc-vector-head"
   }
  }
