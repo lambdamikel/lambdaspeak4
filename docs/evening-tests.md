@@ -113,7 +113,7 @@ are the ones only the card can show. BASIC 1.0: strings go to an RSX as `@a$`.
 | | | expect |
 |---|---|---|
 | 23 | `a$="HELLO":\|SPO,@a$` | the SP0256 says it |
-| 24 | `\|PHON,@a$` in `\|SSA1` and `\|DECTALK`, then in `\|DK` | `5 allophones: 27 7 45 53 4` for HELLO; in DK mode "The card is not answering ... In DK mode? \|SSA1 first." -- it read 120, the floating bus, before it printed them itself |
+| 24 | `a$="HELLO":b$=SPACE$(20):\|PHON,@a$,@b$:PRINT LEN(b$);:FOR i=1 TO LEN(b$):PRINT ASC(MID$(b$,i,1));:NEXT`, in `\|SSA1`, `\|DECTALK`, then `\|DK`; and `\|PHON,@a$` | `5 27 7 45 53 4` for HELLO; in DK mode "The card is not answering ... In DK mode? \|SSA1 first." and LEN 0; the one-parameter form prints `5 allophones: 27 7 45 53 4`. Before the ROM read them itself, DK mode gave 120: the floating bus |
 | 25 | `\|SSA1`, `\|VH`, type a sentence | the head says what was typed -- the `&D0 &41` exchange on real hardware |
 | 26 | `\|PLAYCITY,1`, `\|PCINFO`; flash disc 27 `RUN"RST10`; `\|PCOFF`; `\|PLAYCITY,0`, `\|PCINFO` | on; music; silence; off |
 | 27 | `\|BUSLED,0`, `CAT`; `\|BUSLED,1`, `CAT` | the two activity LEDs dark, then flickering |

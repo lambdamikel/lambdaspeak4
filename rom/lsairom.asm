@@ -525,11 +525,13 @@ store_hl:
     ld (iy+1),h
     ret
 
-;; Send the string whose DESCRIPTOR address is at IX+0/IX+1.
-;; A descriptor is three bytes: the length, then the address of the text.
+;; Send the string whose DESCRIPTOR address is at IX+0/IX+1 -- or, from
+;; sendstr_hl, in HL. A descriptor is three bytes: the length, then the
+;; address of the text.
 sendstr:
     ld l,(ix+0)
     ld h,(ix+1)
+sendstr_hl:
     ld a,(hl)                   ; length
     or a
     ret z
@@ -594,39 +596,33 @@ r_spo:
     call send
     jp waitidle
 
-;; |PHON,"text" -- &D0 &41 0: the card's letter-to-sound, handed back rather
-;; than spoken, and printed. The reply is &AA, a count, then the allophones,
-;; each read advancing it by one; until it is ready a read returns the
-;; status, which is never &AA (docs/read-triggered-handshake.md).
+;; |PHON,"text"[,@b$] -- &D0 &41 0: the card's letter-to-sound, handed back
+;; rather than spoken. The reply is &AA, a count, then the allophones, each
+;; read advancing it by one; until it is ready a read returns the status,
+;; which is never &AA (docs/read-triggered-handshake.md).
+;;
+;; With @b$, for a program: the allophones go into b$, one character each,
+;; and LEN(b$) becomes the count -- ASC(MID$(b$,i,1)) is the i-th. b$ must
+;; already be long enough and live in string space, b$=SPACE$(100), never a
+;; literal in the program text, which this would overwrite. Without it, for a
+;; person: they are printed.
 ;;
 ;; It used to say "Allophones are waiting. Read them with INP(&FBEE)" and
 ;; leave the reading to BASIC. In a DK'tronics mode, where the card is silent
 ;; at &FBEE, INP() then read the floating bus -- 120, the &78 of the
 ;; IN A,(C) that asked -- and Mike read 120 and wondered what mode it
-;; wanted. So it reads them itself, and a card that never answers is
-;; reported in the flash disc commands' words, which name both ways out.
+;; wanted. So the ROM does the reading, and a card that never answers is
+;; reported in the flash disc commands' words, which name both ways out. A
+;; program can still do the exchange with OUT and INP itself.
 r_phon:
+    cp 2
+    jr z,ph_into
     ld c,1
     call needc
-    ld a,#41                    ; &D0 &41 0: hand the allophones back
-    call ext0
-    call sendstr
-    ld a,13
-    call send
-    ld bc,SSA1
-    ld de,0                     ; bounded: about a second, then give up
-ph_wait:
-    in a,(c)
-    cp #AA
-    jr z,ph_count
-    dec de
-    ld a,d
-    or e
-    jr nz,ph_wait
-    ld hl,msg_fd_mute
-    jp puts
-ph_count:
-    in a,(c)                    ; how many
+    ld l,(ix+0)
+    ld h,(ix+1)
+    call ph_ask
+    ret nc
     push af
     call putdec                 ; HL, DE and C go; TXT_OUTPUT keeps the rest
     ld hl,msg_phon
@@ -646,7 +642,90 @@ ph_read:
     djnz ph_read
     jp crlf
 
-msg_phon:  db " allophones: ",0
+;; |PHON,@a$,@b$ -- parameters arrive last first, so the text is at IX+2.
+;; A card that does not answer leaves b$ empty, so LEN(b$)=0 says so to a
+;; program as well as the message does to a person.
+ph_into:
+    ld l,(ix+2)
+    ld h,(ix+3)
+    call ph_ask
+    jr c,ph_answered
+    ld l,(ix+0)
+    ld h,(ix+1)
+    ld (hl),0
+    ret
+ph_answered:
+    ld e,a                      ; E = allophones still to read
+    ld l,(ix+0)
+    ld h,(ix+1)                 ; b$'s descriptor
+    push hl
+    ld d,(hl)                   ; D = room left in b$
+    push de                     ; the room it started with, and the count
+    inc hl
+    ld a,(hl)
+    inc hl
+    ld h,(hl)
+    ld l,a                      ; HL = b$'s text
+    ld a,e
+    or a
+    jr z,ph_done
+ph_fill:
+    ld bc,SSA1
+    in a,(c)
+    ld b,a
+    ld a,d
+    or a
+    jr z,ph_full                ; no room: read it anyway, to finish the reply
+    ld (hl),b
+    inc hl
+    dec d
+ph_full:
+    dec e
+    jr nz,ph_fill
+ph_done:
+    pop bc                      ; B = the room it started with, C = the count
+    ld a,b
+    sub d                       ; how many went in
+    pop hl
+    ld (hl),a                   ; LEN(b$)
+    cp c
+    ret z
+    ld hl,msg_phon_short
+    jp puts
+
+;; HL = the text's descriptor. Asks the card for its allophones and waits for
+;; the reply, bounded to about a second: carry set and A = the count -- or
+;; carry clear, with the card's silence reported.
+ph_ask:
+    push hl
+    ld a,#41                    ; &D0 &41 0: hand the allophones back
+    call ext0
+    pop hl
+    call sendstr_hl
+    ld a,13
+    call send
+    ld bc,SSA1
+    ld de,0
+ph_wait:
+    in a,(c)
+    cp #AA
+    jr z,ph_got
+    dec de
+    ld a,d
+    or e
+    jr nz,ph_wait
+    ld hl,msg_fd_mute
+    call puts
+    or a                        ; carry clear: nobody answered
+    ret
+ph_got:
+    in a,(c)                    ; the count
+    scf
+    ret
+
+msg_phon:       db " allophones: ",0
+msg_phon_short: db "The string is too short for them all:",13,10
+                db "make it with SPACE$ first.",13,10,0
 
 r_flush:
     ld a,#DE
@@ -3694,7 +3773,7 @@ page:
 
 helptext:
     db "LambdaSpeak AI ROM 1.0",13,10,13,10
-    db "speech   |SAY,s  |SPO,s  |PHON,s  |FLUSH  |STOP",13,10
+    db "speech   |SAY,s  |SPO,s  |PHON,s[,v]  |FLUSH  |STOP",13,10
     db "         |SPSCREEN reads the screen; ,x1,y1,x2,y2 a window",13,10
     db "modes    |DECTALK |SSA1 |DK |EMUSSA1 |EMUDK",13,10
     db "set      |VOLUME,n |VOICE,n |RATE,n |FLUSHDELAY,n",13,10
