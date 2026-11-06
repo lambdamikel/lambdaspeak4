@@ -6,10 +6,12 @@ uploads.
 
 73 RSX commands for everything this card does, and nothing it does not. The
 list came out of an evening spent watching TFM's `LS3.ROM` drive this card:
-most of it works, but of its 79 commands eleven send bytes we have no case for
-and four send bytes we implement as something else. `&E9` is `|CONFON` there
-and `GETSPO` here, which puts this card into text-collection mode and eats
-every command after it. See `docs/ls3-rom-commands.md`.
+most of it works, but of its 79 commands eleven sent bytes we had no case for
+and four sent bytes we implemented as something else. `&E9` was `|CONFON`
+there and `GETSPO` here, which put this card into text-collection mode and ate
+every command after it. Since 2026-11-05 the card gives LambdaSpeak 3 those
+bytes back, and this ROM reaches the card's own commands through `&D0`. See
+`docs/ls3-rom-commands.md`.
 
 **Every command, its parameters and how to call it from BASIC 1.0 are in
 [`docs/rsx-commands.md`](../docs/rsx-commands.md).** This file is the why.
@@ -106,9 +108,10 @@ the command. It matters more here than for `|HIT`, because outside MIDI mode a
 status byte lands in the `&8x`-`&Bx` parameter groups — `&90` sets the speech
 rate — and the note and velocity behind it are spoken as allophones.
 
-Having each command send `&EA` itself is the obvious idea and does not work:
-inside MIDI mode `&EA` is not a control byte at all, it is Pitch Bend on
-channel 11, and the two bytes behind it would be eaten as its value. A mode you
+Having each command send `|MIDI`'s `&D0 &42 0` itself is the obvious idea and
+does not work: inside MIDI mode `&D0` is not a control byte at all, it is
+Channel Pressure on channel 1, and the byte behind it would be eaten as its
+value. A mode you
 are already in cannot be re-entered through a wire that passes every byte
 through.
 
@@ -312,7 +315,7 @@ MIDI mode? |MIDIOFF first.` and `In DK mode? |SSA1 first.`
 keep MIDI mode -- left on by the tracker -- through any reset of the CPC. Now
 the `&F8FF` AMSDOS writes at every boot, soft or cold, makes it leave any
 state that swallows bytes: MIDI, echo and serial mode, `&F0` or `&C0`/`&C1`
-waiting for their byte, a half-sent command, an interrupted upload, `&E8`/`&E9`
+waiting for their byte, a half-sent command, an interrupted upload, `|SPO`/`|PHON`
 waiting for a carriage return. Nothing else -- not the speech or drum modes,
 which PlayCity players' own `&F8FF` must not knock out, and never the ROMs.
 

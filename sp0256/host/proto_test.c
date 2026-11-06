@@ -65,6 +65,12 @@ static void midi_arrive(const uint8_t *p, int n)
    value is whatever was on the bus immediately before the 255. */
 /* The documented poll: watch for 255 and take the byte seen just before it.
    Each read now advances the sequence, exactly as the PIO reports it. */
+/* &D0, x, argument: this card's own commands, where LambdaSpeak 3 never goes */
+static void ext(uint8_t x, uint8_t arg)
+{
+    ls4_proto_write(LS4_CB_EXT); ls4_proto_write(x); ls4_proto_write(arg);
+}
+
 static long read_getter(void)
 {
     long prev = -1, v;
@@ -295,11 +301,11 @@ int main(void)
         ls4_proto_write(0xFF); ls4_proto_write(20);      /* and out again */
     }
 
-    printf("\nMIDI (&EA) -- the Ultimate MIDI Card's two ports:\n");
+    printf("\nMIDI (&D0 &42) -- the Ultimate MIDI Card's two ports:\n");
     ls4_proto_reset();
     ser_n = 0;
-    ls4_proto_write(0xEA);
-    check("&EA enters MIDI mode", ls4_proto_mode() == LS4_MODE_MIDI, 1);
+    ext(LS4_X_MIDI, 0);
+    check("&D0 &42 enters MIDI mode", ls4_proto_mode() == LS4_MODE_MIDI, 1);
 
     {   /* OUT: every byte reaches the wire, and nothing is a command. */
         static const uint8_t note[] = { 0x90, 60, 100, 0x80, 60, 0 };
@@ -492,7 +498,7 @@ int main(void)
     ls4_proto_write(0xFF); ls4_proto_write(20);
     check("leaving serial mode leaves it selected too", ld_rom_active_slot(), 1);
     check("  which did leave", ls4_proto_mode() == LS4_MODE_SERIAL, 0);
-    ls4_proto_write(0xEA);
+    ext(LS4_X_MIDI, 0);
     ls4_proto_write(0xFF); ls4_proto_write(0x20);
     check("and so does leaving MIDI mode", ld_rom_active_slot(), 1);
     check("  which did leave", ls4_proto_mode() == LS4_MODE_MIDI, 0);
@@ -510,7 +516,7 @@ int main(void)
         check("|MIDIOFF leaves it", ls4_proto_mode() == LS4_MODE_SERIAL, 0);
         ls4_proto_write(0xC9);
         check("  and a getter answers", read_getter(), LS4_FIRMWARE_VERSION);
-        ls4_proto_write(0xEA);
+        ext(LS4_X_MIDI, 0);
         check("|MIDI: MIDI mode", ls4_proto_mode() == LS4_MODE_MIDI, 1);
         ls4_proto_write(0xFF); ls4_proto_write(20);
         check("|MIDIOFF leaves that too", ls4_proto_mode() == LS4_MODE_MIDI, 0);
@@ -537,6 +543,57 @@ int main(void)
         check("from |DK, &FF 20 is silent too", sp0256_speak_queued(), 0);
         check("  and leaves SSA-1 SP0", ls4_proto_mode() == LS4_MODE_SSA1_SP0, 1);
     }
+
+    /*  LambdaSpeak 3's own bytes, given back. The Wrath of the MCPC opens
+        with &FF, &E8 (confirmations off), &EF (Epson), &AD (volume), &EB
+        (non-blocking): &E8 was |SPO here, which swallowed the rest, left
+        the card in SSA-1 SP0 and spoke the game's English as allophones. */
+    printf("\nLambdaSpeak 3's bytes (Wrath of the MCPC's setup):\n");
+    {   static const uint8_t wrath[] = { 0xFF, 0xE8, 0xEF, 0xAD, 0xEB };
+        for (unsigned i = 0; i < sizeof wrath; i++) ls4_proto_write(wrath[i]);
+        check("&FF &E8 &EF &AD &EB: Epson mode", ls4_proto_mode() == LS4_MODE_EPSON, 1);
+        last_line[0] = 0;
+        ls4_proto_write(0xDF);
+        { const char *t = "End of line."; while (*t) ls4_proto_write((uint8_t)*t++); }
+        ls4_proto_write(13);
+        check("  a line is spoken by DECtalk", strstr(last_line, "End of line.") != NULL, 1);
+        check("  and nothing by the SP0256", sp0256_speak_queued(), 0);
+        ls4_proto_write(0xC9);
+        check("  and a getter still answers", read_getter(), LS4_FIRMWARE_VERSION);
+    }
+    ls4_proto_reset();
+    ls4_proto_write(0xEA);
+    check("&EA (blocking on) is not MIDI", ls4_proto_mode() == LS4_MODE_MIDI, 0);
+    ls4_proto_write(0xC3); ls4_proto_write(0xE1);
+    check("&C3 takes no parameter: &E1 after it is obeyed", ls4_proto_mode() == LS4_MODE_DK_SP0, 1);
+    ls4_proto_write(0xC5); ls4_proto_write(0xEE);
+    check("&C5 takes none either", ls4_proto_mode() == LS4_MODE_DECTALK, 1);
+    last_line[0] = 0; ls4_proto_write(0xC3);
+    check("&C3 speaks the mode", strstr(last_line, "DecTalk mode.") != NULL, 1);
+    last_line[0] = 0; ls4_proto_write(0xE8); ls4_proto_write(0xC3);
+    check("  not after &E8", last_line[0], 0);
+    ls4_proto_write(0xE9); ls4_proto_write(0xC3);
+    check("  and again after &E9", strstr(last_line, "DecTalk mode.") != NULL, 1);
+    ls4_proto_write(0xE8); ls4_proto_write(0xFF); last_line[0] = 0; ls4_proto_write(0xC3);
+    check("  &FF turns them back on", last_line[0] != 0, 1);
+
+    printf("\nthis card's own, behind &D0:\n");
+    ls4_proto_reset(); ls4_proto_tick(5000);
+    ext(LS4_X_SPO, 0);
+    { const char *t = "HELLO"; while (*t) ls4_proto_write((uint8_t)*t++); }
+    check("  nothing spoken before the CR", sp0256_speak_queued(), 0);
+    ls4_proto_write(13);
+    check("&D0 &40, HELLO, CR: the SP0256 says it", sp0256_speak_queued() > 2, 1);
+    ls4_proto_reset();
+    ext(LS4_X_SPO, 0);
+    ls4_proto_write('H'); ls4_proto_write('I'); ls4_proto_write(0xEE);
+    check("  a control byte ends a line with no CR, and is obeyed",
+          ls4_proto_mode() == LS4_MODE_DECTALK, 1);
+    ls4_proto_write('O'); ls4_proto_write('K'); ls4_proto_write(13);
+    check("  then text is DECtalk's again", strstr(last_line, "OK") != NULL, 1);
+    ls4_proto_reset();
+    ext(LS4_X_PC_STATUS, 0);
+    check("&D0 &44 answers as a getter", read_getter() >= 0, 1);
 
     printf("\nflash discs (&D0, &80+sub, n -- and never &F2/&F3):\n");
     ls4_proto_reset();
@@ -597,7 +654,7 @@ int main(void)
 
     /* A CPC reset (&F8FF) leaves what would swallow the ROM's bytes, and
        nothing else. */
-    ls4_proto_write(LS4_CB_MIDI);
+    ext(LS4_X_MIDI, 0);
     ser_n = 0;
     check("&F8FF: from MIDI mode", ls4_proto_cpc_reset() != NULL, 1);
     check("  back to the power-up mode", ls4_proto_mode(), LS4_MODE_SSA1_SP0);

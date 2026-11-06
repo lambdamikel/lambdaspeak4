@@ -10,7 +10,49 @@ repo's `tools/dz80.py`. Our side is every `LS4_CB_*` in `ls4_proto.h` plus
 every literal `case 0x..:` in `ls4_proto.c`: 56 bytes at the time of writing,
 60 since `#C2`, `#C3`, `#C5` and `#C6`.
 
-## The &E8-&EF block, where we diverge
+## Since 2026-11-05: LambdaSpeak 3's bytes mean what they meant
+
+The divergence below was resolved in the firmware, not left to the ROM. *The
+Wrath of the MCPC*'s LambdaSpeak version opens like most programs for
+LambdaSpeak 3 -- `&FF`, `&E8` (confirmations off), `&EF` (Epson), `&AD`
+(volume), `&EB` (non-blocking) -- and this card took `&E8` for "collect a
+line for the SP0256 rules". That swallowed `&EF` and the rest, left the card
+in SSA-1 SP0, and the game's English came out as SP0256 allophones.
+
+So every byte LambdaSpeak 3 defines now does what it did there, as far as
+this card can:
+
+| byte | LambdaSpeak 3 | here |
+| --- | --- | --- |
+| `&E8` / `&E9` | confirmations off / on | the same: the card's own spoken messages (and `&C3`) |
+| `&EA` / `&EB` | blocking speech on / off | accepted and ignored -- the card cannot halt the Z80 |
+| `&C3` | speak the current mode | the same, in LambdaSpeak 3's words |
+| `&C5` | port echo test | accepted, not implemented |
+| `&C6` | sing *Daisy* | accepted, not implemented |
+
+`&FF` turns confirmations back on, as LambdaSpeak 3's restart did.
+
+What this card adds lives behind `&D0`, which LambdaSpeak 3 never sends:
+**`&D0`, sub-command, argument** -- three bytes, always.
+
+| sub | argument | what | was |
+| --- | --- | --- | --- |
+| `&00`-`&07` | ROM number | which CPC ROM number a slot answers to (`\|ROMNUM`) | -- |
+| `&40` | 0 | then text and a CR: speak it with the NRL rules (`\|SPO`) | `&E8` |
+| `&41` | 0 | then text and a CR: hand the allophones back (`\|PHON`, the vector head) | `&E9` |
+| `&42` | 0 | MIDI mode, the Ultimate MIDI Card's way (`\|MIDI`) | `&EA` |
+| `&43` | 0 off, 1 on, 2 silence | PlayCity (`\|PLAYCITY`, `\|PCOFF`) | `&C3` |
+| `&44` | 0 | PlayCity's state, as a getter (`\|PCINFO`) | `&C6` |
+| `&45` | 0 off, else on | the bus activity LEDs (`\|BUSLED`) | `&C5` |
+| `&80`+n | slot | the flash disc library | -- |
+
+A byte of `&80` or above also ends a `&D0 &40`/`&41` line that never got its
+carriage return, and is obeyed: the rules only read text.
+
+Not changed: `&C7` is still the short-getter handshake here where it was the
+HAL 9000 quote there -- see `read-triggered-handshake.md`.
+
+## The &E8-&EF block, where we diverged (as of 2026-10-22)
 
 | byte | LS3 | ours | same? |
 | --- | --- | --- | --- |
@@ -76,6 +118,8 @@ The table above is as of 2026-10-22 and four bytes have moved on:
   So LS3's `|SPEAKMODE` and `|DAISY` no longer fall through -- they collide.
   `|SPEAKMODE` sends `#C3` alone, so the next byte the CPC writes is taken as
   the PlayCity switch, and `|DAISY` gets a getter reply where it wanted a song.
+  **Undone on 2026-11-05:** PlayCity and the LEDs moved behind `&D0`, and
+  `#C3`, `#C5` and `#C6` are LambdaSpeak 3's again -- see the top of this file.
 
 ## Why this argues for our own ROM
 

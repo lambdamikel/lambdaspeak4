@@ -77,9 +77,20 @@ local function message()
   end
 end
 
+inmidi, pre = false, {}
+
 TAPW = IO:install_write_tap(0xFBEE, 0xFBEE, "w", function(offset, b, mask)
   if (offset % 256) ~= 0xEE then return b end
-  if b == 0xEA then note("EA          -> the card's MIDI mode"); st = nil; return b end
+  -- &D0 &42 0 puts the card in MIDI mode (the single byte &EA until
+  -- 2026-11-05). Inside MIDI mode &D0 is Channel Pressure, so only the first
+  -- &D0 &42 0 is the card's.
+  if not inmidi then
+    if (#pre == 0 and b == 0xD0) or (#pre == 1 and b == 0x42) then pre[#pre + 1] = b; return b end
+    if #pre == 2 and b == 0 then
+      note("D0 42 00    -> the card's MIDI mode"); inmidi, pre, st = true, {}, nil; return b
+    end
+    pre = {}
+  end
   if b == 0xFF then note("FF          system reset / the card's escape"); st = nil; return b end
   if b >= 0x80 then
     st, data, want = b, {}, ((b & 0xF0) == 0xC0 or (b & 0xF0) == 0xD0) and 1 or 2

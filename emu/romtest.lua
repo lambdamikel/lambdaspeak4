@@ -5,8 +5,8 @@
 --
 -- MAME has an SSA-1 at &FBEE but not this card, so this answers in its place:
 -- it logs every byte the ROM writes, serves the five-step getter handshake
--- from a fixed fake clock, and collects the text after &E8/&E9 so a |SAY or
--- |SPO can be read back as the string it actually sent.
+-- from a fixed fake clock, and collects the text after &D0 &40/&41 (|SPO,
+-- |PHON) so it can be read back as the string the ROM actually sent.
 --
 -- The point is to see the bus. Fifty-two RSXs went onto a card untested, and
 -- |SAY, |SPO and |BIGCLOCK all failed with nothing to look at but a silent
@@ -34,6 +34,7 @@ CLOCK = { [0xD3] = 21, [0xD4] = 34, [0xD5] = 56,
           [0xCA] = 4,  [0xCC] = 5, [0xCD] = 1, [0xCE] = 13 }
 
 log, reply, text, collecting = {}, {}, {}, nil
+ext = {}                          -- &D0, sub, argument: this card's own commands
 
 -- How many reads return the STATUS before a getter's reply starts. The real
 -- card serves its status until the main loop has the answer ready, and this
@@ -46,6 +47,22 @@ local function note(s) log[#log + 1] = s end
 
 TAPW = IO:install_write_tap(0xFBEE, 0xFBEE, "w", function(offset, data, mask)
   if (offset % 256) ~= PORT then return data end
+
+  -- &D0 is always three bytes; LambdaSpeak 3 never sends it. Its sub-commands
+  -- were single control bytes until 2026-11-05 (&E8 |SPO, &E9 |PHON, &EA MIDI).
+  if #ext > 0 or (data == 0xD0 and not collecting) then
+    ext[#ext + 1] = data
+    if #ext < 3 then return data end
+    local x, a = ext[2], ext[3]
+    ext = {}
+    if     x == 0x40 then collecting = "SPO (&D0 &40) text:"
+    elseif x == 0x41 then collecting = "PHON (&D0 &41) text:"
+    elseif x == 0x42 then note("&D0 &42 MIDI mode")
+    elseif x == 0x43 then note(string.format("&D0 &43 PlayCity %d", a))
+    elseif x == 0x45 then note(string.format("&D0 &45 bus LEDs %d", a))
+    else note(string.format("&D0 &%02X %d", x, a)) end
+    return data
+  end
 
   if collecting then
     if data == 13 then
@@ -64,8 +81,8 @@ TAPW = IO:install_write_tap(0xFBEE, 0xFBEE, "w", function(offset, data, mask)
     reply = { 0, CLOCK[data], 255, 0 }
     notready = 3
     note(string.format("getter &%02X -> %d", data, CLOCK[data]))
-  elseif data == 0xE8 then collecting = "SPO (&E8) text:"
-  elseif data == 0xE9 then collecting = "PHON (&E9) text:"
+  elseif data == 0xE8 then note("&E8 confirmations off")
+  elseif data == 0xE9 then note("&E9 confirmations on")
   elseif data == 0xEE then note("mode &EE DECtalk")
   elseif data == 0xE2 then note("mode &E2 SSA-1 SP0")
   elseif data == 0xE1 then note("mode &E1 DK SP0")

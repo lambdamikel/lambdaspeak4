@@ -40,6 +40,12 @@ afterwards:
 `|MIDIOFF` is the way out of MIDI and serial mode; `|RESET` cannot leave
 either. A CPC reset also makes the card leave MIDI, serial and echo mode.
 
+**Programs written for LambdaSpeak 3 work as they did there.** Since
+2026-11-05 every control byte LambdaSpeak 3 defines means what it meant --
+`&E8` is confirmations off, `&EA` blocking speech -- and this card's own
+commands, which these RSXs send, go through `&D0`. The table is in
+[`ls3-rom-commands.md`](ls3-rom-commands.md).
+
 **`|MIDIOFF` in any other mode is harmless.** Its `&FF` is then the card's
 full reset -- back to SSA-1 SP0, speech and drums stopped -- and the card
 drops the 20 behind it. It used to speak it, as allophone 20, a short "ay";
@@ -60,8 +66,8 @@ RSX's first byte. MIDI mode accepts either.
 | Command | Parameters | What it does | Notes |
 | --- | --- | --- | --- |
 | `\|SAY` | `@a$`: the text | Speaks the text in the current mode, at once. | `\|DECTALK` first. Sends the text and `&0D`, no mode byte. |
-| `\|SPO` | `@a$`: the text | Speaks the text through the card's own letter-to-sound and the SP0256. | `&E8`, the text, `&0D`. Then waits, at most two seconds, for the card to go ready. |
-| `\|PHON` | `@a$`: the text | Turns the text into allophones and hands them back instead of speaking. | `&E9`, the text, `&0D`. Read them with `INP(&FBEE)`, the count first. |
+| `\|SPO` | `@a$`: the text | Speaks the text through the card's own letter-to-sound and the SP0256. | `&D0 &40 0`, the text, `&0D`. Then waits, at most two seconds, for the card to go ready. |
+| `\|PHON` | `@a$`: the text | Turns the text into allophones and hands them back instead of speaking. | `&D0 &41 0`, the text, `&0D`. Read them with `INP(&FBEE)`: poll for `&AA`, then the count. |
 | `\|FLUSH` | none | Speaks what is buffered now. | `&DE`. |
 | `\|STOP` | none | Stops the speech. | `&DF`. |
 | `\|SPSCREEN` | none, or `x1,y1,x2,y2` | Reads the text screen aloud: all of it, or that window. | Coordinates 1-based and inclusive, as `LOCATE`. Selects DECtalk (`&EE`). A blank row is a pause. |
@@ -154,7 +160,7 @@ frame -- so it leaves the card in serial mode, and `|MIDIOFF` gets it out.
 
 | Command | Parameters | What it does | Notes |
 | --- | --- | --- | --- |
-| `\|MIDI` | none | Ultimate MIDI Card emulation: every byte goes out of the MIDI port at 31250 baud. | `&EA`. Both ports decoded, so MIDI IN reads back. `\|MIDIOFF` leaves. |
+| `\|MIDI` | none | Ultimate MIDI Card emulation: every byte goes out of the MIDI port at 31250 baud. | `&D0 &42 0`. Both ports decoded, so MIDI IN reads back. `\|MIDIOFF` leaves. |
 | `\|MIDISER` | none | LambdaSpeak 3's serial MIDI: serial mode at 31250 baud. | `&F1`, direct mode, baud index 6. `\|MIDIOFF` leaves. |
 | `\|MIDIOFF` | none | Leaves MIDI or serial mode. | `&FF`, then 20 decimal. In any other mode it resets the card, silently -- see above. |
 | `\|MIDINOTE` | `chan` 1-16, `note` 0-127, `vel` 0-127, optional `frames` 0-255 | Sends a Note On. With `frames`, holds it that long (1/50 s each), then sends the Note Off. | `\|MIDI` first. Velocity 0 is the Note Off. Values over 127 are masked, not rejected. |
@@ -167,10 +173,10 @@ frame -- so it leaves the card in serial mode, and `|MIDIOFF` gets it out.
 
 | Command | Parameters | What it does | Notes |
 | --- | --- | --- | --- |
-| `\|PLAYCITY` | `n`: 1 on, 0 off | Switches the PlayCity emulation on or off. | `&C3` + n. Use 0 when real PlayCity hardware is in the chain. |
-| `\|PCINFO` | none | Prints on or off, the clock, and whether anything has played. | `&C6`, read as a getter. |
+| `\|PLAYCITY` | `n`: 1 on, 0 off | Switches the PlayCity emulation on or off. | `&D0 &43` n. Use 0 when real PlayCity hardware is in the chain. |
+| `\|PCINFO` | none | Prints on or off, the clock, and whether anything has played. | `&D0 &44 0`, read as a getter. |
 | `\|PCCLOCK` | `i`: 0-15 | Sets the PSG clock. 1 is the CPC's 1 MHz. | An `OUT` to `&F880`, not a card command. The chips power up at 2 MHz, and no index selects that again; a CPC reset does (`&F8FF` resets the chips). |
-| `\|PCOFF` | none | Silences both chips and keeps the clock. | `&C3`, 2. |
+| `\|PCOFF` | none | Silences both chips and keeps the clock. | `&D0 &43 2`. |
 | `\|PCREG` | `chip` (0 left, else right), `reg`, `val` | Writes one PSG register. | `OUT`s to `&F988`/`&F888` (left) or `&F984`/`&F884` (right). |
 | `\|PCNOTE` | `chip`, `ch` 0-2, `period` (12 bits), `vol` 0-15 | Plays a tone without the register arithmetic. | Period as the CPC's `SOUND`: 239 is middle C at the CPC clock. Rewrites register 7, so only this tone stays enabled on that chip. |
 
@@ -237,7 +243,7 @@ then load the disc, then `|DK` again for a DK'tronics game.
 | --- | --- | --- | --- |
 | `\|RESET` | none | Puts the card back in the power-up mode, SSA-1 SP0. | `&E2`, not `&FF`. Clears the text and allophone buffers; keeps ROM slots, samples, settings. In MIDI or serial mode, `\|MIDIOFF` or a CPC reset first. |
 | `\|LED` | `n`: 0-255 | Shows a byte on the LED bar until the next mode change. | `&F0` + n. |
-| `\|BUSLED` | `n`: 0 off, else on | Turns the two bus activity LEDs off or on. | `&C5` + n. `\|RESET` does not bring them back; a power cycle does. |
+| `\|BUSLED` | `n`: 0 off, else on | Turns the two bus activity LEDs off or on. | `&D0 &45` n. `\|RESET` does not bring them back; a power cycle does. |
 | `\|LSECHO` | none | Echo-byte mode: every byte written to `&FBEE` goes to the LED bar. | `&C4`. Swallows every byte until `&FF` (`OUT &FBEE,&FF`) or a CPC reset. |
 | `\|BIGCLOCK` | none | Shows the time in big digits, with the date and temperature under it. | MODE 2. SPACE speaks the time, date and temperature; Q quits. |
 | `\|LSINFO` | none | Prints the firmware and ROM versions and the credits. | MODE 2. |

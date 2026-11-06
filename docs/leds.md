@@ -90,7 +90,8 @@ first question these answer.
 
 ### Turning them off
 
-`&C5` + one byte, `0` off and anything else on; `|BUSLED,0` from the ROM.
+`&D0 &45` + one byte, `0` off and anything else on; `|BUSLED,0` from the ROM.
+(It was `&C5` until 2026-11-05: LambdaSpeak 3's port echo test.)
 
 Worth having because the answer they give is the same one all the time once
 the bus works. A running CPC touches `&FBEE` continuously — detection polls,
@@ -142,7 +143,7 @@ drives it: LambdaDrum, Amdrum, DECtalk, Epson, the SP0256 emulation and
 PlayCity. Amdrum is one exception to the route, since it bypasses the mixer
 and writes the PWM directly, so it feeds the meter from there. MIDI is the
 other: the notes go out of the UART rather than through the mixer, so in
-`&EA` mode, and in serial mode at MIDI baud, the meter also pulses from the
+MIDI mode (`|MIDI`), and in serial mode at MIDI baud, the meter also pulses from the
 velocity of each note-on going out or coming in.
 
 LambdaSpeak 3 showed the incoming allophone bytes during the SP0256 modes
@@ -228,7 +229,7 @@ the same on both boards.
 | `01010` | DK'tronics SP0 |
 | `00100` | Amdrum |
 | `01111` | LambdaDrum |
-| `10000` | MIDI (`&EA`) -- the fallback pattern, the same as DECtalk's |
+| `10000` | MIDI (`&D0 &42`) -- the fallback pattern, the same as DECtalk's |
 
 LambdaSpeak 3's ten segments were VCC, SBY, LRQ, RDY, TR and those five mode
 lights. Here the five mode lights carry over and the other five become the

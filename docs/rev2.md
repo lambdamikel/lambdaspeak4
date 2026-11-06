@@ -306,8 +306,9 @@ vector-head project; **17 proved unnecessary or harmful** against the full
 ruleset, because that engine held a cut-down version in 5170 bytes of Z80.
 
 **Wired, as a firmware command**, so it costs the CPC nothing and works with
-no ROM fitted: `&E8`, the text and a carriage return speak it, and `&E9` hands
-the allophones back instead (`sp0256/src/ls4_proto.c`). The card's own ROM
+no ROM fitted: `&D0 &40 0`, the text and a carriage return speak it, and
+`&D0 &41 0` hands the allophones back instead (`sp0256/src/ls4_proto.c`; they
+were `&E8`/`&E9` until 2026-11-05). The card's own ROM
 wraps the two as `|SPO` and `|PHON` (`rom/lsairom.asm`).
 
 ## Lessons from building rev 1

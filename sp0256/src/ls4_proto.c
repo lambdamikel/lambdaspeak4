@@ -244,6 +244,7 @@ static uint8_t     erase_verify;          /* &F5 asked; say so when it is done *
 static uint8_t     rom_refused;           /* |ROMUP aimed at the live slot    */
 static uint32_t    now_ms;                /* latched by ls4_proto_tick      */
 static uint8_t     ff_fresh;              /* an &FF reset; is a 20 next?     */
+static uint8_t     confirmations = 1;     /* &E9 on, &E8 off: LambdaSpeak 3's */
 static uint32_t    ff_ms;                 /*   and when it came              */
 
 static uint8_t get_buf[4];
@@ -307,12 +308,22 @@ static void getter(uint8_t v)
 
 /* Speaks a sentence the device generated itself -- a clock reading, a mode
    announcement -- rather than text the CPC sent. */
-static void say(const char *text)
+/*  Speak one of the card's own messages, whatever the mode.
+ *
+ *  These are LambdaSpeak 3's "confirmations", and &E8 turns them off as it
+ *  did there -- nearly every program for it starts with &FF, &E8. Answers
+ *  the CPC asked for (|SAYTIME and the like) go through say_always(). */
+static void say_always(const char *text)
 {
     char line[64 + 160];
     int  n = settings_prefix(line, sizeof line);
     snprintf(line + n, sizeof line - (size_t)n, "%s", text);
     ls4_speak_line(line);
+}
+
+static void say(const char *text)
+{
+    if (confirmations) say_always(text);
 }
 
 static void upload_flush(void)
@@ -350,8 +361,8 @@ static void upload_end(void)
 static void say_rtc(int (*render)(char *, unsigned))
 {
     char sentence[160];
-    if (render(sentence, sizeof sentence)) say(sentence);
-    else say("No clock is fitted.");
+    if (render(sentence, sizeof sentence)) say_always(sentence);
+    else say_always("No clock is fitted.");
 }
 
 /* LambdaDrum's parameter parser. Every parameter byte is preceded by a 0,
@@ -651,6 +662,7 @@ void ls4_proto_reset(void)
     dl_src = ld_store();
     midi_in_w = midi_in_r = 0;
     nrl_pending = 0;
+    confirmations = 1;                  /* LambdaSpeak 3 restarted with them on */
     get_state = GET_IDLE;
     /* Deliberately not ld_rom_init(): the slot-to-ROM-number map is
        configuration held in flash, and the CPC can only act on it during
@@ -811,6 +823,53 @@ const char *ls4_proto_cpc_reset(void)
     return left;
 }
 
+/*  What this card adds to LambdaSpeak 3's command set: &D0, x, argument.
+ *
+ *  These had control bytes of their own -- &E8, &E9, &EA, &C3, &C5, &C6 --
+ *  which LambdaSpeak 3 had already given meanings, so its programs drove
+ *  this card into |SPO collection or MIDI mode. LambdaSpeak 3 never sends
+ *  &D0, so nothing here can be reached by accident. */
+static void extension(uint8_t x, uint8_t arg)
+{
+    switch (x) {
+    /*  Letter-to-sound, from the card's own clean NRL implementation: the
+        text and a CR follow, and are said (SPO) or handed back (GETSPO). */
+    case LS4_X_SPO:    text_len = 0; nrl_pending = 1; return;
+    case LS4_X_GETSPO: text_len = 0; nrl_pending = 2; return;
+    case LS4_X_MIDI:
+        ls4_serial_open(31250u, 8u, 'N', 1u);
+        midi_esc = 0;
+        enter(LS4_MODE_MIDI);
+        return;
+    /*  PlayCity: everything else about it is written straight to its own
+        ports at &F8xx/&F9xx and never comes through here; these two exist
+        only because "is it on, and what clock is it at" has no port of its
+        own to ask. */
+    case LS4_X_PLAYCITY:
+        if (arg == 2u) playcity_silence();
+        else           playcity_enable(arg ? 1 : 0);
+        return;
+    case LS4_X_PC_STATUS: getter(playcity_status()); return;
+    case LS4_X_ACTLED:    ls4_act_leds(arg != 0);    return;
+    default:              return;
+    }
+}
+
+/*  &C3, LambdaSpeak 3's |SPEAKMODE, in its words. A confirmation there, so
+    &E8 silences it here too. */
+static void say_mode(void)
+{
+    switch (mode) {
+    case LS4_MODE_SSA1_SP0: say("S-S-A 1 vintage mode.");       return;
+    case LS4_MODE_DK_SP0:   say("DeeKay Tronics vintage mode."); return;
+    case LS4_MODE_SSA1_EMU: say("S-S-A 1 mode.");               return;
+    case LS4_MODE_DK_EMU:   say("DeeKay Tronics mode.");        return;
+    case LS4_MODE_DECTALK:  say("DecTalk mode.");               return;
+    case LS4_MODE_EPSON:    say("Epson mode.");                 return;
+    default:                return;   /* modes that take every byte as data */
+    }
+}
+
 /*  How long after an &FF reset a 20 is still the second half of &FF 20.
  *
  *  &FF 20 is serial mode's way out, and |MIDIOFF sends it whatever mode the
@@ -913,6 +972,9 @@ void ls4_proto_write(uint8_t b)
      *  were handed an empty line. The symptom was a reply of 127 bytes all
      *  reading BB2 -- which is &7F and &3F, the status byte, because no
      *  download had been set up at all.  */
+    /*  A control byte ends a line that never got its CR, and is obeyed: the
+        rules only read text, so nothing at &80 or above belongs to one. */
+    if (nrl_pending && b >= 0x80u) { nrl_pending = 0; text_len = 0; }
     if (nrl_pending) {
         if (b == 13 || b == 10) {
             size_t n;
@@ -1013,10 +1075,6 @@ void ls4_proto_write(uint8_t b)
         param_want = 0;
         switch (param_for) {
         case 0xDB: ls4_rtc_set_time(param_buf[0], param_buf[1], param_buf[2]); break;
-        case 0xC3:
-            if (param_buf[0] == 2u) playcity_silence();
-            else                    playcity_enable(param_buf[0] ? 1 : 0);
-            break;
         /*  &DA takes YEAR, MONTH, DATE, WEEKDAY -- in that order, which is
             the reverse of this function's argument list.
 
@@ -1041,10 +1099,11 @@ void ls4_proto_write(uint8_t b)
             if (param_buf[0] & 0x80u)
                 getter(param_buf[0] == 0x80u ? ls4_flashdisc_status()
                        : ls4_flashdisc_cmd((uint8_t)(param_buf[0] & 0x7Fu), param_buf[1]));
+            else if (param_buf[0] >= LS4_X_SPO)
+                extension(param_buf[0], param_buf[1]);
             else
                 ld_rom_set_number(param_buf[0], param_buf[1]);
             break;
-        case LS4_CB_ACTLED: ls4_act_leds(param_buf[0] != 0);                 break;
         }
         return;
     }
@@ -1102,14 +1161,13 @@ void ls4_proto_write(uint8_t b)
            want, so the byte pays for the short getter protocol instead. */
         case LS4_CB_HANDSHAKE: handshake = 1; return;
 
-        case LS4_CB_MIDI:
-            ls4_serial_open(31250u, 8u, 'N', 1u);
-            midi_esc = 0;
-            enter(LS4_MODE_MIDI);
-            return;
-
-        case LS4_CB_SAYSPO: text_len = 0; nrl_pending = 1; return;
-        case LS4_CB_GETSPO: text_len = 0; nrl_pending = 2; return;
+        /*  LambdaSpeak 3's, given back -- see LS4_CB_EXT in ls4_proto.h.
+            Blocking speech halted the Z80 through the card's wait states;
+            this card has no such line, so both are accepted and do nothing,
+            which is all a program sending them needs. */
+        case 0xE8: confirmations = 0; return;
+        case 0xE9: confirmations = 1; return;
+        case 0xEA: case 0xEB:          return;
 
         case 0xE7: set_lang = 0; return;      /* English  */
         case 0xE6: set_lang = 1; return;      /* Spanish  */
@@ -1196,19 +1254,13 @@ void ls4_proto_write(uint8_t b)
             only LambdaSpeak AI's own ROM can reach it. */
         case 0xD0: param_want = 2; param_n = 0; param_for = 0xD0; return;
 
-        /*  PlayCity. &C3 takes one byte -- 0 off, 1 on, 2 silence -- and
-         *  &C6 reads the state back. Everything else about PlayCity is
-         *  written straight to its own ports at &F8xx/&F9xx and never comes
-         *  through here; these two exist only because "is it on, and what
-         *  clock is it at" has no port of its own to ask. */
-        case 0xC3: param_want = 1; param_n = 0; param_for = 0xC3; return;
-        case 0xC6: getter(playcity_status()); return;
-
-        /*  The bus activity LEDs, on or off. One parameter byte rather than
-            two command bytes, so it reads the same way as |LED does and
-            there is room to grow it into a brightness or a mode later. */
-        case LS4_CB_ACTLED:
-            param_want = 1; param_n = 0; param_for = LS4_CB_ACTLED; return;
+        /*  LambdaSpeak 3's again since 2026-11-05. &C3 and &C6 were
+            PlayCity's switch and status here, and &C5 the bus LEDs -- &C3
+            and &C5 took a parameter, so a LambdaSpeak 3 program lost the
+            byte after them. All three are behind &D0 now (extension()).
+            The echo test and the song are not implemented, only accepted. */
+        case 0xC3: say_mode();         return;   /* |SPEAKMODE           */
+        case 0xC5: case 0xC6:          return;   /* echo test, "Daisy"   */
 
         /* Echo-byte mode, from LambdaSpeak FS: every byte from here on goes
            to the LED bar, which in a DIL socket is an eight-bit output port.

@@ -116,7 +116,7 @@ requires two stop bits, and almost nothing does.
 
 This version sets what was asked for, but as tidiness rather than a fix.
 
-## Driving MIDI the way the Ultimate MIDI Card does (`&EA`)
+## Driving MIDI the way the Ultimate MIDI Card does (`&D0 &42 0`)
 
 LambdaSpeak 3's serial mode can carry MIDI, but the software people already
 have does not use it. TRACKER/CPC and the tablature composer drive the
@@ -129,8 +129,10 @@ on the same two addresses this one does:
 | `&FBEE` read | the next buffered MIDI **IN** byte | `midi_in[read_cursor]` |
 | `&FBFE` read | whether a byte is waiting | `byte_avail` |
 
-So `&EA` makes this card answer the same way, and that software can drive it
-with no second card in the machine.
+So MIDI mode -- `&D0 &42 0`, or `|MIDI` -- makes this card answer the same
+way, and that software can drive it with no second card in the machine. (It
+was the single byte `&EA` until 2026-11-05; LambdaSpeak 3 programs send `&EA`
+for "blocking speech on", and landed in MIDI mode.)
 
 **Pacing is the caller's job, and deliberately so.** A MIDI byte owns the wire
 for 320 us at 31250 baud and no FIFO changes that. `midi.asm` waits 308 us
@@ -181,7 +183,7 @@ that, because one status byte was computed and filled into **every** read
 responder, so `&FBEE` and `&FBFE` always answered alike.
 
 They no longer do. `ls4_proto_status_at()` takes the address and
-`cpc_bus_poll()` computes one byte per port. Every mode but `&EA` returns the
+`cpc_bus_poll()` computes one byte per port. Every mode but MIDI returns the
 same value for all three, which is checked in `proto_test` -- the SSA-1
 handshake depends on it and nothing about it changed.
 
@@ -235,10 +237,10 @@ a BASIC program, and `|MIDIPIANO` within reach of the keyboard:
 ```
 
 **`|MIDI` first**, exactly as `|DRUM` comes before `|HIT`: the mode belongs to
-the card, not to the command. Having each command send `&EA` itself is the
-obvious idea and does not work -- inside MIDI mode `&EA` is not a control byte
-at all, it is Pitch Bend on channel 11, and the two bytes behind it would be
-eaten as its value. Outside MIDI mode the cost of forgetting is that a status
+the card, not to the command. Having each command send `&D0 &42 0` itself is
+the obvious idea and does not work -- inside MIDI mode `&D0` is not a control
+byte at all, it is Channel Pressure on channel 1, and the byte behind it would
+be eaten as its value. Outside MIDI mode the cost of forgetting is that a status
 byte lands in the card's `&8x`-`&Bx` parameter groups (`&90` sets the speech
 rate) and the data bytes behind it are spoken as allophones. `|RESET` recovers.
 
@@ -290,7 +292,7 @@ all sixteen channels anyway.
 
 ## Carrying MIDI the LambdaSpeak 3 way (`&F1`, baud index 6)
 
-Both paths work, and they are not the same path. `&EA` is for software written
+Both paths work, and they are not the same path. MIDI mode is for software written
 for the Ultimate card. LambdaSpeak 3's own demos use serial mode:
 
 ```basic
@@ -402,7 +404,7 @@ too fast, and the losses were program changes. A writer at that rate fills a
 
 ### Playing a song on the demo disc
 
-`ALFEA.BAS` plays through `&EA`, `ALFSER.BAS` through `&F1` serial mode; both
+`ALFEA.BAS` plays through MIDI mode, `ALFSER.BAS` through `&F1` serial mode; both
 load `MPLAY.BIN` and `ALF.BIN`. The song format is the Ultimate MIDI Card's
 own, from `PLAYBACK.BAS` on `PLAYBCK1.DSK`: pairs of `[delta][MIDI byte]`,
 the delta in 1/300 s ticks since the previous byte, zero meaning "with the one
@@ -417,7 +419,7 @@ Two things about the format are worth knowing before adding another song:
 
   * **`ALF.BIN` contains no `&FF` byte at all**, which is what lets the same
     file stream through serial mode unaltered -- there `&FF` introduces a
-    command and would eat the byte after it. In `&EA` a lone `&FF` is fine,
+    command and would eat the byte after it. In MIDI mode a lone `&FF` is fine,
     because leaving takes the two-byte sequence `&FF 20` (or `&FF &20`);
     only those pairs are claimed. Check a new song for `&FF` before trusting it in `&F1`.
 
@@ -540,7 +542,7 @@ CPC. It never needed to be a per-read sequence.
 A getter's entire reply exists the moment the getter is called: `0`, the
 value, `255`, `0`. Nothing in it depends on when the CPC reads, or on how
 fast. So it is handed to the download stream -- the same `dl_src`/`dl_off`
-path the `&E9` allophone reply uses -- which queues bytes ahead of the reader
+path the allophone reply (`|PHON`) uses -- which queues bytes ahead of the reader
 in a FIFO four deep, fed by DMA. A read cannot starve while there is anything
 left to serve, so there is nothing for the main loop to keep up with and the
 `&EE` can no longer happen.
@@ -587,7 +589,7 @@ on the strength of the rotation alone; it is in the tree because the
 reasoning holds on its own, but it fixed nothing anyone had reported.
 
 One caveat, and it is why this is worth re-testing rather than assuming:
-getters now travel the same path as the `&E9` reply, so they inherit its bugs.
+getters now travel the same path as the allophone reply, so they inherit its bugs.
 That path had one, found the same morning -- the starvation gate could not
 tell a DMA-served byte from a genuine underrun, and ended streams one read
 early. Fixed; see `docs/board.md`. Had the getters been moved here a day

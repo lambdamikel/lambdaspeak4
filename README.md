@@ -184,9 +184,11 @@ was the reason to want it: before this, their `|SAY` was the only way.
 Elovitz et al., 1976), written fresh rather than extracted from Amstrad's 1985
 driver, because this repository carries no third-party binaries -- see
 [`LICENSE-NOTE.md`](LICENSE-NOTE.md). It lives in the firmware, so it works
-from BASIC with no ROM at all: `&E8`, the text and a carriage return speak it,
-and `&E9` hands the allophones back instead. The ROM wraps the two as `|SPO`
-and `|PHON`. `sp0256/host/say_rules` runs the rules on a PC.
+from BASIC with no ROM at all: `&D0 &40 0`, the text and a carriage return
+speak it, and `&D0 &41 0` hands the allophones back instead. The ROM wraps the
+two as `|SPO` and `|PHON`. (They were `&E8` and `&E9` until 2026-11-05, when
+the card gave LambdaSpeak 3 its own bytes back --
+[`docs/ls3-rom-commands.md`](docs/ls3-rom-commands.md).) `sp0256/host/say_rules` runs the rules on a PC.
 
 **Six more AY channels — PlayCity, playing on the 464.**
 On video: [the feature test](https://youtu.be/MEFUrOFwrFc), and

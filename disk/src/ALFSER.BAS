@@ -7,26 +7,15 @@
 70 REM logic-level headers. Only the card's mode
 80 REM differs, not the destination.
 90 REM
-100 REM NOTE: there is no way out of &EA except the
-110 REM card's RESET button. If ALFEA.BAS was run
-120 REM since the last reset, press RESET now, or
-130 REM line 220 will wait for a READY that the
-140 REM card is not in a position to send.
+100 REM A known mode first: &FF 20 leaves MIDI or
+110 REM serial mode, and the second &FF resets. It
+120 REM is silent: the card drops a 20 after &FF.
 150 MODE 2
 160 PRINT "ALF -- LambdaSpeak AI, &F1 serial mode"
 170 PRINT "LambdaSpeak 3 compatible"
 180 PRINT
-190 PRINT "If &EA was used since the last reset,"
-200 PRINT "press the card's RESET button, then a key."
-210 a$=INKEY$:IF a$="" THEN 210
-215 REM No serial escape needed here, and sending one
-216 REM is worse than useless: after the RESET above the
-217 REM card is in a speech mode, where the 20 of &FF 20
-218 REM is not a command but allophone EY -- so the demo
-219 REM opened by saying "ehy". &F1 reaches serial mode
-220 REM from a speech mode directly, and from serial mode
-221 REM it is a harmless data byte with the status already
-222 REM reading 16, so this line works from either.
+190 OUT &FBEE,255:OUT &FBEE,20:OUT &FBEE,255
+200 FOR t=1 TO 400:NEXT
 223 OUT &FBEE,&F1:WAIT &FBEE,16
 230 OUT &FBEE,255:OUT &FBEE,30:WAIT &FBEE,16
 240 OUT &FBEE,6:WAIT &FBEE,16

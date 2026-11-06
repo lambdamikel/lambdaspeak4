@@ -1,4 +1,4 @@
-10 REM LambdaSpeak AI -- MIDI the Ultimate MIDI Card way (&EA)
+10 REM LambdaSpeak AI -- MIDI the Ultimate MIDI Card way
 20 REM This is what TRACKER and the tablature composer drive.
 30 REM &FBEE write = a byte out. &FBFE read = is one waiting.
 40 REM &FBEE read  = the next byte in, and taking it drops it.
@@ -8,14 +8,14 @@
 80 REM and the logic-level headers, so a keyboard on DIN or
 90 REM an S2 Waveblaster on Dupont leads both work unchanged.
 100 MODE 2
-110 PRINT "MIDI via &EA -- Ultimate MIDI Card"
+110 PRINT "MIDI mode -- Ultimate MIDI Card"
 120 PRINT
-130 REM Nothing escapes &EA: every value 0-255 is legal
-140 REM MIDI. So reset first, and do NOT wait on the
+130 REM In MIDI mode every byte is MIDI; &FF 20 leaves.
+140 REM So reset first, and do NOT wait on the
 150 REM status afterwards -- &FBEE then answers MIDI IN
 160 REM and a WAIT for bit 7 would never return.
 170 OUT &FBEE,255:OUT &FBEE,20:OUT &FBEE,255:FOR t=1 TO 500:NEXT
-180 OUT &FBEE,&EA:FOR t=1 TO 100:NEXT
+180 OUT &FBEE,&D0:OUT &FBEE,&42:OUT &FBEE,0:FOR t=1 TO 100:NEXT
 190 PRINT "Keys 1-8 play a scale."
 200 PRINT "Incoming MIDI prints below."
 210 PRINT "Active sensing (FE) and clock (F8) are"

@@ -24,7 +24,9 @@ int main(int argc, char **argv)
     ls4_proto_reset();
     ls4_proto_write(LS4_CB_SSA1_SP0);    /* any SP0256 mode will do */
 
-    ls4_proto_write(LS4_CB_GETSPO);
+    ls4_proto_write(LS4_CB_EXT);         /* &D0 &41 0: hand them back */
+    ls4_proto_write(LS4_X_GETSPO);
+    ls4_proto_write(0);
     send(text);
 
     /*  Poll for the sync byte, then the count. Every read advances the card

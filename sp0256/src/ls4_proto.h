@@ -20,7 +20,7 @@ typedef enum {
     LS4_MODE_DK_EMU,         /* &EC  DK'tronics allophones spoken by DECtalk*/
     LS4_MODE_AMDRUM,         /* &E3  write-driven 8-bit PCM at &FFxx        */
     LS4_MODE_LAMBDADRUM,     /* &FA-&FD, &C0, &C1: sample playback         */
-    LS4_MODE_MIDI,           /* &EA  the Ultimate MIDI Card                */
+    LS4_MODE_MIDI,           /* &D0 &42  the Ultimate MIDI Card           */
     LS4_MODE_DRUM_ARM,       /* &C0/&C1 sent, waiting for the voice count  */
     LS4_MODE_SERIAL,         /* &F1  UART passthrough -- and the MP3 path  */
     LS4_MODE_ECHO,           /* &C4  every byte to the LED bar / output port*/
@@ -33,21 +33,31 @@ typedef enum {
    the clock, serial and EEPROM groups are still missing. */
 #define LS4_CB_RESET      0xFF
 #define LS4_CB_LED        0xF0   /* one byte to the LED bar                */
-#define LS4_CB_ACTLED     0xC5   /* + one byte: the bus activity LEDs      */
 #define LS4_CB_ECHO       0xC4   /* echo-byte mode, from LambdaSpeak FS     */
 #define LS4_CB_HANDSHAKE  0xC7   /* short getters: one command, one read    */
 #define LS4_CB_AMDRUM     0xE3
 #define LS4_CB_EPSON      0xEF
-/*  Letter-to-sound, from the card's own clean NRL implementation.
-    &E8 speaks the line; &E9 hands the allophones back, count first. */
+/*  LambdaSpeak 3's own bytes, which this card had given other meanings and
+    gave back on 2026-11-05: &E8/&E9 confirmations off/on, &EA/&EB blocking
+    speech on/off, &C3 speak the mode, &C5 the port echo test, &C6 "Daisy".
+    Nearly every LambdaSpeak 3 program opens with &E8, and this card read it
+    as "collect a line for the SP0256 rules" -- swallowing the mode byte after
+    it, so The Wrath of the MCPC spoke DECtalk text as SP0256 allophones.
+
+    What this card adds now lives behind &D0, which LambdaSpeak 3 never sends:
+    &D0, LS4_X_..., argument. Slots are 0-7 and the flash disc library has
+    bit 7, so &40-&7F were free. */
+#define LS4_CB_EXT        0xD0
+#define LS4_X_SPO         0x40   /* then text, CR: say it with the NRL rules */
+#define LS4_X_GETSPO      0x41   /* then text, CR: hand the allophones back  */
 /*  Ultimate MIDI Card emulation: every byte written to &FBEE goes straight
     out of the MIDI port at 31250 baud. Michael's BluePillCPC card decodes the
     same two addresses this one does, so software written for it -- TRACKER
     and the tablature composer -- can drive this card instead. */
-#define LS4_CB_MIDI       0xEA
-
-#define LS4_CB_SAYSPO     0xE8
-#define LS4_CB_GETSPO     0xE9
+#define LS4_X_MIDI        0x42
+#define LS4_X_PLAYCITY    0x43   /* argument 0 off, 1 on, 2 silence          */
+#define LS4_X_PC_STATUS   0x44   /* answered as a getter                     */
+#define LS4_X_ACTLED      0x45   /* argument 0 off, else on: bus LEDs        */
 
 #define LS4_CB_DECTALK    0xEE
 #define LS4_CB_FLUSH      0xDE   /* speak what is buffered now */

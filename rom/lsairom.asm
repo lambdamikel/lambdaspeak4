@@ -3,10 +3,12 @@
 ;; A background ROM of RSX commands for everything this card actually does,
 ;; and nothing it does not. That is the whole design brief, and it comes from
 ;; an evening spent watching TFM's LS3.ROM drive this card: most of it works,
-;; but of its 79 commands eleven send bytes we have no case for and four send
-;; bytes we implement as something else -- `&E9` is `|CONFON` there and
-;; GETSPO here, which puts this card into text-collection mode and eats every
-;; command after it. docs/ls3-rom-commands.md has the table.
+;; but of its 79 commands eleven sent bytes we had no case for and four sent
+;; bytes we implemented as something else -- `&E9` was `|CONFON` there and
+;; GETSPO here, which put this card into text-collection mode and ate every
+;; command after it. docs/ls3-rom-commands.md has the table. Since 2026-11-05
+;; the card gives LambdaSpeak 3 those bytes back, and what it adds goes
+;; through &D0 (extx, below).
 ;;
 ;; So this ROM speaks the current protocol:
 ;;
@@ -390,6 +392,23 @@ send:
     out (c),a
     jp pace                     ; let the card breathe before the next byte
 
+;; &D0, then A: one of the card's own commands, LS4_X_* in ls4_proto.h. The
+;; argument byte is the caller's to send; ext0 sends 0.
+;;
+;; These had control bytes of their own -- &E8 |SPO, &E9 |PHON, &EA |MIDI,
+;; &C3/&C6 PlayCity, &C5 |BUSLED -- until 2026-11-05, when the card gave
+;; them back to LambdaSpeak 3, whose programs send them meaning something
+;; else. LambdaSpeak 3 never sends &D0.
+extx:
+    push af
+    ld a,#D0 : call send
+    pop af
+    jp send
+ext0:
+    call extx
+    xor a
+    jp send
+
 ;; Complain and abandon the command. The RSX's own return address is dropped,
 ;; so the caller returns to BASIC rather than running on with bad parameters.
 badargs:
@@ -564,25 +583,25 @@ r_say:
     out (c),a
     ret
 
-;; |SPO,"text"  -- &E8: the card's own letter-to-sound, through the SP0256.
+;; |SPO,"text"  -- &D0 &40 0: the card's own letter-to-sound, through the SP0256.
 r_spo:
     ld c,1
     call needc
-    ld a,#E8
-    call send
+    ld a,#40
+    call ext0
     call sendstr
     ld a,13
     call send
     jp waitidle
 
-;; |PHON,"text" -- &E9: the allophones come back rather than being spoken.
+;; |PHON,"text" -- &D0 &41 0: the allophones come back rather than spoken.
 ;; Printed, because a BASIC program that wants them can read them with |PHON
 ;; and INP itself; this is the diagnostic form.
 r_phon:
     ld c,1
     call needc
-    ld a,#E9
-    call send
+    ld a,#41                    ; &D0 &41 0: hand the allophones back
+    call ext0
     call sendstr
     ld a,13
     call send
@@ -1193,11 +1212,11 @@ r_serial:
 
 ;; -------------------------------------------------------------------- MIDI
 
-;; |MIDI    -- &EA, the Ultimate MIDI Card emulation. 31250 implicitly, both
-;;             ports decoded, so MIDI IN reads back as well.
+;; |MIDI    -- &D0 &42 0, the Ultimate MIDI Card emulation. 31250 implicitly,
+;;             both ports decoded, so MIDI IN reads back as well.
 r_midi:
-    ld a,#EA
-    jp send
+    ld a,#42
+    jp ext0
 
 ;; |MIDISER -- LS3's serial MIDI: serial mode at baud index 6, 31250.
 r_midiser:
@@ -1243,10 +1262,10 @@ r_midioff:
 ;; behind it are spoken as allophones. So a MIDI program opens with |MIDI and
 ;; closes with |MIDIOFF.
 ;;
-;; Sending &EA here instead, to make each command self-sufficient, is the
-;; obvious idea and does not work: inside MIDI mode &EA is not a control byte
-;; at all, it is Pitch Bend on channel 11, and the two bytes behind it would
-;; be eaten as its value. A mode you are already in cannot be re-entered
+;; Sending |MIDI's &D0 &42 0 here instead, to make each command
+;; self-sufficient, is the obvious idea and does not work: inside MIDI mode
+;; &D0 is not a control byte at all, it is Channel Pressure on channel 1, and
+;; the byte behind it would be eaten as its value. A mode you are already in cannot be re-entered
 ;; through a wire that passes every byte through.
 ;;
 ;; The instrument is not a parameter of |MIDINOTE. A Program Change is its own
@@ -1442,7 +1461,7 @@ mpn_ready:
     add ix,sp
     ld (ix+8),e
     ld (ix+9),d
-    ld a,#EA : call send        ; MIDI mode: 31250 baud, both ports decoded
+    ld a,#42 : call ext0        ; MIDI mode: 31250 baud, both ports decoded
     call mpn_prog               ; and tell the synth what to be
     call page                   ; MODE 2 -- the layout is 54 columns wide
     ld hl,mpntext
@@ -2072,7 +2091,7 @@ pc_right:
 r_playcity:
     ld c,1
     call needc
-    ld a,#C3 : call send
+    ld a,#43 : call extx        ; &D0 &43, then 0 off or 1 on
     ld a,(ix+0)
     and 1
     jp send
@@ -2080,7 +2099,7 @@ r_playcity:
 ;; |PCOFF -- silence without forgetting the clock. A reset would put the
 ;; chips back to 2 MHz and the next tune would start a key out.
 r_pcoff:
-    ld a,#C3 : call send
+    ld a,#43 : call extx
     ld a,2   : jp send
 
 ;; |PCCLOCK,index -- 0 to 15, and 1 is the CPC's 1 MHz. Out of reset the
@@ -2159,11 +2178,12 @@ pcn_got:
     ld b,(ix+6)
     jp pc_reg
 
-;; |PCINFO -- the display. &C6 answers one byte: bit 0 on, bit 1 something
+;; |PCINFO -- the display. &D0 &44 0 answers one byte: bit 0 on, bit 1 something
 ;; has been written, the high nibble the clock index with &F meaning "never
 ;; set, so still at the 2 MHz it powers up with".
 r_pcinfo:
-    ld a,#C6
+    ld a,#44 : call extx
+    xor a                       ; the argument byte is what asks
     call getter
     ld e,a
     push de
@@ -3576,7 +3596,7 @@ r_led:
 r_busled:
     ld c,1
     call needc
-    ld a,#C5 : call send
+    ld a,#45 : call extx        ; &D0 &45, then 0 off or anything else on
     ld a,(ix+0) : jp send
 
 r_echo:

@@ -120,9 +120,9 @@ each became, in `ls4_proto.c`:
 | | LambdaSpeak 3 | LambdaSpeak 4 |
 |---|---|---|
 | `&C2` | Run PCM test program | **The card's own chime**, through the PCM path with no DECtalk in it and nothing in the sample store. It returns at once -- no reset to escape |
-| `&C3` | Speak current mode | **PlayCity**, plus one byte: `0` off, `1` on, `2` silence |
-| `&C5` | Run port echo test | **The bus activity LEDs**, plus one byte: `0` off, anything else on |
-| `&C6` | Sing *Daisy* | **PlayCity's state**, read back as a getter |
+| `&C3` | Speak current mode | The same, in LambdaSpeak 3's words. It was PlayCity's switch until 2026-11-05 |
+| `&C5` | Run port echo test | Accepted, not implemented. It was the bus LEDs until 2026-11-05 |
+| `&C6` | Sing *Daisy* | Accepted, not implemented. It was PlayCity's state until 2026-11-05 |
 | `&C7` | HAL 9000 quote | **The handshake.** The quote is not wanted on this card |
 | `&C8` | Speak copyright/info | Not implemented: the byte is ignored |
 
@@ -134,8 +134,10 @@ prove PCM works — is done better by uploading a kit and playing it, and
 LambdaSpeak 3's own table notes it needs a reset to escape, which is
 hostile. It was written after all, because LS3.ROM's `|PCMTEST` sends it
 and was getting nothing; the chime does the job without the hostility.
-`&C3`, `&C5` and `&C6` went to PlayCity and the activity LEDs, so the
-group's one spare byte is now `&C8`.
+`&C3`, `&C5` and `&C6` went to PlayCity and the activity LEDs at first, and
+came back on 2026-11-05: `&C3` takes a parameter here but not in LambdaSpeak 3,
+so its programs lost the byte after it. PlayCity and the LEDs are `&D0`
+sub-commands now ([`ls3-rom-commands.md`](ls3-rom-commands.md)).
 
 The residual risk is the same whichever byte is chosen: software sending it
 expecting the old behaviour gets a silent mode change instead. For `&C7`
@@ -203,9 +205,10 @@ in 16-sample chunks (~5 µs) rather than whole 256-sample buffers (~85 µs).
 
 ## |SPO and |PHON: letter-to-sound, from the card
 
-`&E8` speaks a line of English through the SP0256; `&E9` hands the allophones
-back instead. Both take the text a byte at a time and act on a carriage
-return.
+`&D0 &40 0` speaks a line of English through the SP0256; `&D0 &41 0` hands
+the allophones back instead. Both take the text a byte at a time and act on a
+carriage return. (They were `&E8` and `&E9` until 2026-11-05 -- LambdaSpeak 3's
+"confirmations off" and "on", which its programs send.)
 
 The rules are NRL Report 7948 -- Elovitz, Johnson, McHugh and Shore, 1976, a
 US Government work -- reimplemented in `sp0256/src/nrl.c` from the report's
@@ -220,7 +223,7 @@ extract it from a driver the user owns -- `extract_nrl.sh` in the vector head
 repository exists for exactly that, and costs 6 KB in any program that carries
 the result. A card that already holds a clean implementation can just be asked.
 
-**`&E9` is where the read-triggered handshake earns its keep.** The reply is a
+**`&D0 &41` is where the read-triggered handshake earns its keep.** The reply is a
 sync byte, a count, and then that many allophones, and nothing times anything: each read
 of `&FBEE` advances the card by one byte through `ls4_proto_read_event()`,
 which is the same machinery an EEPROM download uses. The source of that stream
@@ -241,7 +244,7 @@ getter on LambdaSpeak 3 needed delays anyway, because its CPLD held a byte the
 ATmega could not learn had been taken.
 
 ```basic
-10 OUT &FBEE,&E9
+10 OUT &FBEE,&D0:OUT &FBEE,&41:OUT &FBEE,0
 20 a$="HELLO MICHAEL":FOR i=1 TO LEN(a$):OUT &FBEE,ASC(MID$(a$,i,1)):NEXT
 30 OUT &FBEE,13
 40 IF INP(&FBEE)<>&AA THEN 40 : REM poll for the sync

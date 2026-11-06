@@ -61,7 +61,7 @@ still wrong.
 8 and 12 are MIDI **IN**, which has never run at all — it is what the per-port
 status was for.
 
-The RESET before 11 is not optional: nothing escapes `&EA` but the button.
+The RESET before 11 was not optional then: nothing escaped `&EA` but the button. MIDI mode leaves on `&FF 20` now (`|MIDIOFF`), and is `&D0 &42 0` since 2026-11-05.
 
 ## Round 3 — MP3 (needs the module and a card)
 
@@ -97,7 +97,7 @@ kit.
 | | | expect |
 |---|---|---|
 | 21 | `VHLSAI.ROM` in a slot, `|VH` | the head speaks typed text |
-| 22 | `&E8` from BASIC | `|SAYSPO` |
+| 22 | `&D0 &40 0`, text, CR from BASIC (`&E8` until 2026-11-05) | `|SPO` |
 
 `&E9` has never run on real hardware. It passes in MAME against a stub card
 (`tools/run_lsai.sh` in the vector head repo), so the ROM side is proved and
@@ -138,6 +138,7 @@ card's. The disc numbers are the flash slots as they stood that night.
 | 12b | the same, and Roland in Space, in DK'tronics mode | `\|SSA1`, `\|LOADFLASHDISC,30` (or 21), `\|DK`, `RUN"DISC` | added 2026-11-05. Failed first -- "no synthesiser": the disc controller still held &FBFE's responder when the probe read it -- and passed after the hand-back moved into the interrupt. `\|LOADFLASHDISC` must come before `\|DK`: in DK mode nothing that reads a reply works. World Pool passed again, SSA-1 and DK, on b2b12a6 |
 | 13 | `\|MIDIOFF` | `\|MIDISER` or `\|MIDI`, `\|MIDIOFF`, `\|FLASHDISCS` | added 2026-11-05, passed: the list, not "not answering". From a speech mode it said "ay"; silent since the card drops a 20 straight after `&FF` -- to hear on the 464 |
 | 13b | the way back from DK mode | `\|DK`, `\|FLASHDISCS`, then `\|SSA1`, `\|FLASHDISCS` | added 2026-11-05: the first prints "The card is not answering." with `In MIDI mode? \|MIDIOFF first.` and `In DK mode? \|SSA1 first.`; the second, the list. Passed on the 464 |
+| 14 | *The Wrath of the MCPC*, LambdaSpeak version | flash disc 5, `RUN"WRATH-LS` | added 2026-11-05: it opens with `&FF &E8 &EF` -- LambdaSpeak 3's confirmations off, then Epson -- and spoke its English as SP0256 allophones, because `&E8` was `\|SPO` here. Expect DECtalk's voice. Also `\|SPO`, `\|MIDI`, `\|PLAYCITY`, `\|BUSLED`, which moved behind `&D0` |
 
 For a fault that only shows after a disc load, arm the speech-port trace at
 the right moment: load the disc, `c` on the console, then `RUN`, then `d`.
