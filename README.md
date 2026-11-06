@@ -45,7 +45,7 @@ resistors -- no breakout board.
 | | |
 |---|---|
 | [`docs/board.md`](docs/board.md) | Pin assignment, parts list, bring-up order, cost against LambdaSpeak 3 |
-| [`docs/rev2.md`](docs/rev2.md) | What the next board revision needs, and what building rev 1 taught |
+| [`docs/rev2.md`](docs/rev2.md) | The three board revisions, and what building board 1 (rev 2) taught |
 | [`docs/pio-primer.md`](docs/pio-primer.md) | PIO explained from this repository's own bus programs |
 | [`docs/flash-and-the-bus.md`](docs/flash-and-the-bus.md) | Writing flash while the CPC is fetching instructions from the card |
 | [`docs/read-triggered-handshake.md`](docs/read-triggered-handshake.md) | How a CPC read advances the card's reply |
@@ -73,7 +73,7 @@ resistors -- no breakout board.
 
 ## Status
 
-**Everything below works on board 1, in a CPC 464.** A full regression pass
+**Everything below works on board 1 -- a rev 2 PCB -- in a CPC 464.** A full regression pass
 on 2026-11-04 -- speech software and games, Amdrum, PlayCity, MIDI, the flash
 disc library, Parados, and every program on the demo disc on **BASIC 1.0** --
 passed, and a sixth round on 2026-11-05 after the protocol changes below.
@@ -256,14 +256,15 @@ a firmware build without it -- see [Wanted next](#wanted-next).
 **The board.** [`docs/board.md`](docs/board.md) is the pin assignment and
 parts list, with the bring-up order that was actually followed.
 
-**Rev 1 went to the fab on 2026-10-02 and board 1 has been running in a CPC
-464 since.** Speech, the four voice modes, the clock, LambdaDrum, the sampler,
-MIDI, MP3, PlayCity, the disc drive, eight ROM slots and the expansion ROM all
-work on it, with two bodges. Rev 3 builds both in — a Schottky on `ROMDIS`
-and a pull-up on the level shifter's `DIR` — plus a reservoir capacitor at the
-MP3 module; it is routed, checked and tagged `rev3`, not fabricated yet.
-[`docs/rev2.md`](docs/rev2.md) has the detail and the traps that cost time
-building rev 1. The gerbers as ordered are committed at `6d308fd`.
+**Board 1 is a rev 2 PCB and has been running in a CPC 464 since
+2026-10-16.** (Rev 1 was ordered on 2026-10-02 and never built.) Speech, the
+four voice modes, the clock, LambdaDrum, the sampler, MIDI, MP3, PlayCity,
+the disc drive, eight ROM slots and the expansion ROM all work on it, with
+two bodges. **Rev 3** builds both in — a Schottky on `ROMDIS` and a pull-up
+on the level shifter's `DIR` — plus a reservoir capacitor at the MP3 module;
+it went to JLCPCB on 2026-11-06. [`docs/rev2.md`](docs/rev2.md) has the
+detail. Each revision's gerbers are at its tag: `rev1-fabricated`, `rev2`,
+`rev3`.
 
 ## What it replaces
 
@@ -293,8 +294,9 @@ compiled out there, not just switched off: `GO` defaults on, and the card's
 read responders and the built-in controller would both drive the data bus.
 The same build keeps the card's ROM slots off number 7. Not made yet.
 
-**Fabricating rev 3.** Routed and checked; the gerbers are committed and tagged
-`rev3`. [`docs/rev2.md`](docs/rev2.md) lists what is left for the one after.
+**Bringing up rev 3.** At JLCPCB, due back the week after 2026-11-06. Once it
+is confirmed working, the rev 1 and rev 2 files and docs go.
+[`docs/rev2.md`](docs/rev2.md) lists what is left for the one after.
 
 ## Building and flashing
 

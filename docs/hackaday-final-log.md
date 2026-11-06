@@ -48,6 +48,6 @@ And here's what I really want to say about it. Look at the span of this thing: a
 
 - **No disc emulation.** The card already answers the expansion bus and serves ROM images out of its own flash, so it's the natural next step, but presenting a disk image is the FDC protocol rather than a read of a byte. A much bigger job.
 - **No PlayCity.** Two more AY chips and a CTC for six extra sound channels. Audited, not built.
-- **One more PCB revision before release.** Board one needs a Schottky on `ROMDIS` — `U5` is push-pull and holds the shared line low for as long as the card is powered, so no other ROM card in the machine can ever assert it. A DDI-3 running Parados lost its ROM entirely until I bodged it. That plus a pull-up on the level shifter's `DIR` and some silkscreen work, and rev 2 is releasable.
+- **One more PCB revision before release.** Board one (a rev 2 PCB) needs a Schottky on `ROMDIS` — `U5` is push-pull and holds the shared line low for as long as the card is powered, so no other ROM card in the machine can ever assert it. A DDI-3 running Parados lost its ROM entirely until I bodged it. That plus a pull-up on the level shifter's `DIR` and some silkscreen work, and the board is releasable. That is rev 3, routed and sent to JLCPCB on 2026-11-06.
 
 RetroChallenge was great fun to take part in — a deadline is exactly what a project like this needs. Thanks to everyone who followed along, and see you next year!

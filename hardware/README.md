@@ -19,7 +19,7 @@ KiCad's own collection.
 | `gen_sch.py` | places every part and writes the sheet; nothing is positioned by hand |
 | `diff_netlist.py` | diffs KiCad's exported netlist against `netlist.py`, node for node |
 | `lambdaspeak4.kicad_pcb` | the routed board — rev 3, tagged `rev3` (rev 2's route is at `rev2`) |
-| `gerbers/`, `lambdaspeak4-gerbers.zip` | rev 3's fabrication outputs; rev 1's, as ordered, are at tag `rev1-fabricated` |
+| `gerbers/`, `lambdaspeak4-gerbers.zip` | rev 3's fabrication outputs. Rev 2's -- board 1, the board in use -- are at tag `rev2`; rev 1's, ordered and never built, at `rev1-fabricated` |
 
 ## Symbols: what exists and what has to be drawn
 

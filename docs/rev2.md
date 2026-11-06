@@ -1,29 +1,26 @@
 # Rev 2 and rev 3
 
-Started 2026-10-02, the day rev 1 went to the fab. Everything here is either
-a known defect in rev 1, a decision deferred, or something that can only be
-settled once a board has met a CPC.
+Started 2026-10-02, the day rev 1 went to the fab, and kept since. Three
+revisions, and which is which:
 
-**Rev 1 is tagged `rev1-fabricated`** (`6d308fd`). That commit holds the
-gerbers that were actually ordered. When the boards arrive and something does
-not match the artwork, diff against that tag and not against `main`.
+| rev | tag | what happened to it |
+|---|---|---|
+| 1 | `rev1-fabricated` (`6d308fd`) | gerbers sent to JLCPCB on 2026-10-02. **Ordered, never built.** Carries the J2/J3 silkscreen collision and no revision marking |
+| 2 | `rev2` (`7b645a7`) | a better route (94 vias against 122), the J2/J3 fix, `REV 2` on the silkscreen. **Board 1 is a rev 2 PCB** -- every line of firmware so far was developed on it. (The tag's own message, written the day it was locked, still says "not fabricated"; it was fabricated after that.) |
+| 3 | `rev3` | rev 2 with `D6` on `ROMDIS`, `R37` on `DIR` and `C18` at the MP3 module, re-placed, re-routed, `REV 3` on the silkscreen. Sent to JLCPCB on 2026-11-06, due back the following week |
 
-**Rev 2 is tagged `rev2`**: a substantially better route than rev 1, the
-J2/J3 silkscreen fix, and a revision marking. It was never fabricated, and it
-lacks both fixes board 1 proved necessary.
+"Rev 3" rather than a second rev 2 so that a board in the hand says whether
+it has the `ROMDIS` diode. When the board in your hand disagrees with the
+artwork, diff against its tag, not against `main`. Once rev 3 is confirmed
+working, the rev 1 and rev 2 material here goes.
 
-**Rev 3 is tagged `rev3`** and is the current board (2026-11-06): rev 2 with
-`D6` on `ROMDIS`, `R37` on `DIR` and `C18` at the MP3 module, re-placed,
-re-routed and marked `REV 3`. It has NOT been fabricated. "Rev 3" rather
-than a second rev 2 so that a board in the hand says whether it has the
-`ROMDIS` diode. The remaining items below are for whatever comes after it.
-
-Board 1 — rev 1 — has been running in a CPC 464 since 2026-10-16, with the
+Board 1 — rev 2 — has been running in a CPC 464 since 2026-10-16, with the
 `ROMDIS` diode bodged in, and passed a full regression pass on 2026-11-04
-(`evening-tests.md`). What it taught is below. (This file was started before
-any of that, when nothing in this project had ever been connected to a CPC.)
+(`evening-tests.md`). What it taught is below, and rev 3 is what it led to.
+(This file was started before any of that, when nothing in this project had
+ever been connected to a CPC.)
 
-## Fix before fabricating rev 2
+## Fixed in rev 3
 
 Board 1 argued for both of these, and the `rev2` tag has neither:
 `hardware/netlist.py` put `U5` pin 3 straight onto `ROMDIS_OUT`, and `GP27`
@@ -83,7 +80,8 @@ than a fix.
 `I2C - SCL SDA 3V3 GND` and `UART - TX RX 3V3 GND` overlapped by one word on
 rev 1: the `D` of the first printed over the `UA` of the second. Fixed in
 `1552b4f` by dropping the `I2C -` and `UART -` prefixes, which keeps the
-0.8 mm height and fits. **Rev 1 boards carry the collision.** Both headers
+0.8 mm height and fits. **Rev 1's artwork carries the collision** -- no rev 1
+board was built, so no board in use has it. Both headers
 are still identifiable — only the junction is mush — but it is there.
 
 Cause worth remembering: the labels were 0.6 mm, raised to 0.8 mm to clear a
@@ -219,7 +217,7 @@ of them have now met board 1 in a CPC 464; the dates and the detail are in
   13 ns after `/ROMEN` falls.
 * **ROMDIS polarity and the 2k2 pull-down.** Right — the CPC boots with the
   card fitted — but `U5` being push-pull locks out every other ROM card, and
-  needed the diode in *Fix before fabricating rev 2*.
+  needed the diode in *Fixed in rev 3*.
 * **`J4` pin order.** Right: the YX5300 obeys play, pause, next, previous and
   volume, and a track plays (2026-10-16). It never transmits anything, so
   nothing may wait on its answer.
@@ -256,7 +254,7 @@ from +5 V alone, which this card has.
 | pin 26, reset | **no GPIO left** — tie to `nBRST` or omit |
 | board space | **33 × 6 mm contiguous — the only real blocker** |
 
-Rev 1 has 45 cm² free against the 2 cm² needed, but it is all confetti: the
+Rev 2 had 45 cm² free against the 2 cm² needed (rev 3 a little less), but it is all confetti: the
 largest clear rectangle is 3.5 × 62 mm and the chunkiest is 10.5 × 10.5 mm.
 It is a packing problem, not an area problem. Three ways to find the space:
 re-pack; mount the socket on the back as `J4` and `J5`'s modules already are;
@@ -266,11 +264,11 @@ or square off one of the 45° cut corners, the top-right triangle alone being
 ### Six more AY channels — PlayCity
 
 Researched 2026-10-02 and written up in [`playcity.md`](playcity.md). The
-short version: **rev 1 can already do this.** No hardware, no PIO, no port
+short version: **the board can already do this** -- rev 2, and so rev 3. No hardware, no PIO, no port
 conflict, no board space — PlayCity's sound ports are all writes, and the
 write watcher already captures every write on the bus with its full address.
 
-What rev 1 cannot do is PlayCity's *detection*, which works by programming
+What it cannot do is PlayCity's *detection*, which works by programming
 CTC channel 1 and seeing whether an NMI arrives. `/NMI` is CPC pin 36 and is
 not wired. But the Arkos Tracker replayer was audited directly and **does not
 detect** — it writes the reset, the clock and the registers, nothing else. So
@@ -281,7 +279,7 @@ driving `/NMI` through an open-drain transistor. **`GP47` cannot be it** — it
 reaches the header *through* `R11`, so removing that link disconnects it
 rather than freeing it. Nor can an address line, which arrives as a '245
 output. The realistic candidates are a segment of the LED bar or `GP45`
-(which drives `D4`/`D5` now). That is a rev 2 item and `playcity.md` has the
+(which drives `D4`/`D5` now). Rev 3 does not have it; it is an item for a later revision, and `playcity.md` has the
 circuit. **Decide it with evidence** — build the sound first and see what
 refuses.
 
@@ -330,7 +328,7 @@ no ROM fitted: `&D0 &40 0`, the text and a carriage return speak it, and
 were `&E8`/`&E9` until 2026-11-05). The card's own ROM
 wraps the two as `|SPO` and `|PHON` (`rom/lsairom.asm`).
 
-## Lessons from building rev 1
+## Lessons from building board 1 (rev 2)
 
 Things that cost real time, kept so they cost less next time. The full
 workflow is in `../hardware/OPENING-THIS.md`; these are the traps.

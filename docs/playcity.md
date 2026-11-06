@@ -5,7 +5,7 @@ see [On the card](#on-the-card). The research is from CPCWiki's PlayCity page
 and from Arkos Tracker 2's own replayer source, not from memory.
 
 **The conclusion first: this costs no hardware, no PIO and no board space,
-and rev 1 can do it.** The only thing LambdaSpeak 4 cannot do is PlayCity's
+and the board can do it** (rev 2, the board in use, and rev 3). The only thing LambdaSpeak 4 cannot do is PlayCity's
 *detection*, and the music path does not use it.
 
 ## What PlayCity is
@@ -95,7 +95,7 @@ table. If the song's frequency is not in it, the player writes nothing and
 the hardware stays at 2 MHz — "which is good, as it is the only way to select
 it", says the source.
 
-## Why this costs nothing on rev 1
+## Why this costs nothing on the board
 
 **No port conflict.** LambdaSpeak 4 answers on `&FBEE`, `&FAEE` and `&FBFE`,
 and as the disc controller on `&FB7E`/`&FB7F` (`sp0256/src/cpc_bus.c`).
@@ -150,7 +150,7 @@ and writes registers. The 9-channel tester is the same; its `di`/`ei` are
 ordinary interrupt masking around the player call and its `#7F03`/`#7F10`
 are gate-array border and ink writes.
 
-So **an Arkos-produced PlayCity tune plays on rev 1 hardware with no `/NMI`
+So **an Arkos-produced PlayCity tune plays on this hardware with no `/NMI`
 at all.**
 
 What remains unknown is per-program, not per-player. Because the Arkos driver

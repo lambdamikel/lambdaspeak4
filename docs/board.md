@@ -1,6 +1,6 @@
 # The board
 
-Board 1 is built, and has been running in a CPC 464 since 2026-10-16 -- the
+Board 1 -- a rev 2 PCB -- is built, and has been running in a CPC 464 since 2026-10-16 -- the
 bring-up order further down records what that took. This is the pin
 assignment and parts list the firmware actually implies, written down so a
 schematic could follow it.
@@ -187,10 +187,9 @@ margin. They are easy to confuse and a meter separates them instantly --
 So this board now does something the design did not: **two ROM cards share
 the machine.**
 
-**For the next revision:** put that diode in the schematic, or drive
-`ROMDIS` from a buffer with an output enable. Along with the 10 kΩ pull-up
-on `U1` pin 1, these are the two changes the first board has proved it
-needs.
+**Rev 3 has it:** `D6`, a 1N5817, anode on `U5` pin 3 (net `ROMDIS_DRV`),
+cathode on `ROMDIS_OUT`. With `R37`, the 10 kΩ pull-up on `U1` pin 1, these
+are the two changes the first board proved it needed.
 
 ## Pin assignment
 
@@ -1810,7 +1809,9 @@ and a drive, the disc in PSRAM and 54 more in flash -- see
 
 ## The next revision
 
-Three changes the first board has argued for, two of them by failing.
+Three changes the first board has argued for, two of them by failing. **Rev 3
+makes the first two** (`D6`, `R37`), and adds `C18` at the MP3 module; the
+third is still open. See [`rev2.md`](rev2.md).
 
 ### 1. A diode on `ROMDIS` — proven necessary
 
