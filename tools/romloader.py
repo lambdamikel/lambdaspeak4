@@ -1629,6 +1629,12 @@ def main():
         port_box['values'] = found
         if port_box.get() not in found and found:
             port_box.set(found[0])
+        #  And read the card again. The CPC changes things behind our back --
+        #  |LOADFLASHDISC puts another disc in the drive -- and nothing tells
+        #  us, so without this the drive line showed whatever was in it when
+        #  the tool last looked (Mike, 2026-11-06: "disc 29" while CP/M ran).
+        roms.refresh()
+        discs.refresh()
     ttk.Button(top, text='Rescan', command=rescan).pack(side='left')
 
     nb = ttk.Notebook(root)
@@ -1641,6 +1647,11 @@ def main():
     nb.add(roms, text='ROM slots')
     nb.add(discs, text='Flash discs')
     nb.add(kits, text='Drum kit')
+    #  Opening the disc tab is when the drive line gets looked at, so read
+    #  it then. Not on a timer: LL is a few KB of console output, and there
+    #  is no reason to have the card printing it while a game loads.
+    nb.bind('<<NotebookTabChanged>>',
+            lambda e: discs.refresh() if nb.select() == str(discs) else None)
     root.mainloop()
 
 

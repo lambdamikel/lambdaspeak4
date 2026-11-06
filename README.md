@@ -463,7 +463,8 @@ python3 tools/romloader.py [port]
 ```
 
 Three tabs, one card: **ROM slots**, below, then **Flash discs** and **Drum
-kit**. The port box and *Rescan* at the top serve all three, and everything
+kit**. The port box and *Rescan* at the top serve all three -- *Rescan*
+looks for ports and reads the card again -- and everything
 goes through one worker thread, so a ROM upload, a disc store and a kit can
 never interleave on the wire. `romloader.sh` checks for tkinter and pyserial first and says which
 port it will open, because those are the three reasons it does not start.
@@ -588,10 +589,10 @@ seconds, a cap for software that leaves it on for good -- and nothing
 speaking. The CPC can stay on throughout; a store started while it is busy
 just runs a little later.
 
-**It reads the card when it opens, and after each of its own jobs.** A disc
-changed from the CPC with `|LOADFLASHDISC` shows up the next time the tab
-does something, or after restarting the tool -- the ROM tab's *Read card*
-button reads the ROM slots only.
+**It reads the card when it opens, after each of its own jobs, and whenever
+the tab is opened.** A disc changed from the CPC with `|LOADFLASHDISC` while
+the tab is showing appears after *Rescan* at the top, which reads the ROM
+slots and the discs again as well as the ports. It does not poll.
 
 The same from the command line, which the tab uses underneath:
 
