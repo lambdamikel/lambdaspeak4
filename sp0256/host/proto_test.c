@@ -65,6 +65,10 @@ static void midi_arrive(const uint8_t *p, int n)
    value is whatever was on the bus immediately before the 255. */
 /* The documented poll: watch for 255 and take the byte seen just before it.
    Each read now advances the sequence, exactly as the PIO reports it. */
+/* The bus LEDs' switch, as cpc_bus.c's strong hook receives it. */
+static int act_arg = -1;
+void ls4_act_leds(int on) { act_arg = on; }
+
 /* &D0, x, argument: this card's own commands, where LambdaSpeak 3 never goes */
 static void ext(uint8_t x, uint8_t arg)
 {
@@ -617,6 +621,13 @@ int main(void)
           ls4_proto_mode() == LS4_MODE_DECTALK, 1);
     ls4_proto_write('O'); ls4_proto_write('K'); ls4_proto_write(13);
     check("  then text is DECtalk's again", strstr(last_line, "OK") != NULL, 1);
+    ext(LS4_X_ACTLED, 0);
+    check("&D0 &45 0 (|BUSLED,0) switches the LEDs off", act_arg, 0);
+    ls4_proto_write(LS4_CB_DECTALK);
+    ext(LS4_X_ACTLED, 1);
+    check("  &D0 &45 1 on again, from DECtalk mode", act_arg, 1);
+    ext(LS4_X_ACTLED, 0);
+    check("  and off, from DECtalk mode", act_arg, 0);
     ls4_proto_reset();
     ext(LS4_X_PC_STATUS, 0);
     check("&D0 &44 answers as a getter", read_getter() >= 0, 1);
