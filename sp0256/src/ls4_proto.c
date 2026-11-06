@@ -798,19 +798,26 @@ static void enter(ls4_mode_t m)
     ls4_leds_mode(mode_leds(m));
 }
 
-/*  The CPC was reset: &F8FF, which AMSDOS writes at every boot.
+/*  &F8FF: the CPC's peripheral reset.
  *
  *  The card is USB-powered, so it outlives the CPC -- and so does whatever
- *  state the last program left it in. Most of that is harmless: a game wants
- *  |SSA1 typed first anyway. But some states swallow every byte the ROM sends,
- *  and then no |command can reach the card at all. MIDI mode passes them to
- *  the UART, echo mode to the LEDs, serial mode to its own language; &F0 and
- *  &C0/&C1 take the next byte as their argument; a half-sent command waits
- *  for parameters, an upload for its payload, &E8/&E9 for a carriage return.
- *  On 2026-11-04 the MIDI tracker left MIDI mode on, the next boot's &E4 went
- *  out of the MIDI port, and |ERASEFLASHDISC printed a screenful of arrows.
+ *  state the last program left it in. Some states swallow every byte the ROM
+ *  sends: &F0 and &C0/&C1 take the next byte as their argument, a half-sent
+ *  command waits for parameters, an upload for its payload, |SPO/|PHON for a
+ *  carriage return. Those belong to a program that has gone, and are cleared.
  *
- *  So a reset clears exactly those, and nothing else.
+ *  The MODES that swallow bytes -- MIDI, serial, echo -- are not left, not
+ *  any more. From 2026-11-04 they were, because the MIDI tracker had left
+ *  MIDI mode on and the next boot's &E4 went out of the MIDI port. But &F8FF
+ *  is not only a reset: the firmware writes it when it starts a machine-code
+ *  program for RUN" too (&05E9 and &061C in the 464's ROM, logged in MAME on
+ *  2026-11-05). So |MIDI, RUN"TRACKER put the card back in SSA-1 SP0 before
+ *  TRACKER had sent a note, and its MIDI came out as SP0256 noise, &C2 as
+ *  the chime and &FA as LambdaDrum -- and Tab Composer 2.0 the same. Mike:
+ *  "maybe the midi auto mode reset is not a good thing to have then... one
+ *  can always hit the physical reset button of the card". |MIDIOFF leaves
+ *  MIDI and serial mode, and the flash disc commands say so when they find
+ *  the card in one.
  *
  *  NOT ls4_proto_reset(): it stops speech and the drums and forgets the
  *  mode, which is more than a CPC reset should cost (it also unplugged the
@@ -826,24 +833,6 @@ const char *ls4_proto_cpc_reset(void)
     const char *left = NULL;
 
     switch (mode) {
-    case LS4_MODE_MIDI:
-        /* &FF is MIDI's System Reset -- what |MIDIOFF's escape sends too,
-           and it stops any note the reset left hanging on the synth. */
-        ls4_serial_write(0xFFu);
-        midi_esc = 0;
-        enter(LS4_MODE_SSA1_SP0);
-        left = "MIDI mode";
-        break;
-    case LS4_MODE_ECHO:
-        ls4_leds_echo(0);
-        enter(LS4_MODE_SSA1_SP0);
-        left = "echo mode";
-        break;
-    case LS4_MODE_SERIAL:
-        ls4_serial_close();
-        enter(LS4_MODE_SSA1_SP0);
-        left = "serial mode";
-        break;
     case LS4_MODE_LED:
     case LS4_MODE_DRUM_ARM:
         mode = mode_before_led;

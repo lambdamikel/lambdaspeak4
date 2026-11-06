@@ -38,7 +38,10 @@ afterwards:
 * `|LSECHO` selects echo mode.
 
 `|MIDIOFF` is the way out of MIDI and serial mode; `|RESET` cannot leave
-either. A CPC reset also makes the card leave MIDI, serial and echo mode.
+either. A CPC reset does **not** leave them, any more than a mode switch on the
+card does: The firmware writes `&F8FF` when `RUN"` starts a machine-code program, not only at a reset, so `|MIDI`, `RUN"TRACKER` lost MIDI mode before TRACKER played a note. If the card is still in one after a reset, `|MIDIOFF`
+(MIDI, serial) or `OUT &FBEE,&FF` (echo) gets it out, and so does the card's own
+reset button.
 
 **Programs written for LambdaSpeak 3 work as they did there.** Since
 2026-11-05 every control byte LambdaSpeak 3 defines means what it meant --
@@ -126,7 +129,7 @@ The value is the low four bits of the control byte, and 0 selects the default.
 `|MODE` numbers the modes 0 SSA-1 SP0, 1 DK SP0, 2 SSA-1 emu, 3 DK emu,
 4 Amdrum, 5 LambdaDrum, 6 MIDI, 7 drum arm, 8 serial, 9 echo, 10 LED,
 11 DECtalk, 12 Epson. In a mode that eats every byte -- MIDI, serial,
-echo -- no getter can run; a CPC reset takes the card out of all three.
+echo -- no getter can run; `|MIDIOFF` leaves the first two, `&FF` the third.
 LambdaDrum lets control bytes through, so getters work there. In the
 DK'tronics modes the card is silent at `&FBEE`, so no getter can run there
 either -- see *Modes*; `|SSA1` first.
@@ -247,7 +250,7 @@ then load the disc, then `|DK` again for a DK'tronics game.
 | `\|RESET` | none | Puts the card back in the power-up mode, SSA-1 SP0. | `&E2`, not `&FF`. Clears the text and allophone buffers; keeps ROM slots, samples, settings. In MIDI or serial mode, `\|MIDIOFF` or a CPC reset first. |
 | `\|LED` | `n`: 0-255 | Shows a byte on the LED bar until the next mode change. | `&F0` + n. |
 | `\|BUSLED` | `n`: 0 off, else on | Turns off or on the blink of the two activity LEDs on every access to the speech ports. | `&D0 &45` n. The same LEDs are also the emulated drive's light -- READ and WRITE while a sector moves -- and that is never switched off, so a `CAT` still flickers them. `\|RESET` does not bring the blink back; a power cycle does. |
-| `\|LSECHO` | none | Echo-byte mode: every byte written to `&FBEE` goes to the LED bar. | `&C4`. Swallows every byte until `&FF` (`OUT &FBEE,&FF`) or a CPC reset. |
+| `\|LSECHO` | none | Echo-byte mode: every byte written to `&FBEE` goes to the LED bar. | `&C4`. Swallows every byte until `&FF` (`OUT &FBEE,&FF`), or the card's reset button. |
 | `\|BIGCLOCK` | none | Shows the time in big digits, with the date and temperature under it. | MODE 2. SPACE speaks the time, date and temperature; Q quits. |
 | `\|LSINFO` | none | Prints the firmware and ROM versions and the credits. | MODE 2. |
 | `\|LSAIHELP` | none | Prints the command list, a page at a time. | MODE 2. Any key turns the page. |

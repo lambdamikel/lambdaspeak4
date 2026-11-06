@@ -678,16 +678,19 @@ int main(void)
     ls4_proto_write(0xFF);
     check("&FF leaves echo-byte mode", ls4_proto_mode() != LS4_MODE_ECHO, 1);
 
-    /* A CPC reset (&F8FF) leaves what would swallow the ROM's bytes, and
-       nothing else. */
+    /* &F8FF clears a half-sent command and nothing else. NOT MIDI mode: the
+       firmware writes &F8FF when RUN" starts a program, and |MIDI, RUN"TRACKER
+       lost MIDI mode before TRACKER played a note (2026-11-05). */
     ext(LS4_X_MIDI, 0);
     ser_n = 0;
-    check("&F8FF: from MIDI mode", ls4_proto_cpc_reset() != NULL, 1);
-    check("  back to the power-up mode", ls4_proto_mode(), LS4_MODE_SSA1_SP0);
-    check("  with a System Reset to the synth", ser_n == 1 && ser[0] == 0xFF, 1);
+    check("&F8FF: MIDI mode stays", ls4_proto_cpc_reset() == NULL, 1);
+    check("  still MIDI", ls4_proto_mode(), LS4_MODE_MIDI);
+    check("  and nothing sent to the synth", ser_n, 0);
+    ls4_proto_write(0xFF); ls4_proto_write(20);        /* |MIDIOFF */
     ls4_proto_write(LS4_CB_ECHO);
-    check("  from echo mode", ls4_proto_cpc_reset() != NULL, 1);
-    check("  likewise", ls4_proto_mode(), LS4_MODE_SSA1_SP0);
+    check("  echo mode stays too", ls4_proto_cpc_reset() == NULL, 1);
+    check("  still echo", ls4_proto_mode(), LS4_MODE_ECHO);
+    ls4_proto_write(0xFF);                             /* &FF leaves echo */
     ls4_proto_write(0xD0); ls4_proto_write(0x83);       /* two of &D0's three */
     check("  from a half-sent command", ls4_proto_cpc_reset() != NULL, 1);
     ls4_proto_write(0xC9);

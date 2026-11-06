@@ -167,13 +167,17 @@ out too, which meant no getter could run -- and that is why `|MODE` once
 answered "12, Epson" from MIDI mode. One missing escape, two commands broken,
 and the mode report dressing the failure up as an answer.
 
-**A CPC reset leaves it as well** (since 2026-11-04). The card is USB-powered,
-so it used to stay in MIDI mode through any reset of the CPC -- the tracker
-left it on, the next boot's `&E4` went out as a MIDI byte, and no `|` command
-could reach the card. Now the `&F8FF` that AMSDOS writes at every boot makes
-it leave MIDI mode the way the escape does, System Reset to the synth
-included, so a note the reset cut off stops too. Serial mode is left the same
-way. `ls4_proto_cpc_reset()` in `sp0256/src/ls4_proto.c` has the full list.
+**A CPC reset does not leave it -- deliberately, since 2026-11-05.** For a day
+it did: the card is USB-powered, so it stays in MIDI mode through a reset of
+the CPC, and the next boot's `&E4` went out as a MIDI byte; so the `&F8FF`
+written at boot was made to leave MIDI and serial mode. But the firmware
+writes `&F8FF` when `RUN"` starts a machine-code program too (`&05E9` and
+`&061C` in the 464's ROM, logged in MAME), and `|MIDI`, `RUN"TRACKER` then put
+the card back in SSA-1 SP0 before TRACKER had sent a note: its MIDI came out
+as SP0256 noise, a Program Change on channel 3 (`&C2`) as the card's chime
+and Start (`&FA`) as LambdaDrum. Tab Composer 2.0 the same. So after a reset
+in MIDI or serial mode, `|MIDIOFF` -- or the card's reset button. The flash
+disc commands say so when they find the card there.
 
 ### MIDI IN, and the per-port status it needed
 

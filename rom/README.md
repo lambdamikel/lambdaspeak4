@@ -311,13 +311,13 @@ slot and a 255-character label: a screenful of arrows, slowly. Now each
 command stops at `The card is not answering.`, with the two ways out: `In
 MIDI mode? |MIDIOFF first.` and `In DK mode? |SSA1 first.`
 
-**And a CPC reset gets the card back.** The card is USB-powered, so it used to
-keep MIDI mode -- left on by the tracker -- through any reset of the CPC. Now
-the `&F8FF` AMSDOS writes at every boot, soft or cold, makes it leave any
-state that swallows bytes: MIDI, echo and serial mode, `&F0` or `&C0`/`&C1`
-waiting for their byte, a half-sent command, an interrupted upload, `|SPO`/`|PHON`
-waiting for a carriage return. Nothing else -- not the speech or drum modes,
-which PlayCity players' own `&F8FF` must not knock out, and never the ROMs.
+**A CPC reset clears what a program left half-done** -- `&F0` or `&C0`/`&C1`
+waiting for their byte, a half-sent command, an interrupted upload,
+`|SPO`/`|PHON` waiting for a carriage return -- on the `&F8FF` the firmware
+writes. **Not the modes**: MIDI, serial and echo mode stay, because the
+firmware also writes `&F8FF` when `RUN"` starts a machine-code program, and
+leaving MIDI mode there broke TRACKER and Tab Composer (2026-11-05). After a
+reset in MIDI or serial mode, `|MIDIOFF`; the flash disc commands say so.
 
 ## Deliberately absent
 
