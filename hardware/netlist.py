@@ -161,8 +161,14 @@ nets += [("J2.Pin_1","GP30"), ("J2.Pin_2","GP31"),
 # 10 k also sits across GP31 permanently, which the MIDI optocoupler's 1 k
 # pull-up still wins -- 3.3 x 10/11 = 3.0 V idle, well above the 2.31 V the
 # input needs.
+#
+# C18 is its own reservoir, at its pins. The module is the biggest transient
+# load on the board and VBUS also feeds A1's regulator, which makes the
+# audio; before rev 2 the only bulk on that rail was C9, 23.5 mm away at the
+# far end of a 0.4 mm track. See docs/rev2.md, "Bulk decoupling at J4".
 nets += [("J4.Pin_1","GP30"),   ("J4.Pin_2","MP3_TX"),
          ("J4.Pin_3","VBUS"),  ("J4.Pin_4","GND"),
+         ("C18.1","VBUS"),      ("C18.2","GND"),
          ("R21.1","MP3_TX"),    ("R21.2","GP31"),
          ("R22.1","GP31"),      ("R22.2","GND")]
 

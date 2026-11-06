@@ -2,7 +2,7 @@
 	(version "E")
 	(design
 		(source "/home/mike/git/lambdaspeak4/hardware/lambdaspeak4.kicad_sch")
-		(date "2026-11-05T19:07:23")
+		(date "2026-11-06T08:12:29")
 		(tool "Eeschema 10.0.6")
 		(sheet
 			(number "1")
@@ -1190,6 +1190,60 @@
 				(tstamps "/")
 			)
 			(tstamps "ba56cc8a-5b45-5ae5-bd38-49c1a1ae171c")
+			(units
+				(unit
+					(name "A")
+					(pins
+						(pin
+							(num "1")
+						)
+						(pin
+							(num "2")
+						)
+					)
+				)
+			)
+		)
+		(comp
+			(ref "C18")
+			(value "100u")
+			(footprint "Capacitor_THT:CP_Radial_D5.0mm_P2.50mm")
+			(fields
+				(field
+					(name "Footprint") "Capacitor_THT:CP_Radial_D5.0mm_P2.50mm")
+				(field
+					(name "Datasheet")
+				)
+				(field
+					(name "Description")
+				)
+			)
+			(libsource
+				(lib "Device")
+				(part "C_Polarized")
+				(description "Polarized capacitor")
+			)
+			(property
+				(name "Sheetname")
+				(value "lambdaspeak4")
+			)
+			(property
+				(name "Sheetfile")
+				(value "lambdaspeak4.kicad_sch")
+			)
+			(property
+				(name "ki_keywords")
+				(value "cap capacitor")
+			)
+			(property
+				(name "ki_fp_filters")
+				(value "CP_*")
+			)
+			(sheetpath
+				(names "/")
+				(tstamps "/")
+			)
+			(tstamps "d273fdda-4042-5670-8883-3fbc4d43a3f2")
 			(units
 				(unit
 					(name "A")
@@ -4945,8 +4999,8 @@
 				(names "/")
 				(tstamps "/")
 			)
-			(tstamps "bfd78502-ed37-53a4-bea3-9889f84b3c81" "6cf5edf6-f96e-548a-ac78-fedd4aa0fc93"
-				"c3e660ea-a8da-5317-bbbd-e3844ba5b7fd" "4435557a-1b85-51c3-bd6f-013aaef988c6"
+			(tstamps "c3e660ea-a8da-5317-bbbd-e3844ba5b7fd" "bfd78502-ed37-53a4-bea3-9889f84b3c81"
+				"4435557a-1b85-51c3-bd6f-013aaef988c6" "6cf5edf6-f96e-548a-ac78-fedd4aa0fc93"
 				"151f9e5b-dcde-5d11-bae9-f14b1b87e845"
 			)
 			(units
@@ -8195,6 +8249,11 @@
 				(pintype "passive")
 			)
 			(node
+				(ref "C18")
+				(pin "2")
+				(pintype "passive")
+			)
+			(node
 				(ref "C4")
 				(pin "2")
 				(pintype "passive")
@@ -9798,6 +9857,11 @@
 				(pin "3")
 				(pinfunction "VBUS_3")
 				(pintype "power_in")
+			)
+			(node
+				(ref "C18")
+				(pin "1")
+				(pintype "passive")
 			)
 			(node
 				(ref "C9")

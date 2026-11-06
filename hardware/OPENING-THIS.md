@@ -16,7 +16,7 @@ schematic, so that step is always manual:
 
 1. Open the project, then **Pcbnew**.
 2. **Tools → Update PCB from Schematic** (`F8`), *Update footprints* ticked.
-   All 79 parts arrive with the netlist attached. (The schematic holds 81
+   All 80 parts arrive with the netlist attached. (The schematic holds 82
    symbols; two are power flags, which carry no footprint — see below.)
 3. Draw the outline on `Edge.Cuts`. Until then DRC says *"Board has malformed
    outline"*, which is the only violation an empty board has.

@@ -25,13 +25,15 @@ Board 1 argued for both of these, and the `rev2` tag has neither:
 reached `U1` pin 1 with nothing else on the net. The full story of each is in
 [`board.md`](board.md).
 
-**Status, 2026-11-05: both are in the schematic, not yet on the board.**
+**Status, 2026-11-06: both are in the schematic, not yet on the board,**
+and so is the bulk capacitor at `J4` (below).
 `D6` (1N5817, DO-41 -- the same part and footprint as `D1`) sits between
 `U5` pin 3, now net `ROMDIS_DRV`, and `ROMDIS_OUT`; `R37` (10k, DIN0207)
-ties `GP27` to `+3V3`. KiCad's exported netlist matches `netlist.py` on all
-132 nets and ERC is clean. The layout is the next step: quit KiCad, reopen,
-`F8` brings in the two footprints, then place and route them and regenerate
-the gerbers.
+ties `GP27` to `+3V3`; `C18` (100 µF, 10 V, the 5 mm radial footprint of
+`C3`/`C9`/`C14`) sits across `J4`'s `VBUS` and `GND`. KiCad's exported
+netlist matches `netlist.py` on all 132 nets and ERC is clean. The layout is
+the next step: quit KiCad, reopen, `F8` brings in the three footprints, then
+place them, re-run Freerouting, and regenerate the gerbers.
 
 ### A Schottky on `ROMDIS` — proven necessary
 
@@ -122,7 +124,9 @@ If the MP3 module's current spikes pull VBUS down, they modulate the rail
 feeding `A1`'s regulator, and `A1` is what generates the audio. The symptom
 would be ticking or whine on the line out, correlated with SD card activity.
 
-**Add a 10 µF (or 100 µF) directly at `J4` pins 3 and 4.** One part, and it
+**Add a 10 µF (or 100 µF) directly at `J4` pins 3 and 4.** -- In the
+schematic since 2026-11-06 as `C18`, 100 µF / 10 V: place it right against
+`J4` on the board. One part, and it
 decouples the noisiest thing on the board at source rather than 23 mm away.
 
 Two honest caveats: this infers the YX5300's transient behaviour from its

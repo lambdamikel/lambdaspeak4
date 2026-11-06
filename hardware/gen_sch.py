@@ -98,7 +98,10 @@ CVALS = {"C1":"10n","C2":"10n","C3":"10u","C9":"10u","C11":"47u","C12":"100n",
          # C15 and C17 sit in series with SOUND, whose DC bias comes from
          # the AY and is not a number we have. Non-polarised, so the
          # answer does not matter: 2.2 uF into 4.7 k is a 15 Hz corner.
-         "C15":"2u2","C17":"2u2"}
+         "C15":"2u2","C17":"2u2",
+         # C18, at J4: the MP3 module's own reservoir. 100 uF, 10 V comes
+         # in the same 5 mm can as the 10 uF parts, so the footprint is shared.
+         "C18":"100u"}
 for r in ("C4","C5","C6","C7","C8","C10"): CVALS[r] = "100n"
 
 for r,v in RVALS.items(): PARTS[r] = ("Device:R", v, FP_R, 1)
@@ -278,7 +281,7 @@ GROUPS = [
                 "J8","R23","R24","C17","R25","R26",
                 "U6","C16","LK1","LK2"]),
  ("MIDI",      ["OK1","D2","R19","R20","R14","R15","J6","J7"]),
- ("Headers",   ["J2","J3","J5","J4","R21","R22","J11",
+ ("Headers",   ["J2","J3","J5","J4","C18","R21","R22","J11",
                 "J10","SW1","SW3","SW4","C12"]),
  ("LED bar",   ["DS1", "RN1", "RN2", "D4", "R35", "D5", "R36"]),
  ("Power",     ["D1","C9","C11","R3","C4","C5","C6","C7","C8","C10",
