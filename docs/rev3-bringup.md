@@ -68,7 +68,7 @@ Board 1's place, the same expansion chain.
   drive of `ROMDIS`, now through `D6`. That drive arrives at
   the CPC about 0.25 V lower than on board 1's straight track -- ~3.05 V
   against the 2.0 V the CPC needs, so nothing should notice.
-* **`ROMDIS` shared -- the test rev 1's artwork failed.** A second ROM
+* **`ROMDIS` shared -- the test board 1 failed before its bodge.** A second ROM
   board alongside the card: the DDI-3 running Parados, as on 2026-10-16.
   Both must work -- Parados's prompt *and* the card's RSXs. Without `D6`,
   `U5` held `ROMDIS` low and Parados vanished; board 1 passes only because
