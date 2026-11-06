@@ -26,6 +26,8 @@ slots as ROM 7.
    `tools/dskloader.py game.dsk --slot 3`. 54 slots of 256 KB: a standard 178K
    disc is one slot, and bigger images run on into the next. The README's
    *The loader: ROMs, flash discs and drum kits* describes the tab in full.
+   A Gotek or HxC image (`.hfe`) is raw MFM, not sectors: turn it into a
+   `.dsk` first with `tools/hfe2dsk.py GAME_DSK.hfe`.
 3. **A disc into the drive.** `|LOADFLASHDISC,3` on the CPC, the tab's drive
    line, or `tools/dskloader.py --load 3`. `|FLASHDISCS` lists the slots
    a screen at a time (SPACE for more, ESC stops), and `|ERASEFLASHDISC,3`
