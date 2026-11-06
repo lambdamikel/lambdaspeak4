@@ -103,6 +103,24 @@ kit.
 (`tools/run_lsai.sh` in the vector head repo), so the ROM side is proved and
 the card side is not.
 
+## Round 6 — after LambdaSpeak 3's bytes came back (2026-11-05)
+
+`878571b` moved `|SPO`, `|PHON`, `|MIDI`, PlayCity and `|BUSLED` behind `&D0`
+and gave `&E8`-`&EB`, `&C3`, `&C5`, `&C6` back to LambdaSpeak 3; `e556633` put
+the voices in LambdaSpeak 3's order. All pass on the host and in MAME; these
+are the ones only the card can show. BASIC 1.0: strings go to an RSX as `@a$`.
+
+| | | expect |
+|---|---|---|
+| 23 | `a$="HELLO":\|SPO,@a$` | the SP0256 says it |
+| 24 | `\|PHON,@a$` | the allophones printed |
+| 25 | `\|SSA1`, `\|VH`, type a sentence | the head says what was typed -- the `&D0 &41` exchange on real hardware |
+| 26 | `\|PLAYCITY,1`, `\|PCINFO`; flash disc 27 `RUN"RST10`; `\|PCOFF`; `\|PLAYCITY,0`, `\|PCINFO` | on; music; silence; off |
+| 27 | `\|BUSLED,0`, `CAT`; `\|BUSLED,1`, `CAT` | the two activity LEDs dark, then flickering |
+| 28 | `\|DECTALK`, then `\|VOICE,n` and `a$="voice test":\|SAY,@a$` for n = 1 to 9 | Paul, Harry, Betty, Ursula, Dennis, Kit, Frank, Rita, Wendy |
+| 29 | in DECtalk mode: `OUT &FBEE,&C3`; `OUT &FBEE,&E8:OUT &FBEE,&C3`; `OUT &FBEE,&E9`; `OUT &FBEE,&EA`, `\|MODE` | "DecTalk mode."; silence; -; still DECtalk, not MIDI |
+| 30 | MIDI device on J7: `\|MIDIPIANO`; flash disc 29 `RUN"ALFEA`, `RUN"MIDIU`, `RUN"ALFSER`; then `\|MIDIOFF`, `\|FLASHDISCS` | notes; the song, keys 1-8, the song again -- ALFSER no longer asks for the RESET button; the list |
+
 ## What I would expect to break, in order
 
 1. the UART funcsel — two lines, changed today, nothing downstream works without it
