@@ -154,6 +154,9 @@ exactly 0.0000 mm against copper that is not really there. Press `B` first.
 
 ### The ground pours
 
+*The figures below were measured on rev 1's route (2026-10-02). Rev 2 and
+rev 3 were routed again and not re-measured, so read them as indicative.*
+
 Two zones, both on `GND`: `GND` on `B.Cu` and `GND_TOP` on `F.Cu`.
 
 A single bottom-layer pour does not work on this board. `A1`, `U2` and `U3`

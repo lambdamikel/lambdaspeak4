@@ -909,8 +909,8 @@ MIDI in                                   MIDI out
                        reverse across
                        the two
 
-  OK1 pin 8 ──── +5 V         <- NOT 3.3 V, see below
-  OK1 pin 7 ──── +5 V         <- VE, enable
+  OK1 pin 8 ──── +3.3 V       <- below the 6N137's 4.5 V, see below
+  OK1 pin 7 ──── (open)       <- VE, enable
   OK1 pin 5 ──── GND
   OK1 pins 1, 4  no connection
 
@@ -919,19 +919,17 @@ MIDI in                                   MIDI out
               └──[R20 1k]── +3.3 V         <- pull-up to 3V3, not to 5 V
 ```
 
-**The optocoupler runs from +5 V, and its pull-up goes to +3.3 V.** Those are
-two different rails on purpose, and both halves matter.
+**The optocoupler runs from +3.3 V -- below the 6N137's datasheet range --
+and it works.** On the boards as built, rev 2 and rev 3, `OK1` pin 8 is on
++3V3 and pin 7, the 6N137's enable, is not connected. A 6N137 is specified
+for **Vcc 4.5–5.5 V**, and an earlier version of this text put it on +5 V,
+but the netlist never did -- and board 1 decodes live MIDI with it
+(*Bring-up*, below), so the board stays as it is. If a batch ever proved
+marginal at 3.3 V, a 3.3 V-rated part with the same pinout would be the fix,
+not a board change.
 
-A 6N137 is specified for **Vcc 4.5–5.5 V** and will not work on a 3.3 V
-rail. Its output on pin 6 is **open drain**, though, so the pull-up may go
-anywhere within the output's 7 V rating -- and pulling it to +3.3 V is what
-makes the signal safe for GP31, which is not 5 V tolerant. The transistor
-only ever sinks; it never sources 5 V into the chip.
-
-An earlier draft of this document had the optocoupler on 3.3 V. That was
-optimistic even for the 6N138 it named, which datasheets characterise from
-4.5 V. Running any of these parts from the card's +5 V and pulling the
-output up to 3.3 V is the arrangement that works for all of them.
+Its output on pin 6 is **open drain**, pulled up to +3.3 V by `R20`, which is
+what makes the signal safe for GP31, which is not 5 V tolerant.
 
 `R20` at 1 kΩ draws 3.3 mA through the output, against the 6N137's 7 mA
 sink rating. Comfortable.
@@ -942,8 +940,8 @@ sink rating. Comfortable.
 | — | `R19` | `OK1` pin 2, `D2` cathode |
 | — | `J6` pin 5 | `OK1` pin 3, `D2` anode |
 | — | `OK1` pin 5 | GND |
-| — | `OK1` pin 7 | **+5 V** (enable) |
-| — | `OK1` pin 8 | **+5 V** (supply) |
+| — | `OK1` pin 7 | not connected (the enable) |
+| — | `OK1` pin 8 | **+3.3 V** (supply) |
 | — | `OK1` pin 6 | `A1` GP31, `R20` |
 | — | `R20` | **+3.3 V** |
 | — | `J6` pin 2 | GND |
@@ -959,7 +957,7 @@ clean rather than merely adequate. Pin 7 is its enable, held high; the
 6N138 has a base connection there instead, and the H11L1 is a 6-pin part
 with a different arrangement again. Pins 2, 3, 5, 6 and 8 happen to agree
 across the 6N137 and 6N138, so a board laid out for one will take the other
-provided pin 7 is tied high.
+-- pin 7 is left open on this board.
 
 **220 Ω is right at 3.3 V here, not a compromise.** The MIDI specification
 asks for a 5 mA current loop. A classic 5 V output with 220 Ω on each leg
@@ -978,7 +976,7 @@ and the protocol exposes a single serial mode. **There is no GPIO left for a sec
 all — it reaches the Core2350B's header through `R11`, a 0 Ω link to
 `BOOTSEL`.
 
-MIDI in wants an optocoupler -- a 6N137, on the card's +5 V rail -- with the
+MIDI in wants an optocoupler -- a 6N137, on the card's +3.3 V rail (see MIDI) -- with the
 usual 220 Ω and diode; MIDI out wants two 220 Ω resistors. No breakout
 board.
 
@@ -1187,7 +1185,7 @@ does not need.
 | `RV1` | 1 | 20 kΩ | Piher PT-6 trimmer | line-out level |
 | `RV2` | 1 | 10 kΩ | Piher PT-6 trimmer | CPC SOUND injection level |
 | `DS1` | 1 | 10-segment LED bar | `DIP-20_W7.62mm_Socket` | mode, meter, and an 8-bit output port |
-| `OK1` | 1 | **`6N137`** (or `6N138`) | DIP-8 | MIDI in optocoupler — runs from **+5 V**, see MIDI |
+| `OK1` | 1 | **`6N137`** | DIP-8 | MIDI in optocoupler — runs from **+3.3 V**, see MIDI |
 | `SW1` | 1 | — | 6 mm tactile | **card reset**, to `A1`'s RUN pin — see Reset |
 | `SW2` | 1 | — | **3-way DIP** | 1: CPC audio, 2: filter poles, 3: MP3 into SOUND |
 | `SW3` | 1 | — | 6 mm tactile | **CPC reset**, to `J1` pin 40 `/BRST` |
@@ -1282,13 +1280,14 @@ from, and what the card's own `|SPO` replaces — see this repository's README.
 
 ## What it costs
 
-Rough, at hobby quantities, for one card. One figure is researched — the
-module — and the rest are typical prices; the MIDI sockets and the MX4
+Rough, at hobby quantities, for one card. Two figures are what they really
+cost -- the module, and the PCB at $50 for a JLCPCB batch of five shipped to
+the US -- and the rest are typical prices; the MIDI sockets and the MX4
 connector vary most by source.
 
 | | |
 |---|---:|
-| `A1` Core2350B, 8 MB PSRAM | $7.00 |
+| `A1` Core2350B, 8 MB PSRAM | $14.00 |
 | `U1`–`U4`, four 74LVC245 | $2.00 |
 | `J6`,`J7` MIDI DIN | $2.00 |
 | `J1` CPC MX4 connector | $1.50 |
@@ -1299,7 +1298,7 @@ connector vary most by source.
 | **all 27 resistors and both networks** | **$0.88** |
 | `U5` 74LVC32, the diodes, and the rest | ~$1.50 |
 | DIP sockets for `DS1`, `U6`, `OK1` | ~$0.60 |
-| **board parts** | **≈ $19** |
+| **board parts** | **≈ $28** |
 
 Then the things that are not on the schematic:
 
@@ -1310,7 +1309,7 @@ Then the things that are not on the schematic:
 | ZS-042 DS3231 + LIR2032 | ~$2 |
 | micro-B breakout board, one of a ten-pack | ~$0.75 |
 | micro SD card | whatever is in the drawer |
-| **a complete card** | **≈ $37** |
+| **a complete card** | **≈ $46** |
 
 Two things are worth reading off that table. The **passives are under $2 of
 it**, which is why the resistor-network exercise was never about money — it
@@ -1327,10 +1326,10 @@ has appreciated a great deal since.
 
 | | LambdaSpeak 3 | LambdaSpeak 4 |
 |---|---:|---:|
-| board parts | $80.78 | ≈ $19 |
+| board parts | $80.78 | ≈ $28 |
 | off-board modules | $42.00 | $7.00 |
 | PCB | $10.00 | $10.00 |
-| **total** | **≈ $133** | **≈ $37** |
+| **total** | **≈ $133** | **≈ $45** |
 
 The difference is almost entirely five parts:
 
@@ -1341,7 +1340,7 @@ The difference is almost entirely five parts:
 | $7 | `U1` ATmega644P, DIP-40 |
 | $6 + $2.50 | `U2` XC9572 CPLD **and its PLCC-84 socket** |
 | $2.50 | `U3` 25LC1024 EEPROM |
-| **≈ $103** | **replaced by one $5 module** |
+| **≈ $103** | **replaced by one $14 module** |
 
 **A single SP0256-AL2 now costs more than a whole LambdaSpeak 4.** At $50 it
 is not a component any more, it is a collectible, which is the strongest

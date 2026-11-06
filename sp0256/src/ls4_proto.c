@@ -1016,7 +1016,7 @@ void ls4_proto_write(uint8_t b)
             if (n > 255) n = 255;
             if (nrl_pending == 1) {
                 size_t i;
-                /*  &E8 means "say this through the allophone path", and WHICH
+                /*  &D0 &40 means "say this through the allophone path"; WHICH
                     voice renders allophones is the mode's business, not this
                     function's. In &ED and &EC they are DECtalk's -- that is
                     the whole point of those modes -- so the rules' output has
@@ -1044,8 +1044,8 @@ void ls4_proto_write(uint8_t b)
                  *  to six microseconds after its OUT of the carriage return,
                  *  so a caller reading immediately gets a status byte. It
                  *  polls for &AA instead, which no status can be: the SP0256
-                 *  modes answer 3F, 7F, BF or FF and the emulation modes 00,
-                 *  40 or 80. Reads before the reply is ready return the
+                 *  modes answer 3F, 7F, BF or FF, the emulation modes those
+                 *  or 00, 40, 80. Reads before the reply is ready return the
                  *  status and do not advance anything, so polling costs
                  *  nothing.
                  *

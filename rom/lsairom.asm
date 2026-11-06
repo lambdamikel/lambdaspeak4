@@ -26,10 +26,10 @@
 ;;     exposed, because `get_delay_ms` in the firmware is written and never
 ;;     read. Reads drive the sequence; there is nothing to wait for.
 ;;
-;; Not here, deliberately: `|EPSON` (`&EF` is accepted but behaves exactly
-;; like DECtalk -- the Epson control language is not implemented, so an RSX
-;; for it would be a lie), and LS3's `|CONFON`/`|CONFOFF`/`|BLOCKON`/
-;; `|BLOCKOFF`/`|SPEAKMODE`/`|PCMTEST` command bytes.
+;; Not here, deliberately: `|EPSON` (`&EF` reaches the card's Epson parser,
+;; which handles only `:-)n`), and LS3's `|CONFON`/`|CONFOFF`/`|BLOCKON`/
+;; `|BLOCKOFF`/`|SPEAKMODE`: LS3.ROM covers them, and since 2026-11-05
+;; their bytes mean on this card what they meant on LambdaSpeak 3.
 ;;
 ;;     rasm lsairom.asm        -> ../roms/LSAI.ROM
 ;;
