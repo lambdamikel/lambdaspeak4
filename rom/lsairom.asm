@@ -594,9 +594,17 @@ r_spo:
     call send
     jp waitidle
 
-;; |PHON,"text" -- &D0 &41 0: the allophones come back rather than spoken.
-;; Printed, because a BASIC program that wants them can read them with |PHON
-;; and INP itself; this is the diagnostic form.
+;; |PHON,"text" -- &D0 &41 0: the card's letter-to-sound, handed back rather
+;; than spoken, and printed. The reply is &AA, a count, then the allophones,
+;; each read advancing it by one; until it is ready a read returns the
+;; status, which is never &AA (docs/read-triggered-handshake.md).
+;;
+;; It used to say "Allophones are waiting. Read them with INP(&FBEE)" and
+;; leave the reading to BASIC. In a DK'tronics mode, where the card is silent
+;; at &FBEE, INP() then read the floating bus -- 120, the &78 of the
+;; IN A,(C) that asked -- and Mike read 120 and wondered what mode it
+;; wanted. So it reads them itself, and a card that never answers is
+;; reported in the flash disc commands' words, which name both ways out.
 r_phon:
     ld c,1
     call needc
@@ -605,12 +613,40 @@ r_phon:
     call sendstr
     ld a,13
     call send
-    ld hl,msg_phon
+    ld bc,SSA1
+    ld de,0                     ; bounded: about a second, then give up
+ph_wait:
+    in a,(c)
+    cp #AA
+    jr z,ph_count
+    dec de
+    ld a,d
+    or e
+    jr nz,ph_wait
+    ld hl,msg_fd_mute
     jp puts
+ph_count:
+    in a,(c)                    ; how many
+    push af
+    call putdec                 ; HL, DE and C go; TXT_OUTPUT keeps the rest
+    ld hl,msg_phon
+    call puts
+    pop af
+    or a
+    jp z,crlf
+    ld b,a
+ph_read:
+    push bc
+    ld bc,SSA1
+    in a,(c)
+    call putdec
+    ld a,' '
+    call TXT_OUTPUT
+    pop bc
+    djnz ph_read
+    jp crlf
 
-msg_phon:
-    db "Allophones are waiting. Read them",13,10
-    db "with INP(&FBEE).",13,10,0
+msg_phon:  db " allophones: ",0
 
 r_flush:
     ld a,#DE

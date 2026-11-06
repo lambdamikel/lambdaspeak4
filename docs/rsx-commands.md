@@ -70,7 +70,7 @@ RSX's first byte. MIDI mode accepts either.
 | --- | --- | --- | --- |
 | `\|SAY` | `@a$`: the text | Speaks the text in the current mode, at once. | `\|DECTALK` first. Sends the text and `&0D`, no mode byte. |
 | `\|SPO` | `@a$`: the text | Speaks the text through the card's own letter-to-sound and the SP0256. | `&D0 &40 0`, the text, `&0D`. Then waits, at most two seconds, for the card to go ready. |
-| `\|PHON` | `@a$`: the text | Turns the text into allophones and hands them back instead of speaking. | `&D0 &41 0`, the text, `&0D`. Read them with `INP(&FBEE)`: poll for `&AA`, then the count. |
+| `\|PHON` | `@a$`: the text | Turns the text into allophones and prints them -- the count, then the numbers -- instead of speaking. | `&D0 &41 0`, the text, `&0D`, then reads `&AA`, the count and the allophones itself. Needs a mode that answers at `&FBEE`: SSA-1, DECtalk or Epson. In a DK or MIDI mode it says the card is not answering, and names the way out. |
 | `\|FLUSH` | none | Speaks what is buffered now. | `&DE`. |
 | `\|STOP` | none | Stops the speech. | `&DF`. |
 | `\|SPSCREEN` | none, or `x1,y1,x2,y2` | Reads the text screen aloud: all of it, or that window. | Coordinates 1-based and inclusive, as `LOCATE`. Selects DECtalk (`&EE`). A blank row is a pause. |
