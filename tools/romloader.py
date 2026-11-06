@@ -1097,7 +1097,10 @@ class DiscPanel(ttk.Frame):
         self.by_mark = {}
         for d in self.images:
             self.by_mark.setdefault((d['len'], d['sum']), d)
-        self.values = [EMPTY, DRIVE] + [d['name'] for d in self.images] + [FILE, TO_PC]
+        #  The actions first, then the images: with every .dsk under
+        #  ~/Downloads there are hundreds, and file... at the bottom of
+        #  them was a long scroll for the commonest pick (Mike, 2026-11-06).
+        self.values = [EMPTY, FILE, DRIVE, TO_PC] + [d['name'] for d in self.images]
         self.columnconfigure(0, weight=1)
         self.rowconfigure(1, weight=1)
 
