@@ -36,6 +36,21 @@ engine derives from Joe Zbiciak's Intellivoice emulator in jzIntv
 provenance and our four local changes are documented in
 [`sp0256/vendor/README-VENDOR.md`](sp0256/vendor/README-VENDOR.md).
 
+## Third-party data
+
+A few files carry other people's music or sound, included as test and demo
+material. They are **not** covered by this repository's GPL-3; their rights
+stay with their owners, and each is already published where it came from:
+
+| file | what it is | from |
+|---|---|---|
+| `disk/pcm/GHOST1.WAV`, `GHOST2.WAV` | the *Ghostbusters* sample, as raw 8-bit PCM in two halves | `GHOSTBUS.WAV` on the LambdaSpeak 1 and 3 sample disc, [`cpc/samples/samples.dsk`](https://github.com/lambdamikel/LambdaSpeak) |
+| `disk/asm/ALF.BIN` | the *ALF* theme as a General MIDI song, in the Ultimate MIDI Card's format | `PLAYBCK1.dsk`, converted from `ALF.MID`, in [BluePillCPC](https://github.com/lambdamikel/BluePillCPC) |
+| `emu/traces/reset10.txt.xz`, `emu/traces/reset10-mame.wav` | a bus trace of the PlayCity music in *ReSeT #10*, and MAME's rendering of it | the ReSeT #10 disc magazine, played under MAME |
+
+(The SP0256-AL2 mask ROM image in `sp0256/vendor/` is covered under *What is
+vendored*.)
+
 ## Everything else
 
 GPL-3, matching LambdaSpeak 3. See [`LICENSE`](LICENSE).
