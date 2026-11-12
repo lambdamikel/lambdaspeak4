@@ -994,9 +994,10 @@ two devices' grounds never meet through the cable; that is half of what
 through the shield, which opens a path for a ground loop -- most likely as
 hum on the line out, with a mains-earthed synth on `J6` and an amplifier on
 `J9`. Board 1 has never shown it, and a CPC is not usually earthed through
-its monitor's supply, so rev 2 and rev 3 keep it. Rev 4 should leave `J6`
-pin 2 unconnected; on a built card, clipping pin 2 off the DIN socket
-before soldering does the same.
+its monitor's supply, so rev 2 and rev 3 keep it. Rev 3 is meant to be the
+last revision; should the board ever be revised, leave `J6` pin 2
+unconnected. On a built card, clipping pin 2 off the DIN socket before
+soldering does the same.
 
 
 ## Serial, MP3 and MIDI
@@ -1862,7 +1863,8 @@ and a drive, the disc in PSRAM and 54 more in flash -- see
 
 Three changes the first board argued for, one of them by failing. **Rev 3
 made the first two** (`D6`, `R37`), and added `C18` at the MP3 module; the
-third is still open. See [`rev2.md`](rev2.md).
+third is still open, and stays open: rev 3 is meant to be the last
+revision. See [`rev2.md`](rev2.md).
 
 ### 1. A diode on `ROMDIS` — proven necessary
 

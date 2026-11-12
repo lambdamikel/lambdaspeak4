@@ -326,7 +326,8 @@ not been tried.
 **Bringing up rev 3.** The PCBs arrived on 2026-11-12, not yet assembled;
 [`docs/rev3-bringup.md`](docs/rev3-bringup.md) is the checklist. Once it
 is confirmed working, the rev 1 and rev 2 files and docs go.
-[`docs/rev2.md`](docs/rev2.md) lists what is left for the one after.
+Rev 3 is meant to be the last revision; [`docs/rev2.md`](docs/rev2.md) lists
+what it still leaves open.
 
 ## Building and flashing
 

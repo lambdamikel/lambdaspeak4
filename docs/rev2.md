@@ -108,13 +108,13 @@ only free space is the bottom tab. Folding it into the attribution block
 costs no area at all, since that line is shorter than the copyright line
 beneath it.
 
-## Left for rev 4: `J6` pin 2
+## Left as it is on rev 3: `J6` pin 2
 
 The MIDI IN socket's pin 2, the cable shield, goes to `GND`; the
 specification leaves it open on a MIDI IN, grounding the shield at the
 sender only. Harmless so far -- board 1 has shown no hum -- so rev 3 keeps
-it, but rev 4 should leave it unconnected. `board.md`, *MIDI*, has the
-reasoning.
+it. Rev 3 is meant to be the last revision; should there ever be another,
+leave it unconnected. `board.md`, *MIDI*, has the reasoning.
 
 ## Copper and pour
 
@@ -293,7 +293,7 @@ If detection turns out to matter for real software, it needs a spare GPIO
 driving `/NMI` through an open-drain transistor. **`GP47` cannot be it** — it
 is the module's PSRAM chip select, holding the drive's disc. Nor can an address line, which arrives as a '245
 output. The realistic candidates are a segment of the LED bar or `GP45`
-(which drives `D4`/`D5` now). Rev 3 does not have it; it is an item for a later revision, and `playcity.md` has the
+(which drives `D4`/`D5` now). Rev 3 does not have it, and rev 3 is meant to be the last revision; `playcity.md` has the
 circuit. **Decide it with evidence** — build the sound first and see what
 refuses.
 
