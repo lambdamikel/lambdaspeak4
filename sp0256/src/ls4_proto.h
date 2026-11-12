@@ -29,8 +29,8 @@ typedef enum {
     LS4_MODE_EPSON           /* &EF  the simplified Epson control language  */
 } ls4_mode_t;
 
-/* Control bytes implemented so far. The full LambdaSpeak 3 table is larger;
-   the clock, serial and EEPROM groups are still missing. */
+/* The named control bytes. The rest -- getters, clock, sample store, and
+   LambdaSpeak 3's bytes given back -- are case values in ls4_proto.c. */
 #define LS4_CB_RESET      0xFF
 #define LS4_CB_LED        0xF0   /* one byte to the LED bar                */
 #define LS4_CB_ECHO       0xC4   /* echo-byte mode, from LambdaSpeak FS     */
@@ -88,7 +88,7 @@ typedef enum {
 #define LS4_CB_FLUSH_DELAY  0x80   /* &8x  delay = 10 + 10x ms           */
 #define LS4_CB_SPEAK_RATE   0x90   /* &9x  rate  = 15 + 25x words/min    */
 #define LS4_CB_VOLUME       0xA0   /* &Ax  14 levels, default 13         */
-#define LS4_CB_VOICE        0xB0   /* &Bx  8 voices, default Perfect Paul*/
+#define LS4_CB_VOICE        0xB0   /* &Bx  9 voices, default Perfect Paul*/
 
 /*  Reported by &C9.
  *
@@ -107,9 +107,9 @@ void       ls4_pcm_test(void);
 void       ls4_act_leds(int on);
 
 void       ls4_proto_reset(void);
-/* The CPC was reset (&F8FF): leave any state that swallows bytes -- MIDI,
-   echo, serial, a half-sent command -- and touch nothing else. Returns what
-   it left, or NULL. */
+/* The CPC was reset (&F8FF): drop a half-sent command, upload, |SPO line or
+   unread reply -- not MIDI, echo or serial mode (since c61e6ee), nor speech.
+   Returns what it left, or NULL. */
 const char *ls4_proto_cpc_reset(void);
 
 /* Drives the flush timer for the buffered modes, which is how LambdaSpeak 3
@@ -118,7 +118,7 @@ const char *ls4_proto_cpc_reset(void);
 void       ls4_proto_tick(uint32_t now_ms);
 
 /* How much of the SP0256's own timing to impose on DECtalk in the &ED / &EC
-   modes. Defaults to LS4_ALLO_TIMING_PAUSES. */
+   modes. Defaults to LS4_ALLO_TIMING_FULL. */
 void       ls4_proto_set_allo_timing(ls4_allo_timing_t t);
 
 /* Every DECtalk line the allophone modes build, for the console to print.

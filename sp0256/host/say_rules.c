@@ -5,9 +5,9 @@
      ./say_rules -x HEAD LIVE BROUGHT     # without the exception table
      ./say_rules -l                       # list the respellings
 
-   -x is the one that matters: a ruleset that gets HEAD and HI right with the
-   exception table off is not the NRL ruleset. It is documented to read them as
-   "heed" and "hih", and this does. */
+   -x is the one that matters: a ruleset that gets HI right with the exception
+   table off is not the NRL ruleset. It is documented to read it as "hih", and
+   this does. (HEAD it reads right on its own -- nrl.c, the exceptions.) */
 #include <stdio.h>
 #include <string.h>
 #include <stdint.h>

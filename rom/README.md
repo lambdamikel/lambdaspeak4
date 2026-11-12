@@ -2,7 +2,8 @@
 
 The card's own CPC expansion ROM. `rasm lsairom.asm` writes `../roms/LSAI.ROM`,
 which is committed and is what `tools/romloader.py`'s `lsai` pulldown entry
-uploads.
+uploads. [rasm](https://github.com/EdouardBERGE/rasm) is only needed to
+change it.
 
 73 RSX commands for everything this card does, and nothing it does not. The
 list came out of an evening spent watching TFM's `LS3.ROM` drive this card:
@@ -67,8 +68,9 @@ bottom end is not checkable from here, so:
 
 **`|ROMUP,slot,addr` cannot write the slot it is running from.** The card
 refuses that one and says so, and still consumes the 16 KB so the protocol
-stays in step. On Michael's bench `LSAI.ROM` sits in slot 6, answering to
-ROM 2 — a choice, not a default — and every other slot is writable. The card
+stays in step. It refuses only the slot that is selected when the slot byte
+arrives -- the one `LSAI.ROM` itself is running from -- and every other slot
+is writable. The card
 serves the new image the moment the last byte lands — it writes the SRAM image
 the bus reads and commits to flash afterwards — but the CPC finds a ROM's
 RSXs through the list its ROM walk builds at a reset. So `|UPTEST` answers at

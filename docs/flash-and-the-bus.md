@@ -99,7 +99,8 @@ stall. The plan here was to buffer a whole track — nine 512-byte sectors,
 write storm into one commit. What was built goes further: CPC writes never
 reach flash at all.
 
-The Core2350B carries **8 MB of PSRAM** (chip select on GP47, which the module
+Board 1's Core2350B, the 8 MB variant (the module comes with 0, 2 or 8 MB),
+carries **8 MB of PSRAM** (chip select on GP47, which the module
 also links to `BOOTSEL` through `R11`; `docs/board.md`), and the disc emulation is what changed this design from
 leaving it unused. The drive's disc is a working copy in PSRAM, written in
 place by every SAVE, with no wear limit and no erase stall at all, and flash

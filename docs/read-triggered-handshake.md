@@ -73,8 +73,10 @@ the mode's ready byte. Drive that from reads rather than from a delay and
 saw before, and cannot miss a step or see one twice, because there is no
 longer a race to lose.
 
-The delay commands `&E4`, `&E0` and `&E5` become no-ops -- obsolete exactly
-as TFM predicts, without anything having to stop sending them.
+The delay commands `&E4`, `&E0` and `&E5` no longer set a delay -- obsolete
+exactly as TFM predicts, without anything having to stop sending them. What
+they still do is ask for the old five-step getters, so they are also the way
+back out of `&C7`'s handshake (below).
 
 **The one real incompatibility:** a read that is *not* part of a getter now
 advances the sequence. Under the timed scheme, stray reads were harmless.
@@ -93,6 +95,11 @@ This is the "smaller and more reliable" part, and it is **not** backward
 compatible: old software waits for a `255` that never comes.
 
 ## The awkward part: there is no control byte left
+
+(Settled: (ii) took `&C7` -- *Which byte, concretely*, below. And since
+2026-11-05 what this card adds goes behind `&D0` as `&D0 &40`-`&45`, with
+room after them, so a new command no longer needs a byte of its own. The
+options are kept as the reasoning.)
 
 LambdaSpeak 3 left five unassigned -- `&F6`, `&D0`, `&C4`, `&C1`, `&C0` --
 and LambdaSpeak 4 has spent all five on the expansion ROM, LambdaDrum and
@@ -148,8 +155,8 @@ Option 2 stays attractive for change (i) alone, because software asking for
 the fastest getters is asking for exactly what the handshake provides. It
 cannot carry (ii), though: old software sending `&E5` would break.
 
-This is TFM's call as much as anyone's, since his ROM is the software that
-would use it.
+This was TFM's call as much as anyone's, since his ROM is the software that
+would use it. (It went to `&C7`.)
 
 ## Bulk reads: not with INIR
 
@@ -195,7 +202,8 @@ in 16-sample chunks (~5 µs) rather than whole 256-sample buffers (~85 µs).
 * The CPC side loses its timing loops and its previous-value bookkeeping.
 * A getter stops being able to fail intermittently, because the failure mode
   it has today is a race, and there is no longer a race.
-* Downloads can use block I/O.
+* Downloads can be read in a plain tight loop, with no timing (not with
+  `INIR` -- see above).
 
 ## What it costs
 
@@ -254,9 +262,11 @@ ATmega could not learn had been taken.
 ```
 
 Verified on the host by `sp0256/host/sayspo_test.c`, which drives the protocol
-exactly as a CPC would and compares the result with `say_rules` -- the same
-rules reached directly rather than through the protocol. Seven phrases, all
-identical.
+exactly as a CPC would and prints the allophones that come back, for one
+phrase given on its command line. It does not compare them itself: run
+`say_rules` on the same text -- the same rules reached directly rather than
+through the protocol -- and compare. Seven phrases agreed when this was
+written.
 
 **One placement trap, and it cost a round.** The text collector has to sit with
 the other states that swallow every byte -- `ECHO`, `LED`, the upload stages --

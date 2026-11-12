@@ -87,18 +87,18 @@ int sp0256_speak_idle(void)
  *
  *  Amstrad's SSA-1 demo writes one allophone at a time from machine code and
  *  synchronises its mouth graphics to each, so there is a long gap between
- *  them. The chip is genuinely silent in those gaps -- sp0256_micro() only
- *  reaches its HLT once the LPC filter has drained, so nothing is being cut
- *  short, and MAME models the halt as silence too -- but silence between every
- *  allophone is what makes slow output sound chopped up.
+ *  them. MAME models the chip as silent once sp0256_micro() reaches its HLT,
+ *  and this file once believed it -- but a real SP0256-AL2 is not silent
+ *  there, and silence between every allophone is what made slow output
+ *  sound chopped up.
  *
- *  So the last of the sound is held a little, which is an invention rather
- *  than emulation and is off by default. The most recent samples are kept and
- *  replayed under a falling envelope while the chip is halted, which sustains
- *  a vowel plausibly because a vowel is periodic. It stops the instant another
- *  allophone arrives, so continuously-fed speech never reaches it.
- *
- *  Tune it by ear: sp0256_speak_set_hold_ms(). Zero restores the chip.  */
+ *  The sample-looping hold that first filled the gaps is gone: the vendor
+ *  core's sp0256_set_sustain() lets the filter keep running, as the part
+ *  does, and this file only decides for how long. That is
+ *  sp0256_speak_set_hold_ms(): 0 is MAME's silence at the halt, 0xFFFF the
+ *  part's own sustain, anything else a bound in milliseconds -- 150 by
+ *  default. It stops the instant another allophone arrives, so
+ *  continuously-fed speech never reaches it.  */
 /*  How long the chip is left sustaining after an allophone.
  *
  *  All of the sample-looping that used to be here is gone, and so are the four

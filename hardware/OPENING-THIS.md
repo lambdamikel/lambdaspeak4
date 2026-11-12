@@ -56,7 +56,7 @@ then be made redundant by the zones.
 | | |
 |---|---|
 | `lambdaspeak4.kicad_sch` | the schematic, one A1 sheet |
-| `lambdaspeak4.kicad_pcb` | the board — **hand-laid, never generated** |
+| `lambdaspeak4.kicad_pcb` | the board — **placed by hand, routed with Freerouting; no script generates it** |
 | `lambdaspeak4.net` | the netlist as KiCad exports it |
 | `lambdaspeak4-bom.csv` | bill of materials, grouped by value |
 | `lambdaspeak4-schematic.pdf` | the sheet, for reading away from KiCad |
@@ -98,16 +98,16 @@ The symptom to watch for: `F8` adds or restores a part you know you removed.
 
 ## Autorouting, and getting the result back
 
-Freerouting 2.4.1, as a self-contained bundle with its own JRE — the bare
-`.jar` of that release needs Java 25 and will not run on a system with 21.
+[Freerouting](https://github.com/freerouting/freerouting) 2.4.1, as a
+self-contained bundle with its own JRE (`freerouting-2.4.1-linux-x64`) — the
+bare `.jar` of that release needs Java 25 and will not run on a system with 21.
 
 ```sh
 # 1. Pcbnew:  File -> Export -> Specctra DSN  ->  hardware/lambdaspeak4.dsn
 
-# 2. route it
-cd ~/pico/pico-examples/DECtalkMini-dectalk-develop
-./freerouting-2.4.1-linux-x64/bin/freerouting \
-    -de ~/git/lambdaspeak4/hardware/lambdaspeak4.dsn -mt 1
+# 2. route it, from the repository's top level
+/path/to/freerouting-2.4.1-linux-x64/bin/freerouting \
+    -de "$PWD/hardware/lambdaspeak4.dsn" -mt 1
 
 # 3. Freerouting:  File -> Export Specctra Session  ->  hardware/lambdaspeak4.ses
 # 4. Pcbnew:       File -> Import -> Specctra Session
@@ -200,16 +200,17 @@ The **PCB is yours**: nothing generates or overwrites `lambdaspeak4.kicad_pcb`.
 
 ## Checking the board without opening KiCad
 
-`kicad-cli` lives inside the AppImage, so mount it first:
+With KiCad installed, `kicad-cli` is on the path:
 
 ```sh
-./kicad-10.0.6-x86_64.AppImage --appimage-mount &     # prints a mountpoint
-MNT=/tmp/.mount_kicad...                              # whatever it printed
-$MNT/bin/kicad-cli pcb drc --severity-error --severity-warning \
+kicad-cli pcb drc --severity-error --severity-warning \
     --output /tmp/drc.rpt lambdaspeak4.kicad_pcb
-$MNT/bin/kicad-cli sch erc --severity-error --severity-warning \
+kicad-cli sch erc --severity-error --severity-warning \
     --output /tmp/erc.rpt lambdaspeak4.kicad_sch
 ```
+
+With the AppImage, put it in front: `./kicad-10.0.6-x86_64.AppImage kicad-cli
+sch erc …` runs the same command.
 
 Zones can be refilled from the CLI after all: `kicad-cli pcb drc
 --refill-zones --save-board` fills them, runs DRC and writes the board (with

@@ -1,15 +1,15 @@
 /* The UART behind serial mode -- and therefore behind both the MP3 module
  * and MIDI.  LambdaSpeak 4, GPL-3.
  *
- * One port, as on LambdaSpeak 3: the MP3 module and an FTDI cable share it
- * there, and the MIDI header shares it here. Which one is fitted is a board
- * decision, not a firmware one, because the protocol only ever exposes a
- * single serial mode. There is GPIO to spare for a second UART if the
- * protocol ever grows a way to choose between them.
+ * One port, as on LambdaSpeak 3, where the MP3 module and an FTDI cable
+ * share it. Here J2 (the UART header), J4 (the MP3 module) and the MIDI DINs
+ * J6/J7 all share GP30/GP31, because the protocol only ever exposes a single
+ * serial mode. No GPIO is free for a second UART: GP0-GP46 are all used and
+ * GP47 is the PSRAM chip select.
  *
- * MIDI needs an optocoupler on the receive side (a 6N138 or H11L1) and two
- * resistors on the transmit side. That is the whole interface -- no breakout
- * board -- and it is why baud index 6 exists.
+ * MIDI IN goes through an optocoupler, OK1 (a 6N137), and MIDI OUT through
+ * two resistors. That is the whole interface -- no breakout board -- and it
+ * is why baud index 6 exists.
  */
 #include <stdio.h>
 #include "pico/stdlib.h"

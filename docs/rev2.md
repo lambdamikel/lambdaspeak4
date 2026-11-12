@@ -7,7 +7,7 @@ revisions, and which is which:
 |---|---|---|
 | 1 | `rev1-fabricated` (`6d308fd`) | gerbers sent to JLCPCB on 2026-10-02. **Ordered, never built.** Carries the J2/J3 silkscreen collision and no revision marking |
 | 2 | `rev2` (`7b645a7`) | a better route (94 vias against 122), the J2/J3 fix, `REV 2` on the silkscreen. **Board 1 is a rev 2 PCB** -- every line of firmware so far was developed on it. (The tag's own message, written the day it was locked, still says "not fabricated"; it was fabricated after that.) |
-| 3 | `rev3` | rev 2 with `D6` on `ROMDIS`, `R37` on `DIR` and `C18` at the MP3 module, re-placed, re-routed, `REV 3` on the silkscreen. Sent to JLCPCB on 2026-11-06, due back the following week |
+| 3 | `rev3` (`a2ff96e`) | rev 2 with `D6` on `ROMDIS`, `R37` on `DIR` and `C18` at the MP3 module, re-placed, re-routed, `REV 3` on the silkscreen. Sent to JLCPCB on 2026-11-06; **the PCBs arrived on 2026-11-12, not yet assembled** |
 
 "Rev 3" rather than a second rev 2 so that a board in the hand says whether
 it has the `ROMDIS` diode. When the board in your hand disagrees with the
@@ -141,8 +141,9 @@ decouples the noisiest thing on the board at source rather than 23 mm away.
 Two honest caveats: this infers the YX5300's transient behaviour from its
 200 mA rating rather than measuring it, and LambdaSpeak 3 ran the same module
 from a 5 V rail without this being a reported problem. Treat it as cheap
-insurance, not a known defect — and **listen for it during bring-up step 6**
-before deciding how much it matters.
+insurance, not a known defect — and **listen for it during bring-up**
+([`rev3-bringup.md`](rev3-bringup.md), step 5, *`C18`, by ear*) before
+deciding how much it matters.
 
 ### Pour islands that need a track, not a via
 
@@ -262,6 +263,11 @@ re-pack; mount the socket on the back as `J4` and `J5`'s modules already are;
 or square off one of the 45° cut corners, the top-right triangle alone being
 426 mm².
 
+## Wanted then, built since -- in firmware
+
+The two below started on the wanted list and are done, with no board change.
+Only PlayCity's detection (`/NMI`) is still a hardware item.
+
 ### Six more AY channels — PlayCity
 
 Researched 2026-10-02 and written up in [`playcity.md`](playcity.md). The
@@ -284,9 +290,9 @@ output. The realistic candidates are a segment of the LED bar or `GP45`
 circuit. **Decide it with evidence** — build the sound first and see what
 refuses.
 
-**Built, and playing on the 464** — `sp0256/src/playcity.c`. `/NMI` is still
-not wired, and what has been run so far, `ARKOSPC.DSK` and ReSeT #10 among it,
-plays without it.
+**Built, and playing on the 464** — `sp0256/src/playcity.c` — and on a 6128
+(2026-11-06). `/NMI` is still not wired, and what has been run so far,
+`ARKOSPC.DSK` and ReSeT #10 among it, plays without it.
 
 This also bears on the Waveblaster question above: PlayCity's successor
 `Play2CPC` puts an OPN3 on the same ports, so FM synthesis is reachable as a
@@ -317,8 +323,10 @@ It is shared verbatim with the Perfect Paul ][ Apple II card, where it is
 through these rules, and ELIZA with it. Keep the two copies identical.
 
 Validated by the mistakes the rules are *documented* to make:
-`say_rules -x HEAD` must still read "heed" and `-x HI` "hih". A ruleset that
-gets those right with the exception table off is not the NRL ruleset. The
+`say_rules -x HI` must still read "hih" (`h IH`). A ruleset that gets that
+right with the exception table off is not the NRL ruleset. (HEAD was once
+the second such check; the full ruleset reads it right on its own, which is
+why it left the exception table -- `nrl.c`.) The
 exception table began as the 35 words measured against the 1985 engine in the
 vector-head project; **17 proved unnecessary or harmful** against the full
 ruleset, because that engine held a cut-down version in 5170 bytes of Z80.

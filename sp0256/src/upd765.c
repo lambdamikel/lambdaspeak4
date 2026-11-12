@@ -45,8 +45,8 @@
 #define ST2_DUMPED      0x7Fu
 
 /*  How many parameter bytes each command takes, by opcode masked to 5 bits.
- *  Only the seven a CPC uses are served; anything else gets the invalid
- *  command response, which is what the real part does and is better than
+ *  Only these nine are served; anything else gets the invalid command
+ *  response, which is what the real part does and is better than
  *  silently collecting the wrong number of bytes and desynchronising. */
 static uint8_t param_count(uint8_t op)
 {

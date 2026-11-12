@@ -24,7 +24,7 @@ samples:
 
 | Field | Meaning |
 |---|---|
-| `channel` | 1..N, or **8** = fire an SP0256 allophone (the `startPage` byte is the allophone), or **255** = leave the mode |
+| `channel` | 1..N, or **8** = fire an SP0256 allophone (the `startPage` byte is the allophone), or **9** / **10** = define sample n (LambdaSpeak 4 only, see below), or **255** = leave the mode |
 | `startPage` | sample start, byte address = `512 × startPage` |
 | `nPages` | length; end address = `512 × (startPage + nPages)` |
 | `speed` | playback pitch, see below |
@@ -32,6 +32,12 @@ samples:
 Channel 8 is the SP0256 escape in every mode except note mode: the legacy
 modes, and the calibrated-Hz mode below even with eight voices selected,
 where it leaves voice 8 unreachable. Note mode takes 8 as voice 8.
+
+Channels 9 and 10 are LambdaSpeak 4's, and are how `|PCMDEF` tells note mode
+what it uploaded: `0,9, 0,sample, 0,page, 0,pages` says where sample n lives
+and `0,10, 0,sample, 0,rate/125, 0,root note` what it sounds like. The sample
+number is 1-based, and the table is saved to flash on the second
+(`sp0256/src/ls4_proto.c`, `drum_fire()`).
 
 Because 0 is the separator, **no parameter can be 0**. That is why page 0
 cannot hold samples, and it is also why the sample number in note mode is
@@ -83,8 +89,13 @@ sample, the worst error in each octave — `drum_demo --pitch` prints this:
 | 3 | +58.9 cents — audibly out | ±0.07 cents |
 | 4 | +158.9 cents — the wrong note | ±0.07 cents |
 
-So the first two octaves are usable and it degrades from there, reaching more
-than a semitone of error by the fourth.
+So the first two octaves would be usable and it degrades from there, reaching
+more than a semitone of error by the fourth. That is the formula; the hardware
+never got that far. Below `speed` 156 LambdaSpeak 3 ran flat out at about
+16 kHz, and this card saturates at the same point, so in the legacy modes
+nothing above a 16 kHz root is reachable at all — see *A limit that had to be
+emulated* below. The rows under 156 in the first table describe the formula
+only.
 
 **And nothing anchored it to the sample.** `speed` has no defined relationship
 to the rate a sample was recorded at, so "play this 16 kHz sample at its proper
@@ -101,11 +112,12 @@ phase += inc;
 sample = data[phase >> 16];
 ```
 
-Pitch resolution becomes about a thousandth of a cent, and *any* rate is
-reachable. Three ways to ask for one, of increasing comfort:
+Pitch resolution becomes a few hundredths of a cent (one step is 0.34 Hz at
+the 22050 Hz mixer rate), and *any* rate is reachable. Three ways to ask for one, of increasing comfort:
 
-**1. Legacy — `&FA`–`&FD`, unchanged.** `speed` maps to `2 500 000 / speed`, so
-existing software and disks behave exactly as they always did, quirks included.
+**1. Legacy — `&FA`–`&FD`, unchanged.** `speed` maps to `2 500 000 / speed`,
+capped at 16 026 Hz (`speed` 156) as the real hardware was, so existing
+software and disks behave exactly as they always did, quirks included.
 
 **2. Calibrated Hz — `&C0`** followed by a voice count, one to eight. (This
 was first planned as `&B0`–`&B3`, but `&80`–`&BF` is LambdaSpeak 3's parameter
@@ -145,7 +157,9 @@ Cortex-M33 and impossible on the AVR.
 With that, four voices is an arbitrary limit: eight or sixteen cost a few
 hundred thousand operations a second. Worth moving the output to 10-bit PWM
 (150 MHz / 1024 = 146 kHz carrier, still far above hearing) to leave headroom
-for summing that many voices before the clip.
+for summing that many voices before the clip. (Not done: note mode stops at
+eight voices, `LD_MAX_VOICES`, and the output is still 8-bit PWM on a
+~586 kHz carrier, `sp0256/src/audio_mix.c`.)
 
 ## Storage
 
@@ -158,13 +172,17 @@ module: the Core2350B carries **16 MB of QSPI flash** and **8 MB of PSRAM**.
 - Page numbers are one byte, so 128 KB is the protocol's ceiling — but 16 MB
   allows **banks**, selected by a control byte. 128 banks, if you wanted.
   (Not built: there is one bank, and no bank-select byte.)
-- Uploads are buffered **one 4 KB sector at a time**, not as a whole 128 KB
-  image: a full-size RAM buffer would cost a quarter of the chip's SRAM
-  permanently, for something that only happens during an upload. Neither core
-  may execute from flash while it is being written and DECtalk runs from flash
-  on core 1, so the write parks core 1 through `multicore_lockout` and disables
-  interrupts around the erase and program.
+- Uploads are **staged in a 64 KB SRAM window** — the most one `|PCMUP` can
+  move — not as a whole 128 KB image, which would cost a quarter of the
+  chip's SRAM permanently. The window is burnt later, one sector per call
+  with the calls spaced out, once the CPC has been quiet long enough not to be
+  inside one of the card's RSXs. Committing each sector as it filled is what crashed a
+  CPC running from a card-served ROM mid-upload (`firmware/drum_store.c`).
+  Neither core may execute from flash while it is being written and DECtalk
+  runs from flash on core 1, so each burn parks core 1 through
+  `multicore_lockout` and disables interrupts around the erase and program.
 - PSRAM is the alternative for volatile, zero-wear use during a session.
+  (Not used for samples: the PSRAM holds the drive's disc image.)
 
 Reading is memory-mapped and cached rather than an SPI transaction per byte,
 which is what capped the EEPROM at "16 kHz possible". That ceiling disappears.
@@ -204,8 +222,9 @@ note-ons through note mode's engine. See `docs/serial-and-midi.md`.)
 
 ## The Boss DR-660 kit, and why it did not fit
 
-The LambdaSpeak 3 tree carries a real kit -- twelve Boss DR-660 voices, in
-both 11 kHz and 16 kHz versions, under `cpc/samples/lambdadrum boss dr660/`.
+The [LambdaSpeak 3 tree](https://github.com/lambdamikel/LambdaSpeak3) carries
+a real kit -- twelve Boss DR-660 voices, in both 11 kHz and 16 kHz versions,
+under `cpc/samples/lambdadrum boss dr660/`.
 Two things about those files are worth knowing.
 
 **They are already in the store's format.** Despite the `.wav` extension they
@@ -266,7 +285,8 @@ which is the one error here that sounds plausible rather than broken.
 
 ## The LambdaSpeak 3 demos, recovered
 
-The programs were on `cpc/lambda/midefseq2.dsk` in the LambdaSpeak 3 tree,
+The programs were on `cpc/lambda/midefseq2.dsk` in the
+[LambdaSpeak 3 tree](https://github.com/lambdamikel/LambdaSpeak3),
 together with the DR-660 kit they drive: `DRUMMER.BAS` and `DRUMMER2.BAS`,
 `DRUMLOAD.BAS`, and `SEQUENC2.BAS` -- "LambdaDrum BASIC Sequencer v2", a
 sixteen-step sequencer with eleven drum tracks and an SP0256 track. A sibling

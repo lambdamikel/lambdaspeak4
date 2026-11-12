@@ -68,9 +68,9 @@ add_executable(lambdaspeak4
 pico_generate_pio_header(lambdaspeak4 ${LS4}/src/cpc_bus.pio)
 pico_generate_pio_header(lambdaspeak4 ${LS4}/src/rom_emu.pio)
 
-# Bring-up switch for the ROM responder: answers from the CPU instead of the
-# DMA chain. Too slow for full CPC speed, but obviously correct, so it proves
-# the gate and the wiring first. Pass -DROM_HW_CPU_LOOP=ON -- never via
+# Bench switch for the ROM responder: answers from the CPU instead of the
+# DMA chain. Obviously correct, but too slow for a live CPC, which it hangs:
+# bench use only. Pass -DROM_HW_CPU_LOOP=ON -- never via
 # CMAKE_C_FLAGS, which would replace the SDK's own flags rather than add to
 # them, and the first thing to go is -mcpu=cortex-m33.
 option(ROM_HW_CPU_LOOP "Answer ROM reads from the CPU, for bring-up" OFF)

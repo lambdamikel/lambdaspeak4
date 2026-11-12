@@ -17,7 +17,7 @@
 
 #define FD_SLOTS 54u
 
-/*  What a request answers, and what &F3 reports for the job behind it.
+/*  What a request answers, and what &D0 &80 reports for the job behind it.
  *  Never 255: the LSAI ROM's getter uses that as its sentinel. */
 enum {
     FD_OK        = 0,   /* done -- or accepted, for a request             */

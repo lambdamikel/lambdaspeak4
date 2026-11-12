@@ -27,7 +27,8 @@ build used as an oracle — rather than against the published phoneme list.
 
 DECtalk never reports an unknown phoneme. It falls back to a one-character
 match and speaks whatever that yields, so a wrong symbol is silently wrong.
-Three cases caught LambdaSpeak 3:
+Two of these caught LambdaSpeak 3 (`ehr`, `awt`); `ng` is the obvious fix for
+its `n`, and is wrong too:
 
 | written | what DECtalk does | what was meant |
 |---|---|---|
@@ -42,7 +43,7 @@ songs; `ll` is the proper symbol and is what the table uses.
 
 ## The table fixes
 
-Eleven of the 64 entries changed:
+Twelve of the 64 entries changed:
 
 | code | allophone | was | now | why |
 |---|---|---|---|---|
@@ -72,15 +73,20 @@ Two things in `speak_buffer()` mattered more than any single symbol.
 boundary, each allophone became its own word. That suppressed coarticulation
 across the entire utterance and stretched it by about a fifth — *hello
 computer* ran 1120 ms as separate words against 921 ms joined. The converter
-now emits phonemes with no separator and takes word breaks from the pause
-codes instead.
+was changed to emit phonemes with no separator, and on 2026-10-21 changed
+back: concatenation is ambiguous to DECtalk's phoneme parser and does not
+fail safely — given ROLAND as `rowllaend` it speaks "err" and drops the rest
+of the word. A stretched word is cosmetic; a truncated one is wrong. Every
+phoneme is again followed by a space, as on LambdaSpeak 3
+(`sp0256/src/allophone_map.c`).
 
 **All five pause codes rendered identically.** PA1 through PA5 were mapped to
 `_` in the table but emitted as a bare space, and the line that would have
 given them their durations was commented out. PA1 (6.4 ms) and PA5 (198.4 ms)
 therefore sounded exactly the same — measured at 676.2 ms for the same test
-phrase in all five cases. They now come out at 682.6, 721.3 and 875.8 ms for
-PA1, PA3 and PA5, which is the rhythm the stream's author wrote.
+phrase in all five cases. With the durations restored they came out at 682.6,
+721.3 and 875.8 ms for PA1, PA3 and PA5 (measured on 2026-09-24, with the
+phonemes joined), which is the rhythm the stream's author wrote.
 
 Pauses of 90 ms and over (PA4, PA5) also get a word boundary, since those are
 the ones SP0256 programs use between words; the shorter ones are stop
@@ -129,17 +135,27 @@ as *bathe* are the self-consistent ones.
 ## Timing modes
 
 `ls4_proto_set_allo_timing()` selects how much of the SP0256's own timing to
-impose, since holding DECtalk to a chip's allophone lengths is a trade of
-naturalness for fidelity:
+impose (the console's `v` cycles it):
 
 | mode | effect |
 |---|---|
-| `NONE` | DECtalk chooses every duration; smoothest, least faithful |
-| `PAUSES` | pauses keep their lengths, phonemes run free — **the default** |
-| `FULL` | every allophone held to its datasheet length |
+| `NONE` | LambdaSpeak 3 byte for byte: every pause is a bare space, DECtalk chooses every duration |
+| `PAUSES` | pauses keep their lengths, phonemes run free |
+| `FULL` | every allophone held to its datasheet length — **the default** |
+
+`FULL` is the default because DECtalk's own durations run fast. On *Roland in
+Space*'s fifteen allophones `NONE` takes 0.98 s, `FULL` 1.79 s, and the chip's
+own lengths sum to 1.67 s (`sp0256/src/ls4_proto.c`). LambdaSpeak 3 got away
+without durations because its DECtalk is the Epson S1V30120, whose defaults
+sit closer to the SP0256's.
 
 In `FULL`, the 66 ms vowel onset is subtracted where there is room for it, so
 long vowels land near their true length instead of running over.
+
+Every allophone line is also prefixed with `[:dv pr 0]`, which zeroes the
+pitch range. Without it DECtalk applies sentence intonation and the voice
+falls towards the end; a real SP0256 has none, measured flat at 108.9 Hz.
+Text mode (`&EE`) keeps its intonation.
 
 ## Checking it
 

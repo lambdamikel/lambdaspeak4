@@ -134,7 +134,7 @@ top:
     mov osr, null
     out pindirs, 8          ; let go of the bus
     set pins, 1             ; '245 listens again
-    push noblock            ; a read of our port completed -- ISR is null
-                            ; here, so this is an event, not data. The bus
+    push noblock            ; a read of our port completed -- ISR holds the
+                            ; byte just served (mov isr, osr above). The bus
                             ; cycle is over, so it costs no timing budget.
 .wrap                       ; and straight back to the top: see below

@@ -1,10 +1,10 @@
 ; CPC expansion-ROM responder for LambdaSpeak 4.  GPL-3.
 ;
-; Tried on a CPC 464 on 2026-10-16. The DMA path does not disturb the
-; machine, but the ROM is never accepted, because this program has no notion
-; of a ROM number: it answers every upper-ROM read whenever the state machine
-; is enabled, and the matching is done by software enabling and disabling it.
-; That cannot be fast enough -- see docs/board.md, step 7.
+; This program has no notion of a ROM number: it answers every upper-ROM read
+; while the state machine is enabled, and the matching is done by software
+; enabling and disabling it. From the main loop that was too slow (the ROM was
+; never accepted, 2026-10-16, docs/board.md step 7); from the write watcher's
+; interrupt it is fast enough, and serves ROMs on a 464 and a 6128.
 ;
 ; ---- MOVING THE COMPARE IN HERE: WHAT BLOCKS IT ------------------------
 ;
@@ -40,12 +40,12 @@
 ;
 ; ---- WHAT MIGHT STILL WORK ---------------------------------------------
 ;
-;   1. THE INTERRUPT, which is implemented and awaiting measurement. The
-;      select is acted on in a PIO interrupt rather than the main loop, so
-;      the responder arms in a few hundred nanoseconds instead of several
-;      microseconds. cpc_bus.c now also times the gap between the select and
-;      the first upper-ROM read, and that number says whether this is
-;      sufficient on its own.
+;   1. THE INTERRUPT -- what is in use. The select is acted on in the
+;      write watcher's interrupt rather than the main loop, so the responder
+;      arms in a few hundred nanoseconds instead of several microseconds.
+;      cpc_bus.c times the gap between the select and the first upper-ROM
+;      read; it has proved sufficient on its own, so options 2 and 3 below
+;      remain notes, not plans.
 ;
 ;   2. DMA INTO THIS SM'S `INSTR` REGISTER. A state machine's instruction
 ;      register is memory-mapped, so a DMA channel can inject an instruction
@@ -63,9 +63,9 @@
 ;      needs the base to live somewhere other than Y, or the offset to be
 ;      added on the DMA side rather than here.
 ;
-; Option 1 is cheap and may be enough. Option 2 is the one that is
-; unconditionally fast, and is where to go if the measurement says the
-; interrupt still loses the race.
+; Option 1 was cheap and is enough. Option 2 is the one that is
+; unconditionally fast, and is where to go if the interrupt ever does lose
+; the race.
 ;
 ; A ROM read has to be answered inside a Z80 memory cycle. The CPC's gate
 ; array stretches those to four T-states, so the budget is about 500 ns at

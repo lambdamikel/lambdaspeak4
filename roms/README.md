@@ -15,8 +15,8 @@ time it is picked (`tools/fetch.py`, checked against `tools/fetch.json`):
 | `dk` | `../LambdaSpeak3/cpc/dktronics/DKSPEECH.ROM` |
 | `lsai` | `roms/LSAI.ROM` |
 | `ssa1` | `roms/SSA1.ROM` — see below |
-| `amsdos` | `roms/AMSDOS.ROM`, else `~/Downloads/CPC SYSTEM ROMS/AMSDOS_0.5.zip` |
-| `parados` | `roms/PARADOS.ROM`, else `~/Downloads/CPC SYSTEM ROMS/Parados.zip` |
+| `amsdos` | `roms/AMSDOS.ROM`, else `~/Downloads/CPC SYSTEM ROMS/AMSDOS_0.5.zip` if present |
+| `parados` | `roms/PARADOS.ROM`, else `~/Downloads/CPC SYSTEM ROMS/Parados.zip` if present |
 
 A path may name a ROM inside a zip -- `archive.zip::MEMBER` in `BUILTINS` --
 because that is how system ROMs are kept. `amsdos` and `parados` are the

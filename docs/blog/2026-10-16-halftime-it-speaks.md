@@ -1,5 +1,10 @@
 # Halftime: it speaks
 
+*Dated 2026-10-16 and kept as written. The ROM wall below came down without
+moving the compare into PIO: the select is applied in the write watcher's
+interrupt, and the card now serves eight ROM slots. LambdaDrum passed on
+2026-10-21, and the boot greeting now reads out the time only.*
+
 **[Video: LambdaSpeak AI, first light →](https://youtu.be/C0OppRmCkzM)**
 
 Thirteen days ago the boards were at the fab. Today the card said hello to a

@@ -1383,9 +1383,9 @@ void cpc_bus_poll(void)
          *  controller is reset here and the write then falls through to
          *  PlayCity, which resets its chips and claims it.
          *
-         *  And the card leaves any state that swallows bytes -- MIDI, echo,
-         *  serial, a half-sent command -- which it would otherwise keep
-         *  through the CPC's reset, and the ROM could not reach it. See
+         *  And the card drops a half-sent command, an upload, a |SPO line
+         *  or an unread reply, which it would otherwise keep through the
+         *  CPC's reset -- but not MIDI, echo or serial mode (c61e6ee). See
          *  ls4_proto_cpc_reset() for why that much and no more. */
         if (addr == 0xF8FFu) {
             fdc_bus_reset();
@@ -1839,10 +1839,10 @@ void cpc_bus_poll(void)
             which a caller polling for "is a byte waiting" reads as yes, and
             &EE for &FBEE, which is a Channel Pressure status byte in the
             middle of someone's note stream. The deep FIFO cannot starve.
-            What it can do is hand over one stale copy in the 4.43 us before
-            this loop comes round again, and the CPC cannot get back here
-            that fast: IN A,(C) alone is 3 us on a gate-array-stretched
-            464, and a poll-then-fetch pair is twice that. */
+            What it can do is hand over one stale copy in the ~10 us (once 4.43)
+            before this loop comes round again, and the CPC cannot get back
+            that fast: IN A,(C) alone is 3 us on a gate-array-stretched 464,
+            a poll-then-fetch pair twice that -- to re-measure at ~10 us. */
         bool changed = !status_primed || midi_read_seen;
         /*  Not the lent ports: the disc controller serves those, nothing
             here updates their held copy, and comparing it anyway made every

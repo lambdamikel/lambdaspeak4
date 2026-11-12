@@ -1,8 +1,8 @@
 /* Expansion-ROM emulation, the hardware half.  LambdaSpeak 4, GPL-3.
  *
- * Images live in flash just below the LambdaDrum sample store, so both
- * survive a power cycle and neither costs any RAM. Slots are 16 KB and
- * 16 KB-aligned, which the PIO program depends on: it builds a complete
+ * Images are kept in flash just below the LambdaDrum sample store, so they
+ * survive a power cycle, and served from a 128 KB SRAM mirror. Slots are 16 KB
+ * and 16 KB-aligned, which the PIO program depends on: it builds a complete
  * pointer by shifting the address in underneath a preloaded base, and that
  * only works if the base's low 14 bits are zero.
  *
@@ -10,11 +10,11 @@
  * Z80 memory cycle is about 500 ns on a CPC, whose gate array stretches
  * every memory cycle to four T-states, and both cores here are committed.
  *
- * NOT VERIFIED ON HARDWARE. The DMA chain below is the one piece of this
- * project that really needs a logic analyser rather than reasoning, so
- * ROM_HW_CPU_LOOP compiles a plainly-correct CPU responder instead, for
- * bring-up: it is the same protocol, slow enough to be wrong at full speed
- * but fast enough to prove the wiring and the image.
+ * In service on a CPC 464 and a 6128: eight slots, ROM selects applied in the
+ * bus write interrupt. ROM_HW_CPU_LOOP compiles a plainly-correct CPU
+ * responder instead, for checking an image without the DMA chain -- but it is
+ * too slow for a live CPC, which it hangs (see the 2026-10-16 blog post in
+ * docs/blog/), so it is for the bench only.
  */
 #include <string.h>
 #include "pico/stdlib.h"
@@ -641,9 +641,9 @@ void rom_hw_init(void)
 }
 
 #ifdef ROM_HW_CPU_LOOP
-/* Bring-up path: obviously correct, certainly too slow at full CPC speed,
-   but enough to prove the gate, the wiring and the image before trusting
-   the DMA chain. Call from the main loop. */
+/* Bench path: obviously correct, and too slow for a live CPC, which it hangs
+   -- for checking the wiring and an image without the DMA chain, never with
+   the card in a running machine. Call from the main loop. */
 void rom_hw_poll(void)
 {
     while (!pio_sm_is_rx_fifo_empty(rom_pio, rom_sm)) {

@@ -1,9 +1,9 @@
-# LambdaSpeak 4 (working title)
+# LambdaSpeak 4 (LambdaSpeak AI)
 
 Modernising **[LambdaSpeak 3](https://github.com/lambdamikel/LambdaSpeak3)** for
 the Amstrad / Schneider CPC: same capabilities, far less hardware.
 
-The plan, in short:
+In short:
 
 | LambdaSpeak 3 | LambdaSpeak 4 |
 |---|---|
@@ -16,8 +16,8 @@ The plan, in short:
 | — | **ROM emulation** for the RSX ROM, on the same chip |
 
 MP3 module, RTC and the UART carry over unchanged — the MP3 module is driven
-through serial mode, as it was. MIDI in and out share that UART, needing only an optocoupler and two
-resistors -- no breakout board.
+through serial mode, as it was. MIDI in and out share that UART, needing only an optocoupler, a
+diode and four resistors -- no breakout board.
 
 ## Videos and logs
 
@@ -77,7 +77,7 @@ The videos, in order: the playlist
 | [`hardware/README.md`](hardware/README.md) | The KiCad schematic and netlist |
 | [`hardware/OPENING-THIS.md`](hardware/OPENING-THIS.md) | Opening the project in KiCad |
 | [`hardware/conventions.md`](hardware/conventions.md) | Conventions carried over from Perfect Paul II |
-| [`kicad/README.md`](kicad/README.md) | The generated Waveshare Core2350B footprint |
+| [`kicad/README.md`](kicad/README.md) | The first-draft Core2350B footprint, superseded by `hardware/lib/ls4.pretty/` |
 
 **Testing, history and licence**
 
@@ -110,7 +110,10 @@ board 1 arrived.
 
 **LambdaSpeak 3 programs run unchanged.** Every control byte LambdaSpeak 3
 defines means what it meant there -- `&E8` confirmations off, `&EA` blocking
-speech, `&C3` speak the mode -- the voices `&B1`-`&B9` are numbered as its
+speech, `&C3` speak the mode -- except `&C7`, which is the short-getter
+handshake here and the HAL 9000 quote there; `&C5`, `&C6`, `&EA` and `&EB`
+are accepted but not acted on, and `&C8` and `&F2`-`&F4` are unclaimed. The
+voices `&B1`-`&B9` are numbered as its
 Epson chip numbered them, and Epson mode obeys the chip's `:-)n` voice
 switches. What this card adds goes behind `&D0`, which LambdaSpeak 3 never
 sends. Until 2026-11-05 six of those bytes meant something else here, and
@@ -150,8 +153,8 @@ the same page numbers so existing software is unaffected. A 16.16 phase
 accumulator replaces the AVR's tick counter, which fixes the pitch: the
 legacy `speed` byte could only land on 2500000/n, drifting 59 cents out three
 octaves up, where note mode holds a tenth of a cent. Three ways to ask for a
-pitch — legacy `&FA`-`&FD`, calibrated Hz `&B0`-`&B3`, and note-plus-velocity
-`&B8` against a sample table. Eight voices rather than four, since the limit
+pitch — legacy `&FA`-`&FD`, calibrated Hz `&C0`, and note-plus-velocity
+`&C1` against a sample table, each of the last two followed by a voice count. Eight voices rather than four, since the limit
 was EEPROM bandwidth. [`docs/stage5-lambdadrum.md`](docs/stage5-lambdadrum.md)
 has the reverse-engineered protocol and the measurements.
 
@@ -209,8 +212,9 @@ SP0256 voice with **neither the DK'tronics nor the SSA-1 ROM fitted**, which
 was the reason to want it: before this, their `|SAY` was the only way.
 `sp0256/src/nrl.c` implements the NRL rules (US Naval Research Laboratory,
 Elovitz et al., 1976), written fresh rather than extracted from Amstrad's 1985
-driver, because this repository carries no third-party binaries -- see
-[`LICENSE-NOTE.md`](LICENSE-NOTE.md). It lives in the firmware, so it works
+driver, because this repository carries no third-party binaries beyond the
+GPL SP0256 core in `sp0256/vendor/`, which includes the SP0256-AL2 mask ROM
+image -- see [`LICENSE-NOTE.md`](LICENSE-NOTE.md). It lives in the firmware, so it works
 from BASIC with no ROM at all: `&D0 &40 0`, the text and a carriage return
 speak it, and `&D0 &41 0` hands the allophones back instead. The ROM wraps the
 two as `|SPO` and `|PHON`. (They were `&E8` and `&E9` until 2026-11-05, when
@@ -287,8 +291,9 @@ four voice modes, the clock, LambdaDrum, the sampler, MIDI, MP3, PlayCity,
 the disc drive, eight ROM slots and the expansion ROM all work on it, with
 one bodge, a Schottky on `ROMDIS`. **Rev 3** builds it in, and adds a pull-up
 on the level shifter's `DIR` and a reservoir capacitor at the MP3 module;
-it went to JLCPCB on 2026-11-06. [`docs/rev2.md`](docs/rev2.md) has the
-detail. Each revision's gerbers are at its tag: `rev1-fabricated`, `rev2`,
+its PCBs arrived from JLCPCB on 2026-11-12 and are not yet assembled.
+[`docs/rev2.md`](docs/rev2.md) has the detail, and
+[`docs/rev3-bringup.md`](docs/rev3-bringup.md) the bring-up checklist. Each revision's gerbers are at its tag: `rev1-fabricated`, `rev2`,
 `rev3`.
 
 ## What it replaces
@@ -318,15 +323,20 @@ The detail, and what to trust in it, is in
 built-in controller and AMSDOS at ROM 7, so it is expected to work, but it has
 not been tried.
 
-**Bringing up rev 3.** At JLCPCB, due back the week after 2026-11-06. Once it
+**Bringing up rev 3.** The PCBs arrived on 2026-11-12, not yet assembled;
+[`docs/rev3-bringup.md`](docs/rev3-bringup.md) is the checklist. Once it
 is confirmed working, the rev 1 and rev 2 files and docs go.
 [`docs/rev2.md`](docs/rev2.md) lists what is left for the one after.
 
 ## Building and flashing
 
-The firmware needs a DECtalkMini checkout; it vendors none of it, because the
-DECtalk core is not ours to redistribute — see
-[`LICENSE-NOTE.md`](LICENSE-NOTE.md).
+The firmware needs the [Pico SDK](https://github.com/raspberrypi/pico-sdk)
+2.3.0 or later (for `hardware_psram`), found through `PICO_SDK_PATH`, an Arm
+GCC toolchain (`arm-none-eabi-gcc`), and a checkout of
+[DECtalkMini](https://github.com/dectalk/DECtalkMini) -- the directory holding
+its `src/` and `include/`. It vendors none of DECtalk, because the core is not
+ours to redistribute — see [`LICENSE-NOTE.md`](LICENSE-NOTE.md). The tools
+below assume Linux: `/dev/ttyACM*`, an automounter, `stty`.
 
 ```
 cmake -S firmware -B firmware/build -DDECTALKMINI_PATH=/path/to/DECtalkMini
@@ -362,9 +372,8 @@ Flashing needs no button, no `sudo` and no `picotool`:
 It opens the USB serial port at 1200 baud, which the Pico SDK treats as
 "reboot into BOOTSEL", waits for the mass-storage device and copies the UF2 in.
 That works whatever is already flashed, which is why it beats the firmware's
-own `BL` command. **`picotool` is not usable here** — it wants `sudo` for both
-the serial and the BOOTSEL device, and the mass-storage copy needs no
-privileges at all.
+own `BL` command. **`flash.sh` needs no `picotool`**, so no udev rules and no
+`sudo`: the mass-storage copy needs no privileges at all.
 
 It retries the copy, because the automounter sometimes has the volume up
 before it is writable and a single `cp` then fails with a confusing
@@ -421,6 +430,9 @@ covers the modes, the getters, the sample store, the ROM slots, the LED bar,
 MIDI both ways and the serial command set. `tools/run_midiplay.sh` boots the
 demo disc in MAME and checks every MIDI byte the CPC writes against the song
 data; it needs `mame`, `xvfb-run` and a CPC ROM set in `$CPCROMS`.
+`run_rom.sh` and `run_midipiano.sh` need the same, and also a checkout of the
+[vector head](https://github.com/lambdamikel/animated-speaking-cpc-vector-head)
+beside this one (or `VH=` pointing at it), whose `src/tools.sh` they use.
 
 ## The USB console
 
@@ -550,8 +562,9 @@ against the SHA-256 in `tools/fetch.json`, and keeps it in
 or still remote; `--get` fetches everything at once, before going offline;
 `--update` rebuilds the manifest after those repositories change. AMSDOS,
 Parados and the CP/M discs are not ours or Mike's to publish, so they are
-found only where you keep them -- `roms/`, or the `~/Downloads` paths the
-loader looks in.
+found only where you keep them: AMSDOS and Parados as `roms/AMSDOS.ROM` and
+`roms/PARADOS.ROM`, the CP/M discs only if present at the paths in
+`DISC_BUILTINS` in `tools/romloader.py` -- or pick any of them with `file…`.
 
 Each pulldown comes up showing what is actually in its slot. A programmatic
 set does not fire the load, so reading the card back never uploads anything by
@@ -566,8 +579,9 @@ silent one, asking before it replaces anything -- and silences any other disc
 ROM, keeping its image. So with a slot free, AMSDOS and Parados both stay on
 the card and switching between them is only a renumbering. `none` silences them all. A disc ROM picked in a slot's
 own pulldown also goes in as 7, and 7 is not offered to anything else.
-AMSDOS and Parados are read straight out of `~/Downloads/CPC SYSTEM ROMS/`'s
-zips; `roms/README.md` has the paths. Note that CP/M 2.2's BIOS lives in the
+AMSDOS and Parados are read from `roms/AMSDOS.ROM` and `roms/PARADOS.ROM`,
+else from zips if present at the paths in `BUILTINS` in `tools/romloader.py`;
+`roms/README.md` has the paths. Note that CP/M 2.2's BIOS lives in the
 disc ROM -- `|CPM` needs AMSDOS (or Parados) at 7.
 
 Renumbering a slot uses the console's `N<slot><number>`, which needs no image,
@@ -598,9 +612,10 @@ Flash discs — 54 slots of 256 KB
 
 A slot's pulldown offers `empty` (erase it), `the drive's disc` (save what the
 CPC has been writing to), the speech discs by name -- the SSA-1 and
-DK'tronics software, Roland in Space (both versions, both sides) and the other
-speech games, from the LambdaSpeak 3 repo -- and the CP/M 2.2 and CP/M Plus
-system discs, then every `.dsk` found in `disk/`, `emu/traces/` and
+DK'tronics software, Roland in Space (one image, which drives either
+synthesiser) and the other speech games, from the LambdaSpeak 3 repo -- and
+the CP/M 2.2 and CP/M Plus system discs if present at the paths in
+`DISC_BUILTINS`, then every `.dsk` found in `disk/`, `emu/traces/` and
 `~/Downloads`, `file…` for any other -- there are a lot of images, so they
 are a pulldown rather than buttons -- and `save to the PC…`, which copies the
 disc in that slot back into a file. The drive line has the same for the
@@ -720,9 +735,7 @@ matching those six bytes, strongest knowledge first:
 
 Six bytes is not a strong identity: type 1, version 1.0, name table at `&C009`
 is a very ordinary thing for a CPC ROM to be. That is why case 4 exists and
-why the database stores a *list* per fingerprint. It is also why an unnamed
-slot has its ROM number locked — moving a number re-sends the image, and
-re-sending the wrong one would be worse than not offering the move.
+why the database stores a *list* per fingerprint.
 
 `roms/known.json` holds local paths, so it is gitignored; a file that has
 moved or changed since is ignored rather than believed.
@@ -753,12 +766,9 @@ moves it. A silent slot takes the first free number that nothing else wants —
 1, 2, 3, 5, 6, 8, 9, 10 as slots come free — and setting its number before choosing an
 image is how you decide where that image lands.
 
-Changing the number of a slot that already holds an image re-stores the image
-under the new number, because the console only ever stores the two together:
-`ROM <slot> <number> <16384 bytes>`. That needs the image, and the card does
-not hand one back, so it works when the slot holds a recognised built-in or
-one this session put there; otherwise the box is disabled rather than
-offering a move it cannot make.
+Changing the number of a slot that already holds an image sends the
+console's `N<slot><number>`, which needs no image, so it works for any slot,
+recognised or not.
 
 Reset the CPC after any slot change: it reads the ROM list only at boot.
 

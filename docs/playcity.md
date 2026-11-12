@@ -386,10 +386,15 @@ windows a different one of the six simultaneous notes comes out loudest, which
 is what a different volume curve and a different stereo-to-mono fold do. Worth
 knowing before blaming the tune; not worth matching MAME byte for byte.
 
-Reproduce with:
+Reproduce with the trace in the tree:
 
-    DSK=/path/to/ReSeT10.dsk tools/run_reset10.sh
-    sp0256/host/pcreplay emu/traces/reset10.txt ours.wav 48000
+    xz -dc emu/traces/reset10.txt.xz | sp0256/host/pcreplay - ours.wav 48000
+
+and recapture it with `DSK=/path/to/ReSeT10.dsk tools/run_reset10.sh`, which
+writes `emu/traces/reset10.txt` and MAME's own WAV beside it. That needs
+MAME, the CPC system ROMs, and a checkout of `animated-speaking-cpc-vector-head`
+next to this one (the script sources its `src/tools.sh`; `VH=` points
+elsewhere). The disc itself is not redistributed here -- `emu/traces/README.md`.
 
 **It needs 128K, and that is now confirmed on hardware.** ReSeT #10 selects
 RAM banks `$C0` and `$C4`-`$C7`, which is 6128-style expansion RAM — so on a

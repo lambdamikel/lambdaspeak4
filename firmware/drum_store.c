@@ -1,6 +1,6 @@
 /* LambdaDrum's sample store, in flash.  LambdaSpeak 4, GPL-3.
  *
- * This replaces the 25LC1024 SPI EEPROM. The top 128 KB of the PGA2350's
+ * This replaces the 25LC1024 SPI EEPROM. The top 128 KB of the Core2350B's
  * 16 MB is reserved and numbered exactly as the EEPROM's pages were, so
  * legacy software and existing sample disks address it unchanged.
  *
@@ -37,11 +37,11 @@ const uint8_t *ld_store(void)
  *  sample *data* sat in flash with nothing describing it, and note mode
  *  reported an empty table while a perfectly good kit was still there.
  *
- *  The table lives in the sector immediately below the sample store, so the
- *  store's own page numbering is untouched and legacy software addressing
- *  pages 1-255 cannot reach it. The store owns the table rather than mirroring
- *  lambdadrum.c's copy: one source of truth, and ld_table_set() pushes each
- *  entry into the engine as it goes.
+ *  The table has a sector of its own, below the ROM images and their config
+ *  (see below), so the store's own page numbering is untouched and legacy
+ *  software addressing pages 1-255 cannot reach it. The store owns the table
+ *  rather than mirroring lambdadrum.c's copy: one source of truth, and
+ *  ld_table_set() pushes each entry into the engine as it goes.
  *
  *  Names are carried too. They cost 8 bytes an entry and they are what lets a
  *  console listing or a demo say "snare" instead of "page 9".
@@ -49,8 +49,8 @@ const uint8_t *ld_store(void)
 /*  The sector below the ROM images and their config, NOT the one below the
  *  store.
  *
- *  "The sector immediately below the sample store" was wrong, and the comment
- *  above is what made it look right: rom_hw.c puts the 16 KB images in the
+ *  "The sector immediately below the sample store", where it first went,
+ *  was wrong: rom_hw.c puts the 16 KB images in the
  *  flash immediately below the store, so one sector below the store is the
  *  LAST SECTOR OF THE TOP SLOT. Every ld_table_save() erased a quarter of whatever ROM
  *  was in that slot. The SRAM mirror kept serving the good copy until the

@@ -2,7 +2,8 @@
 
 *Posted 2026-10-29 and kept as written. Since then: eight ROM slots, 73 RSXs,
 disc emulation with 54 flash discs, PlayCity, the LambdaSpeak 4 extras behind
-`&D0` (`&E9` is now `&D0 &41`), and a 664/6128 build.*
+`&D0` (`&E9` is now `&D0 &41`), and a 664/6128 build. The rev 3 boards
+arrived from JLCPCB on 2026-11-12, not yet assembled.*
 
 **Video:** [LambdaSpeak AI — the final RetroChallenge entry](https://youtu.be/47bMKX4lLx4)
 

@@ -34,7 +34,10 @@ Space's three reads without the CPC, so it catches a break before a game does.
 
 `&ED`/`&EC` have never run on hardware and nothing on the disc selected them
 until today. Idle status is `&BF`/`&3F` in the SP0 modes — unused bits float
-high on the real part — and `&80`/`&40` in the emulation modes. **The pause
+high on the real part — and `&80`/`&40` in the emulation modes. (As of that
+evening. Since the Roland in Space fix all four carry the floating bits and
+idle alike: `&BF` in the SSA-1 modes, `&7F` in the DK'tronics ones --
+`ls4_proto_status_at()`.) **The pause
 before `&ED` speaks is correct**: a write only marks the stream dirty and it is
 spoken once the CPC stops writing.
 
@@ -96,7 +99,7 @@ kit.
 
 | | | expect |
 |---|---|---|
-| 21 | `VHLSAI.ROM` in a slot, `|VH` | the head speaks typed text |
+| 21 | `VHLSAI.ROM` in a slot (from the vector head repo -- `roms/README.md`), `|VH` | the head speaks typed text |
 | 22 | `&D0 &40 0`, text, CR from BASIC (`&E8` until 2026-11-05) | `|SPO` |
 
 `&E9` has never run on real hardware. It passes in MAME against a stub card
@@ -134,9 +137,10 @@ LSAI.ROM 00214603 -- and Tab Composer 2.0 through `|MIDI`.
 4. the `&FE` upload from the CPC — never run
 5. `&E9` on the card — never run
 
-(Written for that round. Since then 3 has passed with Roland in Space and
-World Pool, and 5 -- now `&D0 &41` -- with `|PHON` and the vector head on
-2026-11-05; MIDI mode is `&D0 &42` since that day.)
+(Written for that round. Since then 1 has passed -- every serial and MIDI
+test since runs on it -- and 2 with `MIDIIN.BAS`, again on 2026-11-06; 3
+with Roland in Space and World Pool, and 5 -- now `&D0 &41` -- with `|PHON`
+and the vector head on 2026-11-05; MIDI mode is `&D0 &42` since that day.)
 
 Everything in round 0 and tests 5, 6, 18, 19, 20 are regressions: they worked
 before today and today's refill rewrite is the thing that could have cost them.
@@ -146,7 +150,10 @@ before today and today's refill rewrite is the thing that could have cost them.
 The whole card on the 464, after the flash disc library, |FLASHDISCS paging
 and the new greeting. Every test passed in the end; what each one needed is
 written down because most of the failures on the way were the test's, not the
-card's. The disc numbers are the flash slots as they stood that night.
+card's. The disc numbers are the flash slots as they stood that night, on
+this bench's card: the games and speech discs are not shipped here, and
+ReSeT #10 (`RST10`, here and in test 26 above) needs 128K -- a RAM expansion
+on a 464 ([`playcity.md`](playcity.md)).
 
 | | test | how | notes |
 |---|---|---|---|
@@ -185,7 +192,7 @@ discs from a Gotek on the machine's own controller. All passed:
 | 6 | the Arkos PlayCity player | |
 | 7 | `\|BIGCLOCK` | time, date, temperature, spoken |
 | 8 | `\|MIDIPIANO`, TRACKER (`\|MIDI` first) | |
-| 9 | LambdaDrum (`\|PIANOA`), `SEQ`, Amdrum | |
+| 9 | LambdaDrum (`\|PIANO`), `SEQ`, Amdrum | |
 
 Parados as ROM 7 on the card does **not** work there: the 6128's AMSDOS
 answers 7 whatever ROMDIS says, so the build never answers it (8cbac39).

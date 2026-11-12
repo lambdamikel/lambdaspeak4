@@ -220,8 +220,9 @@ Every one of these looked fine until the netlist was diffed:
 * **Two labels reaching one pin each.** `GP45` and `GP47` were spare GPIO
   brought out to a label and nothing else. `GP45` drives the `D4`/`D5`
   activity LEDs now (`SQW` is unwired); `GP47` is out of the netlist
-  entirely, because on a Core2350B it is linked to `BOOTSEL` and must not be
-  driven.
+  entirely, because it is the module's own PSRAM chip select, owned by the
+  QMI (`firmware/main.c`); on a Core2350B it is also linked to `BOOTSEL`
+  through R11.
 * **A symbol that matched no library.** The flattened `MCP6002` differed
   from KiCad's `extends` form, which ERC reports. Keeping our own copy
   under our own name is both honest and quiet.

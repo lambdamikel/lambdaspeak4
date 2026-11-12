@@ -55,7 +55,8 @@ later. **No monostable, no RC, no extra part.**
 drive, `D4` READ lights as a sector comes off the disc and `D5` WRITE as one
 goes on, a FORMAT counting as a write (`cpc_bus_disc_act()`). The bar joins in:
 the bytes going past show on its bottom eight segments, as an `&F0` byte would,
-with the top two mode lights kept.
+with the top two mode lights kept -- except in echo-byte mode, where the bar is
+the CPC's output port and a sector going past must not drive what is wired to it.
 
 ### Two LEDs on one pin
 
@@ -134,7 +135,7 @@ switch.
 
 ## The meter
 
-Five segments, thresholds about 7 dB apart, so a 35 dB window. Linear steps
+Five segments, thresholds about 8 dB apart, so a 33 dB window. Linear steps
 would leave the bar dark until the signal was nearly clipping. The peak is
 held and decays at about 30 Hz, which makes it fall back like a meter rather
 than latch at the loudest thing that ever happened.
@@ -160,8 +161,8 @@ changes. No option, and no control byte spent on one.
 ## Electrically
 
 `DS1`, a ten-segment bar in a DIP-20 socket on GP35–GP44, each segment's
-cathode going to ground through a 470 Ω element of `RN1` (segments 0-7) or
-`RN2` (8-9). The resistors are on the cathode side, so the socket's anode pins are raw
+cathode going to ground through a 470 Ω element of `RN1` (GP35–GP42, socket
+pins 1–8) or `RN2` (GP43–GP44, pins 9–10). The resistors are on the cathode side, so the socket's anode pins are raw
 GPIO with no current limit.
 
 **Colour is a constraint, not a preference.** A GPIO is not a 3.3 V source:
@@ -214,7 +215,6 @@ wires in the empty socket needs this:
 Eight **contiguous** pins, 3 to 10. Reading pin 3 to pin 10 gives the byte as
 `7 6 5 0 1 2 3 4`. Pins 1 and 2 stay with the top two mode lights, which is
 what `ls4_leds_get()` keeps lit while a byte is up.
-Ten-segment bars are also the easy size to source; eight is the awkward one.
 
 ## The mode patterns
 

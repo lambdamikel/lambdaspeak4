@@ -43,7 +43,11 @@ are ambiguous in the published images, because it is not clear which edge's
 header they belong to.
 
 **So: place the footprint, then assign signals from the board itself.**
-(Done -- see the note at the top.) The schematic's header groups are the
+(Done -- see the note at the top.) What follows is the guess made before
+that, kept for the record and **wrong**: on the real module GP0 is on the
+outer ring, second pad of the top row, and GP1 inside it, and the top edge
+carries GP0, GP1, GP46 and GP47 but not GP45. `gen_core2350b.py`'s pad map and `docs/board.md` are
+right. The guess was that the schematic's header groups are the
 guide —
 
 | header | edge | carries |

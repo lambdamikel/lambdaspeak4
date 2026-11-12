@@ -14,7 +14,9 @@ is the YX5200 and its frame carries two checksum bytes the YX5300's does
 not; see `docs/board.md`.
 
 That is worth stating plainly, because it is easy to plan a MIDI subsystem
-before noticing that `&FF 30 6` is all it takes.
+before noticing that `&FF 30 6` is all it takes. (LambdaSpeak 4 does add one
+MIDI mode, `&D0 &42 0`, for software written for the Ultimate MIDI Card --
+below.)
 
 ## Serial mode is a command language
 
@@ -67,7 +69,8 @@ and can be doing something else or nothing.
 There is no control byte for this, because none is free: of LambdaSpeak 3's
 whole range only `&F6`, `&D0`, `&C4`, `&C1` and `&C0` were unassigned and all
 five are now spent. None is needed either — asking for realtime pass-through
-at MIDI baud says clearly enough what the port is for.
+at MIDI baud says clearly enough what the port is for. (What this card adds
+now goes behind `&D0` instead, as `&D0 &40`-`&45`, with room after them.)
 
 The MIDI channel picks the sample and the velocity scales the voice, so a
 keyboard split across channels plays a kit. Note-on with velocity 0 is
@@ -94,10 +97,11 @@ the card on `J8`, a 3.5 mm socket, and from there both the CPC's SOUND pin
 and the line out. All of that is `docs/board.md`'s business, not the
 firmware's.
 
-MIDI in needs an optocoupler — a **6N137**, supplied from the card's +5 V
-rail with its output pulled up to +3.3 V — and MIDI out two resistors. That
-is the entire interface, with no breakout board, which is what was asked
-for. See `docs/board.md` for why the two rails are deliberate.
+MIDI in needs an optocoupler — a **6N137**, on the card's +3.3 V rail with
+pin 7 (its enable) open and its output pulled up to +3.3 V by `R20` — and
+MIDI out two resistors. That is the entire interface, with no breakout
+board, which is what was asked for. 3.3 V is below the 6N137's 4.5 V
+minimum, and it works; see `docs/board.md`, *MIDI*.
 
 ## One thing corrected, which never mattered
 
@@ -148,8 +152,10 @@ MIDI -- `&FF` is System Reset -- so no byte can mean "stop being a wire".
 A *sequence* can, though, and this takes the same one serial mode uses:
 **`&FF 20`** -- 255 and then decimal 20, as LambdaSpeak 3 writes it and
 every program on the demo disc sends it (`OUT &FBEE,255:OUT &FBEE,20`). That
-is safe because System Reset carries no data, so `FF 14` is not a legal
-thing for any stream to send, and it costs no real song a byte. The `&FF`
+is safe because System Reset carries no data, so no stream sends `FF 14` in
+practice (a real-time byte may legally fall between a running status's data
+bytes, so it is not strictly illegal), and it costs no real song a byte. The
+`&FF`
 still goes out of the UART -- resetting the devices on the wire is a fair
 parting gesture -- and only the 20 is swallowed.
 
@@ -206,9 +212,11 @@ starved read serves the low byte of the port address: `&FE` for `&FBFE`,
 which a caller polling "is a byte waiting" reads as *yes*, and `&EE` for
 `&FBEE`, which is a Channel Pressure status byte in the middle of someone's
 note stream. The deep FIFO cannot starve. What it can do is hand over one
-stale copy in the 4.43 us before the loop comes round, and the CPC cannot get
-back there that fast -- `IN A,(C)` alone is 3 us on a gate-array-stretched
-464, and a poll-then-fetch pair is twice that.
+stale copy in the ~10 us before the loop comes round (4.43 us when this was
+written; `disc-emulation.md`, *What the main loop can be asked to do*), and
+the CPC cannot get back there that fast -- `IN A,(C)` alone is 3 us on a
+gate-array-stretched 464, and a poll-then-fetch pair is twice that. That
+conclusion was drawn at 4.43 us and wants re-measuring at ~10.
 
 And clearing a TX FIFO takes the RX FIFO with it, which used to be free:
 `read_event()` was a no-op outside `read_pending()` by definition, so the most
@@ -435,7 +443,8 @@ Two things about the format are worth knowing before adding another song:
 `tools/run_midiplay.sh` boots the disc in MAME, taps `&FBEE` and checks every
 byte the CPC wrote against the song data. The pacing figures above come from
 it. MAME does not emulate the card, and does not need to -- what is under
-test is the player and the format.
+test is the player and the format. It needs MAME and the CPC system ROMs:
+set `CPCROMS` to where yours are (and `MAME` if it is not on the path).
 
 ## The MP3 module on the demo disc
 
@@ -506,7 +515,8 @@ sampled address, so the CPC is handed `&EE` -- 238.
 
 That is the known weakness `docs/board.md` records, and the fix it names is the
 right one: **fetch the byte during the bus cycle, as the ROM responder does.**
-That needs pio1, because pio0 is full at 32 of 32 instructions.
+That needs another state machine in pio0 -- a responder drives `D0`-`D7` and
+`DIR`, which belong to pio0, so pio1 cannot host one -- and pio0 is full.
 
 ### What was tried, and what each attempt taught
 
@@ -556,7 +566,7 @@ has no sequence to lose, and its FIFO is filled with copies of a value that
 cannot change until it is read -- attempt 5's principle, applied where it
 actually holds.
 
-What this does *not* need is pio1. The weakness `docs/board.md` records is
+What this does *not* need is another state machine. The weakness `docs/board.md` records is
 real and still there -- the responder pre-loads a byte rather than fetching
 it during the bus cycle -- but it only bites when the byte to serve is not
 yet known. For a getter it always is.

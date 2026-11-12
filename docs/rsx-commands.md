@@ -46,7 +46,10 @@ reset button.
 
 **Programs written for LambdaSpeak 3 work as they did there.** Since
 2026-11-05 every control byte LambdaSpeak 3 defines means what it meant --
-`&E8` is confirmations off, `&EA` blocking speech -- and this card's own
+`&E8` is confirmations off, `&EA` blocking speech -- except `&C7`, the
+short-getter handshake here and the HAL 9000 quote there; `&C5`, `&C6`,
+`&EA` and `&EB` are accepted but not acted on, and `&C8` and `&F2`-`&F4` are
+unclaimed. This card's own
 commands, which these RSXs send, go through `&D0`. The table is in
 [`ls3-rom-commands.md`](ls3-rom-commands.md). The voices are numbered as
 LambdaSpeak 3's chip numbered them, and in Epson mode (`&EF`) a `:-)n` in the
@@ -150,17 +153,17 @@ either -- see *Modes*; `|SSA1` first.
 ## MP3 and serial
 
 The MP3 module hangs off the card's UART. Each MP3 command sends `&F1`
-(serial mode), selects direct mode and 9600 baud, then an eight-byte DFPlayer
-frame -- so it leaves the card in serial mode, and `|MIDIOFF` gets it out.
+(serial mode), selects direct mode and 9600 baud, then an eight-byte YX5300
+(Catalex) frame, with no checksum -- so it leaves the card in serial mode, and `|MIDIOFF` gets it out.
 
 | Command | Parameters | What it does | Notes |
 | --- | --- | --- | --- |
-| `\|MP3` | `n`: the track | Plays track n. | DFPlayer command 3. Only the low byte of n is sent. |
-| `\|MP3STOP` | none | Stops playback. | DFPlayer command &16. |
-| `\|MP3PAUSE` | none | Pauses playback. | DFPlayer command &0E. |
-| `\|MP3NEXT` | none | Plays the next track. | DFPlayer command &01. |
-| `\|MP3PREV` | none | Plays the previous track. | DFPlayer command &02. |
-| `\|MP3VOL` | `n`: 0-30 | Sets the MP3 volume. | DFPlayer command &06. |
+| `\|MP3` | `n`: the track | Plays track n. | YX5300 command 3. Only the low byte of n is sent. |
+| `\|MP3STOP` | none | Stops playback. | YX5300 command &16. |
+| `\|MP3PAUSE` | none | Pauses playback. | YX5300 command &0E. |
+| `\|MP3NEXT` | none | Plays the next track. | YX5300 command &01. |
+| `\|MP3PREV` | none | Plays the previous track. | YX5300 command &02. |
+| `\|MP3VOL` | `n`: 0-30 | Sets the MP3 volume. | YX5300 command &06. |
 | `\|SERIAL` | `baud`: a rate index, 0-15 | Enters serial mode and sets the line rate. | `&F1`, then serial-mode command 30 and the index. 2 is 9600, 6 is 31250. `\|MIDIOFF` leaves. |
 
 ## MIDI

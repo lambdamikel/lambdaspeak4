@@ -147,7 +147,9 @@ re-running when a program changes.)
 The sample store holds all of this at once with the card's own kit (`k` on
 the USB console, pages 1-44): the piano at 140-171 as sample 1, and
 Ghostbusters at 180-247 as sample 2, so `PIANO` and `GHOST` can both be run
-and both stay. **`SEQ` and `DRUMMER` need the Boss DR-660 kit instead**, which
+and both stay. Pressing `k` after them redefines samples 1 and 2 as its tone
+and kick -- the pages stay, the definitions do not -- so run `PIANO` and
+`GHOST` again afterwards. **`SEQ` and `DRUMMER` need the Boss DR-660 kit instead**, which
 they play by page number -- and that kit fills pages 1-193, over the piano and
 the start of Ghostbusters. Load it from the *Drum kit* tab of
 `tools/romloader.py` (or `tools/kitloader.py`) with the CPC switched off;

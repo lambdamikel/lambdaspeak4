@@ -33,9 +33,9 @@ extern "C" {
    EEPROM, and a part-used page is padded with 127. */
 const uint8_t *ld_store(void);
 
-/* Upload into the store. The firmware buffers in SRAM and commits to flash in
-   one burst, because the RP2350 cannot execute from flash while it is being
-   written and a per-page commit would stall audio mid-upload. */
+/* Upload into the store. The firmware stages in SRAM and commits to flash
+   later, a sector at a time while the bus is idle, because the RP2350 cannot
+   execute from flash while it is being written -- see below. */
 void ld_store_write(uint32_t byte_offset, const uint8_t *data, uint32_t n);
 
 /*  Flash is NOT written by ld_store_write(). It stages into SRAM and these
@@ -98,12 +98,12 @@ void ld_stop_all(void);
 void ld_trigger_legacy(unsigned voice, uint8_t start_page, uint8_t n_pages,
                        uint8_t speed);
 
-/* 2. Calibrated &B0-&B3. The rate byte is Hz/125, so 128 means 16 kHz and a
+/* 2. Calibrated &C0. The rate byte is Hz/125, so 128 means 16 kHz and a
       16 kHz sample plays at its recorded pitch. */
 void ld_trigger_hz(unsigned voice, uint8_t start_page, uint8_t n_pages,
                    uint8_t rate_div125);
 
-/* 3. Note &B8. Pitch comes from the sample table: the sample's native rate
+/* 3. Note &C1. Pitch comes from the sample table: the sample's native rate
       shifted by (note - root_note) semitones. `sample` is a 0-based index
       here; on the wire it is 1-based, because a parameter byte can never be
       0. Velocity 0 means 255. */

@@ -1,9 +1,9 @@
 /* LambdaSpeak 4 firmware.  GPL-3.
  *
  * Core 0 watches the CPC bus and dispatches control bytes; core 1 runs DECtalk.
- * All three audio sources -- DECtalk, the SP0256 and Amdrum -- are mixed
- * digitally and leave on one pin, which is what removes LambdaSpeak 3's summing
- * op-amp and its ten-way routing DIP switch.
+ * DECtalk, the SP0256, LambdaDrum and PlayCity are mixed digitally, Amdrum sets
+ * the PWM directly, and all of it leaves on one pin (GP32) -- which is what
+ * removes LambdaSpeak 3's summing op-amp and its ten-way routing DIP switch.
  */
 #include <stdio.h>
 #include <string.h>

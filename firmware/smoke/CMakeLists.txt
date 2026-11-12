@@ -20,8 +20,8 @@ pico_sdk_init()
 add_executable(ls4_smoke smoke.c)
 target_link_libraries(ls4_smoke pico_stdlib pico_unique_id hardware_pwm)
 
-# USB only. UART would need GP30/GP31, which go to the MP3 header and the
-# MIDI path, and this test deliberately touches nothing but the LEDs.
+# USB only. stdio on the UART would need GP30/GP31, which the MP3 and MIDI
+# tests drive themselves -- see the pin list at the top of smoke.c.
 pico_enable_stdio_usb(ls4_smoke 1)
 pico_enable_stdio_uart(ls4_smoke 0)
 

@@ -1,5 +1,11 @@
 # Let the Challenge begin!
 
+*Dated 2026-10-03 and kept as written. The boards ordered here were rev 1,
+which was never built: board 1 is a rev 2 PCB, and the rev 3 boards arrived
+on 2026-11-12. ROM emulation then had four 16 KB slots (eight now), not 16 MB,
+and toggling GP44/GP45 turned out not to prove an RP2350B -- the smoke test
+reads the package bit instead.*
+
 RetroChallenge 2026/10 is three days old and the boards are already at the
 fab. That is either excellent planning or a sign that I am going to spend the
 other twenty-eight days debugging. Probably both.
@@ -76,7 +82,7 @@ honestly the part I enjoy most.
 **And we argued about it a lot**, which turned out to be the useful bit. More
 on that below.
 
-![LambdaSpeak 4, top side](ls4-top.png)
+![LambdaSpeak 4, top side](../images/ls4-top.png)
 
 ## The board
 
@@ -102,7 +108,7 @@ Pull the LED bar out of its socket and the bottom eight pins become a
 general-purpose 8-bit output port for the CPC. That is LambdaSpeak FS's
 `&C4` echo-byte mode, and it is why `DS1` is socketed rather than soldered.
 
-![The JLCPCB preview, front](jlcpcb-front.png)
+![The JLCPCB preview, front](../images/jlcpcb-front.png)
 
 ## Routing it
 
@@ -127,7 +133,7 @@ tracks, all of which widened cleanly.
 Final state: **0 unconnected pads, 0 clearance violations, 0 track-width
 violations, 131 of 131 nets matching the schematic.**
 
-![The back side](jlcpcb-back.png)
+![The back side](../images/jlcpcb-back.png)
 
 The ground pour is on both layers and comes out as one continuous plane per
 side. It did not start that way — at one point the bottom pour was cut into

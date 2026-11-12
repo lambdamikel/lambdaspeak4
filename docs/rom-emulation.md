@@ -154,10 +154,11 @@ The DMA chain could not be, without hardware -- it was the one part of this
 project that needed a logic analyser rather than reasoning. It is proven on
 the hardware now: board 1 has served ROMs to a CPC 464 since October 2026,
 LSAI, TFM's LS3.ROM and the disc ROMs among them, through the full regression
-pass of 2026-11-04. The bring-up path it was brought up with is still there:
+pass of 2026-11-04, and to a 6128 on 2026-11-06. The bring-up path it was brought up with is still there:
 
 ```sh
-cmake -S . -B build -DROM_HW_CPU_LOOP=ON ...
+cmake -S firmware -B firmware/build -DDECTALKMINI_PATH=/path/to/DECtalkMini \
+      -DROM_HW_CPU_LOOP=ON
 ```
 
 which answers from the CPU instead — the same protocol, plainly correct,

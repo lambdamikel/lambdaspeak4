@@ -68,6 +68,6 @@ Kept to the minimum, each marked in the source:
    [`docs/upstream-sp0256-sustain.md`](../../docs/upstream-sp0256-sustain.md).
    Offered upstream as
    [GmEsoft/SP0256_CTS256A-AL2#10](https://github.com/GmEsoft/SP0256_CTS256A-AL2/pull/10),
-   open as of 2026-11-05.
+   open as of 2026-11-12.
 
 Nothing else is modified, so tracking upstream stays easy.

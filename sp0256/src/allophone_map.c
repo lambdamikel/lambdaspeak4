@@ -208,7 +208,7 @@ size_t ls4_allo_to_dectalk(const uint8_t *allo, size_t n,
          *
          *  A stretched word is a cosmetic cost. A truncated one is wrong.
          *  FULL timing happened to be safe already, since the durations
-         *  separate the phonemes, but it is not the default and the
+         *  separate the phonemes -- and FULL is now the default -- but the
          *  correctness of the output should not depend on a timing choice. */
         sb_puts(&s, a->dec);
 

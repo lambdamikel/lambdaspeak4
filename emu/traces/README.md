@@ -62,6 +62,8 @@ the whole disc an octave out. Replay it through the emulation with
     xz -dc emu/traces/reset10.txt.xz | sp0256/host/pcreplay - ours.wav 48000
 
 and recapture with `DSK=ReSeT10.dsk tools/run_reset10.sh`, which also writes
-MAME's own rendering beside it for comparison. `docs/playcity.md` has the
+MAME's own rendering beside it for comparison. It needs `mame`, `xvfb-run`, a
+CPC ROM set in `$CPCROMS`, and the vector head repository beside this one (or
+`VH=`), whose `src/tools.sh` it uses. `docs/playcity.md` has the
 measurements. The disc itself is in `Playcity_examples.zip` on CPCWiki and is
 not redistributed here.

@@ -39,7 +39,7 @@
  *  card while it speaks, which is the one thing the |SAY crash taught us not
  *  to do. */
 #define LINE_QUEUE_DEPTH      16u
-#define AUDIO_SAMPLE_RATE 11025u   /* must match AUDIO_MIX_RATE */
+#define AUDIO_SAMPLE_RATE 11025u   /* must match DECTALK_NATIVE_RATE */
 
 typedef struct { char text[MAX_LINE_LEN]; } tts_line_t;
 

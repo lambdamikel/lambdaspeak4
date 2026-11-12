@@ -7,16 +7,16 @@
  *
  * WHAT IT WILL NOT TOUCH
  *
- * Only GP35..GP45 and GP32 are ever driven -- the ten LED-bar segments, the
- * two activity LEDs, and the audio PWM. GP32 is safe because it drives a
- * passive low-pass (R1/R2, C1/C2) into U6's inputs and nothing else: there is
- * no other driver on that node to fight. Nothing else is safe on a part-built
- * board:
+ * Driven: GP35..GP45 (the bar and the activity LEDs), GP32 (the audio PWM,
+ * into a passive low-pass and U6 -- nothing to fight), GP27 held HIGH (DIR,
+ * see bus_safe()), GP30/GP31 only on the MP3 and MIDI keys, and GP33/GP34
+ * only on the clock keys, bit-banged open-drain (see the I2C note below).
+ * Nothing else is safe on a part-built board:
  *
- *   GP0..GP26   go to U1..U4, the '245 buffers. With no CPC attached and
- *               DIR (GP27) floating, a buffer may well be driving toward the
- *               Pico; driving back into it is a contention, through 100 ohm
- *               at best on D0-D7 and through nothing at all on the rest.
+ *   GP0..GP26   go to U1..U4, the '245 buffers. A buffer may well be driving
+ *               toward the Pico; driving back into it is a contention,
+ *               through 100 ohm at best on D0-D7 and through nothing at all
+ *               on the rest.
  *   GP46        /RSET, into U4 -- same reason.
  *   GP47        tied to BOOTSEL through R11 on the Core2350B. Driving it is
  *               how you reset into the bootloader by accident.
@@ -42,8 +42,8 @@
  * 1.65 V mid-rail here as it will in service. Anything that works for this
  * test works for speech.
  *
- * Why this exists at all: firmware/main.c has no console, and speech only
- * ever starts from a CPC write. Without this, the whole analog path -- the
+ * Why this exists at all: it needs only the Pico SDK, and in the firmware
+ * speech only ever starts from a CPC write. Without this, the analog path --
  * filter, U6's buffers, C3, the trimmers, SW2's poles and the two output
  * jacks -- could not be tested until a CPC was attached, which is exactly
  * the staging docs/board.md's step 2b exists to avoid. */

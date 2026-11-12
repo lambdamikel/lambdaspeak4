@@ -63,7 +63,7 @@ access, no subroutines.
 | `PULL` | TX FIFO → OSR |
 | `MOV` | copy between registers, optionally inverted or bit-reversed |
 | `SET` | write a small immediate to pins or a register |
-| `JMP` | branch, on one of six conditions |
+| `JMP` | branch, always or on one of seven conditions |
 | `WAIT` | stall until a pin, an IRQ flag, or a FIFO condition |
 | `IRQ` | raise or clear a flag, to the CPU or another state machine |
 
@@ -169,7 +169,7 @@ top:
     set pins, 0             ; '245 turns round to drive the CPC -- see below
     mov osr, ~null
     out pindirs, 8          ; D0-D7 become outputs
-    pull noblock            ; status byte (see the underrun note above)
+    pull noblock            ; status byte (see the underrun note below)
     mov isr, osr            ; ...and remember exactly what we are about to
                             ; serve, so the push at the end reports it.
                             ;
@@ -263,8 +263,9 @@ Worth knowing before you reach for it:
 - **Contiguous pins only**, which constrains the board layout.
 - **No arbitrary bit tests**, as above.
 - **Debugging is thin.** There is no single-step. You get a logic analyser
-  and careful reading, which is why `rom_hw.c` has a CPU-loop fallback for
-  bring-up.
+  and careful reading, which is why `rom_hw.c` has a CPU-loop fallback for the
+  bench -- too slow for a live CPC, which it hangs, so never with the card in
+  a running machine.
 
 ## The shape of a PIO design
 

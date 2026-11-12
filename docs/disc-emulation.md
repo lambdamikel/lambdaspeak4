@@ -17,11 +17,21 @@ going through AMSDOS, and that is the whole point of emulating one.
 **It works** (2026-11-03), on a CPC 464 with no disc interface fitted: the
 card is the controller and the drive. `CAT`, `LOAD`, `RUN` and `SAVE` work
 under AMSDOS 0.5 and under Parados, each served from one of the card's ROM
-slots as ROM 7.
+slots as ROM 7. The drive's disc lives in PSRAM, so the module must be a
+PSRAM variant -- board 1's has 8 MB ([`board.md`](board.md)).
+
+**With a real disc interface fitted, turn `GO` off first.** `GO` is on by
+default -- a card with fresh flash has it on -- and then the card answers
+`&FB7E`/`&FB7F` whenever the CPC uses the drive. With a DDI-1 (or any disc
+interface) in the machine too, both controllers drive the data bus on the
+same cycle. Type `GO` on the console until it says `answering reads off`,
+or take the interface out. A 664 or 6128 needs its own build (below).
 
 1. **A disc ROM as ROM 7.** Put AMSDOS or Parados in a ROM slot with the
    loader's *ROM slots* tab, and give it number 7. Only one slot may answer
-   to 7; the console's `N<slot><number>` swaps them without re-uploading.
+   to 7; the console's `N<slot><number>` swaps them without re-uploading
+   (slot and number are raw bytes, not typed digits -- the loader's tab is
+   the easy way).
 2. **Discs into flash.** The loader's *Flash discs* tab, or
    `tools/dskloader.py game.dsk --slot 3`. 54 slots of 256 KB: a standard 178K
    disc is one slot, and bigger images run on into the next. The README's
@@ -133,8 +143,9 @@ RQM clear, and every loop in this loader just reads again.
 **`GO`** -- whether the card answers the controller's reads -- is remembered
 in flash and on by default. **The CPC 664 and 6128 have a controller built in**
 and must not run with it on: they run the 664/6128 build
-(`-DCPC_664_6128=ON`), which compiles the read responders out, refuses `GO`
-and turns the flash disc library off. It passed on a 6128 on 2026-11-06.
+(`-DCPC_664_6128=ON`), which compiles the read responders out, refuses `GO`,
+turns the flash disc library off and never answers ROM 7. It passed on a
+6128 on 2026-11-06; the 664 is untried.
 
 The rest of this document is how it was got working, in the order it
 happened: the decode, the controller, the bus, the fault that held it up, and
@@ -146,7 +157,7 @@ the flash library.
 |---|---|
 | somewhere to put the image | 8 MB of PSRAM, measured on board 1 |
 | somewhere to put the disc ROM | eight 16 KB slots, uploadable over USB |
-| room for the port matcher | `pio1` entirely free — 4 state machines, 32 instructions |
+| room for the port matcher | `pio1` entirely free — 4 state machines, 32 instructions (but no use for a read responder -- see "Putting it on the bus" below) |
 | reading the container | `sp0256/src/dsk.c`, tested on 107 real images |
 
 ## The decode, measured
@@ -290,7 +301,8 @@ Both write traces replay against a **pristine** copy of the demo disc, which
 is a result in itself: the emulation performs the same writes, in the same
 order, as the real controller did.
 
-**Two bytes in 53,690 are deliberately not compared for equality.** READ ID's
+**Six bytes in 53,698 -- two per trace -- are deliberately not compared for
+equality** (the test prints them as `rotational`). READ ID's
 record number is whichever sector header is passing under the head, so it is
 a function of rotation rather than of the disc -- AMSDOS was told `C8` and
 Parados `C3` for the same track of the same image. An emulation with no
@@ -566,12 +578,6 @@ down and not done.
 What is verified is the protocol: every byte in both directions, in the right
 phase, for a whole directory read.
 
-And a read sampled late in the cycle would hold **the real controller's
-answer**, which would make this a byte-for-byte comparison against real
-hardware rather than a protocol check. The watcher flushes immediately on a
-read, so it samples too early; changing that means touching the one PIO
-program every I/O write goes through. Worth knowing it is possible.
-
 ## The read path on the bus: one sector, accepted
 
 2026-11-03, with the DDI-1 removed and Parados in slot 0 as ROM 7. The
@@ -690,7 +696,9 @@ It models time, because every fault here was a race. The CPC makes an access
 every `ACCESS_US`, the card's loop comes round every `PASS_US`, and an empty
 FIFO serves the low byte of the port address exactly as the PIO does. The
 whole oracle sequence -- four directory sectors -- runs in milliseconds, and
-reports `data reads 2085`, the capture's own figure.
+reported `data reads 2085`, the capture's own figure. (It prints 2600 now:
+since 2026-11-04 the run also reads one more sector and resets the
+controller three bytes into its result.)
 
 **And it found the fault the bench could not.** Sweeping the two timings:
 
@@ -986,6 +994,10 @@ and then the image.
                                                             console LL, LS<n>..., LR<n>
     tools/dskloader.py game.dsk --slot 3 | --list | --load 3 | --save 0 | --erase 3
     tools/dskloader.py --get 3 out.dsk | --get 0 drive.dsk     a disc back to the PC
+
+On the console `<n>` is one raw byte, not typed digits -- `LG3` from a
+terminal asks for slot 51 -- which is why `dskloader.py` and the loader are
+the way in from a PC.
 
 On the CPC side the commands are `&D0, &80+sub, n`, answered as a getter, and
 `&D0, &80, 0` for the job's status. `&D0`'s first byte is otherwise a ROM slot,

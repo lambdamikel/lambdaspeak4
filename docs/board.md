@@ -1,9 +1,18 @@
 # The board
 
 Board 1 -- a rev 2 PCB -- is built, and has been running in a CPC 464 since 2026-10-16 -- the
-bring-up order further down records what that took. This is the pin
-assignment and parts list the firmware actually implies, written down so a
-schematic could follow it.
+bring-up order further down records what that took. Rev 3 is rev 2 plus
+`D6`, `R37` and `C18`; its PCBs arrived on 2026-11-12 and none is built yet.
+The tables here describe rev 3, and board 1 is rev 2 with the `ROMDIS` diode
+bodged in. This began as the pin assignment and parts list the firmware
+implied, written down so a schematic could follow it; the schematic exists
+now, and `hardware/netlist.py` is the authority where the two differ.
+
+There are two firmware builds: the default one for the 464, and
+`-DCPC_664_6128=ON` for a 664 or 6128, whose own uPD765 answers
+`&FB7E`/`&FB7F` -- that build never answers those ports or ROM 7, and leaves
+the flash disc library off (`firmware/CMakeLists.txt`). Board 1 passed
+everything tried on a 6128 with it on 2026-11-06; a 664 has not been tried.
 
 ## The expansion connector
 
@@ -17,8 +26,8 @@ reaches the CPC one of two ways: a 50-pin ribbon cable to an edge-connector
 adapter, or plugged straight into a backplane -- MotherX4, LambdaBoard, or
 MegaLambda x6.
 
-Of the 50, thirty are used. Everything to do with bus mastering, interrupts,
-refresh and the light pen is left alone.
+Of the 50, 35 are connected: 32 signals, +5 V and two grounds. Everything to
+do with bus mastering, interrupts, refresh and the light pen is left alone.
 
 | Pin | Signal | RP2350 | Through |
 |---:|---|---|---|
@@ -40,14 +49,14 @@ refresh and the light pen is left alone.
 | 16 | A2 | GP10 | U2/U3 74LVC245 |
 | 17 | A1 | GP9 | U2/U3 74LVC245 |
 | 18 | A0 | GP8 | U2/U3 74LVC245 |
-| 19 | D7 | GP7 | U1 74LVC245, DIR=GP27 |
-| 20 | D6 | GP6 | U1 74LVC245, DIR=GP27 |
-| 21 | D5 | GP5 | U1 74LVC245, DIR=GP27 |
-| 22 | D4 | GP4 | U1 74LVC245, DIR=GP27 |
-| 23 | D3 | GP3 | U1 74LVC245, DIR=GP27 |
-| 24 | D2 | GP2 | U1 74LVC245, DIR=GP27 |
-| 25 | D1 | GP1 | U1 74LVC245, DIR=GP27 |
-| 26 | D0 | GP0 | U1 74LVC245, DIR=GP27 |
+| 19 | D7 | GP7 | `R34` 100 Ω, U1 74LVC245, DIR=GP27 |
+| 20 | D6 | GP6 | `R33` 100 Ω, U1 74LVC245, DIR=GP27 |
+| 21 | D5 | GP5 | `R32` 100 Ω, U1 74LVC245, DIR=GP27 |
+| 22 | D4 | GP4 | `R31` 100 Ω, U1 74LVC245, DIR=GP27 |
+| 23 | D3 | GP3 | `R30` 100 Ω, U1 74LVC245, DIR=GP27 |
+| 24 | D2 | GP2 | `R29` 100 Ω, U1 74LVC245, DIR=GP27 |
+| 25 | D1 | GP1 | `R28` 100 Ω, U1 74LVC245, DIR=GP27 |
+| 26 | D0 | GP0 | `R27` 100 Ω, U1 74LVC245, DIR=GP27 |
 | 27 | VCC | — | +5 V in, to the 3.3 V regulator |
 | 28 | /MREQ | — | — not connected |
 | 29 | /M1 | — | — not connected |
@@ -64,7 +73,7 @@ refresh and the light pen is left alone.
 | 40 | /BRST | — | `SW3`, CPC reset button |
 | 41 | /RSET | GP46 | U4 74LVC245 |
 | 42 | /ROMEN | GP28 | U4 74LVC245 |
-| 43 | ROMDIS | GP29 | U5 74LVC32, 2k2 pull-down |
+| 43 | ROMDIS | GP29 | U5 74LVC32, then `D6` (rev 3; bodged on board 1); `R3` 2k2 pull-down |
 | 44 | /RAMRD | — | — not connected |
 | 45 | RAMDIS | — | — not connected |
 | 46 | CURSOR | — | — not connected |
@@ -98,21 +107,23 @@ Active **high**: driving it high forces the CPC's internal ROM inactive, so
 it is asserted only while this card is actually answering a read, and
 released immediately afterwards. The state machine drives it from side-set on
 the first instruction of `upper`, straight after `jmp pin` has established an
-upper-ROM read, and releases it with `DIR` at the end. (Since then: it was
-first side-set on the instruction that turns the data pins around, which left
+upper-ROM read, and releases it with `DIR` at the end. (Until 2026-10-18 it
+was side-set on the `out pindirs` that turns the data pins round, which left
 the machine's own ROM enabled at the start of every cycle -- see
 `rom_emu.pio`.)
 
-One gate of U5, the 74LVC32 that Perfect Paul II also carries, buffers it out
-of the 3.3 V domain. A **2k2 pull-down** holds it inactive when nothing
-drives it -- while the card is unpowered, and whenever no ROM slot matches
-the selected number, which is exactly when the state machine is stopped.
+One gate of U5, the 74LVC32 that Perfect Paul II also carries, buffers it
+from the GPIO. `U5` runs from +3.3 V, so the line is driven to 3.3 V --
+about 3.05 V through `D6` -- which the CPC's 2.0 V V_IH takes comfortably. A **2k2 pull-down**, `R3`, holds it
+inactive whenever `U5` is not asserting it -- on rev 3 `D6` blocks `U5`'s
+low, so that is all the time the responder is not answering an upper-ROM
+read -- and while the card is unpowered.
 
-If a second ROM card ever shares the machine, two push-pull drivers could
-fight -- one asserting, one idle. Driving ROMDIS through a gate that is
-enabled only while asserting would or-together instead. Not designed in,
-because stacking two ROM cards is unusual and it costs a part; worth knowing
-the failure mode exists.
+The first draft noted that a second ROM card sharing the machine could fight
+a push-pull driver, and that driving ROMDIS through something that only ever
+pulls high would or-together instead -- but did not design it in, because
+stacking two ROM cards seemed unusual and it cost a part. Rev 3 does: `D6`,
+below.
 
 ### It happened, on 2026-10-16
 
@@ -193,8 +204,8 @@ are the two changes the first board proved it needed.
 
 ## Pin assignment
 
-The RP2350B has 48 GPIO. The CPC bus takes 30 and everything
-else lives from GP32 up.
+The RP2350B has 48 GPIO. The CPC bus takes GP0-GP29, thirty of them, and
+/RSET on GP46; the UART is GP30/GP31, and everything else lives from GP32 up.
 
 | GPIO | Signal | Notes |
 |---|---|---|
@@ -211,7 +222,7 @@ else lives from GP32 up.
 | GP31 | UART RX | MP3 module via `R21`/`R22`, FTDI, or MIDI IN |
 | GP32 | AUDIO | 8-bit PWM, 586 kHz carrier |
 | GP33/GP34 | SDA/SCL | DS3231 clock, on `J3` and `J5`. **Bit-banged, not the I²C blocks** — see below |
-| GP35-GP44 | LED0-9 | the ten-segment bar; GP35-42 double as an 8-bit port. **GP39 also drives the Core2350B's own LED** — see below |
+| GP35-GP44 | LED0-9 | the ten-segment bar; with the bar pulled, socket pins 3-10 (GP37-GP44) are the `&C4` 8-bit port, bits 7 6 5 0 1 2 3 4 — see `leds.md`. **GP39 also drives the Core2350B's own LED** — see below |
 | GP45 | activity LEDs | `D4` READ and `D5` WRITE, both on this one pin — see `leds.md` |
 | GP46 | /RSET | CPC pin 41, so a machine reset reaches the card as a signal |
 | GP47 | PSRAM CS | **not on the carrier.** The module's PSRAM chip select, enabled at boot and holding the drive's disc; tied to `BOOTSEL` through `R11` on the Core2350B — see below |
@@ -219,7 +230,7 @@ else lives from GP32 up.
 
 ### Choosing the module
 
-**Settled: the Core2350B.** One is on the bench, `gen_core2350b.py` holds
+**Settled: the Core2350B.** One is soldered into board 1, `gen_core2350b.py` holds
 its pad map and generates the symbol and the footprint from it. The
 comparison below is why, and is worth keeping in case it ever has to be
 made again -- the two are **not** footprint-compatible.
@@ -237,8 +248,8 @@ made again -- the two are **not** footprint-compatible.
 Neither is better across the board:
 
 * The two are **physically much alike**: both are 25.4 mm squares with a
-  two-ring perimeter of pads at 2.54 mm pitch, outer ring spanning 25.40 mm
-  and inner 22.86 mm. The Core2350B schematic's "four 8×2 headers" P1–P4 are
+  two-ring perimeter of pads at 2.54 mm pitch, outer ring spanning 22.86 mm
+  and inner 17.78 mm, pad centre to pad centre. The Core2350B schematic's "four 8×2 headers" P1–P4 are
   one per edge, not four separate connectors -- an earlier draft of this
   document said otherwise and was wrong. **Their pin orders differ, so the
   footprints are still not interchangeable**, but the mechanical work is the
@@ -270,7 +281,10 @@ Neither is better across the board:
 
 **GP47 is caveated on both, for different reasons.** On the PGA2350 it is
 the PSRAM chip select, joined by a cuttable trace. On the Core2350B it is
-tied to `BOOTSEL` through `R11`, a 0 Ω link. Either can be freed by removing
+tied to `BOOTSEL` through `R11`, a 0 Ω link. How `R11` is fitted on the
+PSRAM variants is unverified -- a hard link to `BOOTSEL`, which is the flash
+chip select, would select both chips at once, and board 1's PSRAM works -- so
+check the module before relying on it. Either can be freed by removing
 one thing, but neither should be assumed. This design needs only GP45, which
 is free on both. (Since 2026-11-03 it uses GP47 too, for what the module wires
 it to: the PSRAM's chip select.)
@@ -298,8 +312,8 @@ sixteen pins in two rows, which is why the schematic splits them that way.
 
 Not PLCC, which is 1.27 mm — half this pitch.
 
-So one footprint can very likely serve both modules, and only the pin
-numbering differs. Worth checking the PGA2350's own drawing before relying
+So the pad pattern very likely serves both modules; the pin order does not,
+so a board is still laid out for one or the other. Worth checking the PGA2350's own drawing before relying
 on it, but the pad pattern above is measured from Waveshare's.
 
 For the Core2350B, **read off a physical board** -- pad 1 at the top-left
@@ -354,8 +368,8 @@ trust. A map read off the board supersedes it.
 cannot drive at all and the module uses as its PSRAM chip select -- which is
 why the part is not negotiable either.
 The CPC bus alone takes 30 -- sixteen address, eight data, /IORQ, /RD, /WR,
-DIR, /ROMEN and ROMDIS -- and audio, UART, I2C, the ten-segment bar and
-/RSET take the other sixteen. An RP2350**A** has 30 GPIO in total, so the
+DIR, /ROMEN and ROMDIS -- and audio, UART, I2C, the ten-segment bar, the
+activity LEDs on GP45 and /RSET take the other seventeen. An RP2350**A** has 30 GPIO in total, so the
 bus would consume every one and leave nothing for anything else.
 
 GP47 is not really spare, on either module and for overlapping reasons. On
@@ -407,9 +421,9 @@ not do, because their input clamps would conduct the CPC's +5 V into the
 **`R27`–`R34`, 100 Ω, sit between `U1`'s A side and the connector**, and
 only there. `U1` is the one buffer that ever drives the CPC, so it is the
 one that can meet another driver. Two things make that possible: a brief
-overlap inside the PIO, about 7 ns while the buffer is already enabled
-towards the CPC and the chip's pins are still inputs; and any future
-mis-decode. 100 Ω bounds a 5 V contention to 50 mA, which the '245 survives
+overlap inside the PIO, about 13 ns -- two PIO cycles at 150 MHz -- while
+the buffer is already enabled towards the CPC and the chip's pins are still
+inputs; and any future mis-decode. 100 Ω bounds a 5 V contention to 50 mA, which the '245 survives
 indefinitely, and against the bus's ~100 pF it costs 10 ns of edge -- one
 percent of a 1 µs CPC cycle, and the Z80 samples nowhere near that
 boundary. 33 Ω would be the choice if edge speed mattered here. It does
@@ -561,8 +575,8 @@ Line out -- the card in mono on both channels, the MP3 in stereo
                  ├──[R16 10k]────────────┬── J9 tip
                  └──[R17 10k]───────────┬┼── J9 ring
                                         ││   J9 sleeve ──── GND
-                     J8 ring (R) ──[R26 10k]─┘
-                     J8 tip  (L) ──[R25 10k]──┘
+                J8 ring (R) ──[R26 10k]─┘│
+                J8 tip  (L) ──[R25 10k]──┘
 
 Into the CPC -- mono, both sources, each on its own path
 --------------------------------------------------------
@@ -595,7 +609,7 @@ rather than to an open circuit. With `R18` it spans 4.7–14.7 kΩ.
 | — | `SW2.2` | GND |
 | OUT-A | `U6` pins 1 and 2, `LK1` pin 2 | `C3` |
 | INJ | `U6` pins 6 and 7, `LK2` pin 2 | `SW2.1` |
-| — | `U6` pin 8 | +3.3 V, with `C16` 100 nF to GND |
+| — | `U6` pin 8 | +3.3 V, with `C13` 100 nF to GND |
 | — | `U6` pin 4 | GND |
 | OUT | `C3` (+ toward the filter) | `RV1` pin 1 |
 | — | `RV1` pin 3 | GND |
@@ -763,7 +777,7 @@ inconvenient source impedance, which is exactly the situation here.
             U6 pin 1  (out) ● OUT           U6 pin 7  (out) ● INJ
             U6 pin 2  (-)  ─┘               U6 pin 6  (-)  ─┘
 
-    U6 pin 8 ──── +3.3 V   with C16 100n across pins 8 and 4
+    U6 pin 8 ──── +3.3 V   with C13 100n across pins 8 and 4
     U6 pin 4 ──── GND
 ```
 
@@ -833,8 +847,8 @@ already replaced here. These are two followers with no gain in the path.
 | F | `R2`, `C2` | `U6` pins 3 and 5, `LK1`, `LK2` |
 | — | `U6` pin 1 | `U6` pin 2, `C3`, `LK1` |
 | — | `U6` pin 7 | `U6` pin 6, `SW2.1`, `LK2` |
-| — | `U6` pin 8 | +3.3 V, `C16` |
-| — | `U6` pin 4 | GND, `C16` |
+| — | `U6` pin 8 | +3.3 V, `C13` |
+| — | `U6` pin 4 | GND, `C13` |
 | LINE | `C3` | `RV1` pin 1 |
 | SND_C | `RV2` pin 3 | `C15`, then SOUND |
 
@@ -920,8 +934,9 @@ MIDI in                                   MIDI out
 ```
 
 **The optocoupler runs from +3.3 V -- below the 6N137's datasheet range --
-and it works.** On the boards as built, rev 2 and rev 3, `OK1` pin 8 is on
-+3V3 and pin 7, the 6N137's enable, is not connected. A 6N137 is specified
+and it works.** On rev 2 (board 1, built) and rev 3 (fabricated, not yet
+built), `OK1` pin 8 is on +3V3 and pin 7, the 6N137's enable, is not
+connected. A 6N137 is specified
 for **Vcc 4.5–5.5 V**, and an earlier version of this text put it on +5 V,
 but the netlist never did -- and board 1 decodes live MIDI with it
 (*Bring-up*, below; `MIDIIN.BAS` again on 2026-11-06), so the board stays
@@ -954,17 +969,23 @@ sink rating. Comfortable.
 
 **A 6N137 is the better part here, not a substitute.** It switches at
 10 Mbit against the 6N138's 100 kBd, so at MIDI's 31250 baud the edges are
-clean rather than merely adequate. Pin 7 is its enable, held high; the
-6N138 has a base connection there instead, and the H11L1 is a 6-pin part
-with a different arrangement again. Pins 2, 3, 5, 6 and 8 happen to agree
-across the 6N137 and 6N138, so a board laid out for one will take the other
--- pin 7 is left open on this board.
+clean rather than merely adequate. Pin 7 is its enable, active high and
+enabled when left open, as it is here; the 6N138 has a base connection
+there instead, and the H11L1 is a 6-pin part with a different arrangement
+again. Pins 2, 3, 5, 6 and 8 happen to agree across the 6N137 and 6N138, so
+a board laid out for one will take the other -- pin 7 is left open on this
+board. That is also why the schematic draws `OK1` on KiCad's
+`Isolator:6N138` symbol, valued `6N137` (`hardware/gen_sch.py`).
 
-**220 Ω is right at 3.3 V here, not a compromise.** The MIDI specification
-asks for a 5 mA current loop. A classic 5 V output with 220 Ω on each leg
-actually delivers about 8.6 mA; at 3.3 V the same resistors give
-(3.3 − 1.2) / 440 ≈ **4.8 mA**, which is closer to the specification than
-the circuit everyone copies.
+**220 Ω at 3.3 V is below the specification, and it works.** The MIDI
+specification asks for a 5 mA current loop, and the loop has three 220 Ω
+resistors in it -- two at the sender and one at the receiver, as `R19` is on
+this card's own input. A classic 5 V sender gives (5 − 1.3) / 660 ≈ 5.6 mA;
+at 3.3 V the same resistors give (3.3 − 1.3) / 660 ≈ **3 mA**. That is below
+the specification's 5 mA but enough for the microKORG (*Bring-up*, step 6b).
+The MMA's 2014 update for 3.3 V senders (CA-033) calls for much smaller
+series resistors. (Corrected 2026-11-12: this said ≈4.8 mA, counting only
+the sender's two resistors.)
 
 
 ## Serial, MP3 and MIDI
@@ -1029,7 +1050,10 @@ the same signals in the same order — `TX`, `RX`, supply, `GND`, pin 1 first.
 This did not arise on LambdaSpeak 3, where the ATmega ran at 5 V and every
 header was the same rail: swapping two was recoverable. Here it is not
 symmetrical, so the value fields carry the voltage — `UART 3V3`, `I2C 3V3`,
-`MP3 YX5300 5V`, `RTC DS3231 3V3` — and those print on the silkscreen.
+`MP3 YX5300 5V`, `RTC DS3231 3V3` — but they are on the fab layer, not the
+silkscreen. The silkscreen reads `TX RX 3V3 GND (UART)`, `SCL SDA 3V3 GND`,
+`SCL SDA 3V3 GND (RTC)` and `MP3: TX RX VCC GND`: **`J4` is the one header
+not marked with its voltage, and it is the +5 V one.**
 
 `J10`, the USB header, is **1 × 5** and so cannot join this set by accident.
 It carries its own reversal hazard instead, which is worse than any of
@@ -1044,7 +1068,7 @@ meets +5 V, and most FTDI cables source power there rather than take it.
 **`J4` runs from +5 V, not +3.3 V**, and that decides the rest of the
 circuit. The module's minimum is 3.2 V, which leaves nothing against a
 3.3 V rail that sags, and it can draw up to 200 mA against a regulator
-rated 300 mA that is already feeding the module, the buffers and the LED
+assumed to be rated 300 mA (see Power) that is already feeding the module, the buffers and the LED
 bar. LambdaSpeak 3 fed it from +5 V for the same reasons.
 
 Running it at +5 V makes its TX a 5 V output, and **GP31 is not 5 V
@@ -1101,8 +1125,8 @@ Found on 2026-10-16, when the clock was first brought up.
 **`J5` is four pins — `SCL SDA VCC GND` — and the module gets clipped.**
 The ZS-042's header is six, `32K SQW SCL SDA VCC GND`; LambdaSpeak 3 cut
 the first two off and used a four-pin header for the rest, mounted on the
-back of the board. Doing the same keeps that assembly, and it hands GP45
-back: it is now **the one genuinely free GPIO on the card**, since GP47
+back of the board. Doing the same keeps that assembly, and it handed GP45
+back: for a while **the one genuinely free GPIO on the card**, since GP47
 cannot be used at all.
 
 What is given up is `SQW` — an alarm line, or a hardware 1 Hz tick.
@@ -1140,7 +1164,7 @@ stable enough in practice and it costs nothing. If a build ever wants it
 firmer, the Catalex board has four M2 holes and the ZS-042 two, so standoffs
 are a later decision rather than a respin.
 
-Connected with female-to-female leads instead, so a header whose silkscreen order does not match a
+Alternatively, connect them with female-to-female leads, so a header whose silkscreen order does not match a
 particular clone is an inconvenience, not a fault. **Worth a glance at your
 own board's silkscreen before routing**, all the same: these clones do vary,
 and it is the same trap the MIDI socket's pin order was.
@@ -1153,7 +1177,7 @@ does not need.
 
 | Ref | Qty | Value | Footprint | Function |
 |---|---:|---|---|---|
-| `A1` | 1 | **RP2350B module** — see Choosing the module | 64 pins, 2.54 mm | RP2350**B**, 16 MB flash, all 48 GPIO |
+| `A1` | 1 | **RP2350B module** — see Choosing the module | 64 pins, 2.54 mm | RP2350**B**, 16 MB flash, the **8 MB PSRAM** variant; 47 of the 48 GPIO used |
 | `U1` | 1 | `74LVC245` | SOIC-20 | data bus, DIR = GP27 |
 | `U2`,`U3` | 2 | `74LVC245` | SOIC-20 | A0-A15 |
 | `U4` | 1 | `74LVC245` | SOIC-20 | /IORQ, /RD, /WR, /ROMEN, /RSET |
@@ -1172,16 +1196,16 @@ does not need.
 | `R19` | 1 | 220 Ω | axial | MIDI in, series with `OK1`'s LED |
 | `R20` | 1 | 1 kΩ | axial | MIDI in, pull-up on `OK1`'s output |
 | `C1`,`C2` | 2 | 10 nF | ceramic | PWM low-pass, shunt — see Audio |
-| `C3` | 1 | 10 µF | radial, 5 mm | PWM DC block, + toward the filter |
+| `C3` | 1 | 10 µF, 10 V or more | radial, 5 mm | PWM DC block, + toward the filter |
 | `C4`–`C8` | 5 | 100 nF | ceramic | decoupling at U1–U5 |
-| `C9` | 1 | 10 µF | radial, 5 mm | reservoir on the 5 V rail |
+| `C9` | 1 | 10 µF, 10 V or more | radial, 5 mm | reservoir on the 5 V rail |
 | `C10` | 1 | 100 nF | ceramic | decoupling at `OK1` |
-| `C11` | 1 | 47 µF | radial | bulk on the 3.3 V rail, beside `A1` |
+| `C11` | 1 | 47 µF, 10 V or more | radial | bulk on the 3.3 V rail, beside `A1` |
 | `C12` | 1 | 100 nF | ceramic | debounce, across `SW1` |
-| `C13` | 1 | 100 nF | ceramic | decoupling at `A1` |
-| `C14` | 1 | 10 µF | radial | bulk beside `U1`–`U4`, the bus buffers |
+| `C13` | 1 | 100 nF | ceramic | decoupling at `U6` — swapped with `C16` in layout, see Decoupling |
+| `C14` | 1 | 10 µF, 10 V or more | radial | bulk beside `U1`–`U4`, the bus buffers |
 | `C15` | 1 | 2.2 µF or more, **non-polarised** | film, X7R, or a bipolar (NP) electrolytic | DC block on the CPC injection path |
-| `C16` | 1 | 100 nF | ceramic | decoupling at `U6` |
+| `C16` | 1 | 100 nF | ceramic | decoupling at `A1` — swapped with `C13` in layout |
 | `LK1`,`LK2` | 2 | — | 2 pins, 2.54 mm + shunt | bypass `U6` — fit these **or** `U6` |
 | `RV1` | 1 | 20 kΩ | Piher PT-6 trimmer | line-out level |
 | `RV2` | 1 | 10 kΩ | Piher PT-6 trimmer | CPC SOUND injection level |
@@ -1190,7 +1214,7 @@ does not need.
 | `SW1` | 1 | — | 6 mm tactile | **card reset**, to `A1`'s RUN pin — see Reset |
 | `SW2` | 1 | — | **3-way DIP** | 1: CPC audio, 2: filter poles, 3: MP3 into SOUND |
 | `SW3` | 1 | — | 6 mm tactile | **CPC reset**, to `J1` pin 40 `/BRST` |
-| `SW4` | 1 | — | 6 mm tactile | **BOOTSEL**, to `P2` `BOOTSEL` — see Programming |
+| `SW4` | 1 | — | 6 mm tactile | **BOOTSEL**, to `P2` `BOOTSEL` (`A1` pad 8) — see Buttons and switches, and Programming |
 | `J1` | 1 | — | 2×25 right-angle shrouded IDC box header | CPC expansion, MX4 |
 | `R21` | 1 | 6.8 kΩ | axial | `J4` TX divider, series — see The MP3 module |
 | `R22` | 1 | 10 kΩ | axial | `J4` TX divider, shunt |
@@ -1198,7 +1222,7 @@ does not need.
 | `R25`,`R26` | 2 | 10 kΩ | axial | `J8` L and R into the line out, kept stereo |
 | `R27`–`R34` | 8 | 100 Ω | axial | series on D0–D7, between `U1` and `J1` — see Level shifting |
 | `C17` | 1 | 2.2 µF or more, **non-polarised** | film, X7R, or a bipolar (NP) electrolytic | DC block on the MP3 injection path |
-| `C18` | 1 | 100 µF | radial electrolytic, 5 mm | **rev 3:** reservoir at `J4`, the MP3 module's supply |
+| `C18` | 1 | 100 µF, 10 V or more | radial electrolytic, 5 mm | **rev 3:** reservoir at `J4`, the MP3 module's supply |
 | `J8` | 1 | — | **Ledino KB3SPRS**, 3.5 mm stereo, horizontal | **MP3 audio in**, from the module's headphone jack |
 | `J2` | 1 | — | 1 × 4 header | UART breakout: FTDI, or anything serial |
 | `J3` | 1 | — | 1 × 4 header | I2C breakout |
@@ -1220,7 +1244,7 @@ An earlier draft specified `DIN0411`, a ½ W body on 12.70 mm pitch, which is
 **64 mm² a resistor against 29** — 1183 mm² across the 34 of them, for no
 reason. Nothing here comes close to ¼ W: the LED segments dissipate **2.1 mW**
 at 470 Ω and 2.1 mA, and `R27`–`R34` carry nothing at all except during the
-7 ns bus overlap.
+13 ns bus overlap.
 
 ### The LED resistors are a network
 
@@ -1272,7 +1296,7 @@ carry no link because the part number is the identifier.
 | into `J4` | **YX5300** MP3 module — [one of many](https://www.amazon.com/DORHEA-YX5300-Control-Serial-Player/dp/B09QMBNKLT/), all the same board. [Catalex manual](https://geekmatic.in.ua/pdf/Catalex_MP3_board.pdf) |
 | into `J5` | **ZS-042** DS3231 + AT24C32 — [HiLetgo](https://www.amazon.com/HiLetgo-AT24C32-Arduino-Without-Battery/dp/B00LX3V7F0/), and fit an **LIR2032** |
 | `J6`,`J7` | 5-pin DIN 180°, the footprint drawn from the manufacturer's drawing — see `hardware/lib/ls4.pretty` |
-| if the LED network is ever taken | Bourns [`4611X-101-331LF`](https://www.newark.com/bourns/4611x-101-331lf/resistor-network-thick-film-330ohms/dp/17M3735) |
+| `RN1`, `RN2` | a 470 Ω bussed SIP-9 and a 470 Ω bussed SIP-5 -- any maker; board 1's came out of an assortment |
 
 **Not a part, but needed for the SP0256 story:** the 1985 SSA-1 driver, from
 [CPCWiki](https://www.cpcwiki.eu/imgs/6/65/SSA-1.zip). It is what
@@ -1328,9 +1352,9 @@ has appreciated a great deal since.
 | | LambdaSpeak 3 | LambdaSpeak 4 |
 |---|---:|---:|
 | board parts | $80.78 | ≈ $28 |
-| off-board modules | $42.00 | $7.00 |
+| off-board modules | $42.00 | $7.75 |
 | PCB | $10.00 | $10.00 |
-| **total** | **≈ $133** | **≈ $45** |
+| **total** | **≈ $133** | **≈ $46** |
 
 The difference is almost entirely five parts:
 
@@ -1416,6 +1440,11 @@ part tolerates 5 V in. 74HC or 74LV would conduct the CPC's +5 V into the
 
 Four, and the module provides none of them -- the Core2350B's schematic
 contains no switches at all, so every one is the carrier's job.
+
+`P2`, here and under Programming, is Waveshare's name rather than ours: their
+schematic groups the module's 64 pads as `P1`–`P4`, one per side, and this
+project's `A1` symbol does not use those names. By pad: `VBUS` 3, `RUN` 5,
+`USB_DP` 6, `USB_DM` 7, `BOOTSEL` 8, `SWCLK` 41, `SWDIO` 43.
 
 | | connects | debounce | what it does |
 |---|---|---|---|
@@ -1519,8 +1548,9 @@ confused with any of them.
 **The breakout is unkeyed, so it fits backwards — and backwards is a
 short.** Pin 1 is `VCC` and pin 5 is GND, so a reversed breakout puts the
 host's 5 V on the card's ground. That is not a misbehaving card, it is a
-short across the host's supply. Mark pin 1 on the silkscreen and check it
-before plugging in the cable the first time.
+short across the host's supply. The silkscreen reads `GND x DP DM VBUS (USB)`
+-- `VBUS` is pin 1 -- so match the breakout's `VCC` to that end, and check
+it before plugging in the cable the first time.
 
 **There is no shell connection.** A 5-pin breakout does not bring the
 receptacle's shield out, so the USB side of this card has no chassis ground.
@@ -1565,7 +1595,10 @@ the board and nothing back-feeds the expansion connector. That is the same
 arrangement Perfect Paul II uses, and the Pico before it.
 
 **To load firmware:** hold `SW4`, press and release `SW1`, release `SW4`.
-The card appears as a mass-storage device; drag the `.uf2` on.
+The card appears as a mass-storage device; drag the `.uf2` on. Once the
+firmware is running, the console's `BL` command or opening its USB serial
+port at 1200 baud does the same without the buttons -- README.md, *Building
+and flashing*.
 
 **`J11` is worth fitting.** Three pins, and a Raspberry Pi Debug Probe or a
 spare Pico running picoprobe will then flash and single-step the card
@@ -1585,19 +1618,22 @@ allows, plus bulk where current is drawn in bursts.
 |---|---|
 | `C4`–`C8` | 100 nF at `U1`–`U5` |
 | `C10` | 100 nF at `OK1` |
-| `C13` | 100 nF at `A1` |
-| `C16` | 100 nF at `U6` |
+| `C13` | 100 nF at `U6` |
+| `C16` | 100 nF at `A1` |
 | `C9` | 10 µF, reservoir on the incoming 5 V |
 | `C11` | 47 µF, bulk on the 3.3 V rail beside `A1` |
 | `C14` | 10 µF, bulk beside the bus buffers |
 
-**The decoupling table above describes intent, not the board.** `C13` and
-`C16` ended up swapped during layout — on the fabricated board `C13` sits
-4.0 mm from `U6` and `C16` 6.7 mm from `A1`, which is the right outcome since
-every one of these is an identical 100 nF across +3V3/GND and the labels bind
-nothing. The only chip without a decoupler nearby is `OK1`, whose nearest is
-16.6 mm away; `C8` is effectively spare, since `C7` at 4.81 mm already covers
-`U5` as well as `U4`.
+**`C13` and `C16` swapped during layout** -- the plan had `C13` at `A1` and
+`C16` at `U6` -- and the table gives them where they are. It costs nothing,
+since every one of these is an identical 100 nF across +3V3/GND and the
+labels bind nothing. Measured on rev 2 and rev 3, which place them
+identically, from each capacitor's +3V3 pad to its chip's supply pin:
+`C4`–`U1` 4.6 mm, `C5`–`U2` 4.5, `C6`–`U3` 4.4, `C7`–`U4` 4.5, `C8`–`U5`
+6.3, `C10`–`OK1` 4.6, `C13`–`U6` 4.6, `C16`–`A1` (pad 38) 5.7. Every chip
+has its decoupler within about 6 mm. (This paragraph used to give rev 1's
+placement, which was never built and left `OK1` 16.6 mm from its nearest
+capacitor.)
 
 `C14` is the one that is easy to leave out and shouldn't be. `U1`–`U4` can
 switch twenty-four lines within a few nanoseconds of each other on a bus
@@ -1605,7 +1641,7 @@ cycle, and each of those edges draws its charge from somewhere. A single
 100 nF per package supplies the high-frequency part; the bulk cap is what
 keeps the rail from sagging across a whole transition.
 
-The module carries its own decoupling and its own regulator, so `C13` and
+The module carries its own decoupling and its own regulator, so `C16` and
 `C11` are belt and braces rather than strictly required -- but they cost
 almost nothing and the alternative is finding out on a scope.
 
@@ -1624,7 +1660,8 @@ the module's 3.3 V rail.
    CPC pin 27 (+5 V) ──▷|── VBUS ──┬── A1 VBUS   (the module's regulator)
                          D1        ├── J10 pin 1 (USB, via the breakout)
                        1N5817      ├── J4 pin 3  (the MP3 module)
-                                   └── C9 10u
+                                   ├── C9 10u
+                                   └── C18 100u  (rev 3, at J4)
 ```
 
 **`D1` points one way: anode on the CPC, cathode on the card.** Current can
@@ -1653,8 +1690,8 @@ in.
 Everything on 3.3 V is small: the RP2350B at 150 MHz with DECtalk running,
 four '245s and a '32 mostly switching short traces, and the DS3231 at a
 milliamp or two. The 300 mA should be comfortable, but it is a budget with a
-number on it now rather than an assumption, and it is worth measuring once
-the board exists.
+number on it now rather than an assumption, and it has not yet been
+measured on board 1.
 
 With no amplifier on the card there is no speaker current to budget for at
 all: the outputs are line level into whatever is downstream. That makes the
@@ -1722,8 +1759,8 @@ As built on 2026-11-05 (`firmware/flashdisc.c` has the map):
 | 2.24 MB up | 54 flash-disc slots of 256 KB, 13.5 MB |
 | one sector | the drum sample table |
 | one sector | the ROM slot-to-number map |
-| −128 KB | eight 16 KB expansion-ROM slots |
-| −128 KB | the LambdaDrum sample store, pages 0–255 |
+| top − 256 KB | eight 16 KB expansion-ROM slots |
+| top − 128 KB | the LambdaDrum sample store, pages 0–255 |
 
 All of it is uploaded over USB or the protocol and survives a power cycle.
 The ROM slots are 16 KB-aligned, which the PIO pointer trick requires.
@@ -1736,10 +1773,10 @@ and uploading a kit wiped GO and the active slot. A documentation audit
 found it. The settings moved below slot 1, so no stored disc moved; the
 first boot carries them down from the old sector.
 
-## Before routing
+## Before routing -- the pre-rev-1 checklist, settled since
 
 Everything above comes from the firmware side. These are the CPC-side facts
-it assumes and that have **not** been checked against Amstrad documentation
+it assumed and that had **not** been checked against Amstrad documentation
 or a real machine — they are the schematic's job, not the firmware's.
 
 (Since then: board 1 has run in a CPC 464 since 2026-10-16, which checked
@@ -1751,7 +1788,7 @@ through the `&F8FF` write AMSDOS makes at boot, in `cpc_bus.c`.)
 Settled since the first draft: the pinout, ROMDIS's polarity and pull-down,
 /ROMEN's behaviour, and the decode -- which turned out to need no gate.
 
-Still open:
+Open at the time:
 
 1. ~~**Daisy-chaining.**~~ **Settled: no pass-through.** A CPC has one
    expansion connector, so a card plugged directly into it blocks every
@@ -1771,7 +1808,7 @@ Still open:
    once, but no longer a question with a speaker in it.
 3. ~~**Series resistors on D0–D7.**~~ **Done: `R27`–`R34`, 100 Ω each**,
    between `U1`'s A side and the connector. They bound a 5 V contention to
-   50 mA during the ~7 ns overlap described below, and cost 10 ns of edge
+   50 mA during the ~13 ns overlap described below, and cost 10 ns of edge
    against the bus's ~100 pF — one percent of a 1 µs CPC cycle.
 4. **The right injection level into SOUND.** `R18` + `RV2` spans 4.7-14.7 kΩ
    around the 10 kΩ both earlier boards use, so the setting is adjustable by
@@ -1790,9 +1827,10 @@ responder needs /RD and /IORQ both low, and a Z80 interrupt acknowledge holds
 at all.
 
 One thing to watch in the PIO, which `R27`–`R34` exist to cover: the data
-buffer's direction pin and the RP2350's own pin directions change on adjacent
-instructions, so for about 7 ns the buffer is enabled towards the CPC while
-the chip's pins are still inputs. Brief and bounded, but it is real.
+buffer's direction pin and the RP2350's own pin directions change two
+instructions apart -- `set pins, 0`, `mov osr, ~null`, `out pindirs, 8` -- so
+for about 13 ns the buffer is enabled towards the CPC while the chip's pins
+are still inputs. Brief and bounded, but it is real.
 
 ## Ideas worth keeping
 
@@ -1810,20 +1848,20 @@ this a disk interface as well as a speech card. **Done, 2026-11-03:** a uPD765
 and a drive, the disc in PSRAM and 54 more in flash -- see
 `disc-emulation.md`.
 
-## The next revision
+## The next revision: what rev 3 took, and what is still open
 
-Three changes the first board has argued for, two of them by failing. **Rev 3
-makes the first two** (`D6`, `R37`), and adds `C18` at the MP3 module; the
+Three changes the first board argued for, one of them by failing. **Rev 3
+made the first two** (`D6`, `R37`), and added `C18` at the MP3 module; the
 third is still open. See [`rev2.md`](rev2.md).
 
 ### 1. A diode on `ROMDIS` — proven necessary
 
 `U5` is push-pull, so it holds the shared `ROMDIS` line low for as long as
 the card is powered, and any other ROM card in the machine can never assert
-it. A DDI-3 running Parados lost its ROM entirely. Put a Schottky in the
-schematic — anode on `U5`, cathode toward `J1` pin 43 — or drive the line
-from a buffer with an output enable. See **ROMDIS** above; board one is
-bodged this way and both ROMs now coexist.
+it. A DDI-3 running Parados lost its ROM entirely. Rev 3 puts a Schottky in
+the schematic, `D6` — anode on `U5`, cathode toward `J1` pin 43; a buffer
+with an output enable would have done as well. See **ROMDIS** above; board
+one is bodged this way and both ROMs now coexist.
 
 ### 2. A 10 kΩ pull-up on `U1` pin 1 — cheap insurance
 
@@ -1832,7 +1870,8 @@ from power-on until `cpc_bus_init()` runs, and low means the card is driving
 the Z80's data bus. **No symptom has ever been observed** — the 464 boots
 cleanly every time once the polarity was right — so this is hygiene rather
 than a fix. Pins 1 and 20 are directly opposite each other at the top of
-the package, so it costs one resistor and no layout grief.
+the package, so it costs one resistor and no layout grief. Rev 3 has it as
+`R37`.
 
 ### 3. Memory expansion — three pins, and they are not there
 
@@ -1887,17 +1926,23 @@ is a project in its own right rather than a feature to bolt on.
 Each step needs only the one before it, and each has something on the host
 side to check against.
 
-0. **Confirm the module is what it says.** Before anything is soldered to
-   it. Hold `SW4`, press and release `SW1`, release `SW4`, and run
-   `picotool info -a`: it reports the
-   chip, the bootrom version, the flash size and the device's unique ID. A
-   genuine Core2350B reports an **RP2350** with **16 MB**.
+0. **Confirm the module is what it says**, before anything else goes on
+   the board. The module has no USB socket and no buttons of its own, so it
+   goes onto the carrier first: solder `A1`, `J10` (its `VBUS` end matching
+   the silkscreen), `SW1` and `SW4`, and nothing more. A blank module
+   enumerates as the `RP2350` drive by itself; one already flashed needs
+   `SW4` held while `SW1` is pressed and released. Then `picotool info -a`
+   (it needs root or udev rules) reports the chip, the bootrom version, the
+   flash size and the device's unique ID. A genuine Core2350B reports an
+   **RP2350** with **16 MB**. (Corrected 2026-11-12: this step used to say
+   to do it before anything was soldered to the module, which the bare
+   module cannot.)
 
    The substitution that would actually hurt is an RP2350**A** in a board
    marked B, because this design needs 48 GPIO. **Ask the chip:**
    `SYSINFO.PACKAGE_SEL` is 0 for QFN80 and 1 for QFN60, which is the part
    telling you its own package. `picotool info -a` reports it, and so does
-   the smoke test below.
+   the smoke test below, which needs neither root nor udev rules.
 
    An earlier version of this step said to toggle GP44 and GP45 instead.
    **That does not work, and it is worth knowing why:** RP2350A and RP2350B
@@ -1922,9 +1967,10 @@ side to check against.
    It is deliberately the thing with the fewest prerequisites, because the
    question it answers is *"did I just solder for an afternoon onto a module
    that never worked?"* -- and it answers it before any of the passives are
-   in. **It drives GP35 to GP45, GP32 (audio) and GP27 (`DIR`, held high) and
-   nothing else:** the other bus pins go to the '245s, and GP47 is linked to
-   `BOOTSEL` through `R11`.
+   in. **It drives GP35 to GP45, GP32 (audio) and GP27 (`DIR`, held high) --
+   and, for the serial, MIDI and clock tests it gained later, GP30 as a UART
+   and GP33/GP34 open-drain -- and nothing else:** the other bus pins go to
+   the '245s, and GP47 is linked to `BOOTSEL` through `R11`.
 
    Nothing will light until the series resistors are fitted -- `R35`/`R36`
    for the activity LEDs, `RN1`/`RN2` for the bar -- which is the cheapest
@@ -1941,7 +1987,7 @@ side to check against.
    `led_hw.c` remap does on hardware what the disassembly said it would.
    `D4` and `D5` both light from `GP45`. The `SSA1` segment shows no visible
    brightness loss from sharing `GP39` with the module's own LED: the two are
-   parallel branches with their own series resistors, about 2.8 mA and a few
+   parallel branches with their own series resistors, about 2 mA and a few
    mA respectively, and a pin set to `GPIO_DRIVE_STRENGTH_4MA` carries that
    without sagging enough to see.
 
@@ -2147,9 +2193,9 @@ side to check against.
    has not been written down.)
 6. Serial, with an FTDI cable before an MP3 module.
 
-   **Half done on 2026-10-16, and blocked on an SD card.** `firmware/smoke/`
-   gained `y` to probe the YX5300, `j` to play track 1, `n` to stop and `u`
-   as a bare serial monitor on GP31. What is proven: the module is powered
+   **Done on 2026-10-16 -- half of it until there was an SD card in the
+   module.** `firmware/smoke/` gained `y` to probe the YX5300, `j` to play
+   track 1, `n` to stop and `u` as a bare serial monitor on GP31. What is proven: the module is powered
    and its TX is wired, because GP31 idles HIGH -- `R22` pulls that pin to
    ground with nothing attached, so a high there is the module holding its
    own TX up through the divider -- and the UART is on the right pins.
@@ -2206,8 +2252,8 @@ side to check against.
 
    **Both directions work, 2026-10-16, against a microKORG.** `z` plays a
    C major scale out of `J7` and the synth sounded it, so `R14`/`R15` and
-   the 3.3 V loop drive someone else's optocoupler correctly -- 4.8 mA is
-   enough, as the arithmetic above said it would be. `Z` listens on `J6`
+   the 3.3 V loop drive someone else's optocoupler correctly -- about 3 mA
+   is enough (the arithmetic is under MIDI, above). `Z` listens on `J6`
    and decoded note on and note off on channel 1 with the right note
    numbers and varying velocities, which is `R19`, `OK1`'s LED, `D2`, the
    6N137 and `R20` all passing live data.
@@ -2246,8 +2292,10 @@ side to check against.
    them, bit-banged, and the demo disc's `RTC` passed in the 2026-11-04
    regression pass.)
 
-7. The ROM, with `-DROM_HW_CPU_LOOP=ON` first — it proves the gate, the
-   wiring and the image before the DMA chain is trusted.
+7. The ROM, with the normal DMA build. (This step used to say
+   `-DROM_HW_CPU_LOOP=ON` first, to prove the gate, the wiring and the image
+   before the DMA chain was trusted -- that build hangs a live CPC; see
+   below.)
 
    **First attempt, 2026-10-16. The ROM is selected, and answers too late.**
 
@@ -2792,9 +2840,12 @@ loop simply treats as "not yet"), but it is luck, not design.
 The proper fix is to stop pre-loading the byte and have the state machine
 fetch it during the bus cycle, the way the ROM responder already does: push
 to request, DMA supplies, pull, drive. That needs two instructions pio0 does
-not have -- it is full, 32 of 32 -- so it means moving the read responders to
-pio1, which is free. Worth doing before trusting this on games that poll
-harder than Roland does.
+not have -- it is full, 32 of 32 -- and the read responders cannot move to
+pio1 alone, because they share `DIR` and `D0`-`D7` with the ROM responder and
+a GPIO has one PIO owner (*The responder never turned the buffer round*,
+above). Moving both comes to 34 instructions against pio1's 32, so it is a
+redesign rather than a move. Worth doing before trusting this on games that
+poll harder than Roland does.
 
 ### And it stopped being harmless -- 22 Oct 2026
 

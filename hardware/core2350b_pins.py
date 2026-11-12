@@ -8,7 +8,7 @@ signal still needs the silkscreen on a real board, and guessing there is the
 one error that stays invisible until the card is built.
 
 Physically the module is a 25.40 mm square with a two-ring perimeter of
-pads at 2.54 mm pitch -- outer ring spanning 25.40 mm, inner ring 22.86 mm.
+pads at 2.54 mm pitch -- outer ring spanning 22.86 mm, inner ring 17.78 mm.
 The schematic's "four 8x2 headers" P1..P4 are one per edge, not four
 separate connectors.
 """
@@ -30,7 +30,7 @@ USB    = {"USB_DM", "USB_DP"}
 # Notes that matter for this design specifically.
 NOTES = {
  "GP47": "tied to BOOTSEL through R11, a 0 ohm link -- not freely usable",
- "GP45": "the one genuinely free GPIO in this design",
+ "GP45": "was the one free GPIO; since given to the D4/D5 activity LEDs",
  "GP39": "THE MODULE'S OWN LED IS ON THIS PIN. Found by bisection on the "
          "bench, 2026-10-16, not from any Waveshare document -- drive GP39 "
          "high with nothing else fitted and the module lights up. It is the "

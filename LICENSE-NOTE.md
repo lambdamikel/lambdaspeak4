@@ -7,12 +7,12 @@ dictionary, no built `.uf2`. Those files carry proprietary notices from
 Digital Equipment Corporation, Fonix and Force Computers, and they are not
 ours to redistribute.
 
-`firmware/` builds against your own checkout and refuses to configure
-without one:
+`firmware/` builds against your own checkout of
+[DECtalkMini](https://github.com/dectalk/DECtalkMini) and refuses to
+configure without one:
 
 ```sh
-cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
-      -DDECTALKMINI_PATH=/path/to/DECtalkMini
+cmake -S firmware -B firmware/build -DDECTALKMINI_PATH=/path/to/DECtalkMini
 ```
 
 Everything in `firmware/` is our own code — the core 1 task, the flash
