@@ -170,12 +170,10 @@ enumerates hardware.
 It needs `/NMI`, which needs a GPIO and a transistor.
 
 **The GPIO is the hard part, and `GP47` is not the answer.** It is tempting,
-but `docs/board.md` is explicit: on the Core2350B GP47 *reaches the header
-**through** `R11`*, a 0 Ω link to `BOOTSEL`. So removing `R11` does not free
-GP47 — it disconnects it from the header altogether. Left in place, GP47 is
-the same header pin as `BOOTSEL`, which `SW4` pulls to ground; driving it
-would fight the button and risk the bootloader at reset. Either way it is
-unusable here, and on the PSRAM variants it is the chip select as well.
+but on the PSRAM variants of the Core2350B it is the PSRAM's chip select,
+owned by the QMI and holding the drive's disc. (This said it was tied to
+`BOOTSEL` through a 0 Ω `R11`; measured on a spare module on 2026-11-12, the
+two pads are not linked -- see `docs/board.md`, *Choosing the module*.)
 
 Nor can an address line be borrowed. `A0`–`A15` arrive as the **outputs** of
 `U2`/`U3`, 74LVC245s with `DIR` tied for A→B, so making one of those GPIOs an

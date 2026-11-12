@@ -87,12 +87,12 @@ for p in (4,5,9,10,12,13):                        # unused gate inputs
 # --- the module ------------------------------------------------------------
 # Waveshare Core2350B: four 2x8 headers. P1 GPIO0-14, P3 GPIO15-29,
 # P4 GPIO30-44, P2 GPIO45/46/47 + power and USB.
-# GP47 is deliberately absent: it cannot be used at all. On the Core2350B it reaches the header
-# through R11, a 0 ohm link to BOOTSEL, and on the PSRAM variants it is the
-# PSRAM chip select as well -- which is why main() drives it high and why
-# board.md calls GP45 the one genuinely free GPIO. Anything driving it from
-# outside, such as the DS3231's open-drain 32K output, would pull BOOTSEL
-# low half of every cycle and put the chip in the bootloader at reset.
+# GP47 is deliberately absent: it cannot be used at all. On the PSRAM
+# variants of the Core2350B it is the PSRAM chip select, owned by the QMI
+# (firmware/main.c). It is NOT linked to BOOTSEL, as this once said: a spare
+# module reads 0.69 MOhm between the two pads (2026-11-12). Anything driving
+# it from outside, such as the DS3231's open-drain 32K output, would select
+# the PSRAM at random.
 for gp in range(48):
     if gp == 47: continue
     nets.append((f"A1.GP{gp}", f"GP{gp}"))

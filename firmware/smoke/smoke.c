@@ -18,8 +18,8 @@
  *               through 100 ohm at best on D0-D7 and through nothing at all
  *               on the rest.
  *   GP46        /RSET, into U4 -- same reason.
- *   GP47        tied to BOOTSEL through R11 on the Core2350B. Driving it is
- *               how you reset into the bootloader by accident.
+ *   GP47        the PSRAM chip select on the 2 MB and 8 MB modules: driving
+ *               it fights the PSRAM. (Not linked to BOOTSEL, as once said.)
  *
  * so this file drives none of them, and says so out loud at start-up.
  */

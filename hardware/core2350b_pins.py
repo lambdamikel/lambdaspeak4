@@ -29,7 +29,7 @@ USB    = {"USB_DM", "USB_DP"}
 
 # Notes that matter for this design specifically.
 NOTES = {
- "GP47": "tied to BOOTSEL through R11, a 0 ohm link -- not freely usable",
+ "GP47": "the PSRAM chip select on the 2/8 MB variants -- not freely usable",
  "GP45": "was the one free GPIO; since given to the D4/D5 activity LEDs",
  "GP39": "THE MODULE'S OWN LED IS ON THIS PIN. Found by bisection on the "
          "bench, 2026-10-16, not from any Waveshare document -- drive GP39 "

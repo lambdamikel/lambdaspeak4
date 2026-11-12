@@ -31,8 +31,8 @@
 ;   * `JMP PIN` IS SPENT ON A15, and the obvious fix -- test A15 by shifting
 ;     it out of the OSR instead, about four instructions -- frees the pin
 ;     condition but needs a GPIO for the other SM to drive. There is no
-;     spare: 47 of the 48 are used, and GP47 is the PSRAM chip select tied
-;     to BOOTSEL through R11.
+;     spare: 47 of the 48 are used, and GP47 is the PSRAM chip select,
+;     owned by the QMI.
 ;
 ;   * THE TX FIFO IS TAKEN. The neat trick of DMA-ing one SM's RX FIFO into
 ;     another's TX FIFO cannot be used, because this SM's TX FIFO is already

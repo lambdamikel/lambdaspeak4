@@ -265,8 +265,8 @@ int main(void)
        here would take it back off the QMI and break the mapping, which is why
        those three lines are gone rather than moved.
  
-       GP47 is also linked to BOOTSEL through R11. That is sampled only at
-       boot, long before this. */
+       GP47 is not linked to BOOTSEL, whatever R11 is: a spare module reads
+       0.69 MOhm between the two pads (2026-11-12). */
     ls4_proto_reset();
     audio_mix_init(AUDIO_GPIO);
     cpc_bus_init();

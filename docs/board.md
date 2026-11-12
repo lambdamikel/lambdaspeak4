@@ -225,7 +225,7 @@ The RP2350B has 48 GPIO. The CPC bus takes GP0-GP29, thirty of them, and
 | GP35-GP44 | LED0-9 | the ten-segment bar; with the bar pulled, socket pins 3-10 (GP37-GP44) are the `&C4` 8-bit port, bits 7 6 5 0 1 2 3 4 — see `leds.md`. **GP39 also drives the Core2350B's own LED** — see below |
 | GP45 | activity LEDs | `D4` READ and `D5` WRITE, both on this one pin — see `leds.md` |
 | GP46 | /RSET | CPC pin 41, so a machine reset reaches the card as a signal |
-| GP47 | PSRAM CS | **not on the carrier.** The module's PSRAM chip select, enabled at boot and holding the drive's disc; tied to `BOOTSEL` through `R11` on the Core2350B — see below |
+| GP47 | PSRAM CS | **not on the carrier.** The module's PSRAM chip select, enabled at boot and holding the drive's disc. Not linked to `BOOTSEL` — see below |
 | — | RUN | `SW1`, the card's own reset — a module pin, not a GPIO |
 
 ### Choosing the module
@@ -280,12 +280,11 @@ Neither is better across the board:
   itself.
 
 **GP47 is caveated on both, for different reasons.** On the PGA2350 it is
-the PSRAM chip select, joined by a cuttable trace. On the Core2350B it is
-tied to `BOOTSEL` through `R11`, a 0 Ω link. How `R11` is fitted on the
-PSRAM variants is unverified -- a hard link to `BOOTSEL`, which is the flash
-chip select, would select both chips at once, and board 1's PSRAM works -- so
-check the module before relying on it. Either can be freed by removing
-one thing, but neither should be assumed. This design needs only GP45, which
+the PSRAM chip select, joined by a cuttable trace. On the Core2350B this
+document used to say it was tied to `BOOTSEL` through `R11`, a 0 Ω link,
+from a reading of Waveshare's schematic. The module says otherwise: its
+`BOOTSEL` and `GP47` pads are not linked, measured on a spare 8 MB module on 2026-11-12: 0.69 MΩ between the two pads.
+On the PSRAM variants GP47 is simply the PSRAM's chip select. This design needs only GP45, which
 is free on both. (Since 2026-11-03 it uses GP47 too, for what the module wires
 it to: the PSRAM's chip select.)
 
@@ -374,8 +373,8 @@ bus would consume every one and leave nothing for anything else.
 
 GP47 is not really spare, on either module and for overlapping reasons. On
 the PGA2350 it is the PSRAM chip select, joined by a cuttable trace. On the
-Core2350B it reaches the header through `R11`, a 0 Ω link to `BOOTSEL` --
-and on the 2 MB and 8 MB variants it is the PSRAM chip select as well.
+Core2350B's 2 MB and 8 MB variants it is the PSRAM chip select. (This used
+to add a 0 Ω `R11` link to `BOOTSEL`; there is none -- see above.)
 
 That is not a coincidence: `QMI CS1n` is only available on **GP0, GP8, GP19
 and GP47**, and the first three are prime low-numbered pins that any module
@@ -385,7 +384,7 @@ It matters even though this design never enables PSRAM. An unconfigured
 chip select floats, and a PSRAM that selects itself at random will drive the
 shared QSPI data lines and fight the flash. So `main()` drives **GP47 high**
 at start-up and leaves it there -- deselected for good. That is harmless on
-a module without PSRAM, and harmless where GP47 is linked to `BOOTSEL`,
+a module without PSRAM, and would have been harmless on `BOOTSEL` too,
 which is only sampled during boot and wants to be high anyway.
 
 (Superseded 2026-11-03: PSRAM is enabled now, for the drive's disc. The SDK's
@@ -995,8 +994,7 @@ module, and the two MIDI sockets. They are not four ports: GP30 and GP31
 land on all of them in parallel, so whichever is fitted is a board decision,
 and the protocol exposes a single serial mode. **There is no GPIO left for a second UART.** 47 of the 48 are used, and the
 48th is GP47, the module's PSRAM chip select, which the card cannot drive at
-all — it reaches the Core2350B's header through `R11`, a 0 Ω link to
-`BOOTSEL`.
+all: the QMI owns it.
 
 MIDI in wants an optocoupler -- a 6N137, on the card's +3.3 V rail (see MIDI) -- with the
 usual 220 Ω and diode; MIDI out wants two 220 Ω resistors. No breakout
@@ -1136,12 +1134,12 @@ GP45 brings it back. (Since then GP45 drives the `D4`/`D5` activity LEDs, so
 nothing is free; `SQW` stays unwired.)
 
 **`32K` could not have been used anyway.** The only pin left for it was
-GP47, and on the Core2350B that reaches the header through `R11`, a 0 Ω
-link to `BOOTSEL` — on the PSRAM variants it is the PSRAM chip select too,
-which is why `main()` used to drive it high, and why the QMI owns it now
-that PSRAM is enabled. The DS3231's `32K` is an open-drain
-output with a pull-up, so wiring it there would have dragged `BOOTSEL` low
-half of every cycle and put the chip into the bootloader at reset.
+GP47, and on the PSRAM variants that is the PSRAM chip select, which is
+why `main()` used to drive it high, and why the QMI owns it now that PSRAM
+is enabled. The DS3231's `32K` is an open-drain output with a pull-up, so
+wiring it there would have selected and deselected the PSRAM 32,768 times a
+second. (This paragraph used to say it would drag `BOOTSEL` low through
+`R11`; the module has no such link -- see *Choosing the module*.)
 
 Two things about this board that are not about the header:
 
@@ -1885,8 +1883,7 @@ board cannot do it at all. Three connector pins are unconnected:
 | 45 | `RAMDIS` | silences the internal RAM — the whole point |
 
 It is not merely three wires, because **there is no spare GPIO**: 47 of the
-48 are used and GP47 is the PSRAM chip select tied to `BOOTSEL` through
-`R11`. Something has to give, and the ten-segment bar is the obvious donor —
+48 are used and GP47 is the PSRAM chip select. Something has to give, and the ten-segment bar is the obvious donor —
 ten pins spent on decoration against three that would buy 64 KB.
 
 **`RAMDIS` is wired-OR exactly like `ROMDIS`,** so it wants the same diode
@@ -1970,7 +1967,7 @@ side to check against.
    in. **It drives GP35 to GP45, GP32 (audio) and GP27 (`DIR`, held high) --
    and, for the serial, MIDI and clock tests it gained later, GP30 as a UART
    and GP33/GP34 open-drain -- and nothing else:** the other bus pins go to
-   the '245s, and GP47 is linked to `BOOTSEL` through `R11`.
+   the '245s, and GP47 is the PSRAM chip select.
 
    Nothing will light until the series resistors are fitted -- `R35`/`R36`
    for the activity LEDs, `RN1`/`RN2` for the bar -- which is the cheapest

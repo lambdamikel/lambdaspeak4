@@ -283,8 +283,7 @@ Arkos-produced tunes play without it.
 
 If detection turns out to matter for real software, it needs a spare GPIO
 driving `/NMI` through an open-drain transistor. **`GP47` cannot be it** — it
-reaches the header *through* `R11`, so removing that link disconnects it
-rather than freeing it. Nor can an address line, which arrives as a '245
+is the module's PSRAM chip select, holding the drive's disc. Nor can an address line, which arrives as a '245
 output. The realistic candidates are a segment of the LED bar or `GP45`
 (which drives `D4`/`D5` now). Rev 3 does not have it; it is an item for a later revision, and `playcity.md` has the
 circuit. **Decide it with evidence** — build the sound first and see what
