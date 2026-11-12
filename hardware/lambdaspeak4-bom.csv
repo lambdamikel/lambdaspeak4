@@ -24,7 +24,7 @@
 "J11","SWD","Connector_PinHeader_2.54mm:PinHeader_1x03_P2.54mm_Vertical","","1"
 "LK1","bypass A","Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical","","1"
 "LK2","bypass B","Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical","","1"
-"OK1","6N138","Package_DIP:DIP-8_W7.62mm","","1"
+"OK1","6N137","Package_DIP:DIP-8_W7.62mm","","1"
 "R1,R2,R20","1k","Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P7.62mm_Horizontal","","3"
 "R3","2k2","Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P7.62mm_Horizontal","","1"
 "R14,R15,R19,R35,R36","220R","Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P7.62mm_Horizontal","","5"

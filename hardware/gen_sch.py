@@ -41,7 +41,9 @@ PARTS = {
  "U3": ("ls4:74LVC245_A2B", "74LVC245", "Package_SO:SOIC-20W_7.5x12.8mm_P1.27mm", 1),
  "U4": ("ls4:74LVC245_A2B", "74LVC245", "Package_SO:SOIC-20W_7.5x12.8mm_P1.27mm", 1),
  "U5": ("74xx:74LS32",  "74LVC32",  "Package_SO:SOIC-14_3.9x8.7mm_P1.27mm", 5),
- "OK1":("Isolator:6N138","6N138","Package_DIP:DIP-8_W7.62mm", 1),
+ # OK1 is a 6N137, on the 6N138 symbol: pins 2, 3, 5, 6 and 8 agree, and
+ # pin 7 (6N137 enable, 6N138 base) is left open -- docs/board.md, MIDI.
+ "OK1":("Isolator:6N138","6N137","Package_DIP:DIP-8_W7.62mm", 1),
  # 470R from the SIP assortment already on the shelf -- SIP-9 and SIP-5,
  # bussed, 1/8 W an element against the 1.9 mW each actually dissipates.
  "RN1":("Device:R_Network08","470R","Resistor_THT:R_Array_SIP9",1),

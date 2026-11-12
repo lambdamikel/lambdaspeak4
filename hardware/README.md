@@ -27,7 +27,7 @@ KiCad's own collection.
 shares the pinout, so the symbol is the LS one with the value field changed;
 U2–U4 use the derived `ls4:74LVC245_A2B` (see ERC, below).
 `74xx:74LS32` for U5 the same way. `Isolator:6N138`
-for OK1, `Switch:SW_DIP_x03` for SW2, `Connector:DIN-5_180degree` for the
+for OK1 (fitted as a 6N137, the value field says so), `Switch:SW_DIP_x03` for SW2, `Connector:DIN-5_180degree` for the
 MIDI sockets, and the usual passives.
 
 **From the rescue library**, converted out of LambdaSpeak 1.5's legacy

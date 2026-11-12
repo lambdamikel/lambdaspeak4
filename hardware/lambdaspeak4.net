@@ -2532,7 +2532,7 @@
 		)
 		(comp
 			(ref "OK1")
-			(value "6N138")
+			(value "6N137")
 			(footprint "Package_DIP:DIP-8_W7.62mm")
 			(fields
 				(field

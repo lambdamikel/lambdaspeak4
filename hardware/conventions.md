@@ -24,7 +24,7 @@ converted CPC library lives in `lib/` either way. (Settled: project tables.
 | passives | `Device:R`, `Device:C`, `Device:C_Polarized`, `Device:D` | |
 | trimmers | `Device:R_Potentiometer` | |
 | switches | `Switch:SW_Push`, `Switch:SW_DIP_x03` | Perfect Paul II uses `x04` |
-| optocoupler | `Isolator:6N138` | |
+| optocoupler | `Isolator:6N138` | value `6N137`, the part fitted: same pins except 7, left open |
 | MIDI | `Connector:DIN-5_180degree` | |
 | CPC bus | `cpc:CPC_EXPANSION_PORT` | converted from LambdaSpeak 1.5; pin numbering verified |
 | module | `core2350b:Core2350B` | drawn by `gen_core2350b.py` |

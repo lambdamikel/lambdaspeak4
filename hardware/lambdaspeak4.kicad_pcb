@@ -26173,7 +26173,7 @@
 				)
 			)
 		)
-		(property "Value" "6N138"
+		(property "Value" "6N137"
 			(at 3.81 9.95 0)
 			(layer "F.Fab")
 			(uuid "9ecf7ec3-2fa1-4621-84e7-2deb2377f46c")

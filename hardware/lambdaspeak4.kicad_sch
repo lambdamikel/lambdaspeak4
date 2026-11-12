@@ -9795,7 +9795,7 @@
 		(in_pos_files yes) (dnp no)
 		(uuid "a910a3a2-1437-5ac8-adaa-930956bf71c6")
 		(property "Reference" "OK1" (at 577.85 100.33 0) (effects (font (size 1.27 1.27))))
-		(property "Value" "6N138" (at 577.85 118.11 0) (effects (font (size 1.27 1.27))))
+		(property "Value" "6N137" (at 577.85 118.11 0) (effects (font (size 1.27 1.27))))
 		(property "Footprint" "Package_DIP:DIP-8_W7.62mm" (at 577.85 109.22 0) (hide yes) (effects (font (size 1.27 1.27))))
 		(property "Datasheet" "" (at 577.85 109.22 0) (hide yes) (effects (font (size 1.27 1.27))))
 		(pin "1" (uuid "5729a086-11bd-5d85-91fc-b98c6000dbe0"))
