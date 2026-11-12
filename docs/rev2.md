@@ -108,6 +108,14 @@ only free space is the bottom tab. Folding it into the attribution block
 costs no area at all, since that line is shorter than the copyright line
 beneath it.
 
+## Left for rev 4: `J6` pin 2
+
+The MIDI IN socket's pin 2, the cable shield, goes to `GND`; the
+specification leaves it open on a MIDI IN, grounding the shield at the
+sender only. Harmless so far -- board 1 has shown no hum -- so rev 3 keeps
+it, but rev 4 should leave it unconnected. `board.md`, *MIDI*, has the
+reasoning.
+
 ## Copper and pour
 
 ### Bulk decoupling at J4, the MP3 module

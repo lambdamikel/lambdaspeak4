@@ -959,7 +959,7 @@ sink rating. Comfortable.
 | — | `OK1` pin 8 | **+3.3 V** (supply) |
 | — | `OK1` pin 6 | `A1` GP31, `R20` |
 | — | `R20` | **+3.3 V** |
-| — | `J6` pin 2 | GND |
+| — | `J6` pin 2 | GND -- non-standard on a MIDI IN, see below |
 | — | +3.3 V | `R14` |
 | — | `R14` | `J7` pin 4 |
 | — | `A1` GP30 | `R15` |
@@ -985,6 +985,18 @@ the specification's 5 mA but enough for the microKORG (*Bring-up*, step 6b).
 The MMA's 2014 update for 3.3 V senders (CA-033) calls for much smaller
 series resistors. (Corrected 2026-11-12: this said ≈4.8 mA, counting only
 the sender's two resistors.)
+
+**`J6` pin 2 is grounded, and the specification leaves it open.** Pin 2
+carries the cable's shield, which MIDI grounds at the sending end only --
+`J7`'s pin 2 to `GND` is right. A MIDI IN leaves it unconnected so that the
+two devices' grounds never meet through the cable; that is half of what
+`OK1` is for. Grounding it here joins the CPC's ground to the sender's
+through the shield, which opens a path for a ground loop -- most likely as
+hum on the line out, with a mains-earthed synth on `J6` and an amplifier on
+`J9`. Board 1 has never shown it, and a CPC is not usually earthed through
+its monitor's supply, so rev 2 and rev 3 keep it. Rev 4 should leave `J6`
+pin 2 unconnected; on a built card, clipping pin 2 off the DIN socket
+before soldering does the same.
 
 
 ## Serial, MP3 and MIDI
