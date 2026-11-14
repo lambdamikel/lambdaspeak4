@@ -376,8 +376,8 @@ static void __isr romen_isr(void)
  *  primes the speech status walks ports[] -- and those loops must skip a lent
  *  machine or they will overwrite the Main Status Register with an SSA-1
  *  status byte. That is the whole reason this is a mask and not a bool. */
-#define LENT_MSR   1u                   /* ports[1], &FAEE -> &FB7E */
-#define LENT_DATA  2u                   /* ports[2], &FBFE -> &FB7F */
+#define LENT_MSR   1u                   /* ports[1], &FAEE -> FDC_MSR  (&FB7E or &FBF6) */
+#define LENT_DATA  2u                   /* ports[2], &FBFE -> FDC_DATA (&FB7F or &FBF7) */
 static volatile uint8_t lent;           /* bit k set: ports[k] is on loan */
 
 /*  Where cpc_io_read was loaded, kept because repoint() has to send a
@@ -569,12 +569,12 @@ static void __isr __not_in_flash_func(cpc_write_isr)(void)
                 if (!(addr & 0x2000u))                           rom_trace_event('S', addr, d);
                 else if ((addr & 0xC000u) == 0x4000u && (d & 0xC0u) == 0x80u)
                                                                   rom_trace_event('G', addr, d);
-                else if (addr == 0xFB7Fu)                         rom_trace_event('W', addr, d);
+                else if (addr == FDC_DATA)                        rom_trace_event('W', addr, d);
                 else if (addr == 0xFA7Eu)                         rom_trace_event('M', addr, d);
                 else if (addr == 0xF8FFu)                         rom_trace_event('R', addr, d);
             } else if (hi >= 0xF4u && hi <= 0xF7u) {
                 rom_trace_event('K', addr, d);
-            } else if (addr != 0xFB7Eu && addr != 0xFB7Fu) {
+            } else if (addr != FDC_MSR && addr != FDC_DATA) {
                 rom_trace_event('I', addr, d);
             }
         }
@@ -1109,12 +1109,37 @@ void cpc_bus_init(void)
  *  change would have it compare half of one address against half of another,
  *  and because clearing the FIFOs is the point: whatever is queued belongs to
  *  the port it is no longer answering for. */
+/*
+ *  **On loan, the address goes in the TOP half -- so a starved read serves 0.**
+ *  An empty TX FIFO makes `pull noblock` serve X, the sampled address, and
+ *  the bus gets its low byte. For &FB7E that is &7E: RQM clear, "not ready",
+ *  and every disc ROM polls again -- the design leans on it (1,351 starved
+ *  status reads in VDOS 2.0's first session on the 464, all harmless). For
+ *  the Vortex pair it is &F6: RQM, DIO, EXM and CB all SET. VDOS 2.0 at
+ *  &FBF6 then abandoned the byte it was sending (the boot's SPECIFY lost its
+ *  opcode, so E1 was taken for a command) or read the data port early and
+ *  got &F7, whose bit 6 it reported as write protection; then it crashed.
+ *  2026-11-13, 170 starved data reads where &FB7F had had none.
+ *
+ *  So a machine lent to the Vortex pair shifts IN to the right: `in pins,
+ *  16` then leaves addr << 16 (the reason the speech path shifts LEFT -- see
+ *  the init), Y is loaded with port << 16 to match, and a starved read
+ *  serves &00 -- RQM clear -- and pushes addr << 16, still above 0xFF, so
+ *  fdc_drain_reads() counts it as starved exactly as before. The Amstrad
+ *  pair and the speech path shift left, as they always have. */
 static void __not_in_flash_func(repoint)(uint k, uint16_t addr)
 {
     const uint sm = SM_READ0 + k;
+    /*  Only the Vortex pair. The Amstrad pair keeps serving &7E, which has
+        CB set as well as RQM clear: Parados tests CB right after taking a
+        result byte, and &00 there would read "command over" -- &7E is what
+        weeks of AMSDOS and Parados ran on. VDOS tests RQM before anything. */
+    const bool top = (addr == FDC_MSR_VORTEX || addr == FDC_MSR_VORTEX + 1u);
     pio_sm_set_enabled(pio, sm, false);
     pio_sm_clear_fifos(pio, sm);
-    pio_sm_put_blocking(pio, sm, addr);
+    if (top) hw_set_bits(&pio->sm[sm].shiftctrl, PIO_SM0_SHIFTCTRL_IN_SHIFTDIR_BITS);
+    else     hw_clear_bits(&pio->sm[sm].shiftctrl, PIO_SM0_SHIFTCTRL_IN_SHIFTDIR_BITS);
+    pio_sm_put_blocking(pio, sm, top ? (uint32_t)addr << 16 : (uint32_t)addr);
     pio_sm_exec(pio, sm, pio_encode_pull(false, true));
     pio_sm_exec(pio, sm, pio_encode_mov(pio_y, pio_osr));
     /*  Back to the top, or it resumes wherever it was stopped -- possibly
@@ -1191,7 +1216,8 @@ void __not_in_flash_func(cpc_bus_fdc_msr)(uint8_t msr)
      *  written and the status is polled a million times. Four deep meant up
      *  to four chances of that per phase change.
      *
-     *  A starved read serves &7E instead -- bit 7 clear, so RQM clear -- and
+     *  A starved read serves &7E instead (&00 on the Vortex pair, whose
+     *  &F6 would have RQM set -- see repoint()) -- RQM clear -- and
      *  BOTH of Parados's loops simply poll again: the sender waits on RQM
      *  before it ever looks at DIO, and the reader wants >= C0. So an empty
      *  FIFO costs a few microseconds and a stale one costs the session.
@@ -1256,10 +1282,10 @@ void __not_in_flash_func(cpc_bus_fdc_msr)(uint8_t msr)
  *  The speech path's drains now skip a lent machine, so somebody has to
  *  collect these or the RX FIFO fills and the events are lost -- and they are
  *  the most valuable number on this path. A machine that answers from an
- *  empty TX FIFO serves the low byte of its own port address, which the
- *  program pushes back, so a pushed value above 0xFF is a starved read. For
- *  the status port that means the CPC read &7E instead of a status; for the
- *  data port, &7F in the middle of a sector. */
+ *  empty TX FIFO serves X, the address it sampled, and pushes it back, so a
+ *  pushed value above 0xFF is a starved read: the CPC got &7E/&7F, or &00
+ *  on the Vortex pair (repoint()) -- "not ready" from the status port, junk
+ *  in the middle of a sector from the data port. */
 static uint32_t fdc_rd[2], fdc_rd_starved[2];
 
 void cpc_bus_fdc_counts(uint32_t *msr_reads, uint32_t *msr_starved,
@@ -1277,7 +1303,8 @@ static void fdc_drain_reads(void)
     for (unsigned j = 0; j < 2; j++) {
         const uint sm = SM_READ0 + which[j];
         while (!pio_sm_is_rx_fifo_empty(pio, sm)) {
-            const uint16_t sv = (uint16_t)pio_sm_get(pio, sm);
+            /*  32 bits: a starved read pushes addr << 16, see repoint(). */
+            const uint32_t sv = pio_sm_get(pio, sm);
             fdc_rd[j]++;
             if (sv > 0xFFu) fdc_rd_starved[j]++;
         }

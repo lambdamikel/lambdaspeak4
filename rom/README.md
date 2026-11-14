@@ -265,6 +265,8 @@ that creeps back one helpful clarification at a time.
     |FLASHDISCS         what the slots hold, which one is in the drive, and
                         how far a save has got -- a page at a time
     |ERASEFLASHDISC,n   delete flash disc n, and free every slot it used
+    |DDI1[,slot]        the drive at &FB7E, that slot's DOS as ROM 7, reset
+    |VORTEX[,slot]      the drive at &FBF6 (a Vortex F1-S/D), likewise
 
 The card keeps up to 54 disc images in flash, and the drive is a working copy
 of one of them in PSRAM; `firmware/flashdisc.c` has the design. The commands
@@ -282,6 +284,13 @@ the CPC at BASIC's prompt did nothing. So `|SAVEFLASHDISC`, `|FLASHDISC` and
 `|FLASHDISCS` says how far it has got -- running it pauses the save, harmlessly.
 A plain `|LOADFLASHDISC` does wait, because a load writes no flash; one that
 must first write a changed disc back says so and returns.
+
+`|DDI1` and `|VORTEX` (`&D0, &8C, n`) switch the drive between the DDI-1's
+`&FB7E` and the Vortex F1-S/D's `&FBF6` **together with the DOS ROM**, then
+reset the CPC: a DOS whose controller is not where it looks crashes at every
+boot, which the first version -- port only -- proved. The reset runs from a
+stub copied onto the stack, interrupts off, after about 1.4 s, so the CPC is
+fetching nothing from the card while the new slot map reaches flash.
 
 **`|FLASHDISCS` pages.** Thirty discs are more than a screen, so a full
 window stops at `SPACE=more ESC=stop`; holding SPACE holds the list anywhere,

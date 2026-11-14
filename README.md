@@ -357,7 +357,9 @@ cmake --build firmware/build-6128 -j8     # -> firmware/build-6128/lambdaspeak4.
 Those machines have their own uPD765 on `&FB7E`/`&FB7F`, so this build never
 answers those reads -- the card and the machine would drive the data bus on
 the same cycle -- and leaves the flash disc library off, its slots untouched
-for when the card goes back into a 464. Its console banner says which build
+for when the card goes back into a 464. Its drive is a **Vortex F1-S/D at
+`&FBF6`/`&FBF7`** instead, for VDOS 2.11 beside the machine's own drive (a
+disc goes in from the PC with `tools/dskloader.py`; not yet tried on a 6128). Its console banner says which build
 it is. **It never answers ROM 7**, whatever a slot is set to: the 664/6128's
 own AMSDOS answers 7 regardless of `ROMDIS`. Tried on a 6128 with Parados in a
 slot at 7 (2026-11-06): the card served Parados's code, no Parados banner
@@ -493,7 +495,8 @@ on a loop that is also servicing the CPC bus.
 | `ROM` | upload a 16 KB ROM image — `tools/romloader.py` drives this |
 | `N` | `N<slot><number>`: give a ROM slot a number (255 silences it) without re-uploading it |
 | `F` | the disc controller: whether it answers reads, counters, the last command and result, the status it published |
-| `GO` | the card is the disc drive (on/off). Remembered in flash, on by default; the 664/6128 build refuses it -- see *Building and flashing*. It lends &FAEE/&FBFE to the controller only while the CPC is using the drive |
+| `GO` | the card is the disc drive (on/off). Remembered in flash, on by default; the 664/6128 build answers only at the Vortex pair -- see *Building and flashing*. It lends &FAEE/&FBFE to the controller only while the CPC is using the drive |
+| `VX` | the drive's port pair: `&FB7E` (DDI-1: AMSDOS, Parados, VDOS 2.0) or `&FBF6` (Vortex F1-S/D, for VDOS). Remembered in flash. From the CPC, `\|DDI1` and `\|VORTEX` switch it together with the DOS ROM -- `docs/disc-emulation.md`, *The Vortex drive* |
 | `DSK` | `DSK<4-byte length><bytes>`: a `.dsk` straight into the drive (PSRAM) — `tools/dskloader.py` drives this |
 | `LL` | the flash disc library: which disc is in the drive, the job running, what the card is waiting on before it may erase, and every used slot |
 | `LG`/`LW`/`LX` | `LG<n>` puts flash disc n in the drive, `LW<n>` saves the drive into slot n (`0`: back where it came from), `LX<n>` erases slot n |

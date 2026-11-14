@@ -35,9 +35,27 @@
  *      &FB7F   write   command and data bytes
  *      &FA7E   write   motor on/off                 4
  */
-#define FDC_MSR     0xFB7Eu
-#define FDC_DATA    0xFB7Fu
+/*  **Two places on the bus, one controller.** &FB7E/&FB7F is the Amstrad
+ *  pair: the DDI-1, the 664/6128's own controller, and what AMSDOS, Parados
+ *  and the 464's VDOS 2.0 use. &FBF6/&FBF7 is the Vortex F1-S/D controller on
+ *  a 664/6128 -- its board decodes A3 where the 464's decodes A7 -- and VDOS
+ *  2.11 drives a Vortex drive there (&C4E5, &C7C9), beside the machine's own
+ *  controller at &FB7E. The motor latch is &FA7E for both. One pair at a
+ *  time: fdc_set_vortex() moves the controller, and the 664/6128 build never
+ *  leaves the Vortex pair. A variable, in SRAM like everything the bus
+ *  interrupt reads -- FDC_DATA is always FDC_MSR + 1, as both boards decode. */
+#define FDC_MSR_AMSTRAD 0xFB7Eu
+#define FDC_MSR_VORTEX  0xFBF6u
+extern volatile uint16_t fdc_msr_port;
+#define FDC_MSR     ((uint16_t)fdc_msr_port)
+#define FDC_DATA    ((uint16_t)(fdc_msr_port + 1u))
 #define FDC_MOTOR   0xFA7Eu
+
+/*  Move the controller to the Vortex pair (1) or back to the Amstrad one (0).
+ *  Hands the loan back first, so no responder is left answering the old
+ *  address. Refused (stays Vortex) in the 664/6128 build. */
+void fdc_set_vortex(int on);
+int  fdc_vortex(void);
 
 /*  Is this address one we take WRITES for?
  *

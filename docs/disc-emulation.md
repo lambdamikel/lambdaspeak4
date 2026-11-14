@@ -1093,6 +1093,102 @@ called the disc corrupt (`sum 0136ee26 vs 0137a87d`) and came up empty. Now a
 write command marks the image dirty, and a quarter of a second after the
 controller goes idle the sum is updated and the cache cleaned.
 
+## The Vortex drive (2026-11-13)
+
+The card can also be a **Vortex F1-S/D** -- the German 720K 5.25"/3.5" drive
+and its own uPD765 controller -- with VDOS as the disc ROM. Vortex released
+VDOS as public domain (Vortex Computersysteme GmbH, letter of 13 February
+1995, on CPCWiki's VDOS page); no ROM image is kept here.
+
+**Two places on the bus, one controller.** The Vortex controller on the
+464 decodes like the DDI-1, at `&FB7E`/`&FB7F`; its 664/6128 board decodes A3
+where the 464's decodes A7, which puts it at **`&FBF6`/`&FBF7`**, beside the
+machine's own controller. The motor latch is `&FA7E` for both. Which VDOS
+uses which, read from the ROMs (Mike's `Vortex10.zip`/`Vortex20.zip`, and
+TFM's decoded 2.11 from CPCWiki):
+
+| VDOS | for | controller | notes |
+| --- | --- | --- | --- |
+| 1.0, 2.0 | 464 + F1-S/D | `&FB7E` only (`LD BC,&FB7E`, four places in 2.0) | uses BASIC 1.0's variables (`&AE7B`, `&AC01`) |
+| 2.0 patched | 464 beside a real DDI-1 | `&FBF6` | `tools/vdos_fbf6.py` -- four bytes |
+| 2.11 | 664/6128 | per drive: `&FBF6` for a Vortex drive, `&FB7E` for an Amstrad one (`&C7C6`, the port kept at `&BE2E`) | uses BASIC 1.1's variables (`&AE5E`) -- not for a 464 |
+
+So the card's controller has a **port pair**: `fdc_msr_port`, `&FB7E` or
+`&FBF6`, in SRAM because the bus interrupt compares against it; console `VX`
+moves it, the settings sector remembers it, and the 664/6128 build is on the
+Vortex pair from the first instruction and never leaves it (`fdc_reads()`
+still refuses anything else there). On a 664/6128 that is the point: the
+machine's drive stays at `&FB7E`, the card is a second, 720K drive at
+`&FBF6`, and `GO` is on in that build because nothing touches those two ports
+unless a VDOS does.
+
+**The format,** from VDOS's own parameter block (2.0 `&C133`, identical in
+2.11): 80 cylinders, 2 sides, 9 sectors of 512, ids 1-9 with C = cylinder and
+H = head; logical track *t* is cylinder *t*/2, head *t* mod 2; two reserved
+tracks, then 4 KB blocks, DSM 176, 128 directory entries -- 704 KB for files.
+`tools/mkvortex.py` writes one, blank or with files. The controller needed
+nothing new for it: Batman Forever had already taken it through 80 tracks and
+two sides.
+
+**What a starved read serves had to change -- on the Vortex pair only.** A
+lent responder with an empty FIFO serves the low byte of the address it
+sampled. At `&FB7E` that is `&7E` -- RQM clear, CB set: every disc ROM polls
+again, and the design leans on it (1,351 starved status reads in VDOS 2.0's
+first session, all harmless). At `&FBF6` it is `&F6`: **RQM, DIO, EXM and CB
+all set.** VDOS believed it: it abandoned the byte it was sending (the boot's
+SPECIFY lost its opcode, so the controller took `E1` for a command) or read
+the data port early and got `&F7`, whose bit 6 it reported as write
+protection -- "Schreibschutz" -- and then crashed. So a responder lent to the
+Vortex pair shifts IN to the right: the sampled address lands in the top half,
+Y holds port << 16 to match, and a starved read serves `&00` and still pushes
+a value above `&FF`, so the starve counters still work. The Amstrad pair keeps
+`&7E` deliberately: Parados tests CB right after taking a result byte, and
+`&00` would read "command over". `repoint()` in `sp0256/src/cpc_bus.c`.
+
+**The switch: `|DDI1[,slot]` and `|VORTEX[,slot]`** (LSAI ROM; `&D0, &8C, n`,
+`drive_switch()` in `firmware/flashdisc.c`). A DOS whose controller is not
+where it looks crashes at its next disc access and at every boot after: the
+first version moved only the port, VDOS patched to `&FBF6` was still ROM 7,
+and the 464 would not start until the console's `VX` moved the drive back. So
+the switch moves both: the named slot (remembered, so named once) becomes
+ROM 7 -- on a 664/6128 a free number below 7 -- any other ROM 7 and the other
+world's DOS go silent, the drive moves, `GO` comes on, and the ROM resets the
+CPC from a stub on the stack with interrupts off, after about 1.4 s. The wait
+is for the card: the slot map now reaches flash through the same gate as a
+ROM image -- the CPC quiet for 250 ms -- instead of being erased on the spot
+while the RSX that asked for it was still running out of the card. That also
+changes `|ROMNUM` and the console's `N`: live at once, in flash a moment later.
+
+**Measured on the 464, 2026-11-13** (no DDI-1; Parados in slot 4, VDOS 2.0
+patched to `&FBF6` in slot 2):
+
+* VDOS 2.0 at `&FB7E`: banner, `|DIR`, `RUN"TEST`, `SAVE"X"` on a 720K disc
+  from `mkvortex.py`; 74 commands, 15,616 data reads, none starved. Read back
+  with `--get 0`: VDOS's new entry and block were where the layout says,
+  288 bytes changed in all.
+* Patched VDOS at `&FBF6`, before the starve fix: the crash above, 170 data
+  reads starved. After it: `|DIR` lists the files.
+* `|DDI1,4` resets into Parados at `&FB7E`, `|VORTEX,2` back into VDOS at
+  `&FBF6`; a reflash afterwards came back with the slot map, the port pair and
+  the drive's disc exactly as left.
+* The console's `h` (SSA-1 and DK handshakes, and the loan coming back after
+  a disc access) passes with the drive on either pair.
+* **Regression, back in the DDI-1 world under Parados, with the final
+  firmware:** Roland in Space from flash discs 21 (DK'tronics) and 19 (SSA-1)
+  speaks; a flash disc loads, CATs, takes a SAVE and goes back with
+  `|FLASHDISC`; `|LSAIHELP` pages correctly. Mike, 2026-11-13: "all checks
+  out".
+
+**Not yet tested -- both are reasoned from the ROMs, neither has run:**
+VDOS 2.11 on a 664/6128 with the 664/6128 build; and a 464 with a **real
+DDI-1** fitted beside the card's Vortex drive and the patched VDOS, at a ROM
+number other than 7 (the two DOSes' `|DISC` and CAS vectors have not been
+tried together). Also not done: a Vortex disc in the flash library (720K
+takes three slots). VDOS also assumes
+BASIC: under CPC Lisp as ROM 0 it overwrites `&AC01`-`&AC06` and `&BF00`
+from its 50 Hz turnkey ticker, and its `CAS CATALOG` wants 4 KB where Lisp
+lends 2.
+
 ## Still to do
 
 The first two are closed and kept as the record of how; the third still

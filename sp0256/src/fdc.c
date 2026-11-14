@@ -105,7 +105,7 @@ static int attach(uint32_t len)
  *  taught that the device's own state cannot answer that question. */
 static uint32_t  n_data, n_motor, n_cmd, n_reset, n_read;
 static uint32_t  n_served;              /* bytes queued for the data port */
-static volatile uint8_t reads_on;       /* answering &FB7E/&FB7F right now */
+static volatile uint8_t reads_on;       /* answering FDC_MSR/FDC_DATA right now */
 
 /*  GO, and the loan it makes on demand.
  *
@@ -486,8 +486,8 @@ int fdc_bus_write(uint16_t addr, uint8_t data)
     if (addr == FDC_DATA) wr_done++;
     if (!enabled) return 0;             /* let the address fall through */
 
-    switch (addr) {
-        case FDC_DATA:
+    /*  Not a switch: FDC_DATA is the port pair's variable now, see fdc.h. */
+    if (addr == FDC_DATA) {
             /*  Whether this byte is an opcode or a parameter is the
              *  controller's business, not ours -- it is counting down `want`.
              *  But the report wants the opcodes, and UPD_IDLE is exactly the
@@ -503,15 +503,13 @@ int fdc_bus_write(uint16_t addr, uint8_t data)
             upd765_write(&the_fdc, data);
             n_data++;
             return 1;
-
-        case FDC_MOTOR:
+    }
+    if (addr == FDC_MOTOR) {
             upd765_motor(&the_fdc, data);
             n_motor++;
             return 1;
-
-        default:
-            return 0;
     }
+    return 0;
 }
 
 /*  ---- answering reads ---------------------------------------------- */
@@ -528,15 +526,46 @@ static void answer(int on)
     if (want) { cpc_bus_fdc_fill_data(); cpc_bus_fdc_msr(published_msr()); }
 }
 
+/*  The port pair. Amstrad unless the setting kept in flash says Vortex --
+ *  and in the 664/6128 build, Vortex from the first instruction, so there is
+ *  no moment at which this card could answer the machine's own &FB7E. */
+#ifdef LS4_CPC_664_6128
+volatile uint16_t LS4_HOT_DATA fdc_msr_port = FDC_MSR_VORTEX;
+#else
+volatile uint16_t LS4_HOT_DATA fdc_msr_port = FDC_MSR_AMSTRAD;
+#endif
+
+void fdc_set_vortex(int on)
+{
+#ifdef LS4_CPC_664_6128
+    /*  The machine's own controller is at &FB7E: never there. */
+    on = 1;
+#endif
+    const uint16_t want = on ? FDC_MSR_VORTEX : FDC_MSR_AMSTRAD;
+    if (want == fdc_msr_port) return;
+    /*  Give the responders back before the address moves, so neither is left
+     *  answering the old pair; the CPC's next access to the new pair claims
+     *  them again, as it would after any hand-back. */
+    tick_busy = 1;
+    answer(0);
+    claim_req = release_req = 0;
+    fdc_msr_port = want;
+    tick_busy = 0;
+}
+
+int fdc_vortex(void) { return fdc_msr_port == FDC_MSR_VORTEX; }
+
 void fdc_reads(int on)
 {
 #ifdef LS4_CPC_664_6128
     /*  A 664 or 6128 has its own uPD765 on &FB7E/&FB7F. Every way of turning
      *  reads on comes through here -- the console's GO, the setting kept in
      *  flash, the library's fallback when it cannot start -- so this is the
-     *  one place to refuse them all. Writes are still watched; that is the
-     *  464-with-a-DDI-1 configuration, GO off, and costs the bus nothing. */
-    on = 0;
+     *  one place to refuse them all AT THAT PAIR. The Vortex pair, &FBF6/&FBF7,
+     *  is nobody's on these machines but a Vortex F1-S/D's, and fdc_msr_port
+     *  cannot be anything else in this build; the check is kept anyway, so a
+     *  future change to the port logic fails safe. Writes are still watched. */
+    if (fdc_msr_port != FDC_MSR_VORTEX) on = 0;
 #endif
     tick_busy = 1;
     go = (uint8_t)(on ? 1 : 0);
@@ -848,30 +877,33 @@ void fdc_report(void)
         "IDLE", "CMD", "EXEC READ", "EXEC WRITE", "EXEC FORMAT", "RESULT"
     };
 
-    printf("-- fdc (writes only; reads are not answered yet) --\n");
+    const unsigned pm = FDC_MSR, pd = FDC_DATA;
+    printf("-- fdc --\n");
     printf("emulation          : %s\n", enabled ? "on" : "off");
+    printf("ports              : &%04X/&%04X  (%s; 'VX' switches)\n", pm, pd,
+           fdc_vortex() ? "Vortex F1-S/D, VDOS" : "Amstrad, AMSDOS/Parados/VDOS 2.0");
     printf("GO                 : %s   claimed %u times, given back %u (%u of them at once, in the interrupt)\n",
            go ? "on" : "off", (unsigned)n_claims, (unsigned)n_releases,
            (unsigned)n_isr_releases);
     printf("answering reads    : %s%s\n", reads_on ? "YES" : "no",
            reads_on ? "  (&FAEE and &FBFE on loan until the CPC next uses them)"
                     : go ? "  (the speech path has them until the CPC next uses the drive)"
-                         : "  (GO off: a real interface owns &FB7E/&FB7F)");
+                         : "  (GO off: a real interface owns these ports)");
     if (reads_on) {
         uint32_t mr, ms, dr, ds;
         cpc_bus_fdc_counts(&mr, &ms, &dr, &ds);
         printf("bytes we queued    : %u\n", (unsigned)n_served);
-        printf("&FB7E reads served : %u   starved: %u%s\n",
+        printf("&%04X reads served : %u   starved: %u%s\n", pm,
                (unsigned)mr, (unsigned)ms,
-               ms ? "   <-- the CPC read &7E instead of a status" : "");
-        printf("&FB7F reads served : %u   starved: %u%s\n",
+               ms ? "   <-- served from an empty FIFO: 'not ready', polled again" : "");
+        printf("&%04X reads served : %u   starved: %u%s\n", pd,
                (unsigned)dr, (unsigned)ds,
-               ds ? "   <-- the CPC read &7F instead of data" : "");
+               ds ? "   <-- the CPC read junk instead of data" : "");
     }
-    printf("writes to &FB7F    : %u   of which commands: %u\n",
+    printf("writes to &%04X    : %u   of which commands: %u\n", pd,
            (unsigned)n_data, (unsigned)n_cmd);
-    printf("reads of &FB7F seen: %u   (answered by whoever else is on the "
-           "bus; we follow the state)\n", (unsigned)n_read);
+    printf("reads of &%04X seen: %u   (answered by whoever else is on the "
+           "bus; we follow the state)\n", pd, (unsigned)n_read);
     printf("writes to &FA7E    : %u   motor now: %s\n",
            (unsigned)n_motor, the_fdc.motor ? "on" : "off");
     printf("peripheral resets  : %u\n", (unsigned)n_reset);

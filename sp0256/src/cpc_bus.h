@@ -59,8 +59,8 @@ void cpc_bus_fdc_msr(uint8_t msr);
 void cpc_bus_fdc_fill_data(void);
 
 /*  Reads the lent machines answered, and how many came out of an empty FIFO
- *  -- a starved read serves the low byte of the port address instead of a
- *  status or a data byte, so this is the number that says whether a FIFO-fed
+ *  -- a starved read serves the port's low byte, or &00 on the Vortex pair
+ *  (repoint() in cpc_bus.c), so this is the number that says whether a FIFO-fed
  *  responder can keep up with a polling CPC. */
 void cpc_bus_fdc_counts(uint32_t *msr_reads, uint32_t *msr_starved,
                         uint32_t *data_reads, uint32_t *data_starved);

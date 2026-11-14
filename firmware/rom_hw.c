@@ -140,12 +140,19 @@ void ld_rom_write(unsigned s, uint32_t off, const uint8_t *d, uint32_t n)
      *  and ld_rom_set_number() handles that. */
 }
 
-int ld_rom_commit_pending(void) { return rom_dirty != 0u; }
+/*  The slot -> ROM number map, waiting to be written. See ld_rom_save_numbers. */
+static uint8_t numbers_dirty;
+static uint8_t numbers_pending[ROM_SLOTS];
+static void numbers_write(void);
+
+int ld_rom_commit_pending(void) { return rom_dirty != 0u || numbers_dirty; }
 
 void ld_rom_commit(void)
 {
     unsigned s;
     uint32_t at, ints;
+
+    if (numbers_dirty) { numbers_write(); return; }   /* first: one sector */
 
     for (s = 0; s < ROM_SLOTS; s++) if (rom_dirty & (1u << s)) break;
     if (s == ROM_SLOTS) return;
@@ -182,7 +189,26 @@ void ld_rom_load_numbers(uint8_t *numbers)
     for (s = 0; s < ROM_SLOTS; s++) numbers[s] = ROM_NUM_NONE;
 }
 
+/*  **Deferred, like a ROM image.** The map is live the moment
+ *  ld_rom_set_number() changes it in SRAM; this only queues the copy in
+ *  flash, and the main loop writes it through the same gate as a ROM image
+ *  (ld_rom_commit: the CPC has not touched the card for 250 ms, no speech).
+ *
+ *  It used to erase on the spot, with every interrupt off and the ROM state
+ *  machine stopped -- fine from the console with the CPC off, but |ROMNUM
+ *  and the &D0 slot command arrive from the CPC while it is running the
+ *  LSAI ROM out of this card, and it went on fetching from a card that had
+ *  stopped answering for the length of a sector erase. |DDI1 and |VORTEX
+ *  (2026-11-13) renumber slots that way and then reset the CPC, so the map
+ *  must be right in SRAM at once and in flash before long -- not both
+ *  inside the RSX's next instruction fetch. */
 void ld_rom_save_numbers(const uint8_t *numbers)
+{
+    memcpy(numbers_pending, numbers, ROM_SLOTS);
+    numbers_dirty = 1;
+}
+
+static void numbers_write(void)
 {
     static uint8_t sec[FLASH_SECTOR_SIZE];
     rom_cfg_t *cfg = (rom_cfg_t *)sec;
@@ -191,9 +217,11 @@ void ld_rom_save_numbers(const uint8_t *numbers)
 
     memset(sec, 0xFF, sizeof sec);
     cfg->magic = ROM_CFG_MAGIC;
-    for (s = 0; s < ROM_SLOTS; s++) cfg->number[s] = numbers[s];
+    for (s = 0; s < ROM_SLOTS; s++) cfg->number[s] = numbers_pending[s];
+    numbers_dirty = 0;
 
-    pio_sm_set_enabled(rom_pio, rom_sm, false);
+    /*  The ROM state machine keeps running, as for an image: it is fed from
+        SRAM by DMA, and the map it serves by is already the new one. */
     multicore_lockout_start_blocking();
     ints = save_and_disable_interrupts();
     flash_range_erase(ROM_CFG_OFFSET, FLASH_SECTOR_SIZE);

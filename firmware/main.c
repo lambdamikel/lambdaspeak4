@@ -287,7 +287,7 @@ int main(void)
            (unsigned)(clock_get_hz(clk_sys) / 1000000));
 #ifdef LS4_CPC_664_6128
     puts("  built for the CPC 664/6128: the machine's own disc controller "
-         "answers, the card's never does");
+         "answers &FB7E; the card's is a Vortex one at &FBF6, for VDOS 2.11");
 #endif
 
     /*  LambdaDrum's output rate, which nothing was setting.
@@ -328,6 +328,7 @@ int main(void)
     puts("  speech 'v' cycle the &ED/&EC allophone timing");
     puts("         'l' print every DECtalk line the card builds");
     puts("  disc   'F' what the FDC has been sent   'GO' answer its reads");
+    puts("         'VX' controller at &FBF6 (Vortex, VDOS) or &FB7E (Amstrad)");
     puts("         'N'<slot><num> renumber a slot (255 = silent)");
     puts("         'DSK' upload a .dsk into PSRAM   'M' PSRAM fitted");
     puts("  other  'f' profile the main loop -- worst pass, and where it went");
@@ -421,12 +422,6 @@ int main(void)
              *  to it, and both cards would drive D0-D7 on the same cycle. */
             if (c == 'G') {
                 const bool armed = (getchar_timeout_us(1000000) == 'O');
-#ifdef LS4_CPC_664_6128
-                if (armed)
-                    puts("fdc: not in this build -- it is for the CPC 664/6128, "
-                         "whose own controller answers &FB7E/&FB7F");
-                else
-#endif
                 if (!armed) {
                     puts("fdc: 'GO' to answer reads -- and take the real disc "
                          "interface out FIRST, or two cards drive the bus");
@@ -434,9 +429,32 @@ int main(void)
                     fdc_reads(!fdc_reads_on());
                     if (fdc_reads_on()) rom_trace_init();
                     flashdisc_set_go(fdc_reads_on());   /* and remember it */
-                    printf("fdc: answering reads %s\n",
+                    printf("fdc: answering reads %s at &%04X/&%04X\n",
                            fdc_reads_on() ? "ON -- &FAEE/&FBFE lent to the drive "
-                                            "while the CPC uses it" : "off");
+                                            "while the CPC uses it --" : "off",
+                           (unsigned)FDC_MSR, (unsigned)FDC_DATA);
+                }
+            }
+
+            /*  Which pair the controller answers: the Amstrad one, &FB7E --
+             *  the DDI-1's, AMSDOS's, Parados's and the 464 VDOS 2.0's -- or
+             *  the Vortex F1-S/D's, &FBF6, which VDOS 2.11 uses on a 664/6128
+             *  beside the machine's own controller. Two letters, like GO. The
+             *  664/6128 build is always Vortex: &FB7E is the machine's. */
+            if (c == 'V') {
+                if (getchar_timeout_us(1000000) != 'X') {
+                    puts("fdc: 'VX' moves the controller between &FB7E/&FB7F "
+                         "(Amstrad) and &FBF6/&FBF7 (Vortex)");
+                } else {
+                    fdc_set_vortex(!fdc_vortex());
+                    flashdisc_set_vortex(fdc_vortex());  /* and remember it */
+#ifdef LS4_CPC_664_6128
+                    puts("fdc: this build is for the CPC 664/6128 -- the "
+                         "controller stays at the Vortex pair");
+#endif
+                    printf("fdc: controller at &%04X/&%04X (%s)\n",
+                           (unsigned)FDC_MSR, (unsigned)FDC_DATA,
+                           fdc_vortex() ? "Vortex -- for VDOS" : "Amstrad");
                 }
             }
 

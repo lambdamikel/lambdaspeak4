@@ -101,7 +101,14 @@ typedef struct {
     uint32_t magic;
     uint8_t  active;            /* the slot the drive's disc came from, 0 none */
     uint8_t  go;                /* answer the controller's reads at boot       */
-    uint8_t  pad[2];
+    uint8_t  vortex;            /* 1: at &FBF6/&FBF7 (Vortex), 0: &FB7E/&FB7F  */
+    uint8_t  pad[1];            /* vortex was pad[0], written as 0 by every
+                                   firmware before it: old settings read Amstrad */
+    uint8_t  dos[2];            /* the ROM slot holding each pair's DOS, for
+                                   |DDI1 [0] and |VORTEX [1]; 255 none. Past the
+                                   old 8 bytes, where write_sector() padded with
+                                   &FF -- so older settings read "none" */
+    uint8_t  pad2[2];
 } fd_cfg_t;
 
 /*  What the disc in the drive IS. Beside it in PSRAM, so it lives exactly as
@@ -609,6 +616,12 @@ void flashdisc_set_go(int on)
     if (cfg.go != g) { cfg.go = g; cfg_dirty = 1; }
 }
 
+void flashdisc_set_vortex(int on)
+{
+    const uint8_t v = (uint8_t)(on ? 1 : 0);
+    if (cfg.vortex != v) { cfg.vortex = v; cfg_dirty = 1; }
+}
+
 uint8_t flashdisc_slot_info(unsigned n)
 {
     uint8_t own[FD_SLOTS + 1];
@@ -634,6 +647,74 @@ uint32_t flashdisc_slot_len(unsigned n)
 
 static uint8_t label_slot, label_i;
 
+/*  |DDI1 and |VORTEX: one DOS world or the other, switched whole.
+ *
+ *  A DOS whose controller is not where it looks crashes at its next disc
+ *  access and at every boot -- measured 2026-11-13: VDOS patched to &FBF6,
+ *  the drive moved to &FB7E by the first |DDI1, which only moved the port,
+ *  and the 464 would not start again until the console's VX moved it back.
+ *  So the switch moves the drive AND the DOS ROM together, and the RSX then
+ *  resets the CPC from RAM (rom/lsairom.asm), leaving the card alone while
+ *  the new settings reach flash.
+ *
+ *  n == 2 just asks: 0 or 1, the pair in use. Otherwise bit 0 is the pair
+ *  (0 the DDI-1's &FB7E, 1 the Vortex F1-S/D's &FBF6) and bit 7 says bits
+ *  4-6 name the slot holding that pair's DOS; without it, the slot named
+ *  last time. That slot answers ROM 7 (on a 664/6128, a free number below 7:
+ *  the machine's AMSDOS has 7 and the card never answers it), any other ROM
+ *  7 and the other pair's DOS go silent, the drive moves, GO comes on, and
+ *  all of it is remembered.
+ *
+ *  The answer: &80 | slot << 4 | pair when done, else SW_* below. */
+#define SW_NOSLOT 0x40u     /* no slot named, none remembered for this pair  */
+#define SW_664    0x41u     /* |DDI1 on the 664/6128 build: &FB7E is theirs  */
+#define SW_EMPTY  0x42u     /* no ROM in that slot                           */
+#define SW_NONUM  0x43u     /* 664/6128: no ROM number 1-6 free for it       */
+
+static uint8_t drive_switch(uint8_t n)
+{
+    if (n == 2u) return (uint8_t)fdc_vortex();
+    const unsigned pair = n & 1u;
+    const unsigned slot = (n & 0x80u) ? ((n >> 4) & 7u) : cfg.dos[pair];
+    if (slot >= ROM_SLOTS) return SW_NOSLOT;
+#ifdef LS4_CPC_664_6128
+    if (!pair) return SW_664;
+#endif
+    const uint8_t *img = ld_rom_image(slot);
+    if (!img || (img[0] & 0x7Fu) > 2u) return SW_EMPTY;     /* 0-2: a ROM */
+
+    uint8_t num = 7u;
+#ifdef LS4_CPC_664_6128
+    num = ld_rom_number(slot);
+    if (num == ROM_NUM_NONE || num == 7u) {
+        num = ROM_NUM_NONE;
+        for (uint8_t k = 6u; k >= 1u && num == ROM_NUM_NONE; k--) {
+            bool used = false;
+            for (unsigned s = 0; s < ROM_SLOTS; s++)
+                if (s != slot && ld_rom_number(s) == k) used = true;
+            if (!used) num = k;
+        }
+        if (num == ROM_NUM_NONE) return SW_NONUM;
+    }
+#endif
+    /*  The other pair's DOS first: a VDOS patched to &FBF6 left armed at
+        any number would look for a controller that is no longer there. */
+    const unsigned other = cfg.dos[pair ^ 1u];
+    if (other < ROM_SLOTS && other != slot) ld_rom_set_number(other, ROM_NUM_NONE);
+    for (unsigned s = 0; s < ROM_SLOTS; s++)
+        if (s != slot && ld_rom_number(s) == num) ld_rom_set_number(s, ROM_NUM_NONE);
+    ld_rom_set_number(slot, num);
+
+    if (cfg.dos[pair] != slot) { cfg.dos[pair] = (uint8_t)slot; cfg_dirty = 1; }
+    fdc_set_vortex((int)pair);
+    fdc_reads(1);
+    flashdisc_set_vortex(fdc_vortex());
+    flashdisc_set_go(fdc_reads_on());
+    printf("fdc: %s -- drive at &%04X, slot %u is ROM %u\n",
+           fdc_vortex() ? "Vortex" : "DDI-1", (unsigned)FDC_MSR, slot, num);
+    return (uint8_t)(0x80u | (slot << 4) | (unsigned)fdc_vortex());
+}
+
 uint8_t ls4_flashdisc_cmd(uint8_t sub, uint8_t n)
 {
     switch (sub) {
@@ -652,6 +733,9 @@ uint8_t ls4_flashdisc_cmd(uint8_t sub, uint8_t n)
     }
     case 7: return (uint8_t)flashdisc_drive_slot();
     case 8: return (uint8_t)flashdisc_drive_changed();
+    /*  |DDI1 and |VORTEX -- see drive_switch(). Works without the library:
+     *  the 664/6128 build is where the Vortex drive matters most. */
+    case 12: return drive_switch(n);
     case 9: return job.op;              /* 0 none, 1 saving, 2 loading, 3 erasing */
     case 10: return job.slot;
     case 11: {                          /* how far, in percent */
@@ -782,9 +866,15 @@ void flashdisc_init(void)
      *  goes back into a 464 with the 464 firmware. */
     (void)fw_end;
     lib_ok = 0;
-    fdc_reads(0);
+    /*  The card's drive is a Vortex F1-S/D here, at &FBF6/&FBF7 -- what VDOS
+     *  2.11 drives beside the machine's own controller -- and GO is on, since
+     *  nothing on a 664/6128 touches those two ports unless a VDOS in a slot
+     *  does. The image comes from the PC (tools/dskloader.py) into PSRAM. */
+    fdc_set_vortex(1);
+    fdc_reads(1);
     puts("flashdisc: off -- this firmware is for the CPC 664/6128, "
-         "whose own drive is the drive");
+         "whose own drive is the drive; the card's is a Vortex drive "
+         "at &FBF6/&FBF7 for VDOS 2.11");
     return;
 #endif
     lib_ok = fw_end <= FD_CFG;
@@ -806,8 +896,11 @@ void flashdisc_init(void)
         cfg_dirty = 1;
         puts("flashdisc: settings moved below the disc slots");
     }
-    else { cfg.magic = CFG_MAGIC; cfg.active = 0; cfg.go = 1; }   /* fresh flash */
+    else { cfg.magic = CFG_MAGIC; cfg.active = 0; cfg.go = 1;     /* fresh flash */
+           cfg.dos[0] = cfg.dos[1] = 0xFFu; }
     if (cfg.active > FD_SLOTS) cfg.active = 0;
+    if (cfg.vortex > 1) cfg.vortex = 0;
+    fdc_set_vortex(cfg.vortex);
     fdc_reads(cfg.go);
 
     seen_write_gen = fdc_write_gen();

@@ -153,6 +153,8 @@ CLKCOL          equ 7
     jp r_flashdisc
     jp r_flashdiscs
     jp r_erasefd
+    jp r_vortex
+    jp r_ddi1
 
     jp r_reset
     jp r_led
@@ -242,6 +244,8 @@ names:
     db "FLASHDIS","C"+#80
     db "FLASHDISC","S"+#80
     db "ERASEFLASHDIS","C"+#80
+    db "VORTE","X"+#80
+    db "DDI","1"+#80
 
     db "RESE","T"+#80
     db "LE","D"+#80
@@ -3192,6 +3196,137 @@ msg_fd_kept:    db "Not erased.",13,10,0
 msg_fd_ebg:     db "Erasing it in the background;",13,10
                 db "|FLASHDISCS says when it is done.",13,10,0
 
+;; ------------------------------------------------------- the drive's ports
+;; |VORTEX[,slot]  the Vortex world: the card's drive at &FBF6/&FBF7, as a
+;;                 Vortex F1-S/D controller, and the DOS in `slot` -- a VDOS
+;;                 that looks there -- as ROM 7
+;; |DDI1[,slot]    the DDI-1 world: the drive at &FB7E/&FB7F, and the DOS in
+;;                 `slot` -- AMSDOS, Parados -- as ROM 7. With NO real DDI-1
+;;                 fitted, or both drive the data bus
+;;
+;; Then the CPC resets into it. The slot is remembered, so it is named once.
+;; On a 664/6128 build the machine's AMSDOS keeps ROM 7 and &FB7E: |VORTEX
+;; gives the slot a free number below 7, and |DDI1 is refused.
+;;
+;;   &D0 &8C n   n = pair (0 DDI-1, 1 Vortex) | &80 + slot<<4 if a slot is
+;;               named; 2 just asks. Answered as a getter: &80|slot<<4|pair
+;;               when done, else &40 no slot known, &41 not on a 664/6128,
+;;               &42 no ROM in that slot, &43 no free ROM number.
+;;
+;; The port and the DOS move TOGETHER because a DOS whose controller is not
+;; where it looks crashes at its next disc access and at every boot after:
+;; the first |DDI1 moved only the port, VDOS (patched to &FBF6) was still
+;; ROM 7, and the 464 would not start until the console moved the drive back.
+;;
+;; The reset runs from RAM, interrupts off, after waiting a second and a
+;; half: the card saves the new ROM map and drive to flash once the CPC has
+;; left it alone for a quarter of a second, and a CPC fetching this ROM or
+;; resetting through the ROM walk is exactly what that must not overlap.
+r_vortex:
+    ld d,1
+    jr fdp_args
+r_ddi1:
+    ld d,0
+fdp_args:
+    or a                        ; A = the number of parameters
+    jr z,fdp_set
+    dec a
+    ld hl,msg_args
+    jr nz,fdp_say               ; more than one
+    ld a,(ix+1)
+    or a
+    jr nz,fdp_badslot
+    ld a,(ix+0)
+    cp 8
+    jr nc,fdp_badslot
+    rlca : rlca : rlca : rlca   ; the slot, in bits 4-6
+    or #80
+    or d
+    ld d,a
+fdp_set:
+    ld e,12 : call fd_ask       ; A = the card's answer
+    cp 255
+    ld hl,msg_fd_mute
+    jr z,fdp_say
+    bit 7,a
+    jr nz,fdp_done
+    ld hl,msg_fdp_noslot
+    cp #40
+    jr z,fdp_say
+    ld hl,msg_fdp_664
+    cp #41
+    jr z,fdp_say
+    ld hl,msg_fdp_empty
+    cp #42
+    jr z,fdp_say
+    ld hl,msg_fdp_nonum
+    cp #43
+    jr z,fdp_say
+    ld hl,msg_fdp_old           ; firmware from before the switch
+fdp_say:
+    jp puts
+fdp_badslot:
+    ld hl,msg_fdp_slots
+    jp puts
+
+fdp_done:
+    push af
+    ld hl,msg_fdp_ddi1
+    bit 0,a
+    jr z,fdp_which
+    ld hl,msg_fdp_vortex
+fdp_which:
+    call puts
+    pop af
+    rrca : rrca : rrca : rrca
+    and 7
+    add a,"0"
+    call TXT_OUTPUT
+    ld hl,msg_fdp_reset
+    call puts
+    ld hl,-(fdp_stub_end-fdp_stub)
+    add hl,sp
+    ld sp,hl                    ; room on the stack, which the stub never uses
+    ex de,hl
+    ld hl,fdp_stub
+    ld bc,fdp_stub_end-fdp_stub
+    ldir
+    ld hl,0
+    add hl,sp
+    jp (hl)
+
+;; Copied to RAM and run there: about 1.4 s with interrupts off -- nothing
+;; fetched from the card, no ticker calling into a ROM -- then the reset the
+;; firmware itself starts with: lower ROM in, upper ROM out, mode 1, to 0.
+fdp_stub:
+    di
+    ld d,3
+fdp_outer:
+    ld bc,0
+fdp_inner:
+    dec bc
+    ld a,b
+    or c
+    jr nz,fdp_inner
+    dec d
+    jr nz,fdp_outer
+    ld bc,#7F89
+    out (c),c
+    jp 0
+fdp_stub_end:
+
+msg_fdp_vortex: db "Vortex: drive at &FBF6, DOS in slot ",0
+msg_fdp_ddi1:   db "DDI-1: drive at &FB7E, DOS in slot ",0
+msg_fdp_reset:  db 13,10,"Resetting...",13,10,0
+msg_fdp_noslot: db "Which slot holds that DOS? Name it",13,10
+                db "once: |VORTEX,slot or |DDI1,slot",13,10,0
+msg_fdp_664:    db "Not on a 664/6128: &FB7E is the",13,10
+                db "machine's own drive.",13,10,0
+msg_fdp_empty:  db "No ROM in that slot.",13,10,0
+msg_fdp_nonum:  db "No ROM number 1-6 free for it.",13,10,0
+msg_fdp_slots:  db "Slots are 0-7.",13,10,0
+msg_fdp_old:    db "This firmware has no |VORTEX.",13,10,0
+
 ;; |FLASHDISCS -- the list. One getter per slot to ask what is there, then the
 ;; label a character at a time; about a second for a full library.
 ;;
@@ -3817,6 +3952,8 @@ helptext:
     db "disc     |LOADFLASHDISC,n |SAVEFLASHDISC,n (1-54)",13,10
     db "         |FLASHDISC saves it back  |FLASHDISCS lists them",13,10
     db "         |ERASEFLASHDISC,n deletes one, and frees its slots",13,10
+    db "         |DDI1[,slot] drive at &FB7E, |VORTEX[,slot] at",13,10
+    db "         &FBF6 (VDOS): that slot's DOS is ROM 7, then reset",13,10
     db "clock+   |BIGCLOCK   info |LSINFO",13,10
     db "other    |RESET (to power-up mode) |LED,n |LSECHO",13,10
     db "         |BUSLED,n turns the bus activity LEDs off (0) and on",13,10
