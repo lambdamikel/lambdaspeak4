@@ -1159,6 +1159,15 @@ ROM image -- the CPC quiet for 250 ms -- instead of being erased on the spot
 while the RSX that asked for it was still running out of the card. That also
 changes `|ROMNUM` and the console's `N`: live at once, in flash a moment later.
 
+**A remembered slot is checked, not trusted.** The same evening the slot map
+was reshuffled -- Parados had gone into slot 4 over the Lisp core, and the
+core was due into slot 2 over VDOS -- and a stale "slot 4 is Lisp's ROM 0"
+renumbered Parados to 0 and the 464 would not boot. A plain `|DDI1`/`|VORTEX`
+would have armed whatever a remembered slot held by then. So each pair's DOS
+slot is kept with a sum of its 16 KB: without a matching sum a plain command
+asks for the slot, and "the other world's DOS" is silenced only if its slot
+still holds it.
+
 **Measured on the 464, 2026-11-13** (no DDI-1; Parados in slot 4, VDOS 2.0
 patched to `&FBF6` in slot 2):
 

@@ -109,6 +109,9 @@ typedef struct {
                                    old 8 bytes, where write_sector() padded with
                                    &FF -- so older settings read "none" */
     uint8_t  pad2[2];
+    uint32_t dos_sum[2];        /* and what that slot held then (sum32 of the
+                                   16 KB): a slot reused for another ROM must
+                                   not be armed as a DOS. &FFFFFFFF: unknown */
 } fd_cfg_t;
 
 /*  What the disc in the drive IS. Beside it in PSRAM, so it lives exactly as
@@ -671,12 +674,27 @@ static uint8_t label_slot, label_i;
 #define SW_EMPTY  0x42u     /* no ROM in that slot                           */
 #define SW_NONUM  0x43u     /* 664/6128: no ROM number 1-6 free for it       */
 
+/*  Does slot still hold the ROM that was named for this pair? A remembered
+ *  slot NUMBER goes stale the moment ROMs are moved about -- on 2026-11-13
+ *  Parados went into slot 4 over the Lisp core, and slot 2's VDOS was due to
+ *  make way for it -- and arming whatever now sits there as ROM 7 is the
+ *  same crash at boot that the switch exists to prevent. So the slot is
+ *  remembered with a sum of its 16 KB, and only a match counts. */
+static int dos_still_there(unsigned pair)
+{
+    const unsigned slot = cfg.dos[pair];
+    if (slot >= ROM_SLOTS) return 0;
+    const uint8_t *img = ld_rom_image(slot);
+    return img && sum32(img, 16384u) == cfg.dos_sum[pair];
+}
+
 static uint8_t drive_switch(uint8_t n)
 {
     if (n == 2u) return (uint8_t)fdc_vortex();
     const unsigned pair = n & 1u;
     const unsigned slot = (n & 0x80u) ? ((n >> 4) & 7u) : cfg.dos[pair];
     if (slot >= ROM_SLOTS) return SW_NOSLOT;
+    if (!(n & 0x80u) && !dos_still_there(pair)) return SW_NOSLOT;   /* moved */
 #ifdef LS4_CPC_664_6128
     if (!pair) return SW_664;
 #endif
@@ -698,14 +716,19 @@ static uint8_t drive_switch(uint8_t n)
     }
 #endif
     /*  The other pair's DOS first: a VDOS patched to &FBF6 left armed at
-        any number would look for a controller that is no longer there. */
+        any number would look for a controller that is no longer there. Only
+        if that slot still holds it -- otherwise it is some other ROM now. */
     const unsigned other = cfg.dos[pair ^ 1u];
-    if (other < ROM_SLOTS && other != slot) ld_rom_set_number(other, ROM_NUM_NONE);
+    if (other != slot && dos_still_there(pair ^ 1u))
+        ld_rom_set_number(other, ROM_NUM_NONE);
     for (unsigned s = 0; s < ROM_SLOTS; s++)
         if (s != slot && ld_rom_number(s) == num) ld_rom_set_number(s, ROM_NUM_NONE);
     ld_rom_set_number(slot, num);
 
-    if (cfg.dos[pair] != slot) { cfg.dos[pair] = (uint8_t)slot; cfg_dirty = 1; }
+    const uint32_t sum = sum32(img, 16384u);
+    if (cfg.dos[pair] != slot || cfg.dos_sum[pair] != sum) {
+        cfg.dos[pair] = (uint8_t)slot; cfg.dos_sum[pair] = sum; cfg_dirty = 1;
+    }
     fdc_set_vortex((int)pair);
     fdc_reads(1);
     flashdisc_set_vortex(fdc_vortex());
@@ -897,7 +920,8 @@ void flashdisc_init(void)
         puts("flashdisc: settings moved below the disc slots");
     }
     else { cfg.magic = CFG_MAGIC; cfg.active = 0; cfg.go = 1;     /* fresh flash */
-           cfg.dos[0] = cfg.dos[1] = 0xFFu; }
+           cfg.dos[0] = cfg.dos[1] = 0xFFu;
+           cfg.dos_sum[0] = cfg.dos_sum[1] = 0xFFFFFFFFu; }
     if (cfg.active > FD_SLOTS) cfg.active = 0;
     if (cfg.vortex > 1) cfg.vortex = 0;
     fdc_set_vortex(cfg.vortex);
