@@ -56,6 +56,17 @@ the second drive on the same controller, which the card does not have).
 Checked 2026-11-17 with `QS` on, VDOS 2.0 patched to `&FBF6`
 (`tools/vdos_fbf6.py`) in a card slot. `|DDI1,4` goes back to Parados and A.
 
+**Open: FutureOS's own configuration tool.** Konfig OS -- in the TOOLs
+expansion ROM, `TOOL-DEU.ROM` on `OS_XROMs_DE_2026-10-28.dsk` -- is where
+FutureOS is told which drives exist, so it would put E on the desktop. Its
+FutureOS ROM numbers were adjusted with TFM's `-XROM-DE.BAS` (ROM 6), it
+went into a card slot as ROM 6, and starting it from the desktop (`R`, the
+XROM, then the application) **crashed the CPC into a reset**. Not known yet
+whether that is the card or the installation -- FutureOS's notes say XROMs
+are to be installed with ROManager, which sets hard-coded ROM numbers. Until
+then E is reached through "Medium:"; a personalised FutureOS from TFM with
+drive E preset would avoid the tool altogether.
+
 Two card-side faults stood in the way, both fixed that evening:
 
 * **`&F8FF` let go of the drive.** `|OS` writes the peripheral reset (ROM A
