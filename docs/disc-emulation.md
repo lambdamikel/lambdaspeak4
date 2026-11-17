@@ -966,7 +966,14 @@ PC `&283F` with the lower ROM disabled -- the CPC executing RAM.
   starved -- a starved `&7E` has RQM clear, so it costs one extra poll.
   That holds for AMSDOS, Parados and VDOS. It does not for FutureOS, which
   jumps through the status byte: [`futureos.md`](futureos.md), gotcha 4
-  (5.6% starved under FutureOS on 2026-11-17).
+  (5.6% starved under FutureOS on 2026-11-17). **Since then a DMA channel
+  feeds the status responder** while the drive holds the loan, so a status
+  read cannot find the FIFO empty: 13 of 267,551 starved over Roland, World
+  Pool and Ballblazer, all at the moments the loan was taken. A change of
+  status still clears the FIFO, with the channel stopped across the clear --
+  EN cleared, aborted, and waited for with a bound, because the channel
+  re-triggers itself and a plain `dma_channel_abort()` waited for ever in the
+  bus interrupt. `d` prints its state.
 * **The disc ROM**: AMSDOS 0.5 died exactly like Parados.
 * **The directory**: an all-`E5` copy of the fixture died the same way.
 * **ROM-select latency**: the select path ran from flash and took 2-30 us to

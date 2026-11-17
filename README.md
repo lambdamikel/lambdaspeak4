@@ -461,7 +461,7 @@ To watch without typing, `cat /dev/ttyACM0` is enough. The card prints its
 help on boot.
 
 **Commands are single keys and need no Enter.** A few are spelled out —
-`BL`, `KIT`, `ROM`, `GO`, `DSK` and the `L` family (`LL`, `LG`, `LW`, `LX`,
+`BL`, `KIT`, `ROM`, `GO`, `VX`, `QS`, `DSK` and the `L` family (`LL`, `LG`, `LW`, `LX`,
 `LS`, `LR`) — and those want their letters within a second of each other. They are spelled out on purpose: a stray `R` on this port would
 otherwise start a 16 KB transfer and sit waiting for data nobody is sending,
 on a loop that is also servicing the CPC bus.
@@ -498,6 +498,7 @@ on a loop that is also servicing the CPC bus.
 | `F` | the disc controller: whether it answers reads, counters, the last command and result, the status it published |
 | `GO` | the card is the disc drive (on/off). Remembered in flash, on by default; the 664/6128 build answers only at the Vortex pair -- see *Building and flashing*. It lends &FAEE/&FBFE to the controller only while the CPC is using the drive |
 | `VX` | the drive's port pair: `&FB7E` (DDI-1: AMSDOS, Parados, VDOS 2.0) or `&FBF6` (Vortex F1-S/D, for VDOS). Remembered in flash. From the CPC, `\|DDI1` and `\|VORTEX` switch it together with the DOS ROM -- `docs/disc-emulation.md`, *The Vortex drive* |
+| `QS` | the fast ROM select (on/off): ROM selects applied by PIO and DMA about 0.15 µs after the CPC's `OUT`, instead of by the bus interrupt. Remembered in flash; off on fresh flash. FutureOS needs it -- `docs/futureos.md` |
 | `DSK` | `DSK<4-byte length><bytes>`: a `.dsk` straight into the drive (PSRAM) — `tools/dskloader.py` drives this |
 | `LL` | the flash disc library: which disc is in the drive, the job running, what the card is waiting on before it may erase, and every used slot |
 | `LG`/`LW`/`LX` | `LG<n>` puts flash disc n in the drive, `LW<n>` saves the drive into slot n (`0`: back where it came from), `LX<n>` erases slot n |

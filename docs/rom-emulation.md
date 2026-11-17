@@ -122,15 +122,32 @@ on the whole address, which is how the machine itself decodes it. The number
 goes to every expansion at once and each answers only for its own, so an
 unmatched number is not an error: it means another card is being addressed
 and this one must go quiet. When no slot matches, the state machine is
-stopped, which is the only thing keeping this card off the data bus and off
-ROMDIS while another card's ROM is read.
+stopped -- or, with the fast select below, kept running with `X` at 0, which
+its gate reads as "not ours" -- and that is the only thing keeping this card
+off the data bus and off ROMDIS while another card's ROM is read.
 
-**The select is applied in an interrupt, so it is not instant:** 1-3 us once
-the interrupt has the word, measured, plus the PIO push and the interrupt
-entry. The CPC firmware reads the new ROM well after that. FutureOS does not:
-its cross-ROM stubs jump into the new ROM 1.5-2 us after the `OUT`, so its
-ROMs cannot be served from these slots -- [`futureos.md`](futureos.md),
-gotcha 1, which also sketches the cure (the compare in PIO and DMA).
+**Two ways to apply a select, and `QS` picks one** (remembered in flash):
+
+* **The bus interrupt** -- what there was until 2026-11-17, and still the
+  default on fresh flash. The write watcher's interrupt sees the `OUT`,
+  stops the state machine, puts its pins back, sets it to the new slot and
+  starts it: 1-3 us once the interrupt has the word, plus the PIO push and
+  the entry before it. The CPC firmware reads the new ROM well after that.
+  FutureOS does not -- its cross-ROM stubs jump into the new ROM 1.5-2 us
+  after the `OUT` ([`futureos.md`](futureos.md), gotcha 1).
+* **The fast select** -- no CPU at all. `rom_select`, a state machine on pio2
+  beside the write watcher, sees the `OUT` and pushes a pointer into a
+  256-entry table; two DMA channels write the table's entry -- one encoded
+  `set x, n` -- into the ROM responder's instruction register. About 0.15 us
+  after `/WR` rises, against the ~0.25 us before the Z80's next fetch can
+  begin. The ROM responder is never stopped: it builds its pointer from `Y`
+  (SRAM's base, constant) and `X` (the slot's 16 KB index, or 0 for "not
+  ours", which a `jmp !x` in front of the ROMDIS side-set turns into
+  silence). The instructions that cost came out of RP2350's `mov pindirs`,
+  so pio0 is still at 31 of 32.
+
+Both keep the same books -- `active`, the counters, `n` -- and `n` says which
+one is applying selects. The table is rebuilt whenever a ROM number changes.
 
 | | |
 |---|---|

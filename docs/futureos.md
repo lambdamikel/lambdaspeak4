@@ -1,30 +1,52 @@
 # FutureOS beside a LambdaSpeak 4
 
 [FutureOS](https://futureos.de) is TFM's operating system for the CPC, and
-it knows a LambdaSpeak III. Next to this card it runs, but only with its ROMs
-on a real ROM board and three small patches. These are the gotchas, found on
-Mike's 464 on 2026-11-16 and 17, first by the cpc-lisp session in MAME and on
-the card, then measured from the card's console. **`tools/fosroms.py ...
---card` makes all three patches**; the rest is setup.
+it knows a LambdaSpeak III. **Since 2026-11-17 the card runs the official,
+unpatched FutureOS from its own ROM slots** -- desktop, drive, clock and
+speech -- once the fast ROM select is on (`QS` on the console, remembered).
+The gotchas below are what it took, found on Mike's 464 on 2026-11-16 and 17,
+first by the cpc-lisp session in MAME and on the card, then measured from the
+card's console. Each says what fixed it on the card; `tools/fosroms.py
+--card` patches FutureOS around all of them instead, for a card on older
+firmware or with `QS` off.
 
 FutureOS is free for non-commercial use. No FutureOS image is kept here, and
 the tool carries only the few bytes it checks before it patches.
 
-## Setup that worked
+## Setup: the official FutureOS from the card's slots
 
-* **A 464**, the card with `GO` on, its drive at `&FB7E`/`&FB7F`, Parados in
-  a card slot as ROM 7.
-* **FutureOS's ROMs on a FlashGordon** (PulkoMandy's ROM board), not in the
-  card's slots -- see gotcha 1.
+* **A 464** with the card on this firmware, `QS` on (`n` on the console
+  says "ROM select applied by: PIO + DMA"), `GO` on, the drive at
+  `&FB7E`/`&FB7F`, Parados in a slot as ROM 7.
 * **A RAM expansion that does `&C3` like a 6128.** The X-MEM has the C3 bug
   and fails; Revaldinho's RAM card in configuration 8 works.
-* **The ROMs patched with `--card`**, put on the installer disc in place of
-  its own: `tools/fosroms.py SRCDIR OUTDIR 1 2 3 4 --card`, where SRCDIR
-  holds the `FOSC-A.ROM` ... `FOSC-D.ROM` from the installer disc (built for
-  ROMs 10-13; with or without their AMSDOS header). The installer's own
-  renumbering to 1-4 is byte-equal to this tool's.
+* **FutureOS's four ROMs in four card slots, renumbered as its installer
+  does** -- the installer's own output, or `tools/fosroms.py SRCDIR OUTDIR 1 3
+  4 5` with no patch flags (byte-equal to it), where SRCDIR holds `FOSC-A.ROM`
+  ... `FOSC-D.ROM` from the installer disc (built for ROMs 10-13; with or
+  without their AMSDOS header). 1, 3, 4, 5 leave 2 for the LSAI ROM and 7
+  for Parados; on a 464 ROM A must be 1-7 (gotcha 6). Upload them with
+  `tools/romloader.py`, or `|ROMUP`.
 
-Mike's verdict with all of that: it works.
+Checked 2026-11-17: `|OS` boots its desktop cleanly, DIR is clean (13 of
+267,551 status reads starved across the evening, all at the moments the drive
+took its responders), the desktop clock is right and steady, and FutureOS
+speaks its messages -- "Mission beendet" at END. The regression that evening
+passed with `QS` on: Roland in Space (DK'tronics and SSA-1, the SSA-1 race
+three power cycles running), World Pool, Ballblazer's protected original,
+Batman Forever, CP/M 2.2, PlayCity, and a save to a flash disc.
+
+## Setup: patched, on a ROM board (older firmware)
+
+* **FutureOS's ROMs on a FlashGordon** (PulkoMandy's ROM board), not in the
+  card's slots -- see gotcha 1 -- with the card's own ROMs at 1-6 silenced
+  (gotcha 5).
+* **The ROMs patched with `--card`**, put on the installer disc in place of
+  its own: `tools/fosroms.py SRCDIR OUTDIR 1 2 3 4 --card`. The installer's
+  own renumbering to 1-4 is byte-equal to this tool's.
+* The same RAM expansion as above.
+
+Mike's verdict with that, on 2026-11-17 before the card-side fixes: it works.
 
 ## The gotchas
 
@@ -43,6 +65,10 @@ The cure on the card's side is a select compare in PIO and DMA, no CPU in the
 path -- sketched, not built; until then, a ROM board that switches in
 hardware.
 
+*On the card since 2026-11-17: the fast ROM select* -- the select applied by
+PIO and DMA about 0.15 us after the `OUT`, with the ROM responder never
+stopped ([`rom-emulation.md`](rom-emulation.md), *Selecting a ROM*). `QS`.
+
 **2. FutureOS talks LambdaSpeak III on `&FBEE`.** `|OS` sends `E8 E5 EF EB
 81 AF B2`/`B3 E7` at once (ROM A `&F592`), ROM C probes the port at `&F9E4`
 (a read of `&20` is an LS3), its clock (ROM A `&DEFD`, `&DF3C`) sends `F3`,
@@ -56,6 +82,15 @@ in the card's slots (gotcha 1), so `--no-fbee`, which moves its five
 clock work through the card has not been tested on its own -- try the ROMs
 built with `--no-fbfe --msr-mask` and without `--no-fbee`.
 
+*On the card since 2026-11-17: its clock works*, which it did not before.
+FutureOS reads a clock getter with the very next `IN`, 2-3 us after the
+`OUT`, having switched LS3's fast getters on (`&E5`); for `&D2`-`&D9` with
+the fast getters on, the bus interrupt now answers from a reading the card
+keeps up to date in the background, and the clock chip is no longer read
+inside the main loop at all -- that 3 ms read had starved every read behind
+it, `|BIGCLOCK`'s included ([`ls3-rom-commands.md`](ls3-rom-commands.md)).
+Its speech works as it is. `--no-fbee` is not needed.
+
 **3. FutureOS's DK'tronics probe passes, and that costs the drive.** ROM C
 `&FA15` probes `&FBFE` -- idle, busy after a write, idle again -- and the
 card's DK'tronics emulation answers it, so FutureOS then uses `&FBFE`
@@ -68,6 +103,10 @@ boot were made at once in the interrupt, which is what such an access does. `--n
 `&FBFE` access in the four ROMs to `&FFFE`, where neither the floating `&78`
 nor MAME's `&FF` passes the probe. With it, the hand-backs went from
 climbing to one in a whole session.
+
+*On the card since 2026-11-17:* not fixed as such, and not seen since the
+status feeder (gotcha 4) -- one hand-back in a whole FutureOS session, and
+DIR clean. `--no-fbfe` remains for older firmware.
 
 **4. FutureOS jumps through the FDC status byte.** ROM B's disc loop is `dec c
 : in l,(c) : inc c : jp (hl)` with `H` = `&FE`: the status IS the jump
@@ -99,6 +138,12 @@ chance per boot; what FutureOS then does has not been seen.
 The card-side cure would be a DMA channel that keeps the status responder's
 FIFO full, which makes a starved status read impossible for every disc ROM --
 one channel, no PIO change; not built.
+
+*On the card since 2026-11-17: the status feeder* -- a DMA channel keeps the
+status responder's FIFO full while the drive holds its responders, so a
+status read cannot find it empty ([`disc-emulation.md`](disc-emulation.md)).
+Starved status reads went from 4.6 % to 13 in 267,551. `--msr-mask` is not
+needed.
 
 **5. A FlashGordon answers every ROM number from 0 to 31**, whatever its
 position holds, and only 0 and 7 can be switched off (DIP). So while it is in,

@@ -195,7 +195,7 @@ The *ours* column is as of 2026-11-05, after LambdaSpeak 3's bytes came back.
 | `|CONFON` | `#E9` | (handled) |
 | `|CONFOFF` | `#E8` | (handled) |
 | `|GETSLOW` | `#E4` | (handled) |
-| `|GETFAST` | `#E5` | (handled) |
+| `|GETFAST` | `#E5` | (handled -- the clock's getters answered by the bus interrupt; see below the table) |
 | `|GETVER` | `#C9` | (handled) |
 | `|SPEAKINFO` | `#C8` | -- |
 | `|HAL9000` | `#C7` | HANDSHAKE |
@@ -247,6 +247,20 @@ The *ours* column is as of 2026-11-05, after LambdaSpeak 3's bytes came back.
 | `|LED` | `#F0` | LED |
 | `|BIGWATCH` | `#F2` | -- |
 | `|GETMED` | `#E0` | (handled) |
+
+**`#E5`, the fast getters, and the clock (2026-11-17).** LambdaSpeak 3's
+getters were timed -- `#E4` slow, `#E5`/`#E0` fast -- and FutureOS, which
+switches the fast ones on at `|OS`, reads a clock getter with the very next
+`IN`, 2-3 us after the `OUT`, then waits for status `&20` or `&80` (ROM A
+`&DF30`, `&DF80`). The main loop is far too slow for that IN, so with the fast
+getters on, a write of `#D2`-`#D9` to `&FBEE` is answered by the bus
+interrupt: the value goes straight into the port's FIFO, with the status
+behind it, and the main loop then leaves that getter alone. The value comes
+from a copy of the clock refreshed every 100 ms in the background, a bus step
+per main-loop pass -- the bit-banged I2C read used to take 3 ms inside the
+loop and starved every read behind it, which was also `|BIGCLOCK`'s
+occasional wrong digit. The slow getters, and LSAI's own (its ROM sends `#E4`
+at init), are unchanged. See [`futureos.md`](futureos.md), gotcha 2.
 
 ## Our own ROM, and the one bug that blocked it
 
