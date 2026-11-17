@@ -53,7 +53,7 @@ The videos, in order: the playlist
 | [`docs/leds.md`](docs/leds.md) | What the ten-segment LED bar shows in each mode |
 | [`docs/rom-emulation.md`](docs/rom-emulation.md) | How the card serves expansion ROMs from its eight slots |
 | [`docs/ls3-rom-commands.md`](docs/ls3-rom-commands.md) | What TFM's LambdaSpeak III ROM sends, decoded command by command -- the compatibility reference |
-| [`docs/futureos.md`](docs/futureos.md) | FutureOS beside the card: the gotchas, and `tools/fosroms.py --card`, which patches around them |
+| [`docs/futureos.md`](docs/futureos.md) | FutureOS from the card's own slots (fast ROM select, `QS`), the card as its Vortex drive E, the gotchas, and `tools/fosroms.py --card` for older firmware |
 | [`docs/allophone-mapping.md`](docs/allophone-mapping.md) | How SP0256-AL2 allophones are spoken in the DECtalk voice |
 
 **How it works**

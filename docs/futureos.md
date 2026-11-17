@@ -3,7 +3,9 @@
 [FutureOS](https://futureos.de) is TFM's operating system for the CPC, and
 it knows a LambdaSpeak III. **Since 2026-11-17 the card runs the official,
 unpatched FutureOS from its own ROM slots** -- desktop, drive, clock and
-speech -- once the fast ROM select is on (`QS` on the console, remembered).
+speech -- once the fast ROM select is on (`QS` on the console, remembered),
+**and FutureOS can use the card as a Vortex 720K drive, its drive E**
+(*The Vortex drive under FutureOS*, below).
 The gotchas below are what it took, found on Mike's 464 on 2026-11-16 and 17,
 first by the cpc-lisp session in MAME and on the card, then measured from the
 card's console. Each says what fixed it on the card; `tools/fosroms.py
@@ -37,6 +39,20 @@ three power cycles running), World Pool, Ballblazer's protected original,
 Batman Forever, CP/M 2.2, PlayCity, and a save to a flash disc.
 
 ## The Vortex drive under FutureOS
+
+**Step by step**, on a 464 with the setup above, the Vortex-port VDOS in a
+card slot (here slot 7; `tools/vdos_fbf6.py` makes it from VDOS 2.0) and a
+Vortex disc in flash (here flash disc 50, made with `tools/mkvortex.py`):
+
+1. At BASIC: `|LOADFLASHDISC,50`, then `|VORTEX,7`. The card's drive moves
+   to the Vortex controller's ports, VDOS answers as ROM 7, Parados goes
+   silent, and the CPC resets into VDOS (`|DIR` works there too).
+2. `|OS`.
+3. On the desktop press **SPACE** -- "Medium: A-M?" -- and then **E**.
+4. Drive E's directory lists, and its files open as on any drive.
+5. Back to normal: at BASIC, `|DDI1,4` (Parados, the Amstrad ports, drive A).
+
+How it works, and what it took:
 
 FutureOS does not use VDOS: its own disc manager drives both controllers
 itself, drives A-D on the internal one at `&FB7E` and E-H on the Vortex
