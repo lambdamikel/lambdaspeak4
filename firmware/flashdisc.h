@@ -51,6 +51,7 @@ void    flashdisc_set_go(int on);
 /*  The port pair, remembered the same way: 0 Amstrad &FB7E (the default),
  *  1 Vortex &FBF6. See fdc_set_vortex(). */
 void    flashdisc_set_vortex(int on);
+void    flashdisc_set_romfast(int on);  /* remember QS for the next boot */
 
 /*  Slot n: 0 free, k = a disc using k slots, 254 = inside the disc before it. */
 uint8_t flashdisc_slot_info(unsigned slot);

@@ -452,7 +452,8 @@ int main(void)
                     puts("rom: 'QS' switches the fast ROM select on and off");
                 } else {
                     ld_rom_fast_select(!ld_rom_fast_select_on());
-                    printf("rom: selects applied by %s\n",
+                    flashdisc_set_romfast(ld_rom_fast_select_on());
+                    printf("rom: selects applied by %s -- remembered\n",
                            ld_rom_fast_select_on() ? "PIO + DMA (fast)"
                                                    : "the bus interrupt");
                 }

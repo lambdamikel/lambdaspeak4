@@ -102,8 +102,10 @@ typedef struct {
     uint8_t  active;            /* the slot the drive's disc came from, 0 none */
     uint8_t  go;                /* answer the controller's reads at boot       */
     uint8_t  vortex;            /* 1: at &FBF6/&FBF7 (Vortex), 0: &FB7E/&FB7F  */
-    uint8_t  pad[1];            /* vortex was pad[0], written as 0 by every
-                                   firmware before it: old settings read Amstrad */
+    uint8_t  romfast;           /* 1: the fast ROM select (QS) at boot. Was
+                                   pad[1], written as 0 by every firmware
+                                   before it -- old settings read "off" --
+                                   as vortex, pad[0], read Amstrad */
     uint8_t  dos[2];            /* the ROM slot holding each pair's DOS, for
                                    |DDI1 [0] and |VORTEX [1]; 255 none. Past the
                                    old 8 bytes, where write_sector() padded with
@@ -625,6 +627,12 @@ void flashdisc_set_vortex(int on)
     if (cfg.vortex != v) { cfg.vortex = v; cfg_dirty = 1; }
 }
 
+void flashdisc_set_romfast(int on)
+{
+    const uint8_t v = (uint8_t)(on ? 1 : 0);
+    if (cfg.romfast != v) { cfg.romfast = v; cfg_dirty = 1; }
+}
+
 uint8_t flashdisc_slot_info(unsigned n)
 {
     uint8_t own[FD_SLOTS + 1];
@@ -926,6 +934,14 @@ void flashdisc_init(void)
     if (cfg.vortex > 1) cfg.vortex = 0;
     fdc_set_vortex(cfg.vortex);
     fdc_reads(cfg.go);
+#ifndef NO_ROM_EMU
+    /*  The fast ROM select as it was left (QS). Only an explicit 1 turns it
+        on: older settings hold 0 here, and erased flash would read &FF. */
+    if (cfg.romfast == 1u) {
+        ld_rom_fast_select(1);
+        if (ld_rom_fast_select_on()) puts("rom: fast ROM select on, as it was left");
+    }
+#endif
 
     seen_write_gen = fdc_write_gen();
     seen_image_gen = fdc_image_gen();
