@@ -928,9 +928,13 @@ class App(ttk.Frame):
         patches), stores them, and switches the fast ROM select on."""
         if self.busy:
             return
+        #  Start where the last FutureOS disc was: it is remembered with the
+        #  disc tab's discs (below), newest first.
+        last = next((p for p in known_discs_load() if os.path.basename(p).upper()
+                     .startswith(('OS_', 'FUTUREOS')) and os.path.isfile(p)), None)
         path = filedialog.askopenfilename(
             title="FutureOS: its installer disc, or one of its FOSC-?.ROM files",
-            initialdir=os.path.expanduser('~/Downloads'),
+            initialdir=os.path.dirname(last) if last else os.path.expanduser('~/Downloads'),
             filetypes=[('FutureOS installer disc, or FOSC-A.ROM', '*.dsk *.DSK *.rom *.ROM'),
                        ('all files', '*')])
         if not path:
@@ -941,6 +945,11 @@ class App(ttk.Frame):
         except (fosroms.FosError, OSError, ValueError, KeyError) as e:
             messagebox.showerror('FutureOS', str(e))
             return
+        if src.lower().endswith('.dsk'):
+            #  And offered on the Flash discs tab from now on, so the same
+            #  installer disc is one pulldown away when it is wanted in the
+            #  drive (the tab looks in ~/Downloads, disk/ and emu/traces/).
+            known_discs_add(src)
         rows = {r['slot']: r for r in getattr(self, 'rows_seen', [])}
         if not rows:
             messagebox.showerror('FutureOS', 'Read the card first.')
