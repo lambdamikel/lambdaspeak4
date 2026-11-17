@@ -50,9 +50,12 @@ so it is either FutureOS's A or its E, never both:
 ```
 
 E is not among the desktop's drive icons -- the generic FutureOS configures
-A and B only -- but **choosing a drive at FutureOS's "Medium:" prompt offers
-E and F**, and E lists flash disc 50's `TEST.BAS` and `X.BAS` cleanly (F is
-the second drive on the same controller, which the card does not have).
+A and B only -- but **SPACE on the desktop asks "Medium: A-M?"** (ROM D
+`&FA31`, the string at `&FD9E`), and that takes any drive letter, icon or
+not: press **E**. FutureOS then shows E and F, and E lists flash disc 50's
+`TEST.BAS` and `X.BAS` cleanly (F is the second drive on the same
+controller, which the card does not have). A and B read garbage meanwhile:
+nothing answers `&FB7E` while the card is the Vortex controller.
 Checked 2026-11-17 with `QS` on, VDOS 2.0 patched to `&FBF6`
 (`tools/vdos_fbf6.py`) in a card slot. `|DDI1,4` goes back to Parados and A.
 
@@ -64,7 +67,7 @@ went into a card slot as ROM 6, and starting it from the desktop (`R`, the
 XROM, then the application) **crashed the CPC into a reset**. Not known yet
 whether that is the card or the installation -- FutureOS's notes say XROMs
 are to be installed with ROManager, which sets hard-coded ROM numbers. Until
-then E is reached through "Medium:"; a personalised FutureOS from TFM with
+then E is reached through SPACE, "Medium:"; a personalised FutureOS from TFM with
 drive E preset would avoid the tool altogether.
 
 Two card-side faults stood in the way, both fixed that evening:
