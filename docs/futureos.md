@@ -49,7 +49,8 @@ Vortex disc in flash (here flash disc 50, made with `tools/mkvortex.py`):
    silent, and the CPC resets into VDOS (`|DIR` works there too).
 2. `|OS`.
 3. On the desktop press **SPACE** -- "Medium: A-M?" -- and then **E**.
-4. Drive E's directory lists, and its files open as on any drive.
+4. Drive E's directory lists (checked 2026-11-17: `TEST.BAS`, `X.BAS`).
+   Opening, copying and writing files on E have not been tried yet.
 5. Back to normal: at BASIC, `|DDI1,4` (Parados, the Amstrad ports, drive A).
 
 How it works, and what it took:
