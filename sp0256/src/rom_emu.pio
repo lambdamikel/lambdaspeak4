@@ -63,9 +63,27 @@
 ;      needs the base to live somewhere other than Y, or the offset to be
 ;      added on the DMA side rather than here.
 ;
-; Option 1 was cheap and is enough. Option 2 is the one that is
-; unconditionally fast, and is where to go if the interrupt ever does lose
-; the race.
+; Option 1 was cheap and was enough -- until FutureOS, whose cross-ROM
+; stubs jump into the new ROM 1.5-2 us after the OUT, against 2.5-4 us for
+; the interrupt (measured 2026-11-16, docs/futureos.md). So a variant of
+; option 2 is now built, and option 1 is kept beside it as the default:
+;
+;   4. AN INDEX AND A GATE IN X, SWITCHED BY ONE INJECTED `SET` (2026-11-17).
+;      Y no longer holds a slot's base: it holds SRAM's base shifted down by
+;      18, once and for all, and X holds the slot's 16 KB index into SRAM --
+;      the images sit at 0x2000C000, indices 3 to 10 -- or 0 for "no slot of
+;      ours is selected". The pointer is then `mov isr, y : in x, 4 : in pins,
+;      14`, and `jmp !x` in front of it is the gate. One `set x, n` changes
+;      everything a select changes: no FIFO, no OSR, no pins, no restart. The
+;      instructions it costs came from RP2350's `mov pindirs`, which does in
+;      one what `mov osr, ~null : out pindirs, 8` did in two, twice.
+;
+;      rom_select below, on pio2 beside the write watcher, sees the select
+;      and pushes a pointer into a 256-entry table of encoded `set x`
+;      instructions; two DMA channels write the right one into this state
+;      machine's INSTR register. About 0.15 us after /WR rises, against the
+;      ~0.25 us before the Z80's next fetch can begin. rom_hw.c, "The fast
+;      select".
 ;
 ; A ROM read has to be answered inside a Z80 memory cycle. The CPC's gate
 ; array stretches those to four T-states, so the budget is about 500 ns at
@@ -86,6 +104,7 @@
 ; ROM is being read. One JMP settles it, and the board needs no logic at all.
 ; The address is valid well before /ROMEN falls, so A15 is stable when tested.
 
+.pio_version 1                  ; RP2350: `mov pindirs` -- see option 4 above
 .program rom_read
 .side_set 1 opt                 ; ROMDIS, asserted the instant we know it is ours
 
@@ -141,26 +160,81 @@
 ; early enough that the internal ROM never gets a word in, and narrow
 ; enough that the lower ROM is untouched.
 ;
-; Y holds the image's base address shifted down by 14, loaded once at
-; start-up. Because IN shifts left, seeding the ISR with Y and then shifting
-; in the 14 address bits produces base|offset -- a complete pointer. That is
-; what makes the DMA side pure plumbing: it never has to add anything.
+; Y holds SRAM's base shifted down by 18 (0x800), loaded once; X holds the
+; selected slot's 16 KB index into SRAM, or 0. Because IN shifts left,
+; seeding the ISR with Y, then shifting in X's low four bits and the 14
+; address bits, produces 0x20000000 | index << 14 | offset -- a complete
+; pointer. That is what makes the DMA side pure plumbing: it never has to add
+; anything.
+;
+; `jmp !x` is the gate, and it comes BEFORE the side-set: with no slot of
+; ours selected, this program never asserts ROMDIS and never drives the bus.
+; In the interrupt mode the state machine is also stopped then, as it always
+; was; in the fast mode it keeps running and the gate alone keeps it quiet.
+; ROMDIS now goes up on the third instruction after /ROMEN falls rather than
+; the second -- about 20 ns instead of 13, still far inside the internal
+; ROM's output-enable time.
 .wrap_target
 top:
     wait 0 gpio 28              ; /ROMEN low: some ROM is being read
     jmp pin, upper              ; A15 high -> the upper ROM, which is ours
     jmp top                     ; A15 low: the machine's own ROM, not ours
 upper:
+    jmp !x, top                 ; no slot of ours selected: stay off the bus
     mov isr, y          side 1  ; ROMDIS, before anything else happens
+    in x, 4                     ; the slot's 16 KB index into SRAM
     in pins, 14                 ; A0-A13 shifted in underneath them
     push noblock                ; a whole pointer -> DMA, which fetches a byte
     pull block                  ; the byte, back from the DMA pair
     out pins, 8                 ; into the output register FIRST
     set pins, 0                 ; DIR: turn U1 round to face the CPC
-    mov osr, ~null
-    out pindirs, 8              ; ...and only now take the bus
+    mov pindirs, ~null          ; ...and only now take the bus
     wait 1 gpio 28              ; hold until the CPC has taken it
-    mov osr, null
-    out pindirs, 8              ; let go of the data bus
+    mov pindirs, null           ; let go of the data bus
     set pins, 1         side 0  ; DIR back, and release ROMDIS with it
 .wrap                           ; straight back to the top -- see below
+
+; ---------------------------------------------------------------------------
+; The ROM select, seen in hardware -- for the fast select (rom_hw.c).
+;
+; Watches every I/O write and acts on those with A13 low, which is how the
+; CPC itself decodes the upper-ROM select: the number goes to every expansion
+; at once. It pushes &table[n] -- X holds the table's address shifted down by
+; 10, the table being 256 words and 1 KB-aligned -- and two DMA channels turn
+; that into one write of table[n], an encoded `set x`, to rom_read's INSTR
+; register. No CPU anywhere.
+;
+; The data byte is taken from the last sample made while /WR was still low,
+; confirmed by a test of /WR AFTER it: a sample followed by "still low" was
+; taken inside the pulse, and only such a sample is kept. Every other I/O
+; cycle -- a read, an interrupt acknowledge, a write with A13 high -- is
+; decided at its start, from the address, and waited out.
+;
+; From /WR rising to the push is at most nine instructions, 60 ns at 150 MHz.
+;
+; jmp_pin = /WR (GP26). IN base = GP0, 32 pins. OUT shifts right.
+; IN shifts left. No autopush, no autopull.
+; ---------------------------------------------------------------------------
+.program rom_select
+.wrap_target
+    wait 0 gpio 24      [3]     ; /IORQ low, and a moment for /WR to follow it
+    jmp pin, done               ; /WR still high: a read or an acknowledge
+    mov osr, pins               ; D0-7 | A0-15 | ...
+    out null, 21                ; drop D0-D7 and A0-A12
+    out y, 1                    ; Y = A13
+    jmp y--, done               ; A13 high: not a ROM select
+    mov osr, pins               ; a first candidate for the number
+sample:
+    mov isr, pins               ; the newest sample
+    jmp pin, got                ; /WR high: that sample may be late -- drop it
+    mov osr, isr                ; /WR was still low after it: keep it
+    jmp sample
+got:
+    out y, 8                    ; Y = the ROM number, from the kept sample
+    mov isr, x                  ; the table's address >> 10
+    in y, 8                     ; ... << 8 | n
+    in null, 2                  ; ... << 10 | n << 2 = &table[n]
+    push noblock
+done:
+    wait 1 gpio 24              ; to the end of the I/O cycle
+.wrap

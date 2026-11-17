@@ -270,44 +270,232 @@ static void __not_in_flash_func(rom_sm_set_masked)(uint32_t values,
     rom_pio->sm[rom_sm].execctrl = execctrl_saved;
 }
 
-void __not_in_flash_func(ld_rom_point_at)(const uint8_t *image)
+/*  ---- the two ways a select is applied ---------------------------------
+ *
+ *  rom_read builds its pointer from Y, which holds SRAM's base >> 18 and
+ *  never changes, and X, the selected slot's 16 KB index into SRAM -- or 0,
+ *  which its `jmp !x` gate reads as "no slot of ours". See rom_emu.pio,
+ *  option 4.
+ *
+ *  INTERRUPT (the default, and all there was until 2026-11-17): the bus
+ *  watcher's interrupt calls ld_rom_select(), which lands here. The state
+ *  machine is stopped, its pins put back, restarted at the top with X set,
+ *  and started -- or left stopped for no slot. 1-3 us once the interrupt has
+ *  the word, which the CPC firmware never notices and FutureOS does.
+ *
+ *  FAST: rom_select on pio2 sees the select in hardware and two DMA channels
+ *  write one `set x, n` into this state machine's INSTR register, about
+ *  0.15 us after /WR rises. The state machine is never stopped, so nothing
+ *  else here touches it; the interrupt still keeps the books
+ *  (ld_rom_select, `active`, the counters) but leaves the hardware alone.
+ *  Console `QS` switches between them. */
+#define ROM_Y_BASE (SRAM_BASE >> 18)    /* 0x800: see rom_emu.pio */
+
+static volatile uint8_t rom_fast;       /* 1: rom_select + DMA apply selects */
+
+/*  A slot's 16 KB index into SRAM, 1-15, or 0 if rom_read cannot reach it:
+ *  four bits of X, and 0 is the gate. rom_ram sits at 0x2000C000, so the
+ *  slots are 3 to 10; rom_hw_init() checks, because a linker that moved it
+ *  past 0x2003C000 would make every slot silent. */
+static uint32_t __not_in_flash_func(rom_index)(const uint8_t *image)
+{
+    const uintptr_t a = (uintptr_t)image;
+    if (!image || a < SRAM_BASE || (a & (ROM_SIZE - 1u))) return 0u;
+    const uintptr_t i = (a - SRAM_BASE) >> 14;
+    return (i >= 1u && i <= 15u) ? (uint32_t)i : 0u;
+}
+
+/*  Stop the state machine and put its pins back.
+ *
+ *  A disabled state machine stops at whatever instruction it was on, and
+ *  this one is disabled from the CPC's point of view -- at a moment of the
+ *  Z80's choosing, not ours. It can therefore be stopped halfway through
+ *  answering a read, with the data pins driven and ROMDIS asserted by the
+ *  side-set. Both have to be put back by hand, or the card sits on the CPC's
+ *  data bus while deselected. */
+static void __not_in_flash_func(rom_sm_stop)(void)
 {
     pio_sm_set_enabled(rom_pio, rom_sm, false);
-
-    /* A disabled state machine stops at whatever instruction it was on, and
-     * this one is disabled from the CPC's point of view -- at a moment of
-     * the Z80's choosing, not ours. It can therefore be stopped halfway
-     * through answering a read, with the data pins driven and ROMDIS
-     * asserted by the side-set. Both have to be put back by hand, or the
-     * card sits on the CPC's data bus while deselected. */
     rom_sm_set_masked(0u, 0xFFu << ROM_D0_PIN, true);
-
     /* Stopped mid-answer, the side-set may have left ROMDIS asserted. */
     rom_sm_set_masked(1u << ROM_DIR_PIN,
                       (1u << ROM_ROMDIS_PIN) | (1u << ROM_DIR_PIN), false);
-    if (!image) return;
+    pio_sm_exec(rom_pio, rom_sm, pio_encode_set(pio_x, 0));
+}
 
-    /* And it RESUMES from where it stopped, which is the bug that made this
-     * answer the first read after a select and then miss the rest: the next
-     * select restarted it halfway down the program, at `pull block` with an
-     * empty FIFO or at `out pins` with stale data. The console counted it
-     * exactly -- five upper-ROM reads asked of us, two bytes served.
-     *
-     * So put the program counter back to the wrap target, and restart the
-     * machine to clear its shift counters with it. */
+/*  Start it from the top with X = idx (0: running, but gated off).
+ *
+ *  It RESUMES from where it stopped, which is the bug that made this answer
+ *  the first read after a select and then miss the rest: the next select
+ *  restarted it halfway down the program, at `pull block` with an empty FIFO
+ *  or at `out pins` with stale data. The console counted it exactly -- five
+ *  upper-ROM reads asked of us, two bytes served. So put the program counter
+ *  back to the wrap target, and restart the machine to clear its shift
+ *  counters with it. */
+static void __not_in_flash_func(rom_sm_start)(uint32_t idx)
+{
     pio_sm_clear_fifos(rom_pio, rom_sm);
     pio_sm_restart(rom_pio, rom_sm);
     pio_sm_exec(rom_pio, rom_sm,
                 pio_encode_jmp(rom_offset + rom_read_wrap_target));
-
-    /* Y is the base shifted down by 14; the PIO shifts the address in under
-       it to make a whole pointer. */
-    pio_sm_put_blocking(rom_pio, rom_sm, ((uintptr_t)image) >> 14);
+    pio_sm_put_blocking(rom_pio, rom_sm, ROM_Y_BASE);
     pio_sm_exec(rom_pio, rom_sm, pio_encode_pull(false, true));
     pio_sm_exec(rom_pio, rom_sm, pio_encode_mov(pio_y, pio_osr));
+    pio_sm_exec(rom_pio, rom_sm, pio_encode_set(pio_x, idx));
     pio_sm_set_enabled(rom_pio, rom_sm, true);
-
 }
+
+void __not_in_flash_func(ld_rom_point_at)(const uint8_t *image)
+{
+    const uint32_t idx = rom_index(image);
+    if (rom_fast) {
+        /*  The mapping changed under a running machine (a renumbering,
+         *  |DDI1, an upload's slot coming back): the same one write the DMA
+         *  would have made. */
+        pio_sm_exec(rom_pio, rom_sm, pio_encode_set(pio_x, idx));
+        return;
+    }
+    rom_sm_stop();
+    if (idx) rom_sm_start(idx);
+}
+
+int __not_in_flash_func(ld_rom_hw_applies_selects)(void) { return rom_fast; }
+
+/*  ---- the fast select ----------------------------------------------------
+ *
+ *  fast_tab[n] is the instruction that selecting ROM n must execute: `set x,
+ *  index` for the slot answering to n, `set x, 0` for anything else. 1 KB,
+ *  1 KB-aligned, because rom_select builds &fast_tab[n] by shifting n in
+ *  under the table's address >> 10. Rebuilt whenever a ROM number changes;
+ *  each entry is one aligned word, so the DMA never sees half of one. */
+static uint32_t fast_tab[256] __attribute__((aligned(1024)));
+static PIO      sel_pio = pio2;
+#define SEL_SM  1u          /* beside the write watcher, cpc_bus.c's SM 0 */
+#define SEL_WR_PIN 26u      /* /WR: rom_select's jmp pin */
+static uint     sel_offset;     /* where rom_select was loaded */
+static int      ch_sel = -1, ch_set = -1;
+static uint8_t  fast_ok;        /* set up, and rom_ram is where X can reach */
+
+static void fast_table_build(void)
+{
+    for (unsigned n = 0; n < 256u; n++) {
+        uint32_t idx = 0;
+        /*  The same match ld_rom_select() makes: the first slot with the
+         *  number, never 255, and never 7 on a 664/6128 (its AMSDOS answers
+         *  7 whatever ROMDIS says -- see rom_emu.c). */
+        if (n != ROM_NUM_NONE
+#ifdef LS4_CPC_664_6128
+            && n != 7u
+#endif
+           ) {
+            for (unsigned s = 0; s < ROM_SLOTS; s++)
+                if (ld_rom_number(s) == n) {
+                    idx = rom_index(ld_rom_image(s));
+                    break;
+                }
+        }
+        fast_tab[n] = pio_encode_set(pio_x, idx);
+    }
+}
+
+/*  From rom_emu.c, whenever the map changes. */
+void ld_rom_numbers_changed(const uint8_t *numbers)
+{
+    (void)numbers;
+    fast_table_build();
+}
+
+static void fast_setup(void)
+{
+    for (unsigned s = 0; s < ROM_SLOTS; s++)
+        if (!rom_index(ld_rom_image(s))) {
+            printf("rom: slot %u's image at %08x is out of rom_read's reach "
+                   "-- ROMs will not answer\n", s,
+                   (unsigned)(uintptr_t)ld_rom_image(s));
+            return;
+        }
+
+    const uint off = pio_add_program(sel_pio, &rom_select_program);
+    sel_offset = off;
+    pio_sm_claim(sel_pio, SEL_SM);
+    pio_sm_config c = rom_select_program_get_default_config(off);
+    sm_config_set_in_pins(&c, ROM_D0_PIN);          /* D0 up: the lot */
+    sm_config_set_in_pin_count(&c, 32);
+    sm_config_set_jmp_pin(&c, SEL_WR_PIN);
+    sm_config_set_in_shift(&c, false, false, 32);   /* left: n under the base */
+    sm_config_set_out_shift(&c, true, false, 32);   /* right: D0 comes out first */
+    pio_sm_init(sel_pio, SEL_SM, off, &c);
+    pio_sm_put_blocking(sel_pio, SEL_SM, (uint32_t)(uintptr_t)fast_tab >> 10);
+    pio_sm_exec(sel_pio, SEL_SM, pio_encode_pull(false, true));
+    pio_sm_exec(sel_pio, SEL_SM, pio_encode_mov(pio_x, pio_osr));
+
+    /*  The pointer out of rom_select, into ch_set's read-address trigger:
+     *  that aims ch_set at fast_tab[n] and starts it, and ch_set copies the
+     *  word into rom_read's INSTR register. The same pair of modes as the
+     *  byte path's ch_addr/ch_data, for the same reason: ch_sel re-arms
+     *  itself and waits on the FIFO; ch_set is re-armed by being triggered. */
+    ch_sel = dma_claim_unused_channel(true);
+    ch_set = dma_claim_unused_channel(true);
+    dma_channel_config a = dma_channel_get_default_config((uint)ch_sel);
+    channel_config_set_transfer_data_size(&a, DMA_SIZE_32);
+    channel_config_set_read_increment(&a, false);
+    channel_config_set_write_increment(&a, false);
+    channel_config_set_dreq(&a, pio_get_dreq(sel_pio, SEL_SM, false));
+    channel_config_set_high_priority(&a, true);
+    dma_channel_configure((uint)ch_sel, &a,
+        &dma_hw->ch[ch_set].al3_read_addr_trig, &sel_pio->rxf[SEL_SM],
+        dma_encode_transfer_count_with_self_trigger(1), false);
+
+    dma_channel_config b = dma_channel_get_default_config((uint)ch_set);
+    channel_config_set_transfer_data_size(&b, DMA_SIZE_32);
+    channel_config_set_read_increment(&b, false);
+    channel_config_set_write_increment(&b, false);
+    channel_config_set_high_priority(&b, true);
+    dma_channel_configure((uint)ch_set, &b,
+        &rom_pio->sm[rom_sm].instr, NULL, 1, false);
+
+    fast_table_build();
+    fast_ok = 1;
+}
+
+void ld_rom_fast_select(int on)
+{
+    on = on ? 1 : 0;
+    if (on && !fast_ok) {
+        puts("rom: the fast select is not available (see the boot log)");
+        return;
+    }
+    if (on == rom_fast) return;
+
+    /*  With this core's interrupts off, so the bus watcher cannot apply a
+     *  select halfway through the handover. A select the CPC makes meanwhile
+     *  is applied by the DMA once it is running, and booked by the
+     *  interrupt afterwards. */
+    const uint32_t irq = save_and_disable_interrupts();
+    const int a = ld_rom_active_slot();
+    const uint8_t *img = a >= 0 ? ld_rom_image((unsigned)a) : 0;
+    if (on) {
+        fast_table_build();
+        rom_sm_stop();
+        rom_sm_start(rom_index(img));     /* runs from now on, gated by X */
+        pio_sm_clear_fifos(sel_pio, SEL_SM);
+        pio_sm_restart(sel_pio, SEL_SM);
+        pio_sm_exec(sel_pio, SEL_SM,
+                    pio_encode_jmp(sel_offset + rom_select_wrap_target));
+        rom_fast = 1;
+        dma_channel_start((uint)ch_sel);
+        pio_sm_set_enabled(sel_pio, SEL_SM, true);
+    } else {
+        pio_sm_set_enabled(sel_pio, SEL_SM, false);
+        dma_channel_abort((uint)ch_sel);
+        dma_channel_abort((uint)ch_set);
+        rom_fast = 0;
+        ld_rom_point_at(img);             /* the interrupt's way, from here */
+    }
+    restore_interrupts(irq);
+}
+
+int ld_rom_fast_select_on(void) { return rom_fast; }
 
 /* Bytes the DMA chain has handed to the CPC. */
 static volatile uint32_t rom_served;
@@ -549,6 +737,10 @@ void rom_trace_dump(void)
 
 void rom_hw_debug(void)
 {
+    printf("  ROM select applied by: %s\n",
+           rom_fast ? "PIO + DMA, in hardware ('QS' for the interrupt)"
+           : fast_ok ? "the bus interrupt ('QS' for PIO + DMA)"
+                     : "the bus interrupt (the fast select is unavailable)");
     printf("  rom SM: pc=%u  rx=%u  tx=%u   ROMDIS now %d\n",
            pio_sm_get_pc(rom_pio, rom_sm),
            pio_sm_get_rx_fifo_level(rom_pio, rom_sm),
@@ -665,6 +857,7 @@ void rom_hw_init(void)
 
         dma_channel_start((uint)ch_addr);
     }
+    fast_setup();           /* ready, and off: `QS` turns it on */
 #endif
 }
 

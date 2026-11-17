@@ -79,6 +79,13 @@ uint8_t ld_rom_number(unsigned s);
    writes here; the answer is which slot should now be answering, or -1. */
 void ld_rom_select(uint8_t rom_number);
 int  ld_rom_active_slot(void);
+/*  The fast select (firmware, rom_hw.c): selects applied by PIO and DMA in
+    about 0.15 us instead of by the bus interrupt. Off at boot; `QS` on the
+    console. ld_rom_numbers_changed() is how the firmware hears of a new map. */
+void ld_rom_fast_select(int on);
+int  ld_rom_fast_select_on(void);
+int  ld_rom_hw_applies_selects(void);
+void ld_rom_numbers_changed(const uint8_t *numbers);
 /* Selects of the ROM that was already being served -- a no-op now. */
 unsigned ld_rom_reselects(void);
 uint32_t ld_rom_served_count(void);     /* bytes served, ever */

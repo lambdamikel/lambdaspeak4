@@ -327,6 +327,7 @@ int main(void)
     puts("         'P' pause  'p' resume  '<' '>' previous and next");
     puts("  speech 'v' cycle the &ED/&EC allophone timing");
     puts("         'l' print every DECtalk line the card builds");
+    puts("  rom    'n' the slots  'QS' fast ROM select on/off");
     puts("  disc   'F' what the FDC has been sent   'GO' answer its reads");
     puts("         'VX' controller at &FBF6 (Vortex, VDOS) or &FB7E (Amstrad)");
     puts("         'N'<slot><num> renumber a slot (255 = silent)");
@@ -441,6 +442,22 @@ int main(void)
              *  the Vortex F1-S/D's, &FBF6, which VDOS 2.11 uses on a 664/6128
              *  beside the machine's own controller. Two letters, like GO. The
              *  664/6128 build is always Vortex: &FB7E is the machine's. */
+#ifndef NO_ROM_EMU
+            /*  QS: the fast ROM select on or off -- selects applied by PIO and
+             *  DMA, about 0.15 us after the OUT, instead of by the bus
+             *  interrupt (1-3 us and more). Off at boot while it is new; see
+             *  rom_hw.c, "The fast select", and docs/futureos.md. */
+            if (c == 'Q') {
+                if (getchar_timeout_us(1000000) != 'S') {
+                    puts("rom: 'QS' switches the fast ROM select on and off");
+                } else {
+                    ld_rom_fast_select(!ld_rom_fast_select_on());
+                    printf("rom: selects applied by %s\n",
+                           ld_rom_fast_select_on() ? "PIO + DMA (fast)"
+                                                   : "the bus interrupt");
+                }
+            }
+#endif
             if (c == 'V') {
                 if (getchar_timeout_us(1000000) != 'X') {
                     puts("fdc: 'VX' moves the controller between &FB7E/&FB7F "

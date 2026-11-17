@@ -37,6 +37,15 @@ static uint8_t rom_default[ROM_SLOTS * ROM_SIZE];
    state machine's base register at another image. */
 __attribute__((weak)) void ld_rom_point_at(const uint8_t *image) { (void)image; }
 
+/*  Also the firmware's. Non-zero while selects are applied in hardware (the
+ *  fast select, rom_hw.c): a select from the bus then only has to be booked
+ *  here, because the card is already serving the new slot by the time the
+ *  interrupt runs. A change of MAPPING still goes to ld_rom_point_at(),
+ *  since no select happened for the hardware to see. */
+__attribute__((weak)) int LS4_HOT(ld_rom_hw_applies_selects)(void) { return 0; }
+__attribute__((weak)) void ld_rom_numbers_changed(const uint8_t *n) { (void)n; }
+static volatile uint8_t remapping;      /* ld_rom_set_number() is re-selecting */
+
 __attribute__((weak)) const uint8_t *ld_rom_image(unsigned s)
 {
     return rom_default + (s % ROM_SLOTS) * ROM_SIZE;
@@ -66,6 +75,7 @@ __attribute__((weak)) void ld_rom_load_numbers(uint8_t *n)
 void ld_rom_init(void)
 {
     ld_rom_load_numbers(rom_number);
+    ld_rom_numbers_changed(rom_number);
     selected = ROM_NUM_NONE;
     active   = -1;
     ld_rom_point_at(0);
@@ -82,7 +92,10 @@ void ld_rom_set_number(unsigned s, uint8_t n)
     ld_rom_slot_touched(s);
     rom_number[s] = n;
     ld_rom_save_numbers(rom_number);
+    ld_rom_numbers_changed(rom_number);
+    remapping = 1;
     ld_rom_select(selected);       /* the mapping may have just changed */
+    remapping = 0;
 }
 
 uint8_t ld_rom_number(unsigned s)
@@ -168,6 +181,10 @@ void LS4_HOT(ld_rom_select)(uint8_t n)
         return;
     }
     active = found;
+
+    /*  Selected in hardware already, if the fast select is on: only the books
+     *  above were ours to keep. */
+    if (ld_rom_hw_applies_selects() && !remapping) return;
 
     /* Repointing rather than gating: when no slot matches, the state machine
        is stopped, so nothing can reach the data bus or ROMDIS by accident. */
