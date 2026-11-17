@@ -447,7 +447,20 @@ void fdc_bus_reset(void)
      *  disc ROM to boot read four stale bytes as an answer to nothing.
      *  Lending again clears both FIFOs and republishes from the controller
      *  as it now is. Measured 2026-11-04, after CP/M crashed mid-result. */
-    if (reads_on) { answer(0); answer(1); }
+    if (reads_on) {
+        /*  ...without letting go. Handing the responders back and lending
+         *  them again left &FB7E/&FBF6 unanswered, then reading &10, for as
+         *  long as that took -- and FutureOS's |OS writes &F8FF (ROM A
+         *  &F5D7) shortly before it tests each controller ONCE for &80 (ROM
+         *  C &F95A, &F965). The main loop gets to the &F8FF only after the
+         *  speech bytes |OS sent first, so the test could land in the gap:
+         *  no Vortex drive E, 2026-11-17. Clearing both FIFOs in place and
+         *  republishing does what the re-lend was for, with no gap. */
+        wr_done = wr_seen;
+        cpc_bus_fdc_clear_fifos();
+        cpc_bus_fdc_fill_data();
+        cpc_bus_fdc_msr(published_msr());
+    }
 }
 
 void fdc_bus_read_seen(uint16_t addr)
@@ -577,14 +590,26 @@ void fdc_reads(int on)
 int fdc_reads_on(void) { return go; }
 int fdc_answering(void) { return reads_on; }
 
+/*  The bus layer's (cpc_bus.c); the host harness has none. */
+__attribute__((weak)) int  cpc_bus_speech_needs(uint16_t addr) { (void)addr; return 1; }
+__attribute__((weak)) void cpc_bus_fdc_clear_fifos(void) { }
+
 /*  From the bus watcher's interrupt, for an access to one of the five ports
- *  the loan is about. A flag and nothing else: see `go`. */
+ *  the loan is about. A flag and nothing else: see `go`.
+ *
+ *  &FBFE and &FAEE take the responders back only in a speech mode that
+ *  answers them: &FAEE in the SSA-1 modes, &FBFE in the DK'tronics ones
+ *  (cpc_bus_speech_needs). In DECtalk, Epson and the rest nothing there is
+ *  needed -- the speech path talks through &FBEE, which is never lent --
+ *  and a read of them is a probe or a background ROM's poll: FutureOS's
+ *  DK'tronics probe, DKSPEECH.ROM fifty times a second. Taking the drive
+ *  away for those made the next status read find nobody there. */
 void LS4_HOT(fdc_isr_port_seen)(uint16_t addr)
 {
     if (!go) return;
     if (addr == FDC_MSR || addr == FDC_DATA) {
         if (!reads_on) claim_req = 1;
-    } else if (addr != FDC_MOTOR && reads_on) {
+    } else if (addr != FDC_MOTOR && reads_on && cpc_bus_speech_needs(addr)) {
         /*  &FBFE / &FAEE: the speech path's. Give them back now if nothing
             is in flight; otherwise the main loop does it between commands. */
         if (!tick_busy && the_fdc.phase == UPD_IDLE && wr_done == wr_seen) {

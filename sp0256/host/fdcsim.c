@@ -115,6 +115,10 @@ static int fifo_get(fifo_t *f, uint8_t *v)
 
 void cpc_bus_fdc_lend(int on) { lent_on = !!on; f_msr.n = f_data.n = 0; }
 int  cpc_bus_fdc_lent(void)   { return lent_on; }
+/*  fdc_bus_reset() empties both FIFOs in place since 2026-11-17, keeping the
+    loan, instead of handing it back and lending again. */
+void cpc_bus_fdc_clear_fifos(void) { if (lent_on) f_msr.n = f_data.n = 0; }
+int  cpc_bus_speech_needs(uint16_t addr) { (void)addr; return 1; }
 void cpc_bus_fdc_return_now(void) { cpc_bus_fdc_lend(0); }
 unsigned cpc_bus_fdc_data_level(void) { return lent_on ? f_data.n : 0; }
 

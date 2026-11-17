@@ -404,6 +404,18 @@ static void __isr romen_isr(void)
 #define LENT_DATA  2u                   /* ports[2], &FBFE -> FDC_DATA (&FB7F or &FBF7) */
 static volatile uint8_t lent;           /* bit k set: ports[k] is on loan */
 
+/*  Whether the speech mode needs the two lendable ports: bit 0 &FAEE (the
+ *  SSA-1 modes), bit 1 &FBFE (the DK'tronics modes). Power-up is SSA-1.
+ *  See fdc_isr_port_seen(). */
+static volatile uint8_t speech_needs = 1u;
+
+int __not_in_flash_func(cpc_bus_speech_needs)(uint16_t addr)
+{
+    if (addr == LS4_ADDR_MIRROR) return (speech_needs & 1u) != 0;
+    if (addr == LS4_ADDR_DK)     return (speech_needs & 2u) != 0;
+    return 0;
+}
+
 /*  ---- the status register's feeder ---------------------------------------
  *
  *  A starved status read serves the port's low byte, &7E (&00 on the Vortex
@@ -1323,6 +1335,18 @@ void __not_in_flash_func(cpc_bus_fdc_return_now)(void)
 
 int cpc_bus_fdc_lent(void) { return lent != 0; }
 
+/*  Both lent responders' FIFOs emptied in place, for the controller's reset
+ *  (&F8FF): the status feeder is stopped across it, and cpc_bus_fdc_msr()
+ *  then republishes. */
+void cpc_bus_fdc_clear_fifos(void)
+{
+    if (!lent) return;
+    msr_feed_stop();
+    pio_sm_clear_fifos(pio, SM_READ0 + LENT_DATA);
+    pio_sm_clear_fifos(pio, SM_READ0 + LENT_MSR);
+    msr_held = 0xFFu; msr_ever = 0;     /* the next publish is a change */
+}
+
 void __not_in_flash_func(cpc_bus_fdc_msr)(uint8_t msr)
 {
     const uint sm = SM_READ0 + LENT_MSR;
@@ -1684,6 +1708,7 @@ void cpc_bus_poll(void)
                 const bool own = (ssa1 || dk) ? ((i < 2) ? ssa1 : dk) : true;
                 set_read_enabled(SM_READ0 + i, own);
             }
+            speech_needs = (uint8_t)((ssa1 ? 1u : 0u) | (dk ? 2u : 0u));
             /* Disabling a state machine does not empty its FIFO, so whatever
                the previous mode queued is still there -- and the new mode
                reports its bits differently. Force a clean refill. */

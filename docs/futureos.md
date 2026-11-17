@@ -36,6 +36,41 @@ passed with `QS` on: Roland in Space (DK'tronics and SSA-1, the SSA-1 race
 three power cycles running), World Pool, Ballblazer's protected original,
 Batman Forever, CP/M 2.2, PlayCity, and a save to a flash disc.
 
+## The Vortex drive under FutureOS
+
+FutureOS does not use VDOS: its own disc manager drives both controllers
+itself, drives A-D on the internal one at `&FB7E` and E-H on the Vortex
+F1-S/D's at `&FBF6`. The card is one drive on one of those two port pairs,
+so it is either FutureOS's A or its E, never both:
+
+```
+|LOADFLASHDISC,50        the Vortex 720K disc
+|VORTEX,7                the drive to &FBF6, the Vortex-port VDOS at ROM 7, a reset
+|OS
+```
+
+E is not among the desktop's drive icons -- the generic FutureOS configures
+A and B only -- but **choosing a drive at FutureOS's "Medium:" prompt offers
+E and F**, and E lists flash disc 50's `TEST.BAS` and `X.BAS` cleanly (F is
+the second drive on the same controller, which the card does not have).
+Checked 2026-11-17 with `QS` on, VDOS 2.0 patched to `&FBF6`
+(`tools/vdos_fbf6.py`) in a card slot. `|DDI1,4` goes back to Parados and A.
+
+Two card-side faults stood in the way, both fixed that evening:
+
+* **`&F8FF` let go of the drive.** `|OS` writes the peripheral reset (ROM A
+  `&F5D7`) shortly before ROM C tests each controller ONCE for `&80`
+  (`&F95A` internal, `&F965` Vortex) and sets the bits it keeps at `&B96F`.
+  The card's reset handed the two lent responders back to speech and lent
+  them again, and a test in that gap found nobody there. It now empties
+  their FIFOs in place and republishes, keeping the loan.
+* **Any access to `&FBFE` or `&FAEE` took the drive away.** They are handed
+  back now only in a speech mode that answers them -- `&FAEE` in the SSA-1
+  modes, `&FBFE` in the DK'tronics ones -- so FutureOS's DK'tronics probe in
+  its Epson mode, or DKSPEECH.ROM's poll fifty times a second, no longer
+  costs the next status read. Roland in Space in DK mode still gets the port
+  back when it needs it.
+
 ## Setup: patched, on a ROM board (older firmware)
 
 * **FutureOS's ROMs on a FlashGordon** (PulkoMandy's ROM board), not in the

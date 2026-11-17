@@ -1198,6 +1198,13 @@ patched to `&FBF6` in slot 2):
   `|FLASHDISC`; `|LSAIHELP` pages correctly. Mike, 2026-11-13: "all checks
   out".
 
+**With the fast ROM select (2026-11-17):** the patched VDOS in a card slot
+boots, `|DIR`s, `RUN`s and `SAVE`s on the 464 at `&FBF6` with `QS` on, and
+FutureOS reads the same disc as its drive E ([`futureos.md`](futureos.md),
+*The Vortex drive under FutureOS*). Two loan rules changed for that: `&F8FF`
+now resets the controller without handing the responders back, and `&FBFE`/
+`&FAEE` take them back only in a DK'tronics/SSA-1 speech mode.
+
 **Not yet tested -- both are reasoned from the ROMs, neither has run:**
 VDOS 2.11 on a 664/6128 with the 664/6128 build; and a 464 with a **real
 DDI-1** fitted beside the card's Vortex drive and the patched VDOS, at a ROM

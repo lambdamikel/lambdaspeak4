@@ -51,6 +51,11 @@ void cpc_bus_fdc_return_now(void);
  *  MSR does not change within a phase, and every call drops the stale copies
  *  first. */
 void cpc_bus_fdc_msr(uint8_t msr);
+/*  Both lent FIFOs emptied in place, the loan kept (the controller's reset). */
+void cpc_bus_fdc_clear_fifos(void);
+/*  Whether the speech mode answers this lendable port (&FAEE in SSA-1, &FBFE
+    in DK'tronics) -- only then does an access take the loan back. */
+int  cpc_bus_speech_needs(uint16_t addr);
 
 /*  Up to four of the bytes the data register will hand over next, in order.
  *  A FIFO is a lookahead, not a cache: the data register serves successive
