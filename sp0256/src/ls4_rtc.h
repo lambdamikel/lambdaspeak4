@@ -24,6 +24,15 @@ typedef struct {
 int  ls4_rtc_get(ls4_time_t *t);
 void ls4_rtc_set_time(uint8_t hour, uint8_t min, uint8_t sec);
 void ls4_rtc_set_date(uint8_t weekday, uint8_t date, uint8_t month, uint8_t year);
+/*  The firmware's clock is read in the background, a bus step a main-loop
+    pass; this is the step. No-op on the host. */
+void ls4_rtc_tick(uint32_t now_ms);
+/*  The last reading as LambdaSpeak 3's clock getters answer it, indexed by
+    the getter byte less &D2 (&D2 temperature, &D3 hour, &D4 minute, &D5
+    second, &D6 year, &D7 month, &D8 date, &D9 weekday), binary. For the bus
+    interrupt, which answers a fast getter before the main loop can. */
+extern volatile uint8_t ls4_rtc_fast[8];
+extern volatile uint8_t ls4_rtc_fast_ok;
 
 /* Renders the time, the date or the temperature as a sentence for DECtalk.
    Returns 0 if there is no clock to read. */

@@ -298,6 +298,40 @@ __attribute__((weak)) uint8_t ls4_flashdisc_status(void) { return 8u; }
 static uint32_t getter_gen;
 uint32_t ls4_proto_getter_gen(void) { return getter_gen; }
 
+/*  LambdaSpeak 3's fast getters (&E5/&E0) and FutureOS.
+ *
+ *  FutureOS reads the LS3 clock with `out getter : ld a,(bc) : in d,(c)` --
+ *  the reply taken by the very next IN, 2-3 us after the OUT -- and then
+ *  waits for status &20 or &80 before the next getter (ROM A &DF30, &DF80).
+ *  It switches the fast getters on first (&E5 at |OS). This card's main loop
+ *  takes about 11 us a pass, so a getter answered there is always too late:
+ *  FutureOS took a stale byte as the reply, saw "ready" at once, and wrote
+ *  the next getter -- `Wd9 Wd8 fbee*10` in the protocol log.
+ *
+ *  So for the clock's getters, &D2-&D9, with the fast getters on, the bus
+ *  interrupt puts the value in &FBEE's FIFO itself, from the reading
+ *  ls4_rtc_tick() keeps (cpc_bus.c). ls4_proto_fast_getters() tells it when
+ *  such a byte would be read as a command, and ls4_bus_fast_getter_taken()
+ *  tells this file that one was answered, so it does not answer again --
+ *  its 0, v, 255, 0 would replace the value before the CPC read it.
+ *
+ *  LSAI's own getters are untouched: its ROM sends &E4 at init, and the
+ *  long form is what it reads. */
+__attribute__((weak)) int ls4_bus_fast_getter_taken(void) { return 0; }
+
+int ls4_proto_fast_getters(void)
+{
+    if (get_delay_ms || handshake || param_want || up_stage || nrl_pending)
+        return 0;
+    switch (mode) {
+    case LS4_MODE_ECHO: case LS4_MODE_MIDI: case LS4_MODE_LED:
+    case LS4_MODE_SERIAL: case LS4_MODE_DRUM_ARM: case LS4_MODE_LAMBDADRUM:
+        return 0;
+    default:
+        return 1;
+    }
+}
+
 static void getter(uint8_t v)
 {
     getter_gen++;
@@ -1229,6 +1263,7 @@ void ls4_proto_write(uint8_t b)
         case 0xDA: param_want = 4; param_n = 0; param_for = 0xDA; return;
         case 0xD9: case 0xD8: case 0xD7: case 0xD6:
         case 0xD5: case 0xD4: case 0xD3: case 0xD2: {
+            if (!get_delay_ms && ls4_bus_fast_getter_taken()) return;
             ls4_time_t t;
             if (!ls4_rtc_get(&t)) { getter(0); return; }
             switch (b) {

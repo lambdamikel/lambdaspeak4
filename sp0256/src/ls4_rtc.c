@@ -10,6 +10,9 @@ __attribute__((weak)) void ls4_rtc_set_time(uint8_t h, uint8_t m, uint8_t s)
 { (void)h; (void)m; (void)s; }
 __attribute__((weak)) void ls4_rtc_set_date(uint8_t w, uint8_t d, uint8_t mo, uint8_t y)
 { (void)w; (void)d; (void)mo; (void)y; }
+__attribute__((weak)) void ls4_rtc_tick(uint32_t now_ms) { (void)now_ms; }
+volatile uint8_t ls4_rtc_fast[8];
+volatile uint8_t ls4_rtc_fast_ok;
 
 static const char *const dayname[] = {
     "", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday",

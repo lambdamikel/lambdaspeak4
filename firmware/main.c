@@ -940,6 +940,7 @@ int main(void)
             uint32_t now = to_ms_since_boot(get_absolute_time());
             static uint32_t led_at;
             ls4_proto_tick(now);
+            ls4_rtc_tick(now);      /* the clock, a bus step a pass */
             /* Decays the meter at about 30 Hz, which is what makes it read
                as a bar falling back rather than latching at the loudest
                thing that ever happened. */

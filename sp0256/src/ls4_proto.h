@@ -150,6 +150,11 @@ uint8_t    ls4_proto_status(void);       /* == ls4_proto_status_at(&FBEE)   */
    which is inside one pass of the main loop. 0 means there is no such byte and
    the FIFOs must be left alone. */
 int        ls4_proto_status_ald(uint8_t *busy, uint8_t *taken);
+/*  1 while a write of &D2-&D9 to &FBEE would be one of LambdaSpeak 3's clock
+    getters with the fast getters on (&E5/&E0): the bus interrupt answers it.
+    The bus layer implements ls4_bus_fast_getter_taken(). */
+int        ls4_proto_fast_getters(void);
+int        ls4_bus_fast_getter_taken(void);
 
 /* Called when the CPC has actually completed a read. The read cycle is what
    advances a getter or a download, rather than a timer -- see

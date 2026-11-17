@@ -25,6 +25,7 @@
 #include "audio_mix.h"
 #include "playcity.h"
 #include "fdc.h"
+#include "ls4_rtc.h"
 #include "hardware/dma.h"
 #include "sp0256_speak.h"
 
@@ -77,6 +78,18 @@ static volatile uint32_t ald_gen;
 /* The busy byte, worked out by the main loop so the ISR does not have to call
    into ls4_proto for it. 0 means "no SP0256 mode, leave the FIFOs alone". */
 static volatile uint8_t  ald_busy_byte;
+/*  The fast clock getters (ls4_proto.c, ls4_proto_fast_getters): whether a
+    write of &D2-&D9 to &FBEE is one right now, and how many the interrupt
+    has answered against how many the main loop has been told about. */
+static volatile uint8_t  getter_fast;
+static volatile uint32_t fast_get_primed, fast_get_taken;
+
+int ls4_bus_fast_getter_taken(void)
+{
+    if (fast_get_taken == fast_get_primed) return 0;
+    fast_get_taken++;
+    return 1;
+}
 /* ...and the byte for once the latch has been taken, served by the alarm. */
 static volatile uint8_t  ald_taken_byte;
 static int ald_alarm = -1;
@@ -667,6 +680,23 @@ static void __isr __not_in_flash_func(cpc_write_isr)(void)
         if (!iorq && !wr) {
             for (uint i = 0; i < N_PORTS; i++) {
                 if (addr != ports[i]) continue;
+                /*  A fast clock getter: the value, before the CPC's next IN.
+                 *  See ls4_proto.c, "LambdaSpeak 3's fast getters". &FF is
+                 *  "no clock", which is what FutureOS tests for. */
+                const uint8_t d = (uint8_t)(w & 0xFFu);
+                if (i == 0 && getter_fast && d >= 0xD2u && d <= 0xD9u) {
+                    const uint8_t v = ls4_rtc_fast_ok ? ls4_rtc_fast[d - 0xD2u] : 0xFFu;
+                    prime_one(SM_READ0, v);
+                    /* and the status behind it, so FutureOS's wait for
+                       ready (&DF80) finds it instead of a starved &EE */
+                    for (uint k = 0; k < 3u; k++)
+                        pio_sm_put(pio, SM_READ0, status_held[0]);
+                    fast_get_primed++;
+                    primed = true;
+                    trc_put('W', d, 0);
+                    trc_put('G', v, 0);
+                    break;
+                }
                 const uint8_t  busy = ald_busy_byte;
                 const uint32_t t0   = time_us_32();
                 if (busy) {
@@ -1714,6 +1744,7 @@ void cpc_bus_poll(void)
         uint8_t b, t;
         if (ls4_proto_status_ald(&b, &t)) { ald_busy_byte = b; ald_taken_byte = t; }
         else                              { ald_busy_byte = 0; ald_taken_byte = 0; }
+        getter_fast = (uint8_t)(ls4_proto_fast_getters() ? 1 : 0);
     }
     /*  Whether a read-advanced sequence is in flight, and whether it was
         last time round: the transition is what matters. */
