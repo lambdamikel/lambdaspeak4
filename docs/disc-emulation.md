@@ -964,6 +964,9 @@ PC `&283F` with the lower ROM disabled -- the CPC executing RAM.
 * **Starvation**: once the count stopped discarding its own evidence
   (`pio_sm_clear_fifos()` empties the RX FIFO too), 4.4% of status polls
   starved -- a starved `&7E` has RQM clear, so it costs one extra poll.
+  That holds for AMSDOS, Parados and VDOS. It does not for FutureOS, which
+  jumps through the status byte: [`futureos.md`](futureos.md), gotcha 4
+  (5.6% starved under FutureOS on 2026-11-17).
 * **The disc ROM**: AMSDOS 0.5 died exactly like Parados.
 * **The directory**: an all-`E5` copy of the fixture died the same way.
 * **ROM-select latency**: the select path ran from flash and took 2-30 us to

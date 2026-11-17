@@ -125,6 +125,13 @@ and this one must go quiet. When no slot matches, the state machine is
 stopped, which is the only thing keeping this card off the data bus and off
 ROMDIS while another card's ROM is read.
 
+**The select is applied in an interrupt, so it is not instant:** 1-3 us once
+the interrupt has the word, measured, plus the PIO push and the interrupt
+entry. The CPC firmware reads the new ROM well after that. FutureOS does not:
+its cross-ROM stubs jump into the new ROM 1.5-2 us after the `OUT`, so its
+ROMs cannot be served from these slots -- [`futureos.md`](futureos.md),
+gotcha 1, which also sketches the cure (the compare in PIO and DMA).
+
 | | |
 |---|---|
 | `&F6` | upload: slot, then 16384 bytes |
