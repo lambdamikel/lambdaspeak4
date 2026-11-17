@@ -289,6 +289,17 @@ static volatile uint32_t wq_drops_rd;
 /* Whether the ISR primed the read FIFOs for that word, so the drain knows
    not to throw the primed bytes away. See the drain. */
 static volatile uint8_t  wq_primed[WQ_N];
+
+/*  Whether any write still queued behind the one being drained was primed by
+    the interrupt. The queue is the interrupt's to fill and the loop's to
+    empty, so reading it from the loop is safe: at worst a word arrives
+    during the scan and is missed, and that word will be drained itself. */
+static bool later_primed(void)
+{
+    for (uint32_t k = wq_tail; k != wq_head; k = (k + 1u) & (WQ_N - 1u))
+        if (wq_primed[k]) return true;
+    return false;
+}
 /* I/O cycles the main loop would have ignored, filtered in the ISR rather
    than queued. This is most of them: the watcher triggers on /IORQ. */
 static volatile uint32_t wq_foreign;
@@ -392,6 +403,68 @@ static void __isr romen_isr(void)
 #define LENT_MSR   1u                   /* ports[1], &FAEE -> FDC_MSR  (&FB7E or &FBF6) */
 #define LENT_DATA  2u                   /* ports[2], &FBFE -> FDC_DATA (&FB7F or &FBF7) */
 static volatile uint8_t lent;           /* bit k set: ports[k] is on loan */
+
+/*  ---- the status register's feeder ---------------------------------------
+ *
+ *  A starved status read serves the port's low byte, &7E (&00 on the Vortex
+ *  pair): RQM clear, so AMSDOS, Parados and VDOS simply poll again, and 4-6%
+ *  of their polls did. FutureOS does not poll again -- ROM B dispatches
+ *  `jp (hl)` on the status, and &7E lands mid-instruction: a half-read DIR
+ *  (docs/futureos.md, gotcha 4; 1,195 of 25,994 starved, 2026-11-17).
+ *
+ *  So while the drive holds the loan, a DMA channel keeps the status
+ *  responder's FIFO full from `msr_feed`, paced by the FIFO itself: every
+ *  read the CPC makes is replaced within a few bus cycles, and a read can no
+ *  longer find the FIFO empty. A CHANGE of status still clears the FIFO, as
+ *  before, so no stale copy outlives it -- with the channel stopped across
+ *  the clear, so it cannot slip one old word in behind it.
+ *
+ *  &10 until the first status is published: RQM clear and CB set, which is
+ *  what every disc ROM reads as "wait", FutureOS included. */
+static int               ch_msr = -1;
+static volatile uint32_t msr_feed = 0x10u;
+static volatile bool     msr_feed_on, msr_feed_started;
+static uint8_t           msr_held = 0xFFu, msr_ever;
+
+/*  Stopped with EN cleared FIRST, then aborted, then waited for -- with a
+ *  bound on the wait.
+ *
+ *  The channel re-triggers itself (TRIGGER_SELF). A plain abort can end its
+ *  sequence only for the self-trigger to start the next one, and
+ *  dma_channel_abort() waits for BUSY to fall, which then never happens:
+ *  spinning in the bus interrupt, that took the whole card down after a few
+ *  FutureOS DIRs on 2026-11-17 -- no USB, the audio DMA repeating its last
+ *  buffer. With EN clear the self-trigger is ignored, so the abort does end
+ *  it; and the wait is bounded whatever the hardware does.
+ *
+ *  Pausing through EN alone, without the abort, was tried next and did not
+ *  feed at all: every status read starved (111,156 of 111,157) and Parados
+ *  waited at boot for an RQM that never came. So the start re-arms from
+ *  scratch, as the version that fed did. */
+static volatile uint32_t msr_feed_hangs;    /* bounded waits that ran out */
+
+static void __not_in_flash_func(msr_feed_stop)(void)
+{
+    if (ch_msr < 0 || !msr_feed_on) return;
+    hw_clear_bits(&dma_hw->ch[ch_msr].al1_ctrl, DMA_CH0_CTRL_TRIG_EN_BITS);
+    dma_hw->abort = 1u << (uint)ch_msr;
+    uint32_t n = 0;
+    while ((dma_hw->abort & (1u << (uint)ch_msr)) ||
+           (dma_hw->ch[ch_msr].ctrl_trig & DMA_CH0_CTRL_TRIG_BUSY_BITS)) {
+        if (++n > 2000u) { msr_feed_hangs++; break; }
+    }
+    msr_feed_on = false;
+}
+
+static void __not_in_flash_func(msr_feed_start)(void)
+{
+    if (ch_msr < 0 || msr_feed_on) return;
+    msr_feed_on = true;
+    msr_feed_started = true;
+    hw_set_bits(&dma_hw->ch[ch_msr].al1_ctrl, DMA_CH0_CTRL_TRIG_EN_BITS);
+    dma_hw->ch[ch_msr].al1_transfer_count_trig =
+        dma_encode_transfer_count_with_self_trigger(1);   /* re-arm and go */
+}
 
 /*  Where cpc_io_read was loaded, kept because repoint() has to send a
  *  stopped machine back to the program's first instruction and the SDK has
@@ -918,6 +991,14 @@ void cpc_bus_debug(void)
                ls4_proto_read_pending() ? "YES" : "no",
                (unsigned)ls4_proto_dl_left());
     }
+    if (ch_msr >= 0)
+        printf("drive status feeder: ch %d  ctrl %08x  count %08x  feed %02x  %s%s"
+               "  tx=%u  waits that ran out: %u\n",
+               ch_msr, (unsigned)dma_hw->ch[ch_msr].ctrl_trig,
+               (unsigned)dma_hw->ch[ch_msr].transfer_count, (unsigned)(msr_feed & 0xFFu),
+               msr_feed_on ? "on" : "off", msr_feed_started ? "" : " (never started)",
+               pio_sm_get_tx_fifo_level(pio, SM_READ0 + LENT_MSR),
+               (unsigned)msr_feed_hangs);
     for (uint i = 0; i < N_PORTS; i++) {
         uint sm = SM_READ0 + i;
         /*  ports[i] is where this machine STARTED. A lent one answers the
@@ -1012,6 +1093,18 @@ void cpc_bus_init(void)
     /*  One channel for feeding a download into &FBEE's read FIFO. Claimed
         once, armed only while a stream is in flight. */
     dl_dma = dma_claim_unused_channel(true);
+    {   /* The status register's feeder: see msr_feed. Configured now,
+           started only while the drive holds the loan. */
+        ch_msr = dma_claim_unused_channel(true);
+        dma_channel_config m = dma_channel_get_default_config((uint)ch_msr);
+        channel_config_set_transfer_data_size(&m, DMA_SIZE_32);
+        channel_config_set_read_increment(&m, false);
+        channel_config_set_write_increment(&m, false);
+        channel_config_set_dreq(&m, pio_get_dreq(pio, SM_READ0 + LENT_MSR, true));
+        dma_channel_configure((uint)ch_msr, &m,
+            &pio->txf[SM_READ0 + LENT_MSR], &msr_feed,
+            dma_encode_transfer_count_with_self_trigger(1), false);
+    }
 
     /* Inputs from the CPC. The control lines get pull-ups for the same reason
      * LambdaSpeak 3 needs R1/R2: with no CPC driving them -- on the bench, or
@@ -1181,10 +1274,14 @@ static void __not_in_flash_func(repoint)(uint k, uint16_t addr)
 void cpc_bus_fdc_lend(int on)
 {
     if (!!on == !!lent) return;
+    msr_feed_stop();        /* repoint() loads Y through the same FIFO */
     if (on) {
         lent = (1u << LENT_MSR) | (1u << LENT_DATA);
         repoint(LENT_MSR,  FDC_MSR);
         repoint(LENT_DATA, FDC_DATA);
+        msr_feed = 0x10u;   /* "wait", until fdc.c publishes a status */
+        msr_held = 0xFFu; msr_ever = 0;
+        msr_feed_start();
     } else {
         repoint(LENT_MSR,  ports[LENT_MSR]);
         repoint(LENT_DATA, ports[LENT_DATA]);
@@ -1214,6 +1311,7 @@ void cpc_bus_fdc_lend(int on)
 void __not_in_flash_func(cpc_bus_fdc_return_now)(void)
 {
     if (!lent) return;
+    msr_feed_stop();
     repoint(LENT_MSR,  ports[LENT_MSR]);
     repoint(LENT_DATA, ports[LENT_DATA]);
     lent = 0;
@@ -1228,9 +1326,20 @@ int cpc_bus_fdc_lent(void) { return lent != 0; }
 void __not_in_flash_func(cpc_bus_fdc_msr)(uint8_t msr)
 {
     const uint sm = SM_READ0 + LENT_MSR;
-    static uint8_t held = 0xFFu;
-    static uint8_t ever;
     if (!lent) return;
+    if (ch_msr >= 0) {
+        /*  Fed: unchanged needs nothing, the channel keeps the FIFO full.
+         *  Changed: stop it, drop the old copies, aim it at the new value. */
+        if (msr_ever && msr == msr_held && msr_feed_on) return;
+        msr_feed_stop();
+        pio_sm_clear_fifos(pio, sm);
+        msr_feed = msr;
+        msr_feed_start();
+        msr_held = msr;
+        msr_ever = 1;
+        return;
+    }
+    uint8_t held = msr_held, ever = msr_ever;
     /*  **ONE byte, never four.** For this register staleness is fatal and
      *  starvation is harmless, so it is right to prefer starvation.
      *
@@ -1288,8 +1397,9 @@ void __not_in_flash_func(cpc_bus_fdc_msr)(uint8_t msr)
      *  both popping the same RX FIFO and bumping the same counters. */
     pio_sm_clear_fifos(pio, sm);
     while (!pio_sm_is_tx_fifo_full(pio, sm)) pio_sm_put(pio, sm, msr);
-    held = msr;
-    ever = 1;
+    msr_held = msr;
+    msr_ever = 1;
+    (void)held; (void)ever;
 }
 
 /*  Put the one byte the controller has ready in front of the data responder.
@@ -1508,7 +1618,13 @@ void cpc_bus_poll(void)
                  *  gap is the length of a main-loop pass. Caught by the
                  *  speech-port trace on 2026-11-04: L 3f tx=4, then the read
                  *  at tx=0, then the main loop's refill. */
-                if (!primed)
+                /*  Nor when a LATER write still in the queue was answered by
+                 *  the interrupt: the FIFO then holds that answer, not stale
+                 *  status. FutureOS writes &F3 and its seconds getter 9 us
+                 *  apart; the interrupt answered the getter, and this clear,
+                 *  draining the &F3 a moment later, wiped the answer before
+                 *  the CPC's IN -- its seconds and minutes glitched. */
+                if (!primed && !later_primed())
                     for (uint k = 0; k < N_PORTS; k++)
                         clear_read_fifos(SM_READ0 + k);
                 break;

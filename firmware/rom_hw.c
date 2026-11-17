@@ -374,7 +374,7 @@ static PIO      sel_pio = pio2;
 #define SEL_WR_PIN 26u      /* /WR: rom_select's jmp pin */
 static uint     sel_offset;     /* where rom_select was loaded */
 static int      ch_sel = -1, ch_set = -1;
-static uint8_t  fast_ok;        /* set up, and rom_ram is where X can reach */
+static uint8_t  fast_ok, sel_started;        /* set up, and rom_ram is where X can reach */
 
 static void fast_table_build(void)
 {
@@ -483,12 +483,19 @@ void ld_rom_fast_select(int on)
         pio_sm_exec(sel_pio, SEL_SM,
                     pio_encode_jmp(sel_offset + rom_select_wrap_target));
         rom_fast = 1;
-        dma_channel_start((uint)ch_sel);
+        /*  Started once, then paused and resumed through EN: ch_sel
+         *  re-triggers itself, and aborting such a channel can hang -- see
+         *  msr_feed_stop() in cpc_bus.c. */
+        hw_set_bits(&dma_hw->ch[ch_sel].al1_ctrl, DMA_CH0_CTRL_TRIG_EN_BITS);
+        if (!sel_started || !dma_channel_is_busy((uint)ch_sel)) {
+            sel_started = 1;            /* idle after a pause: wake it */
+            dma_channel_start((uint)ch_sel);
+        }
         pio_sm_set_enabled(sel_pio, SEL_SM, true);
     } else {
         pio_sm_set_enabled(sel_pio, SEL_SM, false);
-        dma_channel_abort((uint)ch_sel);
-        dma_channel_abort((uint)ch_set);
+        hw_clear_bits(&dma_hw->ch[ch_sel].al1_ctrl, DMA_CH0_CTRL_TRIG_EN_BITS);
+        busy_wait_at_least_cycles(32);   /* a set already on its way lands */
         rom_fast = 0;
         ld_rom_point_at(img);             /* the interrupt's way, from here */
     }
