@@ -23,10 +23,12 @@ the tool carries only the few bytes it checks before it patches.
 * **A RAM expansion that does `&C3` like a 6128.** The X-MEM has the C3 bug
   and fails; Revaldinho's RAM card in configuration 8 works.
 * **FutureOS's four ROMs in four card slots, renumbered as its installer
-  does** -- the installer's own output, or `tools/fosroms.py SRCDIR OUTDIR 1 3
-  4 5` with no patch flags (byte-equal to it), where SRCDIR holds `FOSC-A.ROM`
-  ... `FOSC-D.ROM` from the installer disc (built for ROMs 10-13; with or
-  without their AMSDOS header). 1, 3, 4, 5 leave 2 for the LSAI ROM and 7
+  does.** The easy way: **`tools/romloader.py`, button `FutureOS...`** --
+  pick the installer disc, check the plan it shows, and it does the rest,
+  the fast ROM select included. By hand: -- the installer's own output, or `tools/fosroms.py SRCDIR OUTDIR 1 3
+  4 5` with no patch flags (byte-equal to it), where SRCDIR is the
+  installer `.dsk` itself or a folder holding its `FOSC-A.ROM` ...
+  `FOSC-D.ROM` (built for ROMs 10-13; with or without their AMSDOS header). 1, 3, 4, 5 leave 2 for the LSAI ROM and 7
   for Parados; on a 464 ROM A must be 1-7 (gotcha 6). Upload them with
   `tools/romloader.py`, or `|ROMUP`.
 

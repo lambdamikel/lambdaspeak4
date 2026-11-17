@@ -29,6 +29,14 @@ same goes for the speech discs and the DR-660 kits on the other two tabs.
 
     python3 tools/romloader.py [port]
 
+**FutureOS...**, beside Read card, puts FutureOS on the card from its own
+installer disc (or a folder of its FOSC-?.ROM files): four free ROM numbers,
+four slots -- the ones already holding FutureOS, then empty ones, then silent
+ones, each named in the confirmation -- the four ROMs renumbered exactly as
+its installer does (tools/fosroms.py, unpatched), and the fast ROM select
+(QS) switched on, which FutureOS needs to run from the card. See
+docs/futureos.md.
+
 The window has a second tab, **Flash discs**, which does the same for the
 card's 54 flash disc slots: one pulldown per slot, offering every .dsk found
 in disk/, emu/traces/ and ~/Downloads, `the drive's disc`, `empty` and
@@ -59,6 +67,7 @@ sys.path.insert(0, HERE)
 import dskloader                        # the flash disc protocol, shared with the CLI
 import kitloader                        # and the drum kit's
 import fetch                            # favourites from GitHub, on first use
+import fosroms                          # FutureOS's four ROMs, renumbered
 
 #  What a slot can be set to, in the order the pulldown offers them, each
 #  with the places its image is kept. The first path that exists wins, and an
@@ -387,6 +396,66 @@ class Card:
         self._say('done', text.decode('utf-8', 'replace'))
 
 
+    def fos_install(self, name, jobs):
+        """FutureOS: its four ROMs one after another, then the fast ROM select.
+
+        `jobs` is [(slot, number, data, label)]. The select matters as much as
+        the images: FutureOS's cross-ROM stubs jump into the new ROM 1.5-2 us
+        after the OUT, and only the PIO + DMA select is that fast -- without
+        it the desktop comes up garbled (docs/futureos.md, gotcha 1)."""
+        import time
+        s = self._open(name)
+        if not self.wait_idle(s):
+            self._say('done', 'the card is still speaking -- not writing flash '
+                              'while it is. Try again in a moment.')
+            return
+        for i, (slot, number, data, label) in enumerate(jobs):
+            s.reset_input_buffer()
+            s.write(b'ROM' + bytes([slot & 0xFF, number & 0xFF]))
+            time.sleep(0.3)
+            for k in range(0, len(data), 256):
+                s.write(data[k:k + 256]); s.flush()
+                time.sleep(0.012)
+                self._say('progress', (i + (k + 256) / len(data)) / (len(jobs) + 1))
+            text = b''; t0 = time.time()
+            while time.time() - t0 < 15:
+                text += s.read(4096)
+                if b'stored' in text or b'timed out' in text or b'spell it' in text:
+                    break
+            t = text.decode('utf-8', 'replace')
+            if 'stored' not in t:
+                self._say('done', f'slot {slot}: the card did not take {label} '
+                                  f'-- stopped here:\n{t.strip()}')
+                return
+            self._say('note', f'slot {slot}: {label} as ROM {number} -- stored')
+
+        s.reset_input_buffer()
+        s.write(b'n'); s.flush()
+        text = b''; t0 = time.time()
+        while time.time() - t0 < 2.5:
+            text += s.read(4096)
+            if b'numbers asked for' in text:
+                break
+        t = text.decode('utf-8', 'replace')
+        m = re.search(r'ROM select applied by: ([^\r\n]*)', t)
+        if not m or 'unavailable' in m.group(1):
+            msg = ("this card's firmware has no fast ROM select -- FutureOS will "
+                   "not run from its slots until the firmware is updated "
+                   "(docs/futureos.md)")
+        elif m.group(1).startswith('PIO + DMA'):
+            msg = 'the fast ROM select was already on'
+        else:
+            s.reset_input_buffer()
+            s.write(b'QS'); s.flush()
+            out = b''; t0 = time.time()
+            while time.time() - t0 < 2.5 and b'selects applied' not in out:
+                out += s.read(512)
+            o = out.decode('utf-8', 'replace').strip()
+            msg = ('the fast ROM select is now on, and remembered'
+                   if 'PIO + DMA' in o else f'could not switch the fast ROM select on: {o!r}')
+        self._say('done', f'FutureOS is on the card; {msg}.\n'
+                          f'Power the CPC on and type |OS.')
+
     # ---- flash discs: see tools/dskloader.py for the protocol -------------
     def read_discs(self, name):
         self._say('discs', dskloader.listing(self._open(name)))
@@ -650,6 +719,7 @@ class App(ttk.Frame):
         self.port = port_box               # shared with the disc tab
         bar = ttk.Frame(self); bar.grid(row=0, column=0, sticky='ew', pady=(0, 10))
         ttk.Button(bar, text='Read card', command=self.refresh).pack(side='left')
+        ttk.Button(bar, text='FutureOS\u2026', command=self.futureos).pack(side='left', padx=(8, 0))
         ttk.Label(bar, text='      Disc ROM, answering to 7:').pack(side='left')
         self.disc_box = ttk.Combobox(
             bar, width=10, state='readonly',
@@ -694,6 +764,8 @@ class App(ttk.Frame):
                  'Disc ROM above puts AMSDOS or Parados at 7 and silences\n'
                  '  the other: one disc ROM at a time, and 7 is only for it.\n'
                  '  ' + FILE + '    any 16 KB CPC ROM on disk\n'
+                 'FutureOS... puts FutureOS on the card from its installer disc:\n'
+                 '  four slots, free ROM numbers, and the fast ROM select on.\n'
                  'Reset the CPC afterwards: it reads the ROM list only at boot.\n')
         self.after(80, self.pump)
         self.refresh()
@@ -841,6 +913,104 @@ class App(ttk.Frame):
         self.bar['value'] = 0
         self.lock(True)
         self.card.submit(Card.send_rom, self.port.get(), slot, number, data)
+
+    # ---- FutureOS --------------------------------------------------------
+    def futureos(self):
+        """FutureOS from its installer disc, in one go.
+
+        Its four ROMs (A-D) must be renumbered together -- every ROM carries
+        the physical numbers of all four in its API page -- so they are not
+        slot pulldown entries: this picks four free ROM numbers (1-6 first,
+        ROM A below 8 for the 464's ROM walk, never 7, which is the disc
+        ROM's), four slots (those already holding FutureOS, then empty ones,
+        then silent ones -- the confirmation says what each replaces),
+        renumbers them exactly as the installer does (tools/fosroms.py, no
+        patches), stores them, and switches the fast ROM select on."""
+        if self.busy:
+            return
+        path = filedialog.askopenfilename(
+            title="FutureOS: its installer disc, or one of its FOSC-?.ROM files",
+            initialdir=os.path.expanduser('~/Downloads'),
+            filetypes=[('FutureOS installer disc, or FOSC-A.ROM', '*.dsk *.DSK *.rom *.ROM'),
+                       ('all files', '*')])
+        if not path:
+            return
+        src = path if path.lower().endswith('.dsk') else os.path.dirname(path)
+        try:
+            imgs = fosroms.sources(src)
+        except (fosroms.FosError, OSError, ValueError, KeyError) as e:
+            messagebox.showerror('FutureOS', str(e))
+            return
+        rows = {r['slot']: r for r in getattr(self, 'rows_seen', [])}
+        if not rows:
+            messagebox.showerror('FutureOS', 'Read the card first.')
+            return
+
+        #  FutureOS's own ROMs say who they are: type 1, and the version byte
+        #  is the logical ROM, &0A-&0D for A-D.
+        fos_slot = {}
+        for n in sorted(rows):
+            hb = rows[n]['header'].split()
+            if len(hb) >= 2 and hb[0] == '01' and hb[1] in ('0a', '0b', '0c', '0d'):
+                fos_slot.setdefault('ABCD'[int(hb[1], 16) - 10], n)
+        others = {n: r for n, r in rows.items() if n not in fos_slot.values()}
+        used = {r['rom'] for r in others.values() if r['rom'] is not None}
+        free = ([x for x in range(1, 7) if x not in used]
+                + [x for x in range(8, 16) if x not in used])
+        if len(free) < 4 or free[0] > 7:
+            messagebox.showerror('FutureOS', 'Not enough free ROM numbers: '
+                                 'silence a slot first.')
+            return
+        nums = dict(zip('ABCD', free[:4]))
+        spare = ([n for n in sorted(others) if others[n]['header'].startswith('ff ff ff ff')]
+                 + [n for n in sorted(others) if others[n]['rom'] is None
+                    and not others[n]['header'].startswith('ff ff ff ff')])
+        plan = []
+        for rom in 'ABCD':
+            if rom in fos_slot:
+                plan.append((rom, fos_slot[rom]))
+            elif spare:
+                plan.append((rom, spare.pop(0)))
+            else:
+                messagebox.showerror('FutureOS', 'Not enough free slots: empty '
+                                     'or silence one first.')
+                return
+        try:
+            built, lines = fosroms.renumber(imgs, nums)
+        except fosroms.FosError as e:
+            messagebox.showerror('FutureOS', str(e))
+            return
+
+        def holds(slot):
+            """What the slot's row says it holds, for the confirmation: a silent
+            slot can hold something wanted (VDOS, waiting for |VORTEX)."""
+            r = rows[slot]
+            if r['header'].startswith('ff ff ff ff'):
+                return 'empty'
+            name = self.shown.get(slot, '')
+            what = (name if name and name not in (FILE, EMPTY) else
+                    f'an unnamed image (header {r["header"]}, name table {r["table"]})')
+            return what + (', silent' if r['rom'] is None else f', ROM {r["rom"]}')
+        listing = '\n'.join(
+            f'  FutureOS {rom}  ->  slot {slot}, as ROM {nums[rom]}'
+            + ('' if rom in fos_slot else f'   -- replaces {holds(slot)}')
+            for rom, slot in plan)
+        if not messagebox.askokcancel('FutureOS',
+                f'From {os.path.basename(path)}, renumbered as its installer does:\n\n'
+                f'{listing}\n\nThe fast ROM select (QS) goes on as well -- FutureOS '
+                f'needs it to run from the card.\n\nSwitch the CPC off first.'):
+            return
+        jobs = []
+        for rom, slot in plan:
+            label = f'{os.path.basename(path)}::FOSC-{rom}.ROM, ROM {nums[rom]}'
+            self.db = known_add(self.db, built[rom], os.path.join(os.path.dirname(path), label))
+            jobs.append((slot, nums[rom], built[rom], f'FutureOS {rom}'))
+            self.shown[slot] = FILE
+        self.say(f'FutureOS from {os.path.basename(path)}: '
+                 + ', '.join(f'{rom} slot {slot} ROM {nums[rom]}' for rom, slot in plan))
+        self.bar['value'] = 0
+        self.lock(True)
+        self.card.submit(Card.fos_install, self.port.get(), jobs)
 
     # ---- the disc ROM ----------------------------------------------------
     def silence_disc_roms(self, keep=None):
@@ -1038,6 +1208,7 @@ class App(ttk.Frame):
                 kind, payload = self.card.out.get_nowait()
                 if kind == 'slots':
                     rows, sel, _ = payload
+                    self.rows_seen = rows
                     self.show_slots(rows)
                     if sel:
                         self.say(f'ROM numbers the CPC has asked for: {sel}')
