@@ -110,7 +110,9 @@ Two card-side faults stood in the way, both fixed that evening:
 slots, with Revaldinho's card in configuration 0, and the card as FutureOS's
 drive E beside the 6128's own drive (a Gotek as A): DIR E lists, and
 `LISP.64K` loads from E and runs. CPC Lisp itself, started from FutureOS,
-reads its images from A through the 6128's AMSDOS.
+reads its images from A through the 6128's AMSDOS. One earlier load from E
+that evening failed quietly -- the desktop came straight back -- and was
+not understood: the card was off USB, so its drive log could not be read.
 
 * **The card must run its 664/6128 firmware** (`-DCPC_664_6128=ON`, see the
   README) -- flashed BEFORE it goes in: the 464 firmware's drive at
