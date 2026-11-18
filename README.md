@@ -47,6 +47,7 @@ The videos, in order: the playlist
 | [`roms/README.md`](roms/README.md) | Where the loader finds ROM images, and which ones are not ours to ship |
 | [The USB console](#the-usb-console) | Console commands, and the loader's ROM slots, Flash discs and Drum kit tabs |
 | [`docs/disc-emulation.md`](docs/disc-emulation.md) | The disc drive and the 54 flash discs: using them first, then how it was built |
+| [`docs/two-firmwares.md`](docs/two-firmwares.md) | **Two firmware builds -- the 464's and the 664/6128's -- and why**: which to flash, and how to move the card between machines |
 | [`docs/serial-and-midi.md`](docs/serial-and-midi.md) | Serial mode, the MP3 module, and MIDI in and out |
 | [`docs/stage5-lambdadrum.md`](docs/stage5-lambdadrum.md) | LambdaDrum: the sample store, the protocol, the pitch measurements |
 | [`docs/playcity.md`](docs/playcity.md) | PlayCity's six extra AY channels |
@@ -360,7 +361,9 @@ answers those reads -- the card and the machine would drive the data bus on
 the same cycle -- and leaves the flash disc library off, its slots untouched
 for when the card goes back into a 464. Its drive is a **Vortex F1-S/D at
 `&FBF6`/`&FBF7`** instead, for VDOS 2.11 beside the machine's own drive (a
-disc goes in from the PC with `tools/dskloader.py`; not yet tried on a 6128). Its console banner says which build
+disc goes in from the PC with `tools/dskloader.py`; on a 6128 on 2026-11-17 it was FutureOS's drive E).
+[`docs/two-firmwares.md`](docs/two-firmwares.md) explains why there are two builds and how to move
+the card between machines -- flash first, then move it. Its console banner says which build
 it is. **It never answers ROM 7**, whatever a slot is set to: the 664/6128's
 own AMSDOS answers 7 regardless of `ROMDIS`. Tried on a 6128 with Parados in a
 slot at 7 (2026-11-06): the card served Parados's code, no Parados banner

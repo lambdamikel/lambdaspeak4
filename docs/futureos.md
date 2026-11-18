@@ -114,10 +114,10 @@ reads its images from A through the 6128's AMSDOS. One earlier load from E
 that evening failed quietly -- the desktop came straight back -- and was
 not understood: the card was off USB, so its drive log could not be read.
 
-* **The card must run its 664/6128 firmware** (`-DCPC_664_6128=ON`, see the
-  README) -- flashed BEFORE it goes in: the 464 firmware's drive at
-  `&FB7E` and a disc ROM at 7 would fight the machine's own controller and
-  AMSDOS.
+* **The card must run its 664/6128 firmware** (`-DCPC_664_6128=ON`) --
+  flashed BEFORE it goes in: the 464 firmware's drive at `&FB7E` and a disc
+  ROM at 7 would fight the machine's own controller and AMSDOS. Why, and how
+  to move the card back: [`two-firmwares.md`](two-firmwares.md).
 * That firmware **is** the Vortex controller, at `&FBF6`, from power-up --
   no `|VORTEX`, no VDOS (FutureOS drives the controller itself; VDOS on a
   6128 would be 2.11, untested and not to hand). It never answers ROM 7.
