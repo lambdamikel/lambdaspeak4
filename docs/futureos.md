@@ -104,6 +104,31 @@ Two card-side faults stood in the way, both fixed that evening:
   costs the next status read. Roland in Space in DK mode still gets the port
   back when it needs it.
 
+## On a 6128
+
+**Checked 2026-11-17 on Mike's 6128:** the official FutureOS from the card's
+slots, with Revaldinho's card in configuration 0, and the card as FutureOS's
+drive E beside the 6128's own drive (a Gotek as A): DIR E lists, and
+`LISP.64K` loads from E and runs. CPC Lisp itself, started from FutureOS,
+reads its images from A through the 6128's AMSDOS.
+
+* **The card must run its 664/6128 firmware** (`-DCPC_664_6128=ON`, see the
+  README) -- flashed BEFORE it goes in: the 464 firmware's drive at
+  `&FB7E` and a disc ROM at 7 would fight the machine's own controller and
+  AMSDOS.
+* That firmware **is** the Vortex controller, at `&FBF6`, from power-up --
+  no `|VORTEX`, no VDOS (FutureOS drives the controller itself; VDOS on a
+  6128 would be 2.11, untested and not to hand). It never answers ROM 7.
+* It **restores the fast ROM select** from the settings the 464 firmware
+  saved (`QS`), reading them and never writing: `QS` typed on a 6128 lasts
+  until the card restarts.
+* It **takes the drive at boot**, so FutureOS's one test of `&FBF6` at `|OS`
+  finds it: on a 6128 nothing else touches the card's drive first.
+* It has no flash discs. The drive's disc comes from the PC
+  (`tools/dskloader.py DISC.dsk`) into PSRAM, and **is lost when the card
+  loses power** -- the 6128 switched off with the card's USB unplugged. Keep
+  the USB in, and reload it after a power cut: an empty drive lists nothing.
+
 ## Setup: patched, on a ROM board (older firmware)
 
 * **FutureOS's ROMs on a FlashGordon** (PulkoMandy's ROM board), not in the

@@ -895,7 +895,6 @@ void flashdisc_init(void)
     /*  The machine's own drive is the drive. The slots are not touched --
      *  not read, not written -- so they are all still there when the card
      *  goes back into a 464 with the 464 firmware. */
-    (void)fw_end;
     lib_ok = 0;
     /*  The card's drive is a Vortex F1-S/D here, at &FBF6/&FBF7 -- what VDOS
      *  2.11 drives beside the machine's own controller -- and GO is on, since
@@ -903,9 +902,28 @@ void flashdisc_init(void)
      *  does. The image comes from the PC (tools/dskloader.py) into PSRAM. */
     fdc_set_vortex(1);
     fdc_reads(1);
+    /*  Claimed now: FutureOS tests &FBF6 once at |OS, and nothing on a
+     *  664/6128 uses the card's drive before it (see fdc_claim). */
+    fdc_claim();
     puts("flashdisc: off -- this firmware is for the CPC 664/6128, "
          "whose own drive is the drive; the card's is a Vortex drive "
          "at &FBF6/&FBF7 for VDOS 2.11");
+#ifndef NO_ROM_EMU
+    /*  The fast ROM select as the 464 firmware left it (QS). READ, never
+     *  written, from this build: the settings sector stays the 464's, and
+     *  QS here lasts until the card restarts. Without it FutureOS's desktop
+     *  garbles (docs/futureos.md, gotcha 1). A sector that is not the
+     *  settings -- firmware grown over it, erased flash -- fails the magic
+     *  and changes nothing. */
+    {
+        const fd_cfg_t *c = (const fd_cfg_t *)(XIP_BASE + FD_CFG);
+        if (fw_end <= FD_CFG && c->magic == CFG_MAGIC && c->romfast == 1u) {
+            ld_rom_fast_select(1);
+            if (ld_rom_fast_select_on())
+                puts("rom: fast ROM select on, as the 464 firmware left it");
+        }
+    }
+#endif
     return;
 #endif
     lib_ok = fw_end <= FD_CFG;

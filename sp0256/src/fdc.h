@@ -127,6 +127,7 @@ void           fdc_image_eject(void);
  *  to &FBFE or &FAEE hands them back between commands. fdc_reads_on() is GO;
  *  fdc_answering() is whether the loan is out right now. */
 void fdc_reads(int on);
+void fdc_claim(void);       /* take the responders now, not at the first access */
 int  fdc_reads_on(void);
 int  fdc_answering(void);
 void fdc_isr_port_seen(uint16_t addr);  /* the bus watcher's interrupt, SRAM */

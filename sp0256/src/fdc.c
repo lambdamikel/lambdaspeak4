@@ -587,6 +587,19 @@ void fdc_reads(int on)
     tick_busy = 0;
 }
 
+/*  Take the responders now, without waiting for the CPC's first access to
+ *  the drive. The loan is normally claimed on demand -- the first access
+ *  claims it and the main loop answers from the next one -- which leaves
+ *  that first read unanswered. FutureOS tests each controller ONCE at |OS
+ *  (ROM C &F965 for the Vortex pair), and on a 664/6128 nothing touches the
+ *  card's drive before that, so the test read the floating bus and FutureOS
+ *  had no drive E. Claimed at boot, it answers from the first read; a DK or
+ *  SSA-1 program still takes the ports back as before (fdc_isr_port_seen). */
+void fdc_claim(void)
+{
+    if (go && !reads_on) claim_req = 1;
+}
+
 int fdc_reads_on(void) { return go; }
 int fdc_answering(void) { return reads_on; }
 
