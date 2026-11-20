@@ -16,6 +16,7 @@
  * too slow for a live CPC, which it hangs (see the 2026-10-16 blog post in
  * docs/blog/), so it is for the bench only.
  */
+#include "hangrec.h"
 #include <string.h>
 #include "pico/stdlib.h"
 #include "pico/multicore.h"
@@ -168,6 +169,7 @@ void ld_rom_commit(void)
                         FLASH_SECTOR_SIZE);
     restore_interrupts(ints);
     multicore_lockout_end_blocking();
+    hangrec_main_hb++;      /* a flash write is progress: see hangrec.c */
 
     if (++rom_next_sec >= ROM_SIZE / FLASH_SECTOR_SIZE) {
         rom_next_sec = 0;
@@ -228,6 +230,7 @@ static void numbers_write(void)
     flash_range_program(ROM_CFG_OFFSET, sec, FLASH_SECTOR_SIZE);
     restore_interrupts(ints);
     multicore_lockout_end_blocking();
+    hangrec_main_hb++;      /* a flash write is progress: see hangrec.c */
 }
 
 /* Called whenever the selected slot changes. Stopping the machine when no

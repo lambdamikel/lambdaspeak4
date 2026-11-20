@@ -18,6 +18,10 @@
  *
  *  2 s is far above anything legitimate: flash writes mask interrupts one
  *  sector at a time (flashdisc.c, rom_hw.c, drum_store.c), tens of ms each.
+ *  The main-loop rule (3 s, CPC on) counts cpc_bus_poll() as progress, which
+ *  the uploads and dumps call, and every flash-sector write bumps
+ *  hangrec_main_hb itself -- drum_store's flush_stage() burns up to 16 in a
+ *  row from inside a CPC's sample write, ~1 s, more on a tired flash part.
  *
  *  Everything here that the NMI or a fault reaches is in SRAM: either can
  *  land in the middle of a flash erase, with XIP off.  */

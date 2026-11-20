@@ -12,6 +12,7 @@
  * These two functions override the weak defaults in lambdadrum.c, which is
  * also what keeps that file's 128 KB fallback buffer out of RAM.
  */
+#include "hangrec.h"
 #include <string.h>
 #include "pico/stdlib.h"
 #include "pico/multicore.h"
@@ -152,6 +153,7 @@ static void burn(uint32_t flash_off, const uint8_t *src)
     flash_range_program(flash_off, src, FLASH_SECTOR_SIZE);
     restore_interrupts(ints);
     multicore_lockout_end_blocking();
+    hangrec_main_hb++;      /* a flash write is progress: see hangrec.c */
 }
 
 /*  &F8 used to write 128 KB of 0xFF through ld_store_write(). That was
@@ -180,6 +182,7 @@ static void scrub(uint32_t flash_off)
     flash_range_erase(flash_off, FLASH_SECTOR_SIZE);
     restore_interrupts(ints);
     multicore_lockout_end_blocking();
+    hangrec_main_hb++;      /* a flash write is progress: see hangrec.c */
 }
 
 /*  Burn the staged sectors now, for the one caller that cannot wait: a write

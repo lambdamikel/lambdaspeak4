@@ -52,6 +52,7 @@
  *  being erased underneath. Core 1 is still parked, because DECtalk runs from
  *  flash -- hence the wait for speech to be idle.
  */
+#include "hangrec.h"
 #include "tusb.h"
 #include "pico/stdio_usb.h"
 #include <stdio.h>
@@ -254,6 +255,7 @@ static void write_sector(uint32_t off, const uint8_t *src, uint32_t n)
     }
     unmask_flash_irqs(saved);
     multicore_lockout_end_blocking();
+    hangrec_main_hb++;      /* a flash write is progress: see hangrec.c */
     last_write_us = time_us_32();
     n_sector_writes++;
 }
