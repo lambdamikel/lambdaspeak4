@@ -345,11 +345,32 @@ static inline void plog_put(uint16_t e)
  * the budget makes it finite even then. */
 #define GAP_BUDGET 2000
 
-static void __isr romen_isr(void)
+/*  **Disarmed at the first upper-ROM read -- never left armed.**
+ *
+ *  It used to stay armed for as long as the selected slot was ours, to count
+ *  every upper-ROM read against the bytes the DMA chain served. That is one
+ *  interrupt per opcode fetch while the CPC runs from one of our ROMs, and
+ *  since FutureOS runs from four of them (2026-11-17) it ran at ~330,000 a
+ *  second, from flash. On 2026-11-20 the hang recorder caught it starving the
+ *  main loop outright: 9 of its last 16 samples in here, the main loop frozen
+ *  on one instruction for 3 s, the drive's command never processed, FutureOS
+ *  hung at its first DIR of E and the USB console with it -- exactly the
+ *  runaway the paragraph above describes, come back by another door.
+ *
+ *  The select-to-read gap needs only the first read, so that is all it
+ *  takes now, and the handler and its disarm are in SRAM: it still runs a
+ *  few times per select, thousands a second under FutureOS. */
+static inline void __not_in_flash_func(romen_irq_disarm)(void)
+{
+    hw_clear_bits(&get_core_irq_ctrl(get_core_num())->inte[ROM_ROMEN_PIN / 8],
+                  GPIO_IRQ_EDGE_FALL << (4 * (ROM_ROMEN_PIN % 8)));
+}
+
+static void __isr __not_in_flash_func(romen_isr)(void)
 {
     static uint32_t edges;
     gpio_acknowledge_irq(ROM_ROMEN_PIN, GPIO_IRQ_EDGE_FALL);
-    if (!gap_awaiting) { edges = 0; return; }
+    if (!gap_awaiting) { edges = 0; romen_irq_disarm(); return; }
 
     /* A15 says upper or lower, and it is stable well before /ROMEN falls.
        Only an upper-ROM read is one we would have had to answer. */
@@ -360,9 +381,6 @@ static void __isr romen_isr(void)
         if (g < gap_min) gap_min = g;
         if (g > gap_max) gap_max = g;
         gap_n++;
-        /* Stay armed while the slot is ours: every read in this window is
-           one the card had to answer, and counting them is the point. */
-        if (rom_live) { edges = 0; return; }
     } else if (++edges < GAP_BUDGET) {
         return;                         /* the machine reading its own ROM */
     } else {
@@ -370,7 +388,7 @@ static void __isr romen_isr(void)
     }
     edges = 0;
     gap_awaiting = 0;
-    gpio_set_irq_enabled(ROM_ROMEN_PIN, GPIO_IRQ_EDGE_FALL, false);
+    romen_irq_disarm();
 }
 
 /*  Put one byte in front of every read state machine this mode owns.
@@ -1016,7 +1034,8 @@ void cpc_bus_debug(void)
                (unsigned)gap_n);
     else
         puts("select -> upper-ROM read     : nothing measured yet");
-    printf("upper-ROM reads asked of us  : %u\n", (unsigned)up_reads);
+    printf("upper-ROM reads timed        : %u   (the first after each select of ours)\n",
+           (unsigned)up_reads);
     if (gap_missed)
         printf("selected but never read upper: %u\n", (unsigned)gap_missed);
     printf("matched writes to our ports  : %u\n", (unsigned)write_count);
