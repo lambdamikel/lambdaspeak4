@@ -1831,8 +1831,11 @@ void cpc_bus_poll(void)
                  *  apart; the interrupt answered the getter, and this clear,
                  *  draining the &F3 a moment later, wiped the answer before
                  *  the CPC's IN -- its seconds and minutes glitched. */
-                if (!primed && !later_primed())
-                    (void)clear_speech_unless_primed();
+                /*  Skipped over a fresh answer: then the refill below must
+                    redo it once the guard has passed, so the copies queued
+                    before this write still go. */
+                if (!primed && !later_primed() && !clear_speech_unless_primed())
+                    status_primed = false;
                 break;
             }
         }
@@ -2232,6 +2235,7 @@ void cpc_bus_poll(void)
             cleared and refilled each time round, with the CPC polling it. */
         for (uint i = 0; i < N_PORTS; i++)
             if (!is_lent(i) && status[i] != status_held[i]) changed = true;
+        bool cleared = true;
         if (changed) {
             /* Drain, recompute, then clear -- in that order; see above. */
             bool late = false;
@@ -2255,15 +2259,22 @@ void cpc_bus_poll(void)
                 for (uint i = 0; i < N_PORTS; i++)
                     status[i] = ls4_proto_status_at(ports[i]);
             trc_put('M', status[0], 0);            /* main loop reloaded them */
-            (void)clear_speech_unless_primed();
+            cleared = clear_speech_unless_primed();
         }
         for (uint i = 0; i < N_PORTS; i++) {
             uint sm = SM_READ0 + i;
             if (is_lent(i)) continue;   /* on loan to the disc controller */
             while (!pio_sm_is_tx_fifo_full(pio, sm)) pio_sm_put(pio, sm, status[i]);
-            status_held[i] = status[i];
+            if (cleared) status_held[i] = status[i];
         }
-        status_primed  = true;
+        /*  **A skipped clear is retried, not forgotten.** Marking the status
+         *  held after a skip left the interrupt's copies in the FIFO for good:
+         *  |SSA1's own write is primed as busy, the mode change wants a clear
+         *  within 50 us of it, and the four busy bytes stayed -- so Roland in
+         *  Space's probe, which reads idle first, read busy and gave up. It
+         *  spoke one time in three or four, 2026-11-20. Left unprimed, the
+         *  next pass after the guard clears and refills as before. */
+        status_primed  = cleared;
         midi_read_seen = false;
     }
     was_pending = pending;
