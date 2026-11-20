@@ -391,7 +391,17 @@ int main(void)
             if (c == 'Y') rom_trace_dump();
             if (c == 'Z') rom_trace_arm();
             if (c == 'z') rom_trace_free();
-            if (c == 'x') hangrec_report();
+            if (c == 'x') {
+                hangrec_report();
+                const int t = getchar_timeout_us(500000);
+                if (t == '!' || t == '@') {
+                    printf("hang recorder: hanging on purpose (%s)\n",
+                           t == '!' ? "interrupts off -- the card should restart in 2 s"
+                                    : "main loop, interrupts on -- press reset");
+                    sleep_ms(100);
+                    hangrec_test(t);
+                }
+            }
 
             /*  Change which ROM number a slot answers to, without touching
              *  its image.  N<slot><number>, 255 for silent.

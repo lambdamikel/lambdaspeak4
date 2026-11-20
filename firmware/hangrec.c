@@ -30,15 +30,19 @@
 #include "hardware/structs/psm.h"
 #include "hardware/structs/m33_eppb.h"
 #include "hangrec.h"
+#include "cpc_bus.h"
 
 #define HR_MAGIC     0x48414e47u          /* "HANG" */
 #define HB_US        10000u               /* heartbeat period */
 #define NMI_US       100000u              /* sampler period */
 #define STALL_TICKS  20u                  /* 2 s of samples with no heartbeat */
+#define MAIN_TICKS   30u                  /* 3 s with no main-loop progress... */
+#define CPC_ON_MS    1000u                /* ...while the CPC is on the bus */
 #define HR_STACK_N   32u
 
 typedef struct {
     uint32_t magic, seq;
+    uint32_t why;                         /* 1 interrupts stalled, 2 main loop */
     uint32_t uptime_ms;                   /* when it was written */
     /* what the NMI interrupted */
     uint32_t pc, lr, xpsr, sp, exc_return, primask;
@@ -54,6 +58,24 @@ static hangrec_t __uninitialized_ram(hr);
 static hangrec_t hr_boot;                 /* the record found at boot */
 static bool      hr_boot_ok;
 
+/*  The SNAPSHOT: written on every NMI, so whatever stops the card -- even a
+ *  main loop spinning with interrupts on, which never stops the heartbeat --
+ *  the last 1.6 s before the restart are there afterwards, if RAM survives
+ *  the restart (a watchdog one does; the reset button is what 'x@' tests).
+ *  pc[]/psr[] are what each NMI interrupted: IPSR 0 is the main loop. */
+#define SNAP_N 16u
+typedef struct {
+    uint32_t magic, boot, nmis, uptime_ms;
+    uint32_t hb_age_ms, main_age_ms;      /* since each heartbeat last moved */
+    uint32_t n, pc[SNAP_N], psr[SNAP_N], lr[SNAP_N];
+    uint32_t sum;
+} hrsnap_t;
+#define SNAP_MAGIC 0x534e4150u            /* "SNAP" */
+static hrsnap_t __uninitialized_ram(snap);
+static hrsnap_t snap_boot;
+static bool     snap_boot_ok;
+static volatile uint32_t nmis, hb_seen_ms, main_stuck, isr_seen, isr_seen_ms;
+
 volatile uint32_t hangrec_main_hb;        /* the main loop's own count */
 static volatile uint32_t hb, hb_seen, stuck, main_seen, main_seen_ms;
 static volatile uint32_t f_pend[10];      /* a fault's registers, until the NMI */
@@ -66,6 +88,15 @@ static uint32_t __not_in_flash_func(hr_sum)(const hangrec_t *r)
     const uint32_t *w = (const uint32_t *)r;
     uint32_t s = 0x1234567u;
     for (unsigned i = 0; i < offsetof(hangrec_t, sum) / 4u; i++)
+        s = (s ^ w[i]) * 16777619u;
+    return s;
+}
+
+static uint32_t __not_in_flash_func(snap_sum)(const hrsnap_t *r)
+{
+    const uint32_t *w = (const uint32_t *)r;
+    uint32_t s = 0x7654321u;
+    for (unsigned i = 0; i < offsetof(hrsnap_t, sum) / 4u; i++)
         s = (s ^ w[i]) * 16777619u;
     return s;
 }
@@ -93,15 +124,34 @@ void __used __not_in_flash_func(hangrec_nmi_c)(uint32_t *frame, uint32_t exc_ret
     timer1_hw->alarm[0] = timer1_hw->timerawl + NMI_US;
 
     const uint32_t now_ms = timer_hw->timerawl / 1000u;
-    if (hangrec_main_hb != main_seen) { main_seen = hangrec_main_hb; main_seen_ms = now_ms; }
-    if (hb != hb_seen) { hb_seen = hb; stuck = 0; return; }
-    if (++stuck < STALL_TICKS) return;
+    nmis++;
+    const uint32_t prog = hangrec_main_hb + cpc_bus_polls;
+    if (prog != main_seen) { main_seen = prog; main_seen_ms = now_ms; main_stuck = 0; }
+    else main_stuck++;
+    if (cpc_bus_isr_runs != isr_seen) { isr_seen = cpc_bus_isr_runs; isr_seen_ms = now_ms; }
+    {
+        hrsnap_t *q = &snap;
+        const uint32_t i = q->n % SNAP_N;
+        q->pc[i] = frame[6]; q->psr[i] = frame[7]; q->lr[i] = frame[5];
+        q->n++;
+        q->nmis = nmis;
+        q->uptime_ms = now_ms;
+        q->main_age_ms = now_ms - main_seen_ms;
+        q->hb_age_ms = (hb != hb_seen) ? 0u : now_ms - hb_seen_ms;
+        q->sum = snap_sum(q);
+    }
+    uint32_t why = 0;
+    if (hb != hb_seen) { hb_seen = hb; hb_seen_ms = now_ms; stuck = 0; }
+    else if (++stuck >= STALL_TICKS) why = 1;
+    if (!why && main_stuck >= MAIN_TICKS && now_ms - isr_seen_ms < CPC_ON_MS) why = 2;
+    if (!why) return;
 
     hangrec_t *r = &hr;
     const uint32_t seq = (r->magic == HR_MAGIC && r->sum == hr_sum(r)) ? r->seq + 1u : 1u;
     for (unsigned i = 0; i < sizeof *r / 4u; i++) ((volatile uint32_t *)r)[i] = 0;
     r->magic = HR_MAGIC;
     r->seq = seq;
+    r->why = why;
     r->uptime_ms = now_ms;
     r->pc = frame[6]; r->lr = frame[5]; r->xpsr = frame[7];
     r->sp = (uint32_t)(uintptr_t)frame; r->exc_return = exc_return;
@@ -169,6 +219,17 @@ void hangrec_init(void)
         hr_boot = hr;
         hr_boot_ok = true;
     }
+    if (snap.magic == SNAP_MAGIC && snap.sum == snap_sum(&snap)) {
+        snap_boot = snap;
+        snap_boot_ok = true;
+    }
+    {
+        const uint32_t boot = snap_boot_ok ? snap_boot.boot + 1u : 1u;
+        for (unsigned i = 0; i < sizeof snap / 4u; i++) ((volatile uint32_t *)&snap)[i] = 0;
+        snap.magic = SNAP_MAGIC;
+        snap.boot = boot;
+        snap.sum = snap_sum(&snap);
+    }
     /* heartbeat: alarm 1, the lowest priority there is */
     irq_set_exclusive_handler(TIMER1_IRQ_1, hb_isr);
     irq_set_priority(TIMER1_IRQ_1, PICO_LOWEST_IRQ_PRIORITY);
@@ -181,18 +242,51 @@ void hangrec_init(void)
     eppb_hw->nmi_mask[0] |= 1u << TIMER1_IRQ_0;
 }
 
+/*  The recorder's own test, from the console, CPC off: '!' spins with
+ *  interrupts off (the NMI must restart the card in 2 s), '@' spins in the
+ *  main loop with them on (only the reset button ends it). */
+void __not_in_flash_func(hangrec_test)(int kind)
+{
+    if (kind == '!') {
+        __asm volatile ("cpsid i");
+        for (;;) __asm volatile ("nop");
+    }
+    if (kind == '@')
+        for (;;) __asm volatile ("nop");
+}
+
 void hangrec_report(void)
 {
-    printf("-- hang recorder -- heartbeat %u, main loop %u\n",
-           (unsigned)hb, (unsigned)hangrec_main_hb);
-    if (!hr_boot_ok) { puts("no hang recorded since power-on"); return; }
+    printf("-- hang recorder -- boot %u: heartbeat %u, main loop %u, NMI samples %u\n",
+           (unsigned)snap.boot, (unsigned)hb, (unsigned)hangrec_main_hb, (unsigned)nmis);
+    if (snap_boot_ok) {
+        const hrsnap_t *q = &snap_boot;
+        printf("before this boot (boot %u): %u NMI samples, last at %u ms; "
+               "heartbeat still for %u ms, main loop still for %u ms\n",
+               (unsigned)q->boot, (unsigned)q->nmis, (unsigned)q->uptime_ms,
+               (unsigned)q->hb_age_ms, (unsigned)q->main_age_ms);
+        const unsigned k = q->n < SNAP_N ? (unsigned)q->n : SNAP_N;
+        for (unsigned j = 0; j < k; j++) {
+            const unsigned i = (unsigned)((q->n - k + j) % SNAP_N);
+            const unsigned ip = q->psr[i] & 0x1FFu;
+            if (ip == 0)
+                printf("  pc %08x  lr %08x  main loop\n", (unsigned)q->pc[i], (unsigned)q->lr[i]);
+            else
+                printf("  pc %08x  lr %08x  %s %u\n", (unsigned)q->pc[i], (unsigned)q->lr[i],
+                       ip >= 16 ? "IRQ" : "exception", ip >= 16 ? ip - 16u : ip);
+        }
+    } else {
+        puts("no snapshot from before this boot (power-on, or RAM did not survive)");
+    }
+    if (!hr_boot_ok) { puts("no stall recorded since power-on"); return; }
     const hangrec_t *r = &hr_boot;
     static const char *const exc[] = { "thread (main loop)", "reset", "NMI",
         "HardFault", "MemManage", "BusFault", "UsageFault", "SecureFault" };
     const unsigned ipsr = r->xpsr & 0x1FFu;
-    printf("hang #%u, %u ms after that boot; the main loop had not gone round "
-           "for %u ms\n", (unsigned)r->seq, (unsigned)r->uptime_ms,
-           (unsigned)r->main_hb_age_ms);
+    printf("hang #%u (%s), %u ms after that boot; the main loop had not gone "
+           "round for %u ms\n", (unsigned)r->seq,
+           r->why == 2 ? "main loop stuck, CPC on" : "interrupts stuck",
+           (unsigned)r->uptime_ms, (unsigned)r->main_hb_age_ms);
     if (ipsr < 8u) printf("running: %s", exc[ipsr]);
     else if (ipsr >= 16u) printf("running: IRQ %u", ipsr - 16u);
     else printf("running: exception %u", ipsr);

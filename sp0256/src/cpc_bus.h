@@ -22,6 +22,7 @@ void cpc_bus_debug(void);             /* what the PIO can actually see */
 uint32_t cpc_bus_writes(void);        /* counter, for the console */
 void cpc_bus_ald_test(void);          /* replay the SSA-1 handshake here */
 void cpc_bus_trace_clear(void);       /* re-arm the speech-port trace   */
+extern volatile uint32_t cpc_bus_isr_runs, cpc_bus_polls;   /* for hangrec.c */
 /*  ---- lending two read responders to the disc controller -------------
  *
  *  There is no spare state machine. pio0 holds rom_read and three

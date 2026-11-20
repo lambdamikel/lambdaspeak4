@@ -5,6 +5,7 @@
 
 void hangrec_init(void);                 /* early in main(), on core 0 */
 void hangrec_report(void);               /* console 'x' */
+void hangrec_test(int kind);             /* 'x!' or 'x@': hang on purpose */
 extern volatile uint32_t hangrec_main_hb;   /* ++ once per main-loop pass */
 
 #endif

@@ -692,6 +692,7 @@ static inline void sel_apply_note(uint32_t dt, uint32_t from_entry)
 static void __isr __not_in_flash_func(cpc_write_isr)(void)
 {
     const uint32_t t_isr = time_us_32();
+    cpc_bus_isr_runs++;
     uint32_t words = 0;
     while (!pio_sm_is_rx_fifo_empty(wpio, SM_WRITE)) {
         const uint32_t w    = pio_sm_get(wpio, SM_WRITE);
@@ -1630,8 +1631,14 @@ static void dl_dma_arm(void)
 static bool     was_pending;
 static uint32_t dl_gen_seen;
 
+/*  Progress counters for the firmware's hang recorder (firmware/hangrec.c):
+ *  the bus interrupt says the CPC is on, a poll says the main loop -- or a
+ *  long job that keeps the bus served, like an upload -- is moving. */
+volatile uint32_t cpc_bus_isr_runs, cpc_bus_polls;
+
 void cpc_bus_poll(void)
 {
+    cpc_bus_polls++;
     /* Writes the state machine caught. */
     /* A full FIFO on arrival means cycles were discarded before we looked.
        It should now be rare; it was constant when every memory write came
