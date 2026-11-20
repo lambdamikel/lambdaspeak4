@@ -2279,21 +2279,31 @@ void cpc_bus_ald_test(void)
      *  with a status already loaded. This lends the responders as a disc
      *  access would, touches &FBFE as the watcher's interrupt does, and
      *  checks both, before the main loop has had a pass. */
-    if (fdc_reads_on()) {
-        const uint sm = SM_READ0 + LENT_DATA;
+    /*  Through the port the CURRENT mode reads. Since 3f7fddb (2026-11-17)
+     *  only &FAEE in the SSA-1 modes and &FBFE in the DK'tronics modes take
+     *  the loan back -- FutureOS reads &FBFE between disc commands, and
+     *  handing the drive's responders away then broke it -- so touching
+     *  &FBFE in an SSA-1 mode must NOT bring them back, and this test said
+     *  FAIL for exactly the behaviour that was wanted. */
+    const uint16_t probe = cpc_bus_speech_needs(LS4_ADDR_DK)     ? LS4_ADDR_DK
+                         : cpc_bus_speech_needs(LS4_ADDR_MIRROR) ? LS4_ADDR_MIRROR : 0u;
+    if (fdc_reads_on() && probe) {
+        const uint sm = SM_READ0 + (probe == LS4_ADDR_DK ? LENT_DATA : LENT_MSR);
         int lent_before, lent_after, loaded;
         fdc_isr_port_seen(FDC_MSR);          /* a disc access: claim ...    */
         fdc_tick();                          /* ... which the loop grants   */
         lent_before = cpc_bus_fdc_lent();
         { const uint32_t ints = save_and_disable_interrupts();
-          fdc_isr_port_seen(LS4_ADDR_DK);    /* the probe's first read      */
+          fdc_isr_port_seen(probe);          /* the probe's first read      */
           lent_after = cpc_bus_fdc_lent();
           loaded     = (int)pio_sm_get_tx_fifo_level(pio, sm);
           restore_interrupts(ints); }
-        printf("  %-10s on loan %s, back %s, %d status byte%s waiting  %s\n",
+        printf("  %-10s on loan %s, back %s (via &%04X), %d status byte%s waiting  %s\n",
                "after load", lent_before ? "yes" : "NO", lent_after ? "NO" : "at once",
-               loaded, loaded == 1 ? "" : "s",
+               (unsigned)probe, loaded, loaded == 1 ? "" : "s",
                (lent_before && !lent_after && loaded) ? "ok" : "FAIL");
+    } else if (fdc_reads_on()) {
+        puts("  after load  this mode reads neither &FAEE nor &FBFE -- skipped");
     } else {
         puts("  after load  GO is off, so nothing is lent -- skipped");
     }
