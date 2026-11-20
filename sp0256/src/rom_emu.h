@@ -97,6 +97,7 @@ void rom_trace_init(void);
 int  rom_trace_borrows(unsigned s);
 void rom_trace_release_slot(unsigned s);
 void rom_trace_arm(void);
+void rom_trace_free(void);              /* console 'z': no trigger, no freeze */
 void rom_trace_dump(void);
 /* Diagnostics: how many ROM selects have been seen, how many matched one of
    our slots, and the last few numbers asked for. */

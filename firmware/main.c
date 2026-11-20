@@ -387,6 +387,7 @@ int main(void)
             if (c == 'F') fdc_report();
             if (c == 'Y') rom_trace_dump();
             if (c == 'Z') rom_trace_arm();
+            if (c == 'z') rom_trace_free();
 
             /*  Change which ROM number a slot answers to, without touching
              *  its image.  N<slot><number>, 255 for silent.

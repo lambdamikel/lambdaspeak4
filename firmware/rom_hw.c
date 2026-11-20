@@ -568,6 +568,12 @@ _Static_assert(EV_N * sizeof(rt_ev_t)  <= ROM_SIZE, "event log fits a slot");
 static volatile uint32_t rt_n, rt_ev_n, rt_trig, rt_trig_us;
 static volatile uint32_t rt_quiet, rt_quiet_at;
 static volatile uint8_t  rt_trig_set, rt_frozen;   /* 1 count, 2 reset, 3 quiet */
+/*  Free-running ('z'): no trigger, so nothing freezes the logs, and a dump
+ *  shows the LAST 8192 fetches and 1024 events. For a hang: the CPC leaves
+ *  our ROMs, the fetch log stops where it left them, and the events go on
+ *  logging the interrupt acknowledges -- whose address is the PC it is
+ *  spinning at. Dump it while the CPC is still hung; a reset overwrites it. */
+static volatile uint8_t  rt_free;
 
 /*  Once per byte served -- a quarter of a million a second while the CPC runs
  *  from one of our ROMs -- so not from flash. */
@@ -610,7 +616,7 @@ void __not_in_flash_func(rom_trace_event)(uint8_t kind, uint16_t addr, uint8_t d
 /*  From the main loop, which both writers can interrupt -- hence the mask. */
 void rom_trace_trigger(void)
 {
-    if (rt_trig_set) return;
+    if (rt_trig_set || rt_free) return;
     const uint32_t irq = save_and_disable_interrupts();
     rt_trig = rt_n;
     rt_trig_us = time_us_32();
@@ -641,7 +647,15 @@ void rom_trace_init(void)
     unsigned got = 0;
     for (int pass = 0; pass < 2 && got < 2; pass++)
         for (unsigned s = ROM_SLOTS; s-- > 0 && got < 2; ) {
-            if (ld_rom_number(s) != ROM_NUM_NONE) continue;
+            /*  Silent -- or, on a 664/6128, numbered 7, which this build
+                never answers (fast_table_build(), rom_emu.c): the bus can
+                never read that slot's SRAM either. */
+            const uint8_t num = ld_rom_number(s);
+            if (num != ROM_NUM_NONE
+#ifdef LS4_CPC_664_6128
+                && num != 7u
+#endif
+               ) continue;
             if (rom_dirty & (1u << s)) continue;
             if ((int)s == ld_rom_active_slot()) continue;
             if (got && rt_borrow[0] == s) continue;
@@ -689,8 +703,20 @@ void rom_trace_arm(void)
     rt_trig_set = 0;
     rt_quiet = rt_quiet_at = 0;
     rt_frozen = 0;
+    rt_free = 0;
     restore_interrupts(irq);
     puts("rom trace: re-armed -- triggers at the end of the next READ DATA");
+}
+
+/*  'z': start it, if GO has not, and let it run with no trigger. */
+void rom_trace_free(void)
+{
+    if (!rt_fetch) rom_trace_init();
+    if (!rt_fetch) return;              /* no slots to borrow: said so */
+    rom_trace_arm();
+    rt_free = 1;
+    puts("rom trace: FREE-RUNNING -- no trigger; 'Y' shows the last 8192 "
+         "fetches and 1024 events. Dump a hang before any reset.");
 }
 
 /*  Runs of consecutive fetches are printed as ranges, which is what makes
@@ -712,7 +738,8 @@ void rom_trace_dump(void)
     const uint32_t efirst = en > EV_N ? en - EV_N : 0;
     printf("rom trace: %s; %u fetches logged, trigger at %u%s, %u events\n",
            why[rt_frozen & 3u], (unsigned)n, (unsigned)rt_trig,
-           rt_trig_set ? "" : " (NOT triggered)", (unsigned)en);
+           rt_free ? " (free-running: us are since boot)"
+                   : rt_trig_set ? "" : " (NOT triggered)", (unsigned)en);
     uint32_t i = first, e = efirst;
     while (i < n || e < en) {
         /* events that happened before fetch i come first */
