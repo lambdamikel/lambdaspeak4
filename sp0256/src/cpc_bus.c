@@ -2289,6 +2289,7 @@ void cpc_bus_ald_test(void)
                          : cpc_bus_speech_needs(LS4_ADDR_MIRROR) ? LS4_ADDR_MIRROR : 0u;
     if (fdc_reads_on() && probe) {
         const uint sm = SM_READ0 + (probe == LS4_ADDR_DK ? LENT_DATA : LENT_MSR);
+        const int was_lent = cpc_bus_fdc_lent();
         int lent_before, lent_after, loaded;
         fdc_isr_port_seen(FDC_MSR);          /* a disc access: claim ...    */
         fdc_tick();                          /* ... which the loop grants   */
@@ -2302,6 +2303,10 @@ void cpc_bus_ald_test(void)
                "after load", lent_before ? "yes" : "NO", lent_after ? "NO" : "at once",
                (unsigned)probe, loaded, loaded == 1 ? "" : "s",
                (lent_before && !lent_after && loaded) ? "ok" : "FAIL");
+        /*  And back as it was. The 664/6128 build holds the drive from boot,
+         *  because FutureOS tests &FBF6 once at |OS (fdc_claim); left with
+         *  the speech path, drive E would be gone until the card restarted. */
+        if (was_lent && !cpc_bus_fdc_lent()) { fdc_claim(); fdc_tick(); }
     } else if (fdc_reads_on()) {
         puts("  after load  this mode reads neither &FAEE nor &FBFE -- skipped");
     } else {
