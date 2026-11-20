@@ -89,6 +89,10 @@ void    upd765_reset(upd765_t *u, dsk_t *disc, int writable);
 uint8_t upd765_msr(const upd765_t *u);
 uint8_t upd765_read(upd765_t *u);
 void    upd765_write(upd765_t *u, uint8_t b);
+/*  The CPU has started a new command without reading all of the last
+ *  answer: if that was a SENSE INTERRUPT STATUS reporting an interrupt, the
+ *  interrupt is pending again. See upd765.c. */
+void    upd765_result_abandoned(upd765_t *u);
 void    upd765_motor(upd765_t *u, uint8_t b);
 
 #endif

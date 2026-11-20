@@ -118,6 +118,7 @@ int  cpc_bus_fdc_lent(void)   { return lent_on; }
 /*  fdc_bus_reset() empties both FIFOs in place since 2026-11-17, keeping the
     loan, instead of handing it back and lending again. */
 void cpc_bus_fdc_clear_fifos(void) { if (lent_on) f_msr.n = f_data.n = 0; }
+void cpc_bus_fdc_drop_data(void)   { if (lent_on) { rx_drain(); f_data.n = 0; } }
 int  cpc_bus_speech_needs(uint16_t addr) { (void)addr; return 1; }
 void cpc_bus_fdc_return_now(void) { cpc_bus_fdc_lend(0); }
 unsigned cpc_bus_fdc_data_level(void) { return lent_on ? f_data.n : 0; }
@@ -190,6 +191,17 @@ static void advance(unsigned dt)
     }
 }
 
+/*  **The bus interrupt, late once.** On the card the watcher's interrupt
+ *  queues a write AND drops RQM for it in one go (fdc_isr_after_data_write),
+ *  normally well inside the 3-4 us before FutureOS's next status poll. Set
+ *  this and the next data-register write is handled only after the CPC's
+ *  next DATA read: the poll in between sees the old status, and that read
+ *  finds nothing -- the race that hung FutureOS's seek wait on the bench
+ *  (2026-11-19). The write cannot reach the main loop before the interrupt
+ *  has queued it, so it is held here, not in wq. */
+static int late_isr, starve_zero;
+static struct { int on; uint16_t port; uint8_t v; } late_w;
+
 static uint8_t cpc_in(uint16_t port)
 {
     uint8_t v;
@@ -200,7 +212,15 @@ static uint8_t cpc_in(uint16_t port)
     rx_event(which);
     if (!fifo_get(f, &v)) {
         rd_starved[which]++;
-        v = (uint8_t)(port & 0xFF);       /* the PIO serves the address */
+        /*  The PIO serves the address's low byte -- or &00 on the Vortex
+         *  pair, whose machines shift the address into the top half
+         *  (repoint() in cpc_bus.c). */
+        v = starve_zero ? 0 : (uint8_t)(port & 0xFF);
+    }
+    if (which && late_w.on) {             /* the interrupt catches up */
+        late_w.on = 0;
+        if (wq_n < WQ) { wq[wq_n].port = late_w.port; wq[wq_n].v = late_w.v; wq_n++; }
+        if (ISR_REFRESH) fdc_isr_after_data_write();
     }
     /*  The watcher's interrupt, modelled: a read of the data register is an
      *  I/O cycle the ISR sees, so it can recompute and reload the status
@@ -213,6 +233,11 @@ static void cpc_out(uint16_t port, uint8_t v)
 {
     fdc_isr_port_seen(port);
     advance(ACCESS_US);
+    if (port == FDC_DATA && late_isr) {
+        late_isr = 0;
+        late_w.on = 1; late_w.port = port; late_w.v = v;
+        return;
+    }
     if (wq_n < WQ) { wq[wq_n].port = port; wq[wq_n].v = v; wq_n++; }
     /*  The watcher's interrupt sees the write the moment it happens, even
      *  though the controller only gets it a pass later. */
@@ -288,6 +313,57 @@ static int am_read(uint8_t *buf, unsigned max)
         }
         if (t_us - t0 > spin_limit) { fail = "sector loop: RQM never came"; return -1; }
     }
+}
+
+/*  ---- FutureOS, as disassembled ------------------------------------ */
+
+/*  ROM B's status wait: `in a,(c) / rla / jr nc,back` -- RQM only. Unlike
+ *  Parados's sender it never looks at DIO before writing. */
+static int fos_wait_rqm(void)
+{
+    const uint64_t t0 = t_us;
+    while (!(cpc_in(FDC_MSR) & 0x80))
+        if (t_us - t0 > spin_limit) { fail = "FutureOS: RQM never came"; return 0; }
+    return 1;
+}
+
+static int fos_send(uint8_t b)
+{
+    if (!fos_wait_rqm()) return 0;
+    cpc_out(FDC_DATA, b);
+    return 1;
+}
+
+/*  SEEK and the seek wait, ROM B &C07E-&C0C4:
+ *
+ *      C07E  wait RQM, out &0F; wait RQM, out d; wait RQM, out e   SEEK
+ *      C0A1  wait RQM, out &08                         SENSE INTERRUPT STATUS
+ *      C0AD  wait RQM, in a,(c)                        ST0
+ *      C0B7  wait RQM, in l,(c)                        PCN -- read even when
+ *                                                      SENSE INT answered one
+ *                                                      byte, 80
+ *      C0C0  bit 5,a / jr z,&C0A1                      until SEEK END
+ *
+ *  `late` makes the interrupt late for the first SENSE INT's opcode. Returns
+ *  the number of SENSE INTs it took, or 0 for a hang. */
+static unsigned fos_seek(uint8_t track, int late, uint8_t *st0, uint8_t *pcn)
+{
+    static const unsigned most = 1000;
+    unsigned n;
+    if (!fos_send(0x0F) || !fos_send(0x00) || !fos_send(track)) return 0;
+    for (n = 1; n <= most; n++) {
+        uint8_t a, l;
+        if (!fos_wait_rqm()) return 0;
+        if (late && n == 1) late_isr = 1;
+        cpc_out(FDC_DATA, 0x08);
+        if (!fos_wait_rqm()) return 0;
+        a = cpc_in(FDC_DATA);
+        if (!fos_wait_rqm()) return 0;
+        l = cpc_in(FDC_DATA);
+        if (a & 0x20) { *st0 = a; *pcn = l; return n; }
+    }
+    fail = "FutureOS: SEEK END never came -- the seek wait loops for ever";
+    return 0;
 }
 
 /*  ---- the oracle's command list ------------------------------------ */
@@ -435,6 +511,64 @@ int main(int argc, char **argv)
         printf("simulated time: %.1f ms\n", t_us / 1000.0);
         if (ds) { puts("*** a starved DATA read means the CPC took the port address "
                        "for a byte"); bad++; }
+    }
+
+    /*  **FutureOS's seek wait**, on time and with the interrupt late once,
+     *  on both port pairs. Run after the counts above, because FutureOS reads
+     *  a second byte after a one-byte SENSE INT, and a late interrupt starves
+     *  a read on purpose: both are starved data reads that the Parados run
+     *  must not have. At the card's own speed: a pass every 33 us ('n' on the
+     *  6128, 2026-11-19), FutureOS's tight loops an access every 4 us.
+     *
+     *  With the interrupt late, the first SENSE INT's ST0 is read before it
+     *  exists, and its two bytes come one read late. What FutureOS does next
+     *  depends on what the empty read served:
+     *
+     *    * the Vortex pair, drive E: &00, bit 5 clear, so it asks again with
+     *      the PCN still queued. The card used to take that for a new command
+     *      with the old answer still in front of it, report "nothing pending"
+     *      (80) from then on, and FutureOS waited for ever: `LISP.64K` from
+     *      drive E on the 6128, 2026-11-19. Now it must finish, at the track.
+     *    * the Amstrad pair: &7F, bit 5 SET, so FutureOS stops at once with a
+     *      PCN that is really ST0. Nothing on the card can take back a byte
+     *      the CPC has read; what it must not do is leave the real PCN queued
+     *      in front of the next command's answer.
+     *
+     *  Either way the READ ID after it must come back whole, for the track
+     *  sought, sent the way FutureOS sends (RQM only). */
+    if (!bad) {
+        const unsigned pass = PASS_US, acc = ACCESS_US;
+        static const uint8_t tracks[2] = { 5, 39 };
+        unsigned pair, late, k;
+        PASS_US = 33; ACCESS_US = 4;
+        puts("");
+        for (pair = 0; pair < 2 && !bad; pair++)
+          for (late = 0; late < 2 && !bad; late++)
+            for (k = 0; k < 2 && !bad; k++) {
+                uint8_t st0 = 0, pcn = 0, id[16];
+                unsigned n;
+                int got, ok;
+                starve_zero = (pair == 1);
+                n = fos_seek(tracks[k], (int)late, &st0, &pcn);
+                printf("FutureOS, %-7s pair, seek to %2u, interrupt %-9s: ",
+                       pair ? "Vortex" : "Amstrad", tracks[k], late ? "late once" : "on time");
+                if (!n) { printf("%s\n", fail); bad++; break; }
+                /*  The one outcome the card cannot prevent -- see above. */
+                ok = pcn == tracks[k] || (late && !starve_zero && st0 == 0x7F);
+                printf("%u SENSE INT%s ST0 %02x PCN %2u%s", n, n == 1 ? ", " : "s,",
+                       st0, pcn, pcn == tracks[k] ? "" :
+                       ok ? " (ST0 was the empty read's &7F)" : "   *** WRONG TRACK");
+                if (!ok) { bad++; puts(""); break; }
+                if (!fos_send(0x4A) || !fos_send(0x00) ||
+                    (got = pd_read(id, sizeof id)) != 7 || id[3] != tracks[k]) {
+                    printf("\n   *** the READ ID after it: %s\n",
+                           fail ? fail : "wrong -- stale bytes in the FIFO");
+                    bad++; break;
+                }
+                printf(";  READ ID after: C=%u\n", id[3]);
+            }
+        starve_zero = 0;
+        PASS_US = pass; ACCESS_US = acc;
     }
     printf("\n%s\n", bad ? "*** FAILED ***" : "the whole sequence went through");
     return bad ? 1 : 0;

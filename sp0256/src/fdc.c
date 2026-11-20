@@ -105,6 +105,7 @@ static int attach(uint32_t len)
  *  taught that the device's own state cannot answer that question. */
 static uint32_t  n_data, n_motor, n_cmd, n_reset, n_read;
 static uint32_t  n_served;              /* bytes queued for the data port */
+static uint32_t  n_abandoned;           /* answers a new command cut short */
 static volatile uint8_t reads_on;       /* answering FDC_MSR/FDC_DATA right now */
 
 /*  GO, and the loan it makes on demand.
@@ -321,7 +322,7 @@ void fdc_init(void)
     n_data = n_motor = n_cmd = n_reset = n_read = 0;
     seen_n = seen_at = 0;
     img_live = img_recovered = 0;
-    n_served = 0;
+    n_served = n_abandoned = 0;
 
     /*  An image left in PSRAM by a previous boot. Checked rather than
      *  trusted: PSRAM comes up with whatever was in it, which after a cold
@@ -492,8 +493,38 @@ void fdc_bus_read_seen(uint16_t addr)
     (void)upd765_read(&the_fdc);
 }
 
+/*  **A new opcode in front of an unread answer.** The controller stages a
+ *  result ahead and goes idle once the last byte is queued (fdc_next_byte()),
+ *  so it takes the next write for a new command while the old answer's tail
+ *  still sits in the data responder's FIFO -- and that tail would then be
+ *  read as the start of the new answer. No disc ROM writes then: the status
+ *  says D0 while bytes are queued, and Parados and AMSDOS give a write up when
+ *  DIO is set. FutureOS waits for RQM alone, and after a read that came a
+ *  few microseconds too early it is one byte behind and does exactly this
+ *  (upd765_result_abandoned() has the whole story).
+ *
+ *  So the tail goes, and a SENSE INT's interrupt stays pending. Interrupts
+ *  held off across it: the bus watcher's publish must not see the FIFO
+ *  half-emptied. wr_done has not counted this write yet, so the status it
+ *  publishes is "busy" until the new command has been taken. */
+static void result_abandoned(void)
+{
+    const uint32_t s = FDC_IRQ_SAVE();
+    cpc_bus_fdc_drop_data();
+    staged_phase = -1;
+    upd765_result_abandoned(&the_fdc);
+    n_abandoned++;
+    cpc_bus_fdc_msr(published_msr());
+    FDC_IRQ_RESTORE(s);
+}
+
 int fdc_bus_write(uint16_t addr, uint8_t data)
 {
+    /*  Before wr_done counts it, so the status stays "busy" meanwhile. */
+    if (addr == FDC_DATA && enabled && reads_on && the_fdc.phase == UPD_IDLE &&
+        cpc_bus_fdc_data_level())
+        result_abandoned();
+
     /*  Counted before anything can return: wr_seen counts every write the
      *  watcher queued, so this must count every one it is handed. */
     if (addr == FDC_DATA) wr_done++;
@@ -606,6 +637,7 @@ int fdc_answering(void) { return reads_on; }
 /*  The bus layer's (cpc_bus.c); the host harness has none. */
 __attribute__((weak)) int  cpc_bus_speech_needs(uint16_t addr) { (void)addr; return 1; }
 __attribute__((weak)) void cpc_bus_fdc_clear_fifos(void) { }
+__attribute__((weak)) void cpc_bus_fdc_drop_data(void) { }
 
 /*  From the bus watcher's interrupt, for an access to one of the five ports
  *  the loan is about. A flag and nothing else: see `go`.
@@ -931,6 +963,9 @@ void fdc_report(void)
         uint32_t mr, ms, dr, ds;
         cpc_bus_fdc_counts(&mr, &ms, &dr, &ds);
         printf("bytes we queued    : %u\n", (unsigned)n_served);
+        printf("answers cut short  : %u%s\n", (unsigned)n_abandoned,
+               n_abandoned ? "   <-- a command came with result bytes unread "
+                             "(FutureOS after an early read); dropped" : "");
         printf("&%04X reads served : %u   starved: %u%s\n", pm,
                (unsigned)mr, (unsigned)ms,
                ms ? "   <-- served from an empty FIFO: 'not ready', polled again" : "");

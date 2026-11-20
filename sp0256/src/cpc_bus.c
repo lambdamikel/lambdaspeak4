@@ -1475,6 +1475,15 @@ static void fdc_drain_reads(void)
     }
 }
 
+/*  Drained first, because the clear empties the RX FIFO too (it toggles
+ *  FJOIN_RX) and would take the record of the last reads with it. */
+void cpc_bus_fdc_drop_data(void)
+{
+    if (!lent) return;
+    fdc_drain_reads();
+    pio_sm_clear_fifos(pio, SM_READ0 + LENT_DATA);
+}
+
 unsigned __not_in_flash_func(cpc_bus_fdc_data_level)(void)
 {
     if (!lent) return 0;

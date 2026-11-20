@@ -434,6 +434,30 @@ void upd765_write(upd765_t *u, uint8_t b)
     }
 }
 
+/*  **An interrupt is reported when its answer has been READ, not when it has
+ *  been computed.**
+ *
+ *  A real part answers SENSE INT only to a CPU that waited for it, so the
+ *  two are the same thing there. The card computes the answer a pass after
+ *  the opcode and stages it ahead (fdc.c, fdc_next_byte()), and a CPU that
+ *  reads too early -- FutureOS waits for RQM alone, and once in a while the
+ *  bus interrupt drops RQM a few microseconds late -- falls a byte behind:
+ *  it takes the empty read for ST0 and ST0 for the PCN, and asks again with
+ *  the PCN still queued. Here the interrupt had already been cleared, so
+ *  every SENSE INT from then on answered 80 and FutureOS's seek wait (ROM B
+ *  &C0A1) waited for a SEEK END that could no longer come: `LISP.64K`
+ *  started from the card's drive E on a 6128 hung, 2026-11-19.
+ *
+ *  So fdc.c calls this when a new opcode arrives in front of unread result
+ *  bytes, and a SENSE INT that was reporting an interrupt reports it again
+ *  next time. A CPU that reads whole answers -- every disc ROM does,
+ *  Parados draining SENSE INT until 80 included -- never gets here. */
+void upd765_result_abandoned(upd765_t *u)
+{
+    if ((u->cmd[0] & 0x1Fu) == 0x08u && u->res[0] != ST0_IC_INVALID && !u->st0_int)
+        u->st0_int = u->res[0];
+}
+
 uint8_t upd765_read(upd765_t *u)
 {
     switch (u->phase) {

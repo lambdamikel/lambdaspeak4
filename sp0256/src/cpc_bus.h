@@ -53,6 +53,9 @@ void cpc_bus_fdc_return_now(void);
 void cpc_bus_fdc_msr(uint8_t msr);
 /*  Both lent FIFOs emptied in place, the loan kept (the controller's reset). */
 void cpc_bus_fdc_clear_fifos(void);
+/*  The data responder's staged bytes thrown away, the reads it reported kept:
+ *  for an answer the CPU gave up on (fdc.c, fdc_bus_write()). */
+void cpc_bus_fdc_drop_data(void);
 /*  Whether the speech mode answers this lendable port (&FAEE in SSA-1, &FBFE
     in DK'tronics) -- only then does an access take the loan back. */
 int  cpc_bus_speech_needs(uint16_t addr);
