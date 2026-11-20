@@ -590,6 +590,13 @@ static inline void clear_read_fifos(uint sm)
     pio_sm_clear_fifos(pio, sm);
 }
 
+/*  When the interrupt last put an answer in front of a speech port -- a
+ *  clock getter's value, an SSA-1 busy byte, the latch's taken byte. The main
+ *  loop must not clear those FIFOs for a while after: see
+ *  clear_speech_unless_primed(). */
+static volatile uint32_t prime_at_us;
+#define PRIME_GUARD_US 50u
+
 static void __not_in_flash_func(prime_one)(uint sm, uint8_t byte)
 {
     /* A write to the &FAEE mirror lands here with its state machine lent to
@@ -599,6 +606,33 @@ static void __not_in_flash_func(prime_one)(uint sm, uint8_t byte)
         return;
     clear_read_fifos(sm);
     pio_sm_put(pio, sm, byte);
+    prime_at_us = time_us_32();
+}
+
+/*  **The main loop's clear of the speech FIFOs, never over a fresh answer.**
+ *
+ *  Both of its clears -- the one after draining a write, the one when the
+ *  status changes -- used to check and then clear with interrupts on, and
+ *  the second checked much earlier still (ald_gen, before the status was
+ *  computed), and not for the clock getters at all. FutureOS sends &F3 and
+ *  a clock getter 9 us apart; once the main loop stopped being starved
+ *  (ae40a31) it drained the &F3 inside those 9 us often enough for the
+ *  getter's answer to be primed between the check and the clear, and wiped:
+ *  the clock on the screen glitched again, 2026-11-20.
+ *
+ *  So the check and the clear are one step with interrupts off, and an
+ *  interrupt prime in the last 50 us -- the CPC's IN comes 4 us after its
+ *  OUT, its status polls within 30 -- skips the clear. What the clear was
+ *  for, dropping copies queued before the write, the prime has already done.
+ *  The pass's top-up then puts the status behind whatever is there. */
+static bool clear_speech_unless_primed(void)
+{
+    const uint32_t irq = save_and_disable_interrupts();
+    const bool fresh = (time_us_32() - prime_at_us) < PRIME_GUARD_US;
+    if (!fresh)
+        for (uint k = 0; k < N_PORTS; k++) clear_read_fifos(SM_READ0 + k);
+    restore_interrupts(irq);
+    return !fresh;
 }
 
 /* The rest of the work, off the critical path: the mirror port, the stale
@@ -620,6 +654,7 @@ static void __not_in_flash_func(prime_rest)(uint skip_sm, uint8_t byte)
         if (!is_lent(k)) status_held[k] = byte;
     status_primed = true;
     ald_gen++;
+    prime_at_us = time_us_32();
 }
 
 static void __not_in_flash_func(prime_reads)(uint8_t byte)
@@ -638,6 +673,7 @@ static void __not_in_flash_func(prime_reads)(uint8_t byte)
         if (!is_lent(k)) status_held[k] = byte;
     status_primed = true;
     ald_gen++;
+    prime_at_us = time_us_32();
 }
 
 /*  The latch has been held long enough; report it taken.
@@ -1438,6 +1474,30 @@ void __not_in_flash_func(cpc_bus_fdc_msr)(uint8_t msr)
         /*  Fed: unchanged needs nothing, the channel keeps the FIFO full.
          *  Changed: stop it, drop the old copies, aim it at the new value. */
         if (msr_ever && msr == msr_held && msr_feed_on) return;
+        /*  **From a "not ready" status, no stop and no clear.**
+         *
+         *  Stop, clear, start leaves the FIFO empty for ~100 ns, and a read
+         *  in that gap is served &00 on the Vortex pair -- which FutureOS's
+         *  sector loop (ROM B &FEF0, `jp (hl)` on the status) dispatches to
+         *  &FE00 -> &EF7F: the sector given up. Once romen_isr() stopped
+         *  starving the main loop (ae40a31) its publishes came often enough
+         *  to land there: 12 starved status reads, 4 in sectors, and a
+         *  LISP.64K load ending "unexpected end of text", 2026-11-20.
+         *
+         *  When the old value has RQM clear, a stale copy only ever says
+         *  "not ready, poll again" -- harmless to every disc ROM -- so the
+         *  channel is simply aimed at the new value: it reads msr_feed on
+         *  every transfer, the old copies drain, and the FIFO is never
+         *  empty. These are the main loop's changes (10 -> 90, 70 -> F0,
+         *  50 -> D0). A change AWAY from a ready status must still drop the
+         *  old copies, because a stale RQM invites a transfer; those come
+         *  from the bus interrupt 1-2 us after the CPC's own access, while
+         *  the CPC's next status read is 4-8 us away. */
+        if (msr_ever && msr_feed_on && !(msr_held & 0x80u)) {
+            msr_feed = msr;
+            msr_held = msr;
+            return;
+        }
         msr_feed_stop();
         pio_sm_clear_fifos(pio, sm);
         msr_feed = msr;
@@ -1772,8 +1832,7 @@ void cpc_bus_poll(void)
                  *  draining the &F3 a moment later, wiped the answer before
                  *  the CPC's IN -- its seconds and minutes glitched. */
                 if (!primed && !later_primed())
-                    for (uint k = 0; k < N_PORTS; k++)
-                        clear_read_fifos(SM_READ0 + k);
+                    (void)clear_speech_unless_primed();
                 break;
             }
         }
@@ -2196,7 +2255,7 @@ void cpc_bus_poll(void)
                 for (uint i = 0; i < N_PORTS; i++)
                     status[i] = ls4_proto_status_at(ports[i]);
             trc_put('M', status[0], 0);            /* main loop reloaded them */
-            for (uint i = 0; i < N_PORTS; i++) clear_read_fifos(SM_READ0 + i);
+            (void)clear_speech_unless_primed();
         }
         for (uint i = 0; i < N_PORTS; i++) {
             uint sm = SM_READ0 + i;
