@@ -625,13 +625,24 @@ static void __not_in_flash_func(prime_one)(uint sm, uint8_t byte)
  *  OUT, its status polls within 30 -- skips the clear. What the clear was
  *  for, dropping copies queued before the write, the prime has already done.
  *  The pass's top-up then puts the status behind whatever is there. */
-static bool clear_speech_unless_primed(void)
+/*  In SRAM: it holds interrupts off, and from flash a few cache misses --
+ *  the disc image streams through the same cache -- would hold them off for
+ *  microseconds, long enough to make the drive's status late for FutureOS
+ *  (ec8f890 ran this every pass inside the guard, and a LISP.64K load lost
+ *  two sectors). spc_off_max, in 'd', says how long it really takes. */
+static volatile uint32_t spc_off_max, spc_runs, spc_skips;
+static bool __not_in_flash_func(clear_speech_unless_primed)(void)
 {
     const uint32_t irq = save_and_disable_interrupts();
-    const bool fresh = (time_us_32() - prime_at_us) < PRIME_GUARD_US;
+    const uint32_t t0 = timer_hw->timerawl;
+    const bool fresh = (t0 - prime_at_us) < PRIME_GUARD_US;
     if (!fresh)
         for (uint k = 0; k < N_PORTS; k++) clear_read_fifos(SM_READ0 + k);
+    const uint32_t dt = timer_hw->timerawl - t0;
     restore_interrupts(irq);
+    if (dt > spc_off_max) spc_off_max = dt;
+    spc_runs++;
+    if (fresh) spc_skips++;
     return !fresh;
 }
 
@@ -1059,6 +1070,8 @@ void cpc_bus_debug(void)
            (unsigned)sel_apply_hist[4], (unsigned)sel_apply_hist[5],
            (unsigned)sel_apply_max, (unsigned)sel_entry_max);
     printf("FDC hook in the ISR, max : %u us\n", (unsigned)fdc_hook_max);
+    printf("speech clear, irqs off   : max %u us, %u runs, %u skipped over a fresh answer\n",
+           (unsigned)spc_off_max, (unsigned)spc_runs, (unsigned)spc_skips);
     printf("ISR invocation, max      : %u us, %u words   re-selects (no-op): %u\n",
            (unsigned)isr_us_max, (unsigned)isr_words_max, ld_rom_reselects());
     printf("reads that starved (served &EE) : %u%s\n", (unsigned)rd_starved,
@@ -1604,7 +1617,7 @@ void cpc_bus_fdc_counts(uint32_t *msr_reads, uint32_t *msr_starved,
     if (data_starved) *data_starved = fdc_rd_starved[1];
 }
 
-static void fdc_drain_reads(void)
+static void __not_in_flash_func(fdc_drain_reads)(void)
 {
     static const uint which[2] = { LENT_MSR, LENT_DATA };
     for (unsigned j = 0; j < 2; j++) {
@@ -1622,7 +1635,7 @@ static void fdc_drain_reads(void)
 
 /*  Drained first, because the clear empties the RX FIFO too (it toggles
  *  FJOIN_RX) and would take the record of the last reads with it. */
-void cpc_bus_fdc_drop_data(void)
+void __not_in_flash_func(cpc_bus_fdc_drop_data)(void)
 {
     if (!lent) return;
     dat_stop();
