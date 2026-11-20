@@ -114,6 +114,60 @@ reads its images from A through the 6128's AMSDOS. One earlier load from E
 that evening failed quietly -- the desktop came straight back -- and was
 not understood: the card was off USB, so its drive log could not be read.
 
+**Writes on E, checked 2026-11-19:** CPC Lisp under FutureOS saved three
+files to E through FutureOS (`SQ.LSP`, `LZ.LSP`, `NOTES.LSP`) and loaded
+them back, and the drive read back on the PC (`tools/dskloader.py --get 0`)
+held `SQ.LSP` byte for byte as saved.
+
+**What FutureOS found in the card, 2026-11-19 and -20.** Every one was the
+card's. The "hangs after a few DIRs" and CPC Lisp's "third start fails" were
+among them, and very likely the quiet failure above.
+
+* **The seek wait hung on an early read.** FutureOS waits for a SEEK with
+  SENSE INTERRUPT STATUS (ROM B `&C0A1`), polling RQM only. A read that came
+  before the card had queued the "seek ended" answer took `&00`, and every
+  later SIS honestly said "nothing pending": a loop until the next SEEK. A
+  write with result bytes unread now drops them and keeps a SIS's interrupt
+  pending (`40a1606`).
+* **Sectors ran dry in the middle.** FutureOS takes a byte every ~15 us and
+  dispatches on the status after each one (ROM B `&FEF0`, `jp (hl)`); `&00`
+  goes to `&FE00` -> `&EF7F`, which gives the sector up. Four bytes staged
+  per main-loop pass ran out whenever a pass ran long. Sectors and answers
+  now go to the data register by DMA, whole (`31b5ba9`).
+* **The card's main loop starved.** The select-to-read timer took one
+  interrupt per opcode fetch for as long as the selected slot was ours --
+  ~330,000 a second under FutureOS, which runs from four of them -- so the
+  drive's command was never processed, and the USB console died with it. It
+  now disarms at the first upper-ROM read and runs from SRAM (`ae40a31`).
+  Found with the hang recorder, below.
+* **The status register was empty for ~100 ns on every change.** With the
+  main loop running again FutureOS's polls landed there: `&00`, a sector
+  given up, and LISP.64K "unexpected end of text". From a not-ready status
+  the feeder is now re-aimed without a clear (`2e5c589`).
+* **Clock answers wiped by the main loop.** FutureOS sends `&F3` and a clock
+  getter 9 us apart, and the main loop's clear of the speech FIFOs could land
+  between. That clear is now one step with interrupts off, in SRAM, skipped
+  for 50 us after an interrupt's answer and retried after (`2e5c589`,
+  `ec8f890`, `06aa6c1`). A rare glitch of the day or month on the desktop
+  clock remains -- FutureOS asks for the time constantly -- and is not
+  chased further.
+
+Checked on `06aa6c1`, 2026-11-20. On the 6128: 952,414 bytes from E with no
+sector lost; LISP.64K three times with `(reset)` between, and again after
+Roland in Space, which speaks in SSA-1 and DK mode. On the 464 under
+Parados: CAT, SAVE and LOAD, Boulder Dash, Roland in Space SSA-1 and DK, and
+World Pool from the flash discs.
+
+**The hang recorder** (console `x`, `firmware/hangrec.c`). An NMI every 100
+ms watches a heartbeat at the lowest interrupt priority and the main loop.
+Interrupts stuck for 2 s, or the main loop for 3 s while the CPC is on the
+bus, and it writes down what it interrupted -- PC, LR, the exception, the
+active and pending interrupts, the stack -- and restarts the card by the
+watchdog. `x` prints that and the last 16 samples from before the restart.
+RAM survives the watchdog, **not the reset button**. A stuck main loop looks
+exactly like a dead card from the PC: one byte over USB, then nothing.
+`x!` and `x@` hang the card on purpose to test it.
+
 * **The card must run its 664/6128 firmware** (`-DCPC_664_6128=ON`) --
   flashed BEFORE it goes in: the 464 firmware's drive at `&FB7E` and a disc
   ROM at 7 would fight the machine's own controller and AMSDOS. Why, and how
