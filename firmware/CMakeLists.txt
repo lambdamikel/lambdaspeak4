@@ -41,6 +41,7 @@ add_executable(lambdaspeak4
     drum_store.c
     drum_kit.c
     rom_hw.c
+    hangrec.c
     serial_hw.c
     led_hw.c
     ${LS4}/src/audio_mix.c

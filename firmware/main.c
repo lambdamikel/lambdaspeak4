@@ -26,6 +26,7 @@
 #include "drum_kit.h"
 #include "ls4_rtc.h"
 #include "rom_emu.h"
+#include "hangrec.h"
 #include "hardware/psram.h"     /* which module is actually fitted */
 #include "hardware/sync.h"
 #include "pico/multicore.h"
@@ -267,6 +268,7 @@ int main(void)
  
        GP47 is not linked to BOOTSEL, whatever R11 is: a spare module reads
        0.69 MOhm between the two pads (2026-11-12). */
+    hangrec_init();         /* first: a hang from here on is written down */
     ls4_proto_reset();
     audio_mix_init(AUDIO_GPIO);
     cpc_bus_init();
@@ -337,6 +339,7 @@ int main(void)
 
     uint32_t loops = 0, loop_t0 = to_ms_since_boot(get_absolute_time());
     for (;;) {
+        hangrec_main_hb++;
         /* How fast the loop actually goes round. It matters because the ROM
            select is handled here, in software, while the CPC reads the ROM
            microseconds after asking for it. */
@@ -388,6 +391,7 @@ int main(void)
             if (c == 'Y') rom_trace_dump();
             if (c == 'Z') rom_trace_arm();
             if (c == 'z') rom_trace_free();
+            if (c == 'x') hangrec_report();
 
             /*  Change which ROM number a slot answers to, without touching
              *  its image.  N<slot><number>, 255 for silent.
