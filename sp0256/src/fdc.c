@@ -105,7 +105,13 @@ static int attach(uint32_t len)
  *  taught that the device's own state cannot answer that question. */
 static uint32_t  n_data, n_motor, n_cmd, n_reset, n_read;
 static uint32_t  n_served;              /* bytes queued for the data port */
-static uint32_t  n_abandoned;           /* answers a new command cut short */
+static uint32_t  n_abandoned[6];        /* writes that cut a phase short, by phase */
+static uint32_t  n_runs;                /* runs handed to the DMA stream */
+/*  Empty reads, put down to the phase the CPC was reading in -- the one
+ *  whose bytes were queued, or the controller's own when none were. Taken
+ *  once a pass, from the counts the bus layer drains, so approximate at a
+ *  phase's edges and right in its middle. */
+static uint32_t  st_msr_in[6], st_dat_in[6], st_last_m, st_last_d;
 static volatile uint8_t reads_on;       /* answering FDC_MSR/FDC_DATA right now */
 
 /*  GO, and the loan it makes on demand.
@@ -322,7 +328,11 @@ void fdc_init(void)
     n_data = n_motor = n_cmd = n_reset = n_read = 0;
     seen_n = seen_at = 0;
     img_live = img_recovered = 0;
-    n_served = n_abandoned = 0;
+    n_served = n_runs = 0;
+    memset(n_abandoned, 0, sizeof n_abandoned);
+    memset(st_msr_in, 0, sizeof st_msr_in);
+    memset(st_dat_in, 0, sizeof st_dat_in);
+    st_last_m = st_last_d = 0;
 
     /*  An image left in PSRAM by a previous boot. Checked rather than
      *  trusted: PSRAM comes up with whatever was in it, which after a cold
@@ -510,19 +520,34 @@ void fdc_bus_read_seen(uint16_t addr)
 static void result_abandoned(void)
 {
     const uint32_t s = FDC_IRQ_SAVE();
+    n_abandoned[the_fdc.phase]++;
     cpc_bus_fdc_drop_data();
     staged_phase = -1;
-    upd765_result_abandoned(&the_fdc);
-    n_abandoned++;
+    upd765_abandon(&the_fdc);
     cpc_bus_fdc_msr(published_msr());
     FDC_IRQ_RESTORE(s);
+}
+
+/*  Whether a write now cuts something short. Idle with bytes still queued:
+ *  the answer's tail. In the middle of a sector, or in a result phase whose
+ *  bytes are not even queued yet: the CPU cannot have read them, so it has
+ *  given them up -- FutureOS does after an empty status read (upd765.c). A
+ *  disc ROM that follows the protocol writes in none of these: the status
+ *  says DIO set throughout. */
+static int cuts_short(void)
+{
+    switch (the_fdc.phase) {
+        case UPD_EXEC_READ:
+        case UPD_RESULT:  return 1;
+        case UPD_IDLE:    return cpc_bus_fdc_data_level() != 0;
+        default:          return 0;
+    }
 }
 
 int fdc_bus_write(uint16_t addr, uint8_t data)
 {
     /*  Before wr_done counts it, so the status stays "busy" meanwhile. */
-    if (addr == FDC_DATA && enabled && reads_on && the_fdc.phase == UPD_IDLE &&
-        cpc_bus_fdc_data_level())
+    if (addr == FDC_DATA && enabled && reads_on && cuts_short())
         result_abandoned();
 
     /*  Counted before anything can return: wr_seen counts every write the
@@ -638,6 +663,8 @@ int fdc_answering(void) { return reads_on; }
 __attribute__((weak)) int  cpc_bus_speech_needs(uint16_t addr) { (void)addr; return 1; }
 __attribute__((weak)) void cpc_bus_fdc_clear_fifos(void) { }
 __attribute__((weak)) void cpc_bus_fdc_drop_data(void) { }
+__attribute__((weak)) int  cpc_bus_fdc_stream(const uint8_t *s, unsigned n) { (void)s; (void)n; return 0; }
+__attribute__((weak)) int  cpc_bus_fdc_streaming(void) { return 0; }
 
 /*  From the bus watcher's interrupt, for an access to one of the five ports
  *  the loan is about. A flag and nothing else: see `go`.
@@ -732,6 +759,31 @@ int fdc_data_ready(void)
         case UPD_RESULT:   return 1;
         default:           return 0;
     }
+}
+
+int fdc_stream_next(void)
+{
+    const uint8_t *p;
+    unsigned n;
+    /*  The phase rule of fdc_data_ready(): one status for all that is
+     *  queued, so a new phase waits for the old one's bytes to go. */
+    if (cpc_bus_fdc_data_level() && staged_phase != (int)the_fdc.phase) return 0;
+    n = upd765_peek(&the_fdc, &p);
+    if (!n) return 0;
+    if (n > 512u) n = 512u;            /* the stream's buffer: bigger sectors go in runs */
+    {   /*  The status for the oldest unread byte, before the run moves the
+         *  phase on -- as fdc_next_byte() does for one. */
+        const uint8_t m  = upd765_msr(&the_fdc);
+        const int     ph = (int)the_fdc.phase;
+        const int     sector = ph == UPD_EXEC_READ;
+        if (!cpc_bus_fdc_data_level()) { staged_msr = m; staged_phase = ph; }
+        if (!cpc_bus_fdc_stream(p, n)) return 0;
+        if (sector) light_byte = p[n - 1u];
+        upd765_consume(&the_fdc, n);
+        n_served += n;
+        n_runs++;
+    }
+    return 1;
 }
 
 uint8_t fdc_next_byte(void)
@@ -927,6 +979,14 @@ void fdc_tick(void)
     tick_busy = 1;
     cpc_bus_fdc_fill_data();
     {
+        uint32_t ms, ds;
+        const int ph = cpc_bus_fdc_data_level() && staged_phase >= 0
+                     ? staged_phase : (int)the_fdc.phase;
+        cpc_bus_fdc_counts(NULL, &ms, NULL, &ds);
+        if (ms != st_last_m) { st_msr_in[ph] += ms - st_last_m; st_last_m = ms; }
+        if (ds != st_last_d) { st_dat_in[ph] += ds - st_last_d; st_last_d = ds; }
+    }
+    {
         /*  Computed and published as one step. Otherwise a write can land
          *  between the two, the hook publishes "busy", and this then puts
          *  back the status it worked out before the write -- the stale one
@@ -963,15 +1023,26 @@ void fdc_report(void)
         uint32_t mr, ms, dr, ds;
         cpc_bus_fdc_counts(&mr, &ms, &dr, &ds);
         printf("bytes we queued    : %u\n", (unsigned)n_served);
-        printf("answers cut short  : %u%s\n", (unsigned)n_abandoned,
-               n_abandoned ? "   <-- a command came with result bytes unread "
-                             "(FutureOS after an early read); dropped" : "");
+        printf("runs by DMA        : %u   (sectors and answers streamed whole)\n",
+               (unsigned)n_runs);
+        printf("cut short by writes: idle %u, mid-sector %u, mid-answer %u%s\n",
+               (unsigned)n_abandoned[UPD_IDLE], (unsigned)n_abandoned[UPD_EXEC_READ],
+               (unsigned)n_abandoned[UPD_RESULT],
+               (n_abandoned[UPD_IDLE] | n_abandoned[UPD_EXEC_READ] | n_abandoned[UPD_RESULT])
+                   ? "   <-- the CPU wrote with bytes unread (FutureOS after an "
+                     "empty read); dropped" : "");
         printf("&%04X reads served : %u   starved: %u%s\n", pm,
                (unsigned)mr, (unsigned)ms,
                ms ? "   <-- served from an empty FIFO: 'not ready', polled again" : "");
         printf("&%04X reads served : %u   starved: %u%s\n", pd,
                (unsigned)dr, (unsigned)ds,
                ds ? "   <-- the CPC read junk instead of data" : "");
+        printf("starved, by phase  : status idle %u cmd %u sector %u result %u"
+               " | data idle %u cmd %u sector %u result %u\n",
+               (unsigned)st_msr_in[UPD_IDLE], (unsigned)st_msr_in[UPD_CMD],
+               (unsigned)st_msr_in[UPD_EXEC_READ], (unsigned)st_msr_in[UPD_RESULT],
+               (unsigned)st_dat_in[UPD_IDLE], (unsigned)st_dat_in[UPD_CMD],
+               (unsigned)st_dat_in[UPD_EXEC_READ], (unsigned)st_dat_in[UPD_RESULT]);
     }
     printf("writes to &%04X    : %u   of which commands: %u\n", pd,
            (unsigned)n_data, (unsigned)n_cmd);

@@ -89,10 +89,17 @@ void    upd765_reset(upd765_t *u, dsk_t *disc, int writable);
 uint8_t upd765_msr(const upd765_t *u);
 uint8_t upd765_read(upd765_t *u);
 void    upd765_write(upd765_t *u, uint8_t b);
-/*  The CPU has started a new command without reading all of the last
- *  answer: if that was a SENSE INTERRUPT STATUS reporting an interrupt, the
- *  interrupt is pending again. See upd765.c. */
-void    upd765_result_abandoned(upd765_t *u);
+/*  The CPU has written while the controller was still giving -- a sector,
+ *  or an answer it had not finished reading: back to idle, and if that was a
+ *  SENSE INTERRUPT STATUS reporting an interrupt, the interrupt is pending
+ *  again. See upd765.c. */
+void    upd765_abandon(upd765_t *u);
+/*  The bytes upd765_read() would give next, as one run: the rest of the
+ *  sector in the execution phase, the rest of the answer in the result
+ *  phase, none otherwise. upd765_consume(n) then does what n calls of
+ *  upd765_read() would -- it is exactly that. */
+unsigned upd765_peek(const upd765_t *u, const uint8_t **p);
+void    upd765_consume(upd765_t *u, unsigned n);
 void    upd765_motor(upd765_t *u, uint8_t b);
 
 #endif

@@ -138,6 +138,10 @@ void fdc_isr_port_seen(uint16_t addr);  /* the bus watcher's interrupt, SRAM */
  *  the controller is listening, not talking. */
 int     fdc_data_ready(void);
 uint8_t fdc_next_byte(void);
+/*  The rest of the sector or of the answer, handed to the bus layer's DMA
+ *  stream in one go (cpc_bus_fdc_stream). 1 if it went, 0 if there is none
+ *  or the stream cannot take it -- then fdc_next_byte() as before. */
+int     fdc_stream_next(void);
 
 /*  Called once a pass: keeps the status responder current and the data
  *  responder stocked. */

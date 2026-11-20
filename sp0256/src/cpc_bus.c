@@ -12,6 +12,7 @@
  * the CPU picks them out of the FIFO whenever it next looks.
  */
 #include <stdio.h>
+#include <string.h>
 #include "cpc_bus.h"
 #include "ls4_proto.h"
 #include "rom_emu.h"
@@ -476,6 +477,51 @@ static void __not_in_flash_func(msr_feed_start)(void)
     hw_set_bits(&dma_hw->ch[ch_msr].al1_ctrl, DMA_CH0_CTRL_TRIG_EN_BITS);
     dma_hw->ch[ch_msr].al1_transfer_count_trig =
         dma_encode_transfer_count_with_self_trigger(1);   /* re-arm and go */
+}
+
+/*  **The data register's stream: a sector or an answer, by DMA.**
+ *
+ *  The main loop used to stage the data register four bytes at a time, once
+ *  a pass. A pass is ~33 us on the 6128 and FutureOS takes a sector byte
+ *  every ~15 us (ROM B &FEF0: in, store, status, `jp (hl)` on it), so the
+ *  four ran out whenever a pass ran long, and then two things had to happen
+ *  within the ~8 us before its next status read, from the bus interrupt: RQM
+ *  dropped, and the status feeder restarted on the new value. When either was
+ *  late FutureOS read an empty FIFO -- &00 stored in the sector -- or an empty
+ *  status, &00, which it dispatches to &FE00 -> &EF7F: the sector given up
+ *  half way. Ten and 124 of those in three starts of LISP.64K from drive E,
+ *  2026-11-19, and the third start's images were garbled.
+ *
+ *  So fdc.c hands over the whole run -- the rest of the sector, the rest of
+ *  the answer -- and this channel keeps the FIFO full from it, paced by the
+ *  FIFO, as the status feeder does: the FIFO cannot run dry in the middle,
+ *  the status stays what it was for the whole run, and nothing is left for
+ *  the interrupt to do in time except at the run's end.
+ *
+ *  Bytes, not words: an 8-bit write to TXF arrives replicated in all four
+ *  lanes, the machine serves the low eight, and its report of what it
+ *  served is the replicated word -- told apart from a starved read in
+ *  fdc_drain_reads(). Copied to SRAM first, so the channel never reads
+ *  PSRAM through the XIP cache behind the CPU's back. */
+static int              ch_dat = -1;
+static uint8_t          dat_buf[512];     /* one standard sector: the heap is tight */
+static volatile bool    dat_live;
+static volatile uint32_t dat_stop_hangs;
+
+static void __not_in_flash_func(dat_stop)(void)
+{
+    if (ch_dat < 0 || !dat_live) return;
+    /*  EN first, then the abort, then a bounded wait -- the order the status
+        feeder learned (msr_feed_stop): a channel waiting on its DREQ is the
+        case an abort alone is not trusted with. */
+    hw_clear_bits(&dma_hw->ch[ch_dat].al1_ctrl, DMA_CH0_CTRL_TRIG_EN_BITS);
+    dma_hw->abort = 1u << (uint)ch_dat;
+    uint32_t n = 0;
+    while ((dma_hw->abort & (1u << (uint)ch_dat)) ||
+           (dma_hw->ch[ch_dat].ctrl_trig & DMA_CH0_CTRL_TRIG_BUSY_BITS)) {
+        if (++n > 2000u) { dat_stop_hangs++; break; }
+    }
+    dat_live = false;
 }
 
 /*  Where cpc_io_read was loaded, kept because repoint() has to send a
@@ -1011,6 +1057,10 @@ void cpc_bus_debug(void)
                msr_feed_on ? "on" : "off", msr_feed_started ? "" : " (never started)",
                pio_sm_get_tx_fifo_level(pio, SM_READ0 + LENT_MSR),
                (unsigned)msr_feed_hangs);
+    if (ch_dat >= 0)
+        printf("drive data stream  : ch %d  %s  left %u  stops that ran out: %u\n",
+               ch_dat, dat_live ? "live" : "idle",
+               (unsigned)dma_hw->ch[ch_dat].transfer_count, (unsigned)dat_stop_hangs);
     for (uint i = 0; i < N_PORTS; i++) {
         uint sm = SM_READ0 + i;
         /*  ports[i] is where this machine STARTED. A lent one answers the
@@ -1116,6 +1166,16 @@ void cpc_bus_init(void)
         dma_channel_configure((uint)ch_msr, &m,
             &pio->txf[SM_READ0 + LENT_MSR], &msr_feed,
             dma_encode_transfer_count_with_self_trigger(1), false);
+    }
+    {   /* The data register's stream: see dat_buf. */
+        ch_dat = dma_claim_unused_channel(true);
+        dma_channel_config d = dma_channel_get_default_config((uint)ch_dat);
+        channel_config_set_transfer_data_size(&d, DMA_SIZE_8);
+        channel_config_set_read_increment(&d, true);
+        channel_config_set_write_increment(&d, false);
+        channel_config_set_dreq(&d, pio_get_dreq(pio, SM_READ0 + LENT_DATA, true));
+        dma_channel_configure((uint)ch_dat, &d,
+            &pio->txf[SM_READ0 + LENT_DATA], dat_buf, 0, false);
     }
 
     /* Inputs from the CPC. The control lines get pull-ups for the same reason
@@ -1287,6 +1347,7 @@ void cpc_bus_fdc_lend(int on)
 {
     if (!!on == !!lent) return;
     msr_feed_stop();        /* repoint() loads Y through the same FIFO */
+    dat_stop();             /* ...and so must the data stream be still */
     if (on) {
         lent = (1u << LENT_MSR) | (1u << LENT_DATA);
         repoint(LENT_MSR,  FDC_MSR);
@@ -1324,6 +1385,7 @@ void __not_in_flash_func(cpc_bus_fdc_return_now)(void)
 {
     if (!lent) return;
     msr_feed_stop();
+    dat_stop();
     repoint(LENT_MSR,  ports[LENT_MSR]);
     repoint(LENT_DATA, ports[LENT_DATA]);
     lent = 0;
@@ -1342,6 +1404,7 @@ void cpc_bus_fdc_clear_fifos(void)
 {
     if (!lent) return;
     msr_feed_stop();
+    dat_stop();
     pio_sm_clear_fifos(pio, SM_READ0 + LENT_DATA);
     pio_sm_clear_fifos(pio, SM_READ0 + LENT_MSR);
     msr_held = 0xFFu; msr_ever = 0;     /* the next publish is a change */
@@ -1467,10 +1530,12 @@ static void fdc_drain_reads(void)
     for (unsigned j = 0; j < 2; j++) {
         const uint sm = SM_READ0 + which[j];
         while (!pio_sm_is_rx_fifo_empty(pio, sm)) {
-            /*  32 bits: a starved read pushes addr << 16, see repoint(). */
+            /*  32 bits: a starved read pushes the address (addr << 16 on
+             *  the Vortex pair, see repoint()); a byte the stream wrote is
+             *  replicated in all four lanes (see dat_buf). */
             const uint32_t sv = pio_sm_get(pio, sm);
             fdc_rd[j]++;
-            if (sv > 0xFFu) fdc_rd_starved[j]++;
+            if (sv > 0xFFu && sv != (sv & 0xFFu) * 0x01010101u) fdc_rd_starved[j]++;
         }
     }
 }
@@ -1480,14 +1545,35 @@ static void fdc_drain_reads(void)
 void cpc_bus_fdc_drop_data(void)
 {
     if (!lent) return;
+    dat_stop();
     fdc_drain_reads();
     pio_sm_clear_fifos(pio, SM_READ0 + LENT_DATA);
 }
 
+/*  The stream's count first, then the FIFO: a word moving between the two
+ *  reads is counted twice, never not at all, and zero is always exact. */
 unsigned __not_in_flash_func(cpc_bus_fdc_data_level)(void)
 {
     if (!lent) return 0;
-    return pio_sm_get_tx_fifo_level(pio, SM_READ0 + LENT_DATA);
+    const unsigned left = dat_live ? (unsigned)dma_hw->ch[ch_dat].transfer_count : 0u;
+    return left + pio_sm_get_tx_fifo_level(pio, SM_READ0 + LENT_DATA);
+}
+
+int cpc_bus_fdc_streaming(void)
+{
+    return dat_live && dma_hw->ch[ch_dat].transfer_count != 0;
+}
+
+int cpc_bus_fdc_stream(const uint8_t *src, unsigned n)
+{
+    if (!lent || ch_dat < 0 || !n || n > sizeof dat_buf) return 0;
+    if (cpc_bus_fdc_streaming()) return 0;
+    memcpy(dat_buf, src, n);
+    hw_set_bits(&dma_hw->ch[ch_dat].al1_ctrl, DMA_CH0_CTRL_TRIG_EN_BITS);
+    dma_channel_set_read_addr((uint)ch_dat, dat_buf, false);
+    dat_live = true;
+    dma_channel_set_trans_count((uint)ch_dat, n, true);
+    return 1;
 }
 
 void cpc_bus_fdc_fill_data(void)
@@ -1495,6 +1581,8 @@ void cpc_bus_fdc_fill_data(void)
     const uint sm = SM_READ0 + LENT_DATA;
     if (!lent) return;
     fdc_drain_reads();
+    if (cpc_bus_fdc_streaming()) return;    /* a run is still going out */
+    if (fdc_stream_next()) return;          /* the next run, by DMA     */
     while (!pio_sm_is_tx_fifo_full(pio, sm)) {
         if (!fdc_data_ready()) break;   /* nothing to hand over yet */
         pio_sm_put(pio, sm, fdc_next_byte());

@@ -78,4 +78,11 @@ void cpc_bus_fdc_counts(uint32_t *msr_reads, uint32_t *msr_starved,
  *  come and get it", and nothing else is entitled to claim it. */
 unsigned cpc_bus_fdc_data_level(void);
 
+/*  A run of bytes for the data register -- the rest of a sector, the rest of
+ *  an answer -- fed into its FIFO by DMA, behind whatever is queued; up to
+ *  512. 0 when it cannot be (no loan, a run still going out): the caller
+ *  stages bytes as before. data_level() counts the run's unwritten bytes. */
+int  cpc_bus_fdc_stream(const uint8_t *src, unsigned n);
+int  cpc_bus_fdc_streaming(void);
+
 #endif

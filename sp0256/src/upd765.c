@@ -450,12 +450,39 @@ void upd765_write(upd765_t *u, uint8_t b)
  *
  *  So fdc.c calls this when a new opcode arrives in front of unread result
  *  bytes, and a SENSE INT that was reporting an interrupt reports it again
- *  next time. A CPU that reads whole answers -- every disc ROM does,
+ *  next time. Also for a write in the middle of a sector or of an answer the
+ *  controller has not handed over yet: FutureOS gives a sector up when a
+ *  status read comes back empty (ROM B &FE00 -> &EF7F), and its next command
+ *  then has to be one -- a real part would sit in its execution phase and
+ *  ignore it, and the card would hand the rest of the old sector to the new
+ *  command. A CPU that reads whole answers -- every disc ROM does,
  *  Parados draining SENSE INT until 80 included -- never gets here. */
-void upd765_result_abandoned(upd765_t *u)
+void upd765_abandon(upd765_t *u)
 {
     if ((u->cmd[0] & 0x1Fu) == 0x08u && u->res[0] != ST0_IC_INVALID && !u->st0_int)
         u->st0_int = u->res[0];
+    if (u->phase == UPD_EXEC_READ || u->phase == UPD_RESULT) to_idle(u);
+}
+
+unsigned upd765_peek(const upd765_t *u, const uint8_t **p)
+{
+    switch (u->phase) {
+        case UPD_EXEC_READ:
+            if (!u->xfer || u->xpos >= u->xlen) return 0;
+            *p = u->xfer + u->xpos;
+            return u->xlen - u->xpos;
+        case UPD_RESULT:
+            if (u->resi >= u->nres) return 0;
+            *p = u->res + u->resi;
+            return (unsigned)(u->nres - u->resi);
+        default:
+            return 0;
+    }
+}
+
+void upd765_consume(upd765_t *u, unsigned n)
+{
+    while (n--) (void)upd765_read(u);
 }
 
 uint8_t upd765_read(upd765_t *u)
