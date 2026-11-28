@@ -34,15 +34,6 @@ yet. If you try one of them, we would love to hear how it went.
   soldering it ([`board.md`](board.md), *MIDI*).
 * **The Core2350B's own LED flickers along with the SSA1 segment** of the
   LED bar: they share a pin. That is normal.
-* **A real DDI-1 and the card's Vortex drive work one at a time** on a 464
-  (tested 2026-11-27). They coexist on the bus, but VDOS and the DDI-1's DOS
-  share command names and both take over `CAT`, `LOAD` and `SAVE`, so
-  whichever starts last owns the disc. Arm VDOS at a ROM below 7 (never
-  `|VORTEX`, which puts it at 7 beside the DDI-1's ROM) and switch with
-  `|ROMNUM,<slot>,255` or `|ROMNUM,<slot>,<number>` and a reset
-  ([`disc-emulation.md`](disc-emulation.md), *A real DDI-1 beside the card's
-  Vortex drive*). Copying between the two drives goes through the PC. Under
-  **FutureOS both work at once**, as drives A and E (tested 2026-11-27).
 * **The 664/6128 firmware has no flash disc library**, and never answers ROM
   7 (the machine's own AMSDOS owns it). Its drive is a Vortex drive loaded
   from the PC ([`two-firmwares.md`](two-firmwares.md)).

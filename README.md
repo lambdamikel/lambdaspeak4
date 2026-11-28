@@ -517,8 +517,6 @@ card from doing its job:
 * The demo disc's `PIANO` and `GHOST` overwrite part of the DR-660 drum kit;
   reload the kit afterwards.
 * VDOS and CPC Lisp don't mix; use VDOS from BASIC.
-* A real DDI-1 and the card's Vortex drive work one at a time under BASIC:
-  switch with `|ROMNUM` and a reset. FutureOS can use both at once.
 * Only one program at a time on the card's USB port: close the terminal
   before starting the loader.
 
