@@ -316,6 +316,10 @@ LambdaSpeak AI was built for **[RetroChallenge 2026/10](https://www.retrochallen
 ([the entrants list](https://www.retrochallenge.org/p/entrants-list-202610.html)),
 and kept going after it.
 
+LambdaSpeak AI also has a card on the author's homepage, next to the other
+hardware projects:
+[michael-wessel.info/hardware.html#lambdaspeak-ai](https://www.michael-wessel.info/hardware.html#lambdaspeak-ai).
+
 The build logs are on Hackaday.io:
 [LambdaSpeak 4, aka LambdaSpeak AI](https://hackaday.io/project/206813-lambdaspeak-4-aka-lambdaspeak-ai).
 The making-of videos are in one playlist,
