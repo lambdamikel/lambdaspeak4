@@ -22,7 +22,8 @@ that brings its own **floppy drive with 54 discs** and its own
 **eight-slot ROM board**. The drive is an emulated **Amstrad DDI-1 or Vortex**
 disc interface, so it works with **every CPC**: a 464 without a drive gets
 one, and a 464 with a DDI-1, a 664 or a 6128 gets a second drive beside its
-real one. Plug it in, switch on, and it's all there, with nothing to load.
+real one ([Disc drive setup](#disc-drive-setup) says how, for each). Plug
+it in, switch on, and it's all there, with nothing to load.
 
 The successor of [LambdaSpeak 3](https://github.com/lambdamikel/LambdaSpeak3),
 at about a third of its price, and **created mostly by an AI, in record
@@ -154,9 +155,8 @@ and a step-by-step guide tests each stage as you go.
   2026-11-28); and a real DDI-1 beside the card's Vortex drive,
   used one at a time under BASIC and switched with `|ROMNUM` and a reset,
   while FutureOS drives both at once, as A and E (tested on a 464 with the
-  first rev 3 card). How to set it up for your CPC:
-  [`docs/disc-emulation.md`](docs/disc-emulation.md), *Which setup do you
-  have?*
+  first rev 3 card). How to set it up for your CPC: [Disc drive
+  setup](#disc-drive-setup), below.
 
 **A ROM board on the card**
 
@@ -494,12 +494,14 @@ The card's own ROM greets you in BASIC, and `|LSAIHELP` lists its commands:
 * **The commands:** [`docs/rsx-commands.md`](docs/rsx-commands.md) lists
   every RSX, with examples to type into BASIC.
 * **The disc drive and its 54 flash discs**, and how to set it up for your
-  CPC -- a 464 with or without a DDI-1, a 664 or 6128:
-  [`docs/disc-emulation.md`](docs/disc-emulation.md), *Which setup do you
-  have?*
+  CPC -- a 464 with or without a DDI-1, a 664 or 6128: [Disc drive
+  setup](#disc-drive-setup), below.
 * **CPC Lisp** on the card: [cpc-lisp-machine-os](https://github.com/lambdamikel/cpc-lisp-machine-os).
 
-### 6. Set up the disc drive for your CPC
+## Disc drive setup
+
+The card's drive works in every CPC, but how you set it up depends on the
+machine and on what else is plugged in. Find yours:
 
 | your CPC | what to do | then |
 |---|---|---|
@@ -514,9 +516,14 @@ on** (`&FB7E` or `&FBF6`), and **the disc's format** (Amstrad or Vortex). A
 DOS at 7 with the drive on the other port hangs the CPC at power-up, so on a
 464 switch with `|DDI1` and `|VORTEX`, which set both, **never with
 `|ROMNUM` alone** -- and never use those two with a real DDI-1 fitted. To run
-a game, switch VDOS off. Every step, and how to recover from a hang:
-[`docs/disc-emulation.md`](docs/disc-emulation.md), *Which setup do you
-have?*
+a game, switch VDOS off.
+
+On a 664 or 6128, `DSKCOPY` on the Vortex demo disc writes any `.dsk` from
+the PC onto a real 3" disc in the machine's own drive
+([`disk/README.md`](disk/README.md#dskcopy-a-disc-image-onto-a-real-disc)).
+
+Every step, and how to recover from a hang:
+[`docs/disc-emulation.md`, *Which setup do you have?*](docs/disc-emulation.md#which-setup-do-you-have)
 
 ## The demo disc
 
