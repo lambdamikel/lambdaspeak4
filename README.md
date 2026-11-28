@@ -116,9 +116,19 @@ and a step-by-step guide tests each stage as you go.
   whatever you type with its lips, jaw and eyes moving on the allophones.
   Put it in a slot with the loader, then type `|VH`.
 
-**And** a battery-buffered real-time clock with thermometer, serial and I²C
-headers, and USB for everything. Deliberately no Wi-Fi: a USB cable will
-still work in twenty years.
+**The clock**
+
+* **A battery-buffered real-time clock with a thermometer**, on the optional
+  ZS-042 module. It keeps the time while the CPC is off, and the card says it
+  when it starts up.
+* **The CPC can ask for it:** `|SAYTIME`, `|SAYDATE` and `|SAYTEMP` speak the
+  time, the date and the temperature; `|TIME` and `|DATE` read them into BASIC,
+  `|SETTIME` and `|SETDATE` set them; `|BIGCLOCK` fills the screen with the time
+  in big digits, Michael's own from 1987. FutureOS's desktop clock reads it
+  too.
+
+**And** serial and I²C headers, and USB for everything. Deliberately no
+Wi-Fi: a USB cable will still work in twenty years.
 
 ## Created mostly by an AI, in record time
 
