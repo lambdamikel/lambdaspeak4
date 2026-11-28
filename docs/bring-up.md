@@ -252,7 +252,7 @@ PSRAM), in a CPC 464 with a Revaldinho RAM card.
 | `C18` | pass: smooth, no clicking, track changes included |
 | regression | pass: SSA-1 and DK'tronics games and software, Amdrum, PlayCity, the demo disc, the MIDI tracker, MIDI in from BASIC, DECtalk, the vector head, CPC Lisp from ROM |
 
-Still open:
+Still open (all of them, and more, in [`known-issues.md`](known-issues.md)):
 
 * `|BIGCLOCK` sometimes shows the hour as 00 while the card is speaking,
   with the minutes and seconds right. A clock read races the speech.

@@ -16,6 +16,7 @@ the top-level [`README.md`](../README.md) is the place to start.
 | [`disk/typein/README.md`](../disk/typein/README.md) | Programs to type in rather than load, such as the disc controller test |
 | [`roms/README.md`](../roms/README.md) | Where the loader finds ROM images, and which ones are not ours to ship |
 | [`docs/firmware.md`](firmware.md) | Building the firmware and flashing it |
+| [`docs/known-issues.md`](known-issues.md) | Known issues, and the setups still to test |
 | [The USB console](console.md) | Console commands, and the loader's ROM slots, Flash discs and Drum kit tabs |
 | [`docs/disc-emulation.md`](disc-emulation.md) | The disc drive and the 54 flash discs: using them first, then how it was built |
 | [`docs/two-firmwares.md`](two-firmwares.md) | **Two firmware builds -- the 464's and the 664/6128's -- and why**: which to flash, and how to move the card between machines |

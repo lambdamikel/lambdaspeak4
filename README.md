@@ -499,6 +499,27 @@ slot's number, or copy it to a Gotek or a real disc. What each program does:
 How it works, how it was built, and the design files:
 [`docs/README.md`](docs/README.md).
 
+## Known issues
+
+The rough edges we know about, as of version 1.0 -- none of them stops the
+card from doing its job:
+
+* `|BIGCLOCK` sometimes shows the hour as 00 for a moment while the card is
+  speaking.
+* The demo disc's `PIANO` and `GHOST` overwrite part of the DR-660 drum kit;
+  reload the kit afterwards.
+* VDOS and CPC Lisp don't mix; use VDOS from BASIC.
+* Only one program at a time on the card's USB port: close the terminal
+  before starting the loader.
+
+**Still to test:** a 464 with a real DDI-1 or DDI-3 beside the card's Vortex
+drive, VDOS 2.11 on a 6128, any CPC 664, the CPC Plus machines, rev 3 in a
+6128, and the Core2350B's second chip set. If you try one, we would love to
+hear how it went.
+
+The full list, with the details and how to test each:
+[`docs/known-issues.md`](docs/known-issues.md).
+
 ## Reflections
 
 This expansion card is a testament to the amazing capabilities of AI in late
