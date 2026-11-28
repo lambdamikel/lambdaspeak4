@@ -57,9 +57,12 @@ and a step-by-step guide tests each stage as you go.
 * **Natural-sounding DECtalk** text-to-speech in nine voices, typed straight
   into BASIC.
 * **The authentic 1980s voice:** a faithful emulation of the GI SP0256-AL2,
-  as in Amstrad's **SSA-1** and the **DK'tronics** speech synthesiser. The
-  original games and speech software talk: Roland in Space, Alex Higgins'
-  World Pool, Jump Jet and more.
+  as in Amstrad's **SSA-1** and the **DK'tronics** speech synthesiser.
+* **Compatible out of the box** with the software made for them: Amstrad's
+  **SSA-1 software disc**, the **DK'tronics speech ROM** (from one of the
+  card's slots) and the DK'tronics speech software, and the speech games --
+  Roland in Space, Alex Higgins' World Pool, Jump Jet and more. The card
+  powers up as an SSA-1; `|DK` makes it a DK'tronics synthesiser.
 * **LambdaSpeak 3 compatible:** its programs, and TFM's LambdaSpeak III ROM,
   run unchanged.
 * **A screen reader**, `|SPSCREEN`, that gives speech to programs never written
