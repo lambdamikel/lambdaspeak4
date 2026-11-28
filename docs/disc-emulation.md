@@ -73,12 +73,15 @@ To switch:
 **Both drives at once: FutureOS.** The one-at-a-time rule comes from the DOS
 ROMs, and FutureOS uses none of them: it drives both controllers with its own
 code, the DDI-1's as drive A and the card's Vortex drive as drive E
-([`futureos.md`](futureos.md)). That is proven on a 6128 (the rev 2
-prototype, 2026-11-17 to 19): the machine's own drive as A and the card as E
-in one session, reading, writing, and CPC Lisp loading from E. A 464 with a
-real DDI-1 has the same controller at the same ports, so it should behave
-the same, but it has not been tried; FutureOS on a 464 also needs a RAM
-expansion, and its ROMs in the card's slots with `QS` on.
+([`futureos.md`](futureos.md)). **Tested on a 464 with a real DDI-1 on
+2026-11-27**, with the first rev 3 card: the DDI-1's disc as A and the card's
+Vortex disc as E, in one FutureOS session, back and forth -- the card served
+135,369 data bytes and starved none. The same held on a 6128 with its own
+drive as A (the rev 2 prototype, 2026-11-17 to 19), reading, writing, and
+CPC Lisp loading from E. FutureOS on a 464 needs a RAM expansion that does
+`&C3` (Revaldinho's, configuration 8) and its ROMs in the card's slots with
+`QS` on; VDOS is not needed. The steps are in [`futureos.md`](futureos.md),
+*With a real DDI-1: A and E at once*.
 
 Tested on 2026-11-27 on a 464 with a real DDI-1 running Parados and the first
 rev 3 card; the details are under *The Vortex drive*, below.

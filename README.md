@@ -132,8 +132,8 @@ and a step-by-step guide tests each stage as you go.
   Proven so far: both kinds on a 464; the card as FutureOS's Vortex drive
   beside a 6128's own drive (on the prototype; the firmware is the same); and
   a real DDI-1 beside the card's Vortex drive, used one at a time under BASIC
-  and switched with `|ROMNUM` and a reset, while FutureOS can drive both at
-  once. How to set it up for your CPC:
+  and switched with `|ROMNUM` and a reset, while FutureOS drives both at once,
+  as A and E (tested on a 464 with the first rev 3 card). How to set it up for your CPC:
   [`docs/disc-emulation.md`](docs/disc-emulation.md), *Which setup do you
   have?* Still to be tried: the 664.
 
@@ -521,7 +521,7 @@ card from doing its job:
   before starting the loader.
 
 **Still to test:** VDOS 2.11 on a 6128, any CPC 664, the CPC Plus machines,
-rev 3 in a 6128 (and FutureOS and CP/M on rev 3), and the Core2350B's second
+rev 3 in a 6128 (and CP/M on rev 3), and the Core2350B's second
 chip set. If you try one, we would love to
 hear how it went.
 

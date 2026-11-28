@@ -41,7 +41,8 @@ yet. If you try one of them, we would love to hear how it went.
   `|VORTEX`, which puts it at 7 beside the DDI-1's ROM) and switch with
   `|ROMNUM,<slot>,255` or `|ROMNUM,<slot>,<number>` and a reset
   ([`disc-emulation.md`](disc-emulation.md), *A real DDI-1 beside the card's
-  Vortex drive*). Copying between the two drives goes through the PC.
+  Vortex drive*). Copying between the two drives goes through the PC. Under
+  **FutureOS both work at once**, as drives A and E (tested 2026-11-27).
 * **The 664/6128 firmware has no flash disc library**, and never answers ROM
   7 (the machine's own AMSDOS owns it). Its drive is a Vortex drive loaded
   from the PC ([`two-firmwares.md`](two-firmwares.md)).
@@ -54,16 +55,13 @@ modes but has never been seen to.
 
 ## Still to test
 
-* **FutureOS on a 464 with a real DDI-1 and the card's Vortex drive**, using
-  both drives at once (A and E). Proven on a 6128 with its own drive; the
-  464 with a DDI-1 should be the same.
 * **VDOS 2.11 on a 664 or 6128**, with the 664/6128 firmware.
 * **Any CPC 664.** It has the 6128's disc controller and AMSDOS, so the
   664/6128 firmware is meant for it.
 * **The CPC Plus machines**, the 464 Plus and 6128 Plus.
-* **Rev 3 in a 6128**, and FutureOS and CP/M on rev 3. All passed on the rev 2
-  prototype, and the firmware is the same. (The Vortex drive passed on rev 3
-  on 2026-11-27.)
+* **Rev 3 in a 6128**, and CP/M on rev 3. Both passed on the rev 2 prototype,
+  and the firmware is the same. (The Vortex drive and FutureOS passed on
+  rev 3 on 2026-11-27.)
 * **The Core2350B's second chip set**, XMC flash and AP Memory PSRAM
   ([`board.md`](board.md), *Choosing the module*). Watch the flash writes:
   ROM and disc uploads, and settings surviving a power cycle.

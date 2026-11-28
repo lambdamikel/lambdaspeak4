@@ -5,9 +5,9 @@ it knows a LambdaSpeak III. **Since 2026-11-17 the card runs the official,
 unpatched FutureOS from its own ROM slots** -- desktop, drive, clock and
 speech -- once the fast ROM select is on (`QS` on the console, remembered),
 **and FutureOS can use the card as a Vortex 720K drive, its drive E**
-(*The Vortex drive under FutureOS*, below). All of this ran on the rev 2
-prototype; FutureOS has not yet been tried on a rev 3 card, which runs the
-same firmware.
+(*The Vortex drive under FutureOS*, below). It was developed on the rev 2
+prototype, and ran on the first rev 3 card on 2026-11-27 -- on a 464 with a
+real DDI-1 as drive A beside the card's Vortex drive as E.
 The gotchas below are what it took, found on Mike's 464 on 2026-11-16 and 17,
 first by the cpc-lisp session in MAME and on the card, then measured from the
 card's console. Each says what fixed it on the card; `tools/fosroms.py
@@ -57,6 +57,29 @@ Vortex disc in flash (here flash disc 50, made with `tools/mkvortex.py`):
    On the 464, opening, copying and writing files on E have not been tried;
    on a 6128 they have (*On a 6128*, below).
 5. Back to normal: at BASIC, `|DDI1,4` (Parados, the Amstrad ports, drive A).
+
+### With a real DDI-1: A and E at once
+
+**Tested on 2026-11-27 on a 464, with a real DDI-1 running Parados and the
+first rev 3 card.** Here the DDI-1 is FutureOS's drive A and the card is drive
+E, both in one session -- which BASIC cannot do, because the DOS ROMs share
+their command names and only one of them owns `CAT`, `LOAD` and `SAVE`
+([`disc-emulation.md`](disc-emulation.md), *Which setup do you have?*, B).
+FutureOS uses none of them. With the CPC off:
+
+1. FutureOS's four ROMs in card slots as ROMs 1, 3, 4 and 5, the LSAI ROM
+   at 2, and **nothing on the card at ROM 7**: the DDI-1's own ROM owns it.
+   `QS` on.
+2. On the console, `VX` until the drive is at `&FBF6/&FBF7`, and `GO` on. Not
+   `|VORTEX`, which would put a DOS at 7 beside the DDI-1's.
+3. A Vortex disc in the card's drive (`|LOADFLASHDISC,50` or the loader).
+4. Revaldinho's RAM card in configuration 8, the DDI-1 with a disc in, CPC
+   on, `|OS`.
+5. Drive A is the DDI-1's disc. SPACE on the desktop, then **E**, is the
+   card's: `TEST.BAS` and `X.BAS`. Switch between them as often as you like.
+
+The card's log for the session: 557 controller commands on the Vortex pair,
+135,369 data bytes served, none starved.
 
 How it works, and what it took:
 

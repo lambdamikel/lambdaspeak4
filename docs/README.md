@@ -71,7 +71,7 @@ card passed the same regression pass on 2026-11-27** -- speech software and
 games, Amdrum, PlayCity, MIDI out and in, the flash disc library, Parados,
 the vector head, CPC Lisp from the card's ROM slots, and the demo disc on
 **BASIC 1.0** ([`docs/bring-up.md`](bring-up.md)). Not yet repeated on
-rev 3: FutureOS, CP/M and the 6128 (the Vortex drive passed on 2026-11-27). The firmware is the same
+rev 3: CP/M and the 6128 (the Vortex drive and FutureOS passed on 2026-11-27). The firmware is the same
 for both boards. The stages are in the order they were built.
 
 **Stage 1: SP0256-AL2 emulation — working**, verified first by rendering all
