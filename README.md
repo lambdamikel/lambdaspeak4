@@ -183,8 +183,12 @@ Wi-Fi: a USB cable will still work in twenty years.
 
 ## Created mostly by an AI, in record time
 
-**To the best of our knowledge, LambdaSpeak AI is the world's first piece of
-hardware for a retro computer that was created mostly by an AI.**
+**To the best of our knowledge, LambdaSpeak AI is the first piece of hardware
+for the Amstrad CPC that was created mostly by an AI.** Its elder sibling,
+[Perfect Paul \]\[](https://github.com/lambdamikel/perfect-paul-ii), a DECtalk
+speech card for the Apple II, was made the same way, by the same team -- and
+was, again to the best of our knowledge, the first expansion card for any
+retro computer created mostly by an AI.
 
 [Claude Code](https://claude.com/claude-code), Anthropic's AI coding agent,
 did most of the work. It designed the electronics: the netlist, a Python file
