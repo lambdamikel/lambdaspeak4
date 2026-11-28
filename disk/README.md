@@ -64,13 +64,19 @@ format** comes across -- DATA, SYSTEM, IBM -- and the disc in drive A is
 **formatted**, whatever was on it.
 
 So a 664 or 6128 can write any `.dsk` from the PC onto a real 3" disc, with
-no PC floppy drive and no Gotek: `RUN"DSKCOPY"` from the Vortex disc, put the
-`.dsk` into the card's drive with `tools/dskloader.py` (or the loader) when
-it asks, put a disc you can spare in drive A, and press `Y`.
+no PC floppy drive and no Gotek. Two ways in, the same copier:
 
-* The card's drive must be the Vortex one, at `&FBF6`: the 664/6128
-  firmware always is; the 464 firmware becomes it with `VX` (a 464 with a
-  real DDI-1 as drive A -- untested).
+* **`|DSKCOPY`**, a command of the card's own ROM: no disc to load first.
+  Put the `.dsk` into the card's drive with `tools/dskloader.py` (or the
+  loader), a disc you can spare in drive A, then `|DSKCOPY` and `Y`.
+* **`RUN"DSKCOPY"`** from the Vortex disc, for a card with an older ROM: put
+  the `.dsk` into the card's drive when it asks, then `Y`.
+
+* The card's drive must be the Vortex one, at `&FBF6`: the card's 664/6128
+  firmware always is; its 464 firmware becomes it with `VX` (a 464 with a
+  real DDI-1 as drive A -- untested). It checks first that the card's drive
+  and a controller for drive A are really there, and says which is missing,
+  rather than wait for ever on an empty port.
 * A track may have up to nine sectors of 512 bytes, in any order and with
   any ids; drive A gets head 0, tracks 0 to 41 at most, and the copy stops at
   the first track the card's disc does not have.
@@ -78,10 +84,12 @@ it asks, put a disc you can spare in drive A, and press `Y`.
   write-protected, or not ready (a disc that has not clicked in reads as
   that), a read error on the card's side, or a sector that read back wrong.
 
-The machine code is `asm/dskcopy.asm` (`rasm dskcopy.asm -o DSKCOPY`), and
-`asm/dskcopy_bas.py` turns it into `asm/DSKCOPY.BAS`: plain ASCII BASIC with
-the code as `DATA` lines and a checksum, so it goes on any disc and runs on
-BASIC 1.0. It loads at `&4000` and uses `&4600`-`&57FF` for a track.
+The engine is `asm/dskcopy_core.inc`. `asm/dskcopy.asm` assembles it on its
+own (`rasm dskcopy.asm -o DSKCOPY`), and `asm/dskcopy_bas.py` turns that into
+`asm/DSKCOPY.BAS`: plain ASCII BASIC with the code as `DATA` lines and a
+checksum, so it goes on any disc and runs on BASIC 1.0. `rom/lsairom.asm`
+includes the same file for `|DSKCOPY`. Either way it runs at `&4000` and
+uses `&4600`-`&57FF` for a track.
 
 **Tested 2026-11-28 on a 664:** Roland in Space (SSA-1, side A, a SYSTEM
 disc) from the card's drive onto a 3" disc, all 40 tracks written and read
@@ -93,6 +101,12 @@ on, then `|ROMNUM,<VDOS's slot>,255` and a reset, then play (tried on the
 664: `|ROMNUM,3,255` and a reset, and `CAT` went to the 3" drive;
 `|ROMNUM,3,6` and a reset brought VDOS back). Roland spoke as an SSA-1 and
 as a DK'tronics game.
+
+**And in MAME, 2026-11-28**, the version with the checks, as `|DSKCOPY`: a
+test build that reads drive A as its "card" copied the whole demo disc onto
+itself through MAME's DDI-1 -- 40 tracks formatted, written and read back,
+then `CAT` and a `LOAD` from the result -- and the real ROM, in a 464 with
+no card drive, said so and returned to BASIC.
 
 ## It must run on BASIC 1.0
 

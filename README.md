@@ -135,9 +135,10 @@ and a step-by-step guide tests each stage as you go.
   a patched DOS -- so **copy-protected originals and custom loaders work**,
   down to Batman Forever's 80-track one-disc version.
 * **54 rewritable discs** in the card's flash, switched from BASIC.
-* **Any `.dsk` onto a real disc:** on a 664 or 6128, `DSKCOPY` copies the
-  disc in the card's drive onto a real 3" disc in the machine's own drive,
-  track by track and in any format -- no PC floppy drive, no Gotek
+* **Any `.dsk` onto a real disc:** on a 664 or 6128, `|DSKCOPY` (or
+  `DSKCOPY` on the Vortex demo disc) copies the disc in the card's drive onto
+  a real 3" disc in the machine's own drive, track by track and in any format
+  -- no PC floppy drive, no Gotek
   ([`disk/README.md`](disk/README.md#dskcopy-a-disc-image-onto-a-real-disc)).
 * **A DDI-1 or a Vortex drive, so it suits every CPC:**
   * a **464 without a disc drive** gets either an Amstrad **DDI-1** (with
@@ -164,7 +165,7 @@ and a step-by-step guide tests each stage as you go.
   or from the CPC itself with `|ROMUP`.
 * **CPC Lisp boots straight from the card's ROMs**, instead of BASIC, and
   FutureOS runs from them too.
-* **Its own expansion ROM, the LambdaSpeak AI ROM, with 75 RSX commands**
+* **Its own expansion ROM, the LambdaSpeak AI ROM, with 76 RSX commands**
   for everything the card does. Type `|LSAIHELP` (or LambdaSpeak 3's
   `|LSHELP`) for the list; [`docs/rsx-commands.md`](docs/rsx-commands.md)
   explains each one.
@@ -551,8 +552,8 @@ DOS at 7 with the drive on the other port hangs the CPC at power-up, so on a
 `|ROMNUM` alone** -- and never use those two with a real DDI-1 fitted. To run
 a game, switch VDOS off.
 
-On a 664 or 6128, `DSKCOPY` on the Vortex demo disc writes any `.dsk` from
-the PC onto a real 3" disc in the machine's own drive
+On a 664 or 6128, `|DSKCOPY` -- or `DSKCOPY` on the Vortex demo disc --
+writes any `.dsk` from the PC onto a real 3" disc in the machine's own drive
 ([`disk/README.md`](disk/README.md#dskcopy-a-disc-image-onto-a-real-disc)).
 
 Every step, and how to recover from a hang:

@@ -5,7 +5,7 @@ which is committed and is what `tools/romloader.py`'s `lsai` pulldown entry
 uploads. [rasm](https://github.com/EdouardBERGE/rasm) is only needed to
 change it.
 
-75 RSX commands for everything this card does, and nothing it does not. The
+76 RSX commands for everything this card does, and nothing it does not. The
 list came out of an evening spent watching TFM's `LS3.ROM` drive this card:
 most of it works, but of its 79 commands eleven sent bytes we had no case for
 and four sent bytes we implemented as something else. `&E9` was `|CONFON`
@@ -267,6 +267,7 @@ that creeps back one helpful clarification at a time.
     |ERASEFLASHDISC,n   delete flash disc n, and free every slot it used
     |DDI1[,slot]        the drive at &FB7E, that slot's DOS as ROM 7, reset
     |VORTEX[,slot]      the drive at &FBF6 (a Vortex F1-S/D), likewise
+    |DSKCOPY            the card's drive onto a real disc in drive A
 
 The card keeps up to 54 disc images in flash, and the drive is a working copy
 of one of them in PSRAM; `firmware/flashdisc.c` has the design. The commands
@@ -291,6 +292,17 @@ reset the CPC: a DOS whose controller is not where it looks crashes at every
 boot, which the first version -- port only -- proved. The reset runs from a
 stub copied onto the stack, interrupts off, after about 1.4 s, so the CPC is
 fetching nothing from the card while the new slot map reaches flash.
+
+**`|DSKCOPY` is `DSKCOPY.BAS` without the disc.** Its engine is
+`disk/asm/dskcopy_core.inc`, included here with `org #4000,$` -- assembled for
+`&4000`, stored in this ROM -- and copied to `&4000` before it runs, because it
+keeps its variables beside its code. The RSX asks, then calls it once a track
+and prints what it says; `DSKCOPY.BAS` does the same from BASIC, with the same
+bytes. The engine copied Roland in Space onto a 3" disc on a 664 through
+`DSKCOPY.BAS`, before it gained its two checks for a controller that is not
+there; with them, `|DSKCOPY` copied the whole demo disc onto itself in MAME
+through the DDI-1's controller -- a test build reading drive A as the "card" --
+and reported the missing card drive cleanly in MAME's plain 464.
 
 **`|FLASHDISCS` pages.** Thirty discs are more than a screen, so a full
 window stops at `SPACE=more ESC=stop`; holding SPACE holds the list anywhere,

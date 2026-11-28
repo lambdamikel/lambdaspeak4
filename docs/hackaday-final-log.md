@@ -1,6 +1,6 @@
 # Done for this year: a sampler, a screen reader, and a CPC that reflashes its own ROM board
 
-*Posted 2026-10-29 and kept as written. Since then: eight ROM slots, 75 RSXs,
+*Posted 2026-10-29 and kept as written. Since then: eight ROM slots, 76 RSXs,
 disc emulation with 54 flash discs, PlayCity, the LambdaSpeak 4 extras behind
 `&D0` (`&E9` is now `&D0 &41`), and a 664/6128 build. The rev 3 boards
 arrived from JLCPCB on 2026-11-12; the first was built, tested and released as

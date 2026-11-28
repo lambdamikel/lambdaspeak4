@@ -168,7 +168,7 @@ baud, incoming notes play LambdaDrum samples directly, with the CPC not
 involved. [`docs/serial-and-midi.md`](serial-and-midi.md).
 
 **Stage 9: the card's own expansion ROM, and flash that waits its turn.**
-73 RSX commands at the time (75 now) in `rom/lsairom.asm`, all of them in
+73 RSX commands at the time (76 now) in `rom/lsairom.asm`, all of them in
 [`docs/rsx-commands.md`](rsx-commands.md), including two polyphonic
 keyboards —
 `|PIANO` playing PCM samples out of the card and `|MIDIPIANO` playing a

@@ -49,6 +49,8 @@ head = r'''10 ' DSKCOPY -- the disc in LambdaSpeak AI's drive onto a real disc i
 910 DATA "a read error on the card's drive","the disc in drive A is write-protected"
 920 DATA "formatting failed","writing failed","the read-back did not match"
 930 DATA "drive A is not ready (no disc?)","a bad CALL"
+940 DATA "there is no disc controller for drive A at &FB7E"
+950 DATA "the card's drive is not at &FBF6: VX on its USB console, or GO is off"
 '''
 lines = head.replace('{SUM}', str(sum(code))).replace('{END:X}', '%X' % (0x4000 + len(code)))
 n = 1000

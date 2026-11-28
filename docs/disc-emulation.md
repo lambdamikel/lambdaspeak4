@@ -166,7 +166,7 @@ Then, under BASIC:
 * **Amstrad-format discs belong in the machine's own drive.** VDOS reads
   the card's drive with Vortex sector numbers (1 to 9): Roland in Space, a
   SYSTEM disc (sectors `&41`-`&49`), gave *Lesefehler* there.
-* **`DSKCOPY`**, on the Vortex demo disc, writes whatever is in the card's
+* **`|DSKCOPY`** (or `DSKCOPY` on the Vortex demo disc) writes whatever is in the card's
   drive onto a real disc in the machine's own drive A, track by track and in
   any format: a `.dsk` from the PC onto a real 3" disc
   ([`../disk/README.md`](../disk/README.md), *DSKCOPY*). Copy with VDOS on,

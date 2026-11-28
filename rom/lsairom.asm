@@ -155,6 +155,7 @@ CLKCOL          equ 7
     jp r_erasefd
     jp r_vortex
     jp r_ddi1
+    jp r_dskcopy
 
     jp r_reset
     jp r_led
@@ -246,6 +247,7 @@ names:
     db "ERASEFLASHDIS","C"+#80
     db "VORTE","X"+#80
     db "DDI","1"+#80
+    db "DSKCOP","Y"+#80
 
     db "RESE","T"+#80
     db "LE","D"+#80
@@ -3196,6 +3198,218 @@ msg_fd_kept:    db "Not erased.",13,10,0
 msg_fd_ebg:     db "Erasing it in the background;",13,10
                 db "|FLASHDISCS says when it is done.",13,10,0
 
+;; ---------------------------------------------------------------- DSKCOPY
+;; |DSKCOPY  the disc in the card's drive onto a real disc in drive A, track
+;;           by track and in any format: each track's ids and sectors are read
+;;           from the card's drive, and drive A gets the track formatted with
+;;           the same ids, written, and read back against the copy.
+;;
+;; The engine is disk/asm/dskcopy_core.inc, the very code DSKCOPY.BAS pokes
+;; in. It keeps its variables beside its code, so it cannot run from ROM: it
+;; is assembled for &4000, kept here, and copied there first. It uses RAM
+;; &4000-&57FF, so a BASIC program in memory may be lost -- the question
+;; says so. The card's drive must be the Vortex one at &FBF6 (always, on the
+;; 664/6128 firmware; VX on the 464's), and drive A belongs to the machine's
+;; own controller at &FB7E: a 664 or 6128's own drive, or a 464's real DDI-1.
+;; The engine checks both are there before it waits on either.
+
+DK_ENGINE equ #4000
+
+r_dskcopy:
+    or a
+    ld hl,msg_args
+    jp nz,puts                  ; it takes no parameters
+    ld hl,msg_dk_intro
+    call puts
+    call KM_WAIT_CHAR
+    call TXT_OUTPUT             ; echo the key
+    push af
+    call crlf
+    pop af
+    and #DF                     ; y -> Y
+    cp #59                      ; 'Y'
+    ld hl,msg_dk_no
+    jp nz,puts
+
+    ld hl,dk_image              ; the engine, into RAM
+    ld de,DK_ENGINE
+    ld bc,dk_image_end-dk_image
+    ldir
+
+    ld b,0                      ; B = the track
+dk_loop:
+    push bc
+    ld hl,msg_dk_track
+    call puts
+    pop bc
+    push bc
+    ld a,b
+    call putdec
+    pop bc
+    push bc
+    ld l,b                      ; the engine's one parameter, the track,
+    ld h,0                      ; as BASIC would pass it: IX points at it
+    push hl
+    ld ix,0
+    add ix,sp
+    ld a,1
+    call DK_ENGINE
+    pop hl
+    pop bc
+    ld a,(dc_status)
+    cp 1
+    jr z,dk_end                 ; no such track: the end of the disc
+    or a
+    jr nz,dk_fail
+    push bc
+    ld hl,msg_dk_dash
+    call puts
+    ld a,(dc_count)
+    call putdec
+    ld hl,msg_dk_from
+    call puts
+    ld a,(dc_firstr)
+    call puthex2
+    ld hl,msg_dk_ok
+    call puts
+    call KM_READ_CHAR           ; ESC between tracks stops it
+    pop bc
+    jr nc,dk_next
+    cp #FC
+    jr z,dk_esc
+dk_next:
+    inc b
+    ld a,b
+    cp 42                       ; tracks 0-41 at most
+    jr c,dk_loop
+
+dk_end:
+    call dk_motoroff
+    ld a,b
+    or a
+    ld hl,msg_dk_empty
+    jp z,puts
+    ld hl,msg_dk_done1
+    call puts
+    ld a,b
+    call putdec
+    ld hl,msg_dk_done2
+    jp puts
+
+dk_esc:
+    call dk_motoroff
+    ld hl,msg_dk_esc
+    jp puts
+
+dk_fail:
+    push af
+    call dk_motoroff
+    call crlf
+    ld hl,msg_dk_stopped
+    call puts
+    pop af
+    ld hl,msg_dk_why            ; status 2 is the first in the list
+    sub 2
+    jr z,dk_said
+    ld b,a
+dk_skip:
+    ld a,(hl)
+    inc hl
+    or a
+    jr nz,dk_skip
+    djnz dk_skip
+dk_said:
+    call puts
+    ld a,(dc_status)
+    cp 9                        ; 9-11: nothing was read or written, so a
+    jp nc,crlf                  ; sector and a result would say nothing
+    ld hl,msg_dk_sector
+    call puts
+    ld a,(dc_badr)
+    call puthex2
+    ld hl,msg_dk_result
+    call puts
+    ld hl,dc_rbuf
+    ld b,7
+dk_res:
+    ld a,' '
+    call TXT_OUTPUT
+    ld a,(hl)
+    push hl
+    push bc
+    call puthex2
+    pop bc
+    pop hl
+    inc hl
+    djnz dk_res
+    jp crlf
+
+dk_motoroff:
+    push bc
+    ld bc,#FA7E
+    xor a
+    out (c),a
+    pop bc
+    ret
+
+;; A as two hex digits.
+puthex2:
+    push af
+    rrca
+    rrca
+    rrca
+    rrca
+    call ph_nib
+    pop af
+ph_nib:
+    and #0F
+    add a,'0'
+    cp '9'+1
+    jr c,ph_out
+    add a,7
+ph_out:
+    jp TXT_OUTPUT
+
+msg_dk_intro:                   ; 39 columns at most: a 464 starts in MODE 1
+    db "DSKCOPY: the disc in the card's drive",13,10
+    db "onto the disc in drive A, track by",13,10
+    db "track, in any format. Each track is",13,10
+    db "formatted, written and read back.",13,10
+    db "ANYTHING ON THE DISC IN DRIVE A IS",13,10
+    db "LOST, and RAM &4000-&57FF is used: a",13,10
+    db "BASIC program in memory may go too.",13,10
+    db "Copy now? (Y/N) ",0
+msg_dk_no:      db "Nothing written.",13,10,0
+msg_dk_track:   db "Track ",0
+msg_dk_dash:    db ": ",0
+msg_dk_from:    db " sectors from &",0
+msg_dk_ok:      db ", ok",13,10,0
+msg_dk_empty:   db ": the card's drive is empty",13,10,0
+msg_dk_done1:   db ": the end of the disc",13,10,0
+msg_dk_done2:   db " tracks copied, all read back.",13,10,0
+msg_dk_esc:     db 13,10,"Stopped by ESC.",13,10,0
+msg_dk_stopped: db "Stopped:",13,10,0
+msg_dk_sector:  db 13,10,"sector &",0
+msg_dk_result:  db ", result",0
+msg_dk_why:
+    db "a track this cannot copy (over 9",13,10,"sectors, or not 512 bytes)",0      ; 2
+    db "a read error on the card's drive",0                                  ; 3
+    db "the disc in drive A is write-protected",0                            ; 4
+    db "formatting failed",0                                                 ; 5
+    db "writing failed",0                                                    ; 6
+    db "the read-back did not match",0                                       ; 7
+    db "drive A is not ready (no disc?)",0                                   ; 8
+    db "a bad call",0                                                        ; 9
+    db "no disc controller for drive A at &FB7E",0                           ; 10
+    db "the card's drive is not at &FBF6:",13,10,"VX on its USB console, or GO is off",0  ; 11
+
+;; The engine, assembled for &4000 and kept here until it is copied there.
+dk_image:
+    org #4000,$
+    include "../disk/asm/dskcopy_core.inc"
+    org $$
+dk_image_end:
+
 ;; ------------------------------------------------------- the drive's ports
 ;; |VORTEX[,slot]  the Vortex world: the card's drive at &FBF6/&FBF7, as a
 ;;                 Vortex F1-S/D controller, and the DOS in `slot` -- a VDOS
@@ -3954,6 +4168,7 @@ helptext:
     db "         |ERASEFLASHDISC,n deletes one, and frees its slots",13,10
     db "         |DDI1[,slot] drive at &FB7E, |VORTEX[,slot] at",13,10
     db "         &FBF6 (VDOS): that slot's DOS is ROM 7, then reset",13,10
+    db "         |DSKCOPY the card's drive onto a real disc in A",13,10
     db "clock+   |BIGCLOCK   info |LSINFO",13,10
     db "other    |RESET (to power-up mode) |LED,n |LSECHO",13,10
     db "         |BUSLED,n turns the bus activity LEDs off (0) and on",13,10

@@ -264,7 +264,7 @@ at init), are unchanged. See [`futureos.md`](futureos.md), gotcha 2.
 
 ## Our own ROM, and the one bug that blocked it
 
-`rom/lsairom.asm` -> `roms/LSAI.ROM`, 75 RSXs today (73 when first tried). First tried on hardware
+`rom/lsairom.asm` -> `roms/LSAI.ROM`, 76 RSXs today (73 when first tried). First tried on hardware
 2026-10-22 evening: `|LSAIHELP`, `|LSINFO` and the mode switches worked;
 `|SAY` spoke **every second call** and reset the card in between. Fixed by
 2026-10-28 -- see *Fixed*, at the end. What follows is the record of the hunt.
@@ -295,7 +295,7 @@ is the one thing the CPC does here that nothing else has.
 
 ### Name collisions, if both ROMs are armed
 
-19 of our 75 names are also LS3.ROM's, and the CPC dispatches to whichever ROM
+19 of our 76 names are also LS3.ROM's, and the CPC dispatches to whichever ROM
 it finds first -- so with both armed, `|SSA1` may well run LS3's, which sends
 `&ED` where ours sends `&E2`:
 
