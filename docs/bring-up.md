@@ -16,7 +16,10 @@ bill of materials and the schematic are in [`../hardware/`](../hardware/).
   under that name, and only one is proven so far ([`board.md`](board.md),
   *Choosing the module*).
 * A **micro-USB breakout** for `J10`, since the card has no USB socket of
-  its own.
+  its own: any 5-pin micro-USB-to-DIP breakout wired `VCC D- D+ ID GND`,
+  [e.g. this one](https://www.amazon.com/Pinboard-MELIFE-Interface-Adapter-Breakout/dp/B07W6T97HZ).
+* Optional: a [ZS-042 clock module](https://www.amazon.com/HiLetgo-AT24C32-Arduino-Without-Battery/dp/B00LX3V7F0/) with an LIR2032 cell for `J5`, and
+  a [YX5300 MP3 module](https://www.amazon.com/DORHEA-YX5300-Control-Serial-Player/dp/B09QMBNKLT/) with a micro SD card for `J4`.
 * A multimeter with continuity and diode test, and a PC with the Pico SDK.
 * Two firmware images, both built from this repository:
   * **the smoke test**, [`../firmware/smoke/`](../firmware/smoke/), a

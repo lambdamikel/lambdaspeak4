@@ -1259,6 +1259,7 @@ carry no link because the part number is the identifier.
 | `J8`,`J9` jacks | Ledino **KB3SPRS**, [datasheet](https://cdn-reichelt.de/documents/datenblatt/C160/KB3SPRS.pdf) — Reichelt C160 |
 | into `J4` | **YX5300** MP3 module — [one of many](https://www.amazon.com/DORHEA-YX5300-Control-Serial-Player/dp/B09QMBNKLT/), all the same board. [Catalex manual](https://geekmatic.in.ua/pdf/Catalex_MP3_board.pdf) |
 | into `J5` | **ZS-042** DS3231 + AT24C32 — [HiLetgo](https://www.amazon.com/HiLetgo-AT24C32-Arduino-Without-Battery/dp/B00LX3V7F0/), and fit an **LIR2032** |
+| into `J10` | a 5-pin **micro-B-to-DIP breakout**, `VCC D- D+ ID GND` — [MELIFE, a ten-pack](https://www.amazon.com/Pinboard-MELIFE-Interface-Adapter-Breakout/dp/B07W6T97HZ). See *Programming*: it fits backwards, and backwards is a short |
 | `J6`,`J7` | 5-pin DIN 180°, the footprint drawn from the manufacturer's drawing — see `hardware/lib/ls4.pretty` |
 | `RN1`, `RN2` | a 470 Ω bussed SIP-9 and a 470 Ω bussed SIP-5 -- any maker |
 

@@ -173,8 +173,11 @@ Everything needed to make a card is in this repository.
 * **The parts:** [`hardware/lambdaspeak4-bom.csv`](hardware/lambdaspeak4-bom.csv),
   about $28 of them. Five SOIC chips are the only surface-mount parts;
   everything else is through-hole. The heart of it is a
-  **Waveshare Core2350B with 8 MB of PSRAM**. Add a micro-USB breakout, and
-  optionally a ZS-042 clock module and a YX5300 MP3 module.
+  [**Waveshare Core2350B**](https://www.waveshare.com/core2350b.htm) with **8 MB of PSRAM**. Add a
+  5-pin micro-USB-to-DIP breakout for the USB socket (any with
+  `VCC D- D+ ID GND`, [e.g. this one](https://www.amazon.com/Pinboard-MELIFE-Interface-Adapter-Breakout/dp/B07W6T97HZ)), and optionally a
+  [ZS-042 clock module](https://www.amazon.com/HiLetgo-AT24C32-Arduino-Without-Battery/dp/B00LX3V7F0/) with an LIR2032 cell and a
+  [YX5300 MP3 module](https://www.amazon.com/DORHEA-YX5300-Control-Serial-Player/dp/B09QMBNKLT/).
 * **Building it:** [`docs/bring-up.md`](docs/bring-up.md) takes you through
   it in short stages: solder a group of parts, test it, then the next, so a
   mistake shows up straight away. It needs a soldering iron and a multimeter.
