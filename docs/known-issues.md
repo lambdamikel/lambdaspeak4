@@ -54,6 +54,9 @@ modes but has never been seen to.
 
 ## Still to test
 
+* **FutureOS on a 464 with a real DDI-1 and the card's Vortex drive**, using
+  both drives at once (A and E). Proven on a 6128 with its own drive; the
+  464 with a DDI-1 should be the same.
 * **VDOS 2.11 on a 664 or 6128**, with the 664/6128 firmware.
 * **Any CPC 664.** It has the 6128's disc controller and AMSDOS, so the
   664/6128 firmware is meant for it.

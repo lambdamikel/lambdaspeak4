@@ -131,9 +131,11 @@ and a step-by-step guide tests each stage as you go.
 
   Proven so far: both kinds on a 464; the card as FutureOS's Vortex drive
   beside a 6128's own drive (on the prototype; the firmware is the same); and
-  a real DDI-1 beside the card's Vortex drive, used one at a time and switched
-  with `|ROMNUM` and a reset ([`docs/known-issues.md`](docs/known-issues.md)).
-  Still to be tried: the 664.
+  a real DDI-1 beside the card's Vortex drive, used one at a time under BASIC
+  and switched with `|ROMNUM` and a reset, while FutureOS can drive both at
+  once. How to set it up for your CPC:
+  [`docs/disc-emulation.md`](docs/disc-emulation.md), *Which setup do you
+  have?* Still to be tried: the 664.
 
 **A ROM board on the card**
 
@@ -468,8 +470,10 @@ The card's own ROM greets you in BASIC, and `|LSAIHELP` lists its commands:
 
 * **The commands:** [`docs/rsx-commands.md`](docs/rsx-commands.md) lists
   every RSX, with examples to type into BASIC.
-* **The disc drive and its 54 flash discs:**
-  [`docs/disc-emulation.md`](docs/disc-emulation.md).
+* **The disc drive and its 54 flash discs**, and how to set it up for your
+  CPC -- a 464 with or without a DDI-1, a 664 or 6128:
+  [`docs/disc-emulation.md`](docs/disc-emulation.md), *Which setup do you
+  have?*
 * **CPC Lisp** on the card: [cpc-lisp-machine-os](https://github.com/lambdamikel/cpc-lisp-machine-os).
 
 ## The demo disc
@@ -511,8 +515,8 @@ card from doing its job:
 * The demo disc's `PIANO` and `GHOST` overwrite part of the DR-660 drum kit;
   reload the kit afterwards.
 * VDOS and CPC Lisp don't mix; use VDOS from BASIC.
-* A real DDI-1 and the card's Vortex drive work one at a time: switch with
-  `|ROMNUM` and a reset.
+* A real DDI-1 and the card's Vortex drive work one at a time under BASIC:
+  switch with `|ROMNUM` and a reset. FutureOS can use both at once.
 * Only one program at a time on the card's USB port: close the terminal
   before starting the loader.
 
