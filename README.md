@@ -224,10 +224,25 @@ no AI could:
 | 2026-11-06 | running on a CPC 6128 |
 | 2026-11-27 | **version 1.0**: the rev 3 board built, tested and released ([video](https://youtube.com/shorts/gnqoVWrBoRA)) |
 
-## LambdaSpeak 3, in one chip
+## Why a LambdaSpeak 4: LambdaSpeak 3 today
 
-LambdaSpeak 4 does everything [LambdaSpeak 3](https://github.com/lambdamikel/LambdaSpeak3)
-did, and far more, with a fraction of the hardware:
+[LambdaSpeak 3](https://github.com/lambdamikel/LambdaSpeak3), from 2018, is
+the card this one replaces: speech, PCM drums, MP3, a clock and serial for the
+CPC. It still works well, but building one today is another matter:
+
+* **Parts that are gone.** The authentic SSA-1 and DK'tronics voice needs a
+  real **SP0256-AL2**, long out of production. A good one costs
+  about $50 now, more than a whole LambdaSpeak 4, and many of those sold on
+  AliExpress and eBay are fakes. The DECtalk voice comes from an **Epson
+  S1V30120** text-to-speech click board, another $35-50.
+* **Complexity.** Five big chips -- an ATmega644P, an XC9572 CPLD in a
+  PLCC-84 socket with its JTAG header and its own toolchain, a 128 KB EEPROM,
+  the SP0256 and the Epson board -- all doing what one RP2350 does now.
+* **Cost.** About $133 to build today, against about $45.
+* **What it can't do.** No ROM board, no floppy drive, no PlayCity.
+
+LambdaSpeak 4 keeps everything LambdaSpeak 3 did -- its programs and its ROM
+run unchanged -- and does far more, with a fraction of the hardware:
 
 | LambdaSpeak 3 | LambdaSpeak 4 |
 |---|---|
