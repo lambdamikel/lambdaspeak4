@@ -48,8 +48,9 @@ one. Built by
         ../asm/DSKCOPY.BAS
 
 and put in the card's drive with `tools/dskloader.py
-disk/lambdaspeak-ai-vortex.dsk`. Tested on a 664 with VDOS 2.11 on
-2026-11-28: `PLAYCITY`, `PCSPO` and `DECTALK` among others, and `DSKCOPY`.
+disk/lambdaspeak-ai-vortex.dsk`. Tested with VDOS 2.11 on 2026-11-28, on a
+664 (`PLAYCITY`, `PCSPO` and `DECTALK` among others, and `DSKCOPY`) and on a
+6128 (`CAT`, `PLAYCITY`, a `SAVE` read back).
 
 ## DSKCOPY: a disc image onto a real disc
 

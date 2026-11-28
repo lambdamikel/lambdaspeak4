@@ -259,6 +259,6 @@ Still open (all of them, and more, in [`known-issues.md`](known-issues.md)):
 * The demo disc's `PIANO` and `GHOST` store their samples in pages 140-171
   and 180-247 of the sample store, which overwrites the crash and cymbal of
   the DR-660 kit (pages 1-193). Reload the kit afterwards.
-* Not yet tried on rev 3: CP/M, and a 6128 with the 664/6128 firmware (a 664
-  passed on 2026-11-28, all but FutureOS); on any card: the second Core2350B
-  chip set (XMC flash, AP Memory PSRAM).
+* Not yet tried on any card: the second Core2350B chip set (XMC flash, AP
+  Memory PSRAM). (A 6128 passed on 2026-11-28, FutureOS, VDOS 2.11 and CP/M
+  Plus; a 664 the same day, all but FutureOS.)

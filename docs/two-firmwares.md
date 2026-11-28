@@ -95,15 +95,18 @@ The 464 build finds its settings, flash discs and ROM numbers as they were.
 
 * **464 build on a 464** -- everything; the regression in
   [`evening-tests.md`](evening-tests.md).
-* **664/6128 build on a 6128** -- on the rev 2 prototype; no rev 3 card has
-  been in a 6128 yet. 2026-11-06: speech, ROMs, PlayCity, everything tried
-  (the machine's own drive as the drive); 2026-11-17 to 20: the official
-  FutureOS from the card's slots with the card as its drive E, reads and
-  writes, and CPC Lisp under FutureOS ([`futureos.md`](futureos.md)).
+* **664/6128 build on a 6128** -- on the rev 2 prototype 2026-11-06: speech,
+  ROMs, PlayCity, everything tried (the machine's own drive as the drive);
+  2026-11-17 to 20: the official FutureOS from the card's slots with the card
+  as its drive E, reads and writes, and CPC Lisp under FutureOS
+  ([`futureos.md`](futureos.md)). On the first rev 3 card 2026-11-28:
+  FutureOS with drive E (A, B and E listed, `LISP.64K` loaded from E), VDOS
+  2.11 with the card as its Vortex drive (`CAT`, `PLAYCITY`, a `SAVE` read
+  back, `|AMSDOS` back to A), and CP/M Plus booted from the 6128's drive A.
 * **On a 664** -- 2026-11-28, the first rev 3 card: BASIC 1.1, the 664's own
   drive, the card's ROM, and VDOS 2.11 at ROM 6 with the card as its Vortex
   drive, PlayCity and speech from it included
   ([`disc-emulation.md`](disc-emulation.md), *Which setup do you have?*).
   FutureOS did not start on it: a black screen
   ([`known-issues.md`](known-issues.md)).
-* **VDOS 2.11** -- passed on the 664; on a 6128 untried.
+* **VDOS 2.11** -- passed on the 664 and on the 6128, both 2026-11-28.

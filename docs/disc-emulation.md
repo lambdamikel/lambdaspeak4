@@ -114,8 +114,10 @@ rev 3 card; the details are under *The Vortex drive*, below.
   a `.dsk` from the PC onto a real 3" disc ([`../disk/README.md`](../disk/README.md),
   *DSKCOPY*).
 
-Tested on the rev 2 prototype in a 6128 (FutureOS, drive E), and on the first
-rev 3 card in a **664** on 2026-11-28: BASIC 1.1 with the 664's own drive and
+Tested on the rev 2 prototype in a 6128 (FutureOS, drive E); on the first rev
+3 card in a **6128** on 2026-11-28 (FutureOS with A, B and E, `LISP.64K` from
+E; VDOS 2.11 with `CAT`, `PLAYCITY` and a `SAVE` read back; CP/M Plus from the
+6128's drive A); and the same day in a **664**: BASIC 1.1 with the 664's own drive and
 the card's ROM; VDOS 2.11 at ROM 6 with the card's drive -- `|DIR`, `CAT`,
 `LOAD`, a `SAVE` read back, then the demo programs from the Vortex disc,
 PlayCity and speech among them (1,112 controller commands, 67 KB, not one

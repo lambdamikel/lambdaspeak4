@@ -22,7 +22,8 @@ yet. If you try one of them, we would love to hear how it went.
   `&BF00`, and its `CAS CATALOG` wants 4 KB where Lisp lends 2. On the 664
   on 2026-11-28, Roland in Space, run from the 3" drive after `|AMSDOS`,
   hung right after its speech while the CPC went on selecting VDOS's ROM 50
-  times a second; with VDOS switched off it ran. So **switch VDOS off to run
+  times a second; with VDOS switched off it ran. The 6128 did the same that
+  evening, and `|ROMNUM,3,255` and a reset fixed it there too. So **switch VDOS off to run
   a game or Lisp** -- `|ROMNUM,<its slot>,255` and a reset, and back on with
   its number -- and use it for what it is for: the card's Vortex drive from
   BASIC, and fetching `DSKCOPY` ([`disc-emulation.md`](disc-emulation.md),
@@ -61,10 +62,6 @@ modes but has never been seen to.
 ## Still to test
 
 * **The CPC Plus machines**, the 464 Plus and 6128 Plus.
-* **Rev 3 in a 6128**, VDOS 2.11 on a 6128, and CP/M on rev 3. The 6128 and
-  CP/M passed on the rev 2 prototype, and the firmware is the same. (The
-  Vortex drive and FutureOS passed on rev 3 on 2026-11-27, and a 664 with
-  VDOS 2.11 on 2026-11-28.)
 * **The Core2350B's second chip set**, XMC flash and AP Memory PSRAM
   ([`board.md`](board.md), *Choosing the module*). Watch the flash writes:
   ROM and disc uploads, and settings surviving a power cycle.

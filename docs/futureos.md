@@ -132,6 +132,11 @@ Two card-side faults stood in the way, both fixed that evening:
 
 ## On a 6128
 
+**Checked again 2026-11-28 with the first rev 3 card:** the same four FutureOS
+ROMs at 1, 3, 4 and 5, Revaldinho's card in configuration 0 (all four
+switches off), `|OS` from BASIC: A, B and E listed, and `LISP.64K` loaded
+from E -- 411 controller commands, 137 KB, no data read starved.
+
 **Checked 2026-11-17 on Mike's 6128:** the official FutureOS from the card's
 slots, with Revaldinho's card in configuration 0, and the card as FutureOS's
 drive E beside the 6128's own drive (a Gotek as A): DIR E lists, and

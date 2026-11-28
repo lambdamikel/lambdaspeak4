@@ -148,10 +148,10 @@ and a step-by-step guide tests each stage as you go.
     6128 the card's drive takes its disc from the PC, in the Vortex format
     for VDOS; the 54-disc library is the 464 firmware's.)
 
-  Proven so far: both kinds on a 464; the card as FutureOS's Vortex drive
-  beside a 6128's own drive (on the prototype; the firmware is the same); the
-  card as VDOS 2.11's Vortex drive beside a 664's own 3" drive (the first
-  rev 3 card, 2026-11-28); and a real DDI-1 beside the card's Vortex drive,
+  Proven so far: both kinds on a 464; the card as a second drive beside a
+  **6128's** own drive, as FutureOS's drive E and as VDOS 2.11's Vortex drive,
+  and beside a **664's** own 3" drive under VDOS 2.11 (the first rev 3 card,
+  2026-11-28); and a real DDI-1 beside the card's Vortex drive,
   used one at a time under BASIC and switched with `|ROMNUM` and a reset,
   while FutureOS drives both at once, as A and E (tested on a 464 with the
   first rev 3 card). How to set it up for your CPC:
@@ -545,8 +545,8 @@ card from doing its job:
 **Not working yet:** FutureOS on a 664 (a black screen; BASIC and VDOS 2.11
 work on it).
 
-**Still to test:** the CPC Plus machines, rev 3 in a 6128 (with VDOS 2.11,
-and CP/M on rev 3), and the Core2350B's second chip set. If you try one, we would love to
+**Still to test:** the CPC Plus machines, and the Core2350B's second chip
+set. If you try one, we would love to
 hear how it went.
 
 The full list, with the details and how to test each:
