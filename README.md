@@ -104,8 +104,14 @@ and a step-by-step guide tests each stage as you go.
   or from the CPC itself with `|ROMUP`.
 * **CPC Lisp boots straight from the card's ROMs**, instead of BASIC, and
   FutureOS runs from them too.
-* **Its own expansion ROM, with 75 RSX commands**, and a talking vector head
-  that lip-syncs to what it says.
+* **Its own expansion ROM, the LambdaSpeak AI ROM, with 75 RSX commands**
+  for everything the card does. Type `|LSAIHELP` (or LambdaSpeak 3's
+  `|LSHELP`) for the list; [`docs/rsx-commands.md`](docs/rsx-commands.md)
+  explains each one.
+* **The [vector head](https://github.com/lambdamikel/animated-speaking-cpc-vector-head)**,
+  a demo ROM: a 1985 wireframe head, animated in real time, that speaks
+  whatever you type with its lips, jaw and eyes moving on the allophones.
+  Put it in a slot with the loader, then type `|VH`.
 
 **And** a battery-buffered real-time clock with thermometer, serial and I²C
 headers, and USB for everything. Deliberately no Wi-Fi: a USB cable will
