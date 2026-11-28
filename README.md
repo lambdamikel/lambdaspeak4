@@ -7,7 +7,7 @@ In short:
 
 | LambdaSpeak 3 | LambdaSpeak 4 |
 |---|---|
-| ATmega644 + XC9572 CPLD | one **RP2350B** (48 GPIO; board 1 uses a Waveshare Core2350B, 16 MB flash, **8 MB PSRAM**) |
+| ATmega644 + XC9572 CPLD | one **RP2350B** (48 GPIO; a Waveshare Core2350B, 16 MB flash, **8 MB PSRAM**) |
 | Epson S1V30120 on a mikroBUS click board | **DECtalk Mini** on the same RP2350 |
 | Optional real SP0256-AL2 | **emulated** SP0256-AL2 |
 | CPLD decode + data latch | **PIO** — the CPLD disappears |
@@ -28,7 +28,7 @@ The videos, in order: the playlist
 
 | | |
 |---|---|
-| [Halftime update: LambdaSpeak AI is up and running](https://youtu.be/C0OppRmCkzM) | First light, 2026-10-16: board 1 speaking in a CPC 464 |
+| [Halftime update: LambdaSpeak AI is up and running](https://youtu.be/C0OppRmCkzM) | First light, 2026-10-16: the prototype speaking in a CPC 464 |
 | [The Halloween Ghostbusters piano -- the RetroChallenge final update](https://youtu.be/47bMKX4lLx4) | The sampler, the screen reader and the self-reflashing ROM board ([`docs/hackaday-final-log.md`](docs/hackaday-final-log.md)) |
 | [A breakthrough: PlayCity emulation](https://youtu.be/MEFUrOFwrFc) | The PlayCity feature test -- the RSXs, the clock, six channels, two BASIC demos |
 | [PlayCity: ReSeT #10, six-channel sound](https://youtu.be/uOQfZ--aUxk) | Karbofos/TotO/SyX's music disc, on a 464 with Revaldhino's RAM expansion |
@@ -61,9 +61,8 @@ The videos, in order: the playlist
 
 | | |
 |---|---|
-| [`docs/board.md`](docs/board.md) | Pin assignment, parts list, bring-up order, cost against LambdaSpeak 3 |
-| [`docs/rev2.md`](docs/rev2.md) | The three board revisions, and what building board 1 (rev 2) taught |
-| [`docs/rev3-bringup.md`](docs/rev3-bringup.md) | Bringing up rev 3: the checks for `D6`, `R37` and `C18`, in order |
+| [`docs/board.md`](docs/board.md) | The rev 3 board: pin assignment, parts list, every circuit, cost against LambdaSpeak 3 |
+| [`docs/bring-up.md`](docs/bring-up.md) | **Building a card**: solder a stage, test it, then the next -- and how the first rev 3 card did |
 | [`docs/pio-primer.md`](docs/pio-primer.md) | PIO explained from this repository's own bus programs |
 | [`docs/flash-and-the-bus.md`](docs/flash-and-the-bus.md) | Writing flash while the CPC is fetching instructions from the card |
 | [`docs/read-triggered-handshake.md`](docs/read-triggered-handshake.md) | How a CPC read advances the card's reply |
@@ -80,6 +79,7 @@ The videos, in order: the playlist
 | [`hardware/OPENING-THIS.md`](hardware/OPENING-THIS.md) | Opening the project in KiCad |
 | [`hardware/conventions.md`](hardware/conventions.md) | Conventions carried over from Perfect Paul II |
 | [`kicad/README.md`](kicad/README.md) | The first-draft Core2350B footprint, superseded by `hardware/lib/ls4.pretty/` |
+| [`docs/obsolete/`](docs/obsolete/) | **Obsolete:** the rev 1 and rev 2 boards, and the prototype's bring-up log |
 
 **Testing, history and licence**
 
@@ -91,14 +91,16 @@ The videos, in order: the playlist
 
 ## Status
 
-**Everything below works on board 1 -- a rev 2 PCB -- in a CPC 464.** A full regression pass
-on 2026-11-04 -- speech software and games, Amdrum, PlayCity, MIDI, the flash
-disc library, Parados, and every program on the demo disc on **BASIC 1.0** --
-passed, and a sixth round on 2026-11-05 after the protocol changes below.
-The list, and what each test needs, is in
-[`docs/evening-tests.md`](docs/evening-tests.md). A 6128 passed the same
-ground on 2026-11-06 with the 664/6128 build -- below, under the disc drive. The stages are in the order
-they were built.
+**Everything below was developed and tested on the rev 2 prototype in a CPC
+464,** which passed a full regression pass on 2026-11-04 and 2026-11-05
+([`docs/evening-tests.md`](docs/evening-tests.md)), and a 6128 on 2026-11-06
+with the 664/6128 build -- below, under the disc drive. **The first rev 3
+card passed the same regression pass on 2026-11-27** -- speech software and
+games, Amdrum, PlayCity, MIDI out and in, the flash disc library, Parados,
+the vector head, CPC Lisp from the card's ROM slots, and the demo disc on
+**BASIC 1.0** ([`docs/bring-up.md`](docs/bring-up.md)). Not yet repeated on
+rev 3: FutureOS, the Vortex drive, CP/M and the 6128. The firmware is the same
+for both boards. The stages are in the order they were built.
 
 **Stage 1: SP0256-AL2 emulation — working**, verified first by rendering all
 64 allophones on a PC. [`sp0256/`](sp0256/) holds the emulation and the
@@ -108,7 +110,7 @@ target was the stage-1 bring-up build and no longer links.
 **Stage 2: CPC interface — working on real hardware.** The `&FBEE`
 control-byte dispatcher reproduces LambdaSpeak 3's documented READY/BUSY
 indicators, and the PIO bus interface has been running on a CPC 464 since
-board 1 arrived.
+2026-10-16.
 
 **LambdaSpeak 3 programs run unchanged.** Every control byte LambdaSpeak 3
 defines means what it meant there -- `&E8` confirmations off, `&EA` blocking
@@ -284,19 +286,17 @@ and Amdrum; `|FLASHDISCS` says there are no flash discs in this firmware. The
 | Flash for discs | 54 slots of 256 KB from 2.24 MB, below the ROM slots and the drum store |
 | Flash for samples | the top 128 KB, LambdaDrum's sample store |
 
-**The board.** [`docs/board.md`](docs/board.md) is the pin assignment and
-parts list, with the bring-up order that was actually followed.
+**The board is rev 3, and it is ready to build.** Its gerbers, bill of
+materials and schematic are in [`hardware/`](hardware/), exactly as the
+tested cards were made. [`docs/board.md`](docs/board.md) describes it circuit
+by circuit, and [`docs/bring-up.md`](docs/bring-up.md) builds one in stages,
+testing each before the next. The first rev 3 card was built on 2026-11-27
+and passed every stage and the full regression pass.
 
-**Board 1 is a rev 2 PCB and has been running in a CPC 464 since
-2026-10-16.** (Rev 1 was ordered on 2026-10-02 and never built.) Speech, the
-four voice modes, the clock, LambdaDrum, the sampler, MIDI, MP3, PlayCity,
-the disc drive, eight ROM slots and the expansion ROM all work on it, with
-one bodge, a Schottky on `ROMDIS`. **Rev 3** builds it in, and adds a pull-up
-on the level shifter's `DIR` and a reservoir capacitor at the MP3 module;
-its PCBs arrived from JLCPCB on 2026-11-12 and are not yet assembled.
-[`docs/rev2.md`](docs/rev2.md) has the detail, and
-[`docs/rev3-bringup.md`](docs/rev3-bringup.md) the bring-up checklist. Each revision's gerbers are at its tag: `rev1-fabricated`, `rev2`,
-`rev3`.
+Rev 1 (ordered, never built) and rev 2 (the prototype the firmware was
+developed on) are obsolete. What they were and why rev 3 replaced them is in
+[`docs/obsolete/`](docs/obsolete/), and each revision's artwork is at its git
+tag: `rev1-fabricated`, `rev2`, `rev3`.
 
 ## What it replaces
 
@@ -325,11 +325,19 @@ The detail, and what to trust in it, is in
 built-in controller and AMSDOS at ROM 7, so it is expected to work, but it has
 not been tried.
 
-**Bringing up rev 3.** The PCBs arrived on 2026-11-12, not yet assembled;
-[`docs/rev3-bringup.md`](docs/rev3-bringup.md) is the checklist. Once it
-is confirmed working, the rev 1 and rev 2 files and docs go.
-Rev 3 is meant to be the last revision; [`docs/rev2.md`](docs/rev2.md) lists
-what it still leaves open.
+**The second Core2350B chip set.** Modules sold as the 8 MB Core2350B have
+shipped with two different flash and PSRAM chips. Both cards so far had Puya
+flash and `EMI7016` PSRAM; the later XMC flash and AP Memory PSRAM should be a
+drop-in, but no card with them has been through
+[`docs/bring-up.md`](docs/bring-up.md) yet ([`docs/board.md`](docs/board.md),
+*Choosing the module*).
+
+**Rev 3 in a 6128.** The firmware is the same for both revisions and the rev 2
+prototype passed on a 6128, but rev 3 has only been in a 464 so far.
+
+**`|BIGCLOCK` while the card speaks.** The hour sometimes reads 00 for a
+moment, with the minutes and seconds right: a clock read racing the speech.
+Harmless, and parked.
 
 ## Building and flashing
 

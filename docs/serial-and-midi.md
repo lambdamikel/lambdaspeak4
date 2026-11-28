@@ -378,7 +378,7 @@ card's 5 V and its ground to ground, and it sees exactly the bytes the DIN
 socket sees, at the same 31250 baud. Nothing in the protocol, the mode or the
 song data changes between a keyboard on the socket and an S2 on Dupont leads
 -- which is why `ALFEA.BAS` and `ALFSER.BAS` on the demo disc differ only in
-*mode*, not in destination. `docs/rev2.md` has the socket pinout and the
+*mode*, not in destination. `docs/obsolete/rev2.md`, *A Waveblaster header*, has the socket pinout and the
 costing for putting a proper 2x13 header on a later board; the only real
 blocker there is 33 x 6 mm of contiguous space.
 

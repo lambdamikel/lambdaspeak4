@@ -1,5 +1,26 @@
 # Hardware
 
+## Making a board
+
+**This is rev 3, the board to build.** `lambdaspeak4-gerbers.zip` is what
+the board house needs: the same files as `gerbers/`, generated on
+2026-11-06, which made the cards that were built and tested.
+
+| | |
+|---|---|
+| layers | 2 |
+| thickness | 1.6 mm |
+| size | 119.5 × 107.4 mm |
+| bill of materials | `lambdaspeak4-bom.csv`, with [`../docs/board.md`](../docs/board.md), *Parts*, for the notes that matter (non-polarised `C15`/`C17`, Schottky `D6`, the 8 MB module) |
+| schematic | `lambdaspeak4-schematic.pdf` |
+
+Then [`../docs/bring-up.md`](../docs/bring-up.md) builds it, a stage at a
+time. The earlier revisions are obsolete
+([`../docs/obsolete/`](../docs/obsolete/)); their artwork is at the git tags
+`rev1-fabricated` and `rev2`.
+
+## The design files
+
 The schematic is drawn in KiCad 10. This directory holds the netlist it is
 generated from and checked against, plus the library pieces that are not in
 KiCad's own collection.
@@ -18,8 +39,8 @@ KiCad's own collection.
 | `gen_midi_din.py` | the MIDI socket footprint, from the manufacturer's drilling pattern |
 | `gen_sch.py` | places every part and writes the sheet; nothing is positioned by hand |
 | `diff_netlist.py` | diffs KiCad's exported netlist against `netlist.py`, node for node |
-| `lambdaspeak4.kicad_pcb` | the routed board — rev 3, tagged `rev3` (rev 2's route is at `rev2`) |
-| `gerbers/`, `lambdaspeak4-gerbers.zip` | rev 3's fabrication outputs. Rev 2's -- board 1, the board in use -- are at tag `rev2`; rev 1's, ordered and never built, at `rev1-fabricated` |
+| `lambdaspeak4.kicad_pcb` | the routed board — rev 3, tagged `rev3` |
+| `gerbers/`, `lambdaspeak4-gerbers.zip` | rev 3's fabrication outputs, as ordered and built |
 
 ## Symbols: what exists and what has to be drawn
 

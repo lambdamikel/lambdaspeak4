@@ -1,5 +1,10 @@
 # Test list, 2026-10-21
 
+These lists were run on the rev 2 prototype, board 1, which the firmware was
+developed on. The first rev 3 card passed the regression pass below on
+2026-11-27 ([`bring-up.md`](bring-up.md)). The slot numbers are board 1's
+flash disc library.
+
 Everything below is new or untouched-on-hardware as of this evening. It is
 ordered so that a failure early tells you something about everything later —
 run it in order, and stop at round 0 if that fails.
@@ -179,7 +184,7 @@ the right moment: load the disc, `c` on the console, then `RUN`, then `d`.
 
 ## The 6128, 2026-11-06 — the 664/6128 build
 
-Board 1 in a 6128, built with `-DCPC_664_6128=ON`, no disc ROM on the card,
+Board 1 (the rev 2 prototype) in a 6128, built with `-DCPC_664_6128=ON`, no disc ROM on the card,
 discs from a Gotek on the machine's own controller. All passed:
 
 | | test | |

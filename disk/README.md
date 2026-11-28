@@ -108,7 +108,7 @@ it, so an oversized disk would have come out silently broken.
 | `DRUMCHK` | is there actually a kit in the sample store? Silence and an empty store look identical otherwise |
 | `DRUMUP` | uploading a kit from the CPC with `&F9`/`&FE` |
 | `HIT` | the `\|HIT` RSX in all three drum modes, plus the channel-8 allophone escape |
-| `PIANO` | puts a synthesised piano in sample 1, which is what `\|PIANO` plays when called with no argument. The one to run after `GHOST` or `\|PCMERASE` |
+| `PIANO` | puts a synthesised piano in sample 1, which is what `\|PIANO` plays when called with no argument. The one to run after `GHOST` or `\|PCMERASE`. **Overwrites part of a DR-660 kit** -- see below the table |
 | `GHOST` | `\|PCMUP`: the Ghostbusters sample off the old LambdaSpeak sample disc, uploaded into the card's flash as sample 2, then played at pitch, by octaves, as a chord, and from the keyboard |
 | `AMDRUM` | does a write to `&FFxx` reach the DAC? The Amdrum compatibility test |
 | `PLAYCITY` | PlayCity's six extra AY channels, emulated on the card: the clock trap (CPC pitch against the Atari ST pitch it powers up with), a chord, all six channels at once, a scale, `\|PCINFO`, and switching the emulation off for when real hardware is in the chain |
@@ -123,6 +123,13 @@ it, so an oversized disk would have come out silently broken.
 | `MP3` | the MP3 jukebox: the YX5300 is a UART device, so the CPC talks to it through serial mode |
 | `MP3ASK` | asks the module for its status, volume and current song, and reads the replies back |
 | `ROMUP` | `\|ROMUP`: the CPC writes a 16 KB ROM into one of the card's eight slots, with no programmer |
+
+**`PIANO` and `GHOST` share the sample store with the drum kit.** `PIANO`
+writes pages 140-171 and `GHOST` pages 180-247. That leaves room for the small
+kit the card builds itself (`k` on the USB console), but the **DR-660 kit**
+that the loader's *Drum kit* tab uploads fills pages 1-193: `PIANO` overwrites
+its crash and cymbal, `GHOST` its cymbal. Reload the kit afterwards, with the
+CPC off.
 
 ## The other files
 

@@ -1,5 +1,10 @@
 # Rev 2 and rev 3
 
+**Obsolete.** The running notes kept while rev 2 was built and rev 3 designed.
+The board to build is rev 3: [`../board.md`](../board.md) and
+[`../bring-up.md`](../bring-up.md). Board 1's story is in
+[`board-1.md`](board-1.md).
+
 Started 2026-10-02, the day rev 1 went to the fab, and kept since. Three
 revisions, and which is which:
 
@@ -13,7 +18,7 @@ revisions, and which is which:
 it has the `ROMDIS` diode. When the board in your hand disagrees with the
 artwork, diff against its tag, not against `main`. Once rev 3 is confirmed
 working, the rev 1 and rev 2 material here goes. Bringing it up:
-[`rev3-bringup.md`](rev3-bringup.md).
+[`rev3-bringup.md`](../bring-up.md).
 
 Board 1 — rev 2 — has been running in a CPC 464 since 2026-10-16, with the
 `ROMDIS` diode bodged in, and passed a full regression pass on 2026-11-04
@@ -26,7 +31,7 @@ ever been connected to a CPC.)
 Board 1 argued for both of these, and the `rev2` tag has neither:
 `hardware/netlist.py` put `U5` pin 3 straight onto `ROMDIS_OUT`, and `GP27`
 reached `U1` pin 1 with nothing else on the net. The full story of each is in
-[`board.md`](board.md).
+[`board.md`](../board.md).
 
 **Status, 2026-11-06: both are on the board, as rev 3,** and so is the bulk
 capacitor at `J4` (below).
@@ -150,7 +155,7 @@ Two honest caveats: this infers the YX5300's transient behaviour from its
 200 mA rating rather than measuring it, and LambdaSpeak 3 ran the same module
 from a 5 V rail without this being a reported problem. Treat it as cheap
 insurance, not a known defect — and **listen for it during bring-up**
-([`rev3-bringup.md`](rev3-bringup.md), step 5, *`C18`, by ear*) before
+([`rev3-bringup.md`](../bring-up.md), step 5, *`C18`, by ear*) before
 deciding how much it matters.
 
 ### Pour islands that need a track, not a via
@@ -278,7 +283,7 @@ Only PlayCity's detection (`/NMI`) is still a hardware item.
 
 ### Six more AY channels — PlayCity
 
-Researched 2026-10-02 and written up in [`playcity.md`](playcity.md). The
+Researched 2026-10-02 and written up in [`playcity.md`](../playcity.md). The
 short version: **the board can already do this** -- rev 2, and so rev 3. No hardware, no PIO, no port
 conflict, no board space — PlayCity's sound ports are all writes, and the
 write watcher already captures every write on the bus with its full address.

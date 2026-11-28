@@ -18,7 +18,7 @@ going through AMSDOS, and that is the whole point of emulating one.
 card is the controller and the drive. `CAT`, `LOAD`, `RUN` and `SAVE` work
 under AMSDOS 0.5 and under Parados, each served from one of the card's ROM
 slots as ROM 7. The drive's disc lives in PSRAM, so the module must be a
-PSRAM variant -- board 1's has 8 MB ([`board.md`](board.md)).
+PSRAM variant: take the 8 MB one ([`board.md`](board.md)).
 
 **With a real disc interface fitted, turn `GO` off first.** `GO` is on by
 default -- a card with fresh flash has it on -- and then the card answers
@@ -155,7 +155,7 @@ the flash library.
 
 | | |
 |---|---|
-| somewhere to put the image | 8 MB of PSRAM, measured on board 1 |
+| somewhere to put the image | 8 MB of PSRAM, measured on the card |
 | somewhere to put the disc ROM | eight 16 KB slots, uploadable over USB |
 | room for the port matcher | `pio1` entirely free — 4 state machines, 32 instructions (but no use for a read responder -- see "Putting it on the bus" below) |
 | reading the container | `sp0256/src/dsk.c`, tested on 107 real images |

@@ -5,7 +5,7 @@ see [On the card](#on-the-card). The research is from CPCWiki's PlayCity page
 and from Arkos Tracker 2's own replayer source, not from memory.
 
 **The conclusion first: this costs no hardware, no PIO and no board space,
-and the board can do it** (rev 2, the board in use, and rev 3). The only thing LambdaSpeak 4 cannot do is PlayCity's
+and the board can do it**. The only thing LambdaSpeak 4 cannot do is PlayCity's
 *detection*, and the music path does not use it.
 
 ## What PlayCity is

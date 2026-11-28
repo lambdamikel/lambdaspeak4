@@ -56,8 +56,9 @@ nets += lvc245("U1", [(f"D{i}_BUF", f"GP{i}") for i in range(8)], "GP27")
 # R37 holds DIR high -- the buffer facing the card, not the CPC -- from
 # power-on until cpc_bus_init() drives GP27. The RP2350 brings its pads up
 # with the pull-down on, so without this the card drives the Z80's data bus
-# for as long as the boot ROM takes. Board 1 has shown no symptom (R27-R34
-# bound the contention), so this is hygiene, not a fix: docs/rev2.md.
+# for as long as the boot ROM takes. The rev 2 prototype, which lacked it,
+# showed no symptom (R27-R34 bound the contention), so this is hygiene, not
+# a fix. docs/board.md, Level shifting.
 nets += [("R37.1", "GP27"), ("R37.2", "+3V3")]
 for i in range(8):
     nets += [(f"R{27+i}.1", f"D{i}_BUF"), (f"R{27+i}.2", f"D{i}")]
@@ -74,10 +75,10 @@ nets += lvc245("U4", [("nIORQ","GP24"), ("nRD","GP25"), ("nWR","GP26"),
 # D6 lets U5 pull ROMDIS high and never low. U5 is push-pull, so wired
 # straight to the connector it held the shared line low whenever the card
 # was powered, and no other ROM card could assert it: a DDI-3 lost Parados
-# on 2026-10-16. Board 1 carries this diode as a bodge across a cut trace.
+# on 2026-10-16, on the rev 2 prototype (docs/obsolete/board-1.md).
 # Anode on U5, cathode toward J1 pin 43; R3 sets the idle level, and other
 # ROM cards now OR in. A Schottky: ~3.05 V high against the CPC's 2.0 V
-# V_IH, where a 1N4148 leaves 2.70. docs/rev2.md, docs/board.md.
+# V_IH, where a 1N4148 leaves 2.70. docs/board.md, ROMDIS.
 nets += [("U5.1","GP29"), ("U5.2","GND"), ("U5.3","ROMDIS_DRV"),
          ("U5.7","GND"), ("U5.14","+3V3"),
          ("D6.A","ROMDIS_DRV"), ("D6.K","ROMDIS_OUT")]
@@ -164,8 +165,8 @@ nets += [("J2.Pin_1","GP30"), ("J2.Pin_2","GP31"),
 #
 # C18 is its own reservoir, at its pins. The module is the biggest transient
 # load on the board and VBUS also feeds A1's regulator, which makes the
-# audio; before rev 2 the only bulk on that rail was C9, 23.5 mm away at the
-# far end of a 0.4 mm track. See docs/rev2.md, "Bulk decoupling at J4".
+# audio; before rev 3 the only bulk on that rail was C9, 23.5 mm away at the
+# far end of a 0.4 mm track. See docs/board.md, Decoupling.
 nets += [("J4.Pin_1","GP30"),   ("J4.Pin_2","MP3_TX"),
          ("J4.Pin_3","VBUS"),  ("J4.Pin_4","GND"),
          ("C18.1","VBUS"),      ("C18.2","GND"),
