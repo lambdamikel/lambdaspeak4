@@ -360,6 +360,19 @@ These steps are for Linux (they were written on Ubuntu). The card itself
 doesn't care what the PC runs, but the tools here were made and tested on
 Linux.
 
+> [!IMPORTANT]
+> **The card's firmware depends on your CPC model.** There are two builds:
+> one for the **CPC 464**, and one for the **CPC 664 and 6128**, which have a
+> disc drive of their own. Build and flash the one for your machine **before**
+> you plug the card in, and flash again whenever the card moves to the other
+> kind of CPC. The 464 firmware in a 664 or 6128 fights the machine's own disc
+> controller for the data bus.
+>
+> | your CPC | the card's firmware | build it with | flash it with |
+> |---|---|---|---|
+> | **464** | the 464 build (the default) | `cmake -S firmware -B firmware/build ...` | `./tools/flash.sh` |
+> | **664 or 6128** | the 664/6128 build | the same, plus `-DCPC_664_6128=ON`, into `firmware/build-6128` | `./tools/flash.sh firmware/build-6128/lambdaspeak4.uf2` |
+
 ### 1. Build the firmware
 
 Install the tools once:
@@ -383,10 +396,16 @@ repository -- side by side, and build:
     cmake --build firmware/build -j4
 
 The result is `firmware/build/lambdaspeak4.uf2`, the firmware for a **CPC
-464**. For a **664 or 6128**, build it once more with `-DCPC_664_6128=ON`
-into `firmware/build-6128` ([`docs/firmware.md`](docs/firmware.md) has the
-details, and [`docs/two-firmwares.md`](docs/two-firmwares.md) why there are
-two). The first build also fetches and builds `picotool`, so it takes a few
+464**. **For a 664 or 6128, build the other one** -- the same command with
+`-DCPC_664_6128=ON`, into its own directory:
+
+    cmake -S firmware -B firmware/build-6128 -DDECTALKMINI_PATH=$PWD/../DECtalkMini \
+          -DCPC_664_6128=ON
+    cmake --build firmware/build-6128 -j4
+
+That gives `firmware/build-6128/lambdaspeak4.uf2`
+([`docs/firmware.md`](docs/firmware.md) has the details, and
+[`docs/two-firmwares.md`](docs/two-firmwares.md) why there are two). The first build also fetches and builds `picotool`, so it takes a few
 minutes and needs the internet.
 
 ### 2. Flash it onto the card
@@ -503,25 +522,21 @@ The card's own ROM greets you in BASIC, and `|LSAIHELP` lists its commands:
 The card's drive works in every CPC, but how you set it up depends on the
 machine and on what else is plugged in.
 
-**First, the card's own firmware must match the machine.** The card runs one
-of two builds of its firmware, both built in [step 1](#1-build-the-firmware):
-the **464 build**, the default, for a CPC 464; and the **664/6128 build**
-(`-DCPC_664_6128=ON`), for a CPC 664 or 6128, which have a disc drive of their
-own. Flash the right one ([step 2](#2-flash-it-onto-the-card)) **before** the
-card goes into the machine: the 464 build in a 664 or 6128 fights the
-machine's own disc controller for the data bus. Moving the card between
-machines means flashing it again
-([`docs/two-firmwares.md`](docs/two-firmwares.md)).
+> [!IMPORTANT]
+> **First, the card's firmware must match your CPC model:** the 464 build for
+> a CPC 464, the 664/6128 build for a CPC 664 or 6128 -- flashed **before** the
+> card goes in ([step 1](#1-build-the-firmware), [step
+> 2](#2-flash-it-onto-the-card), [`docs/two-firmwares.md`](docs/two-firmwares.md)).
 
 Then find your setup:
 
-| your CPC | what to do | then |
-|---|---|---|
-| **464, no disc interface** | the card's 464 firmware; Parados or AMSDOS in a card slot, then `\|DDI1,<slot>` (once; it resets the CPC) | the card is drive A: `\|LOADFLASHDISC,n`, `CAT`, `RUN"` |
-| **464, no disc interface, VDOS** | the card's 464 firmware; VDOS 2.0 patched for the Vortex port in a slot, then `\|VORTEX,<slot>`; `\|DDI1` goes back | Vortex-format discs only |
-| **464 with a real DDI-1** | the card's 464 firmware; once, CPC off: nothing on the card at ROM 7, patched VDOS at ROM 6, and type `VX` in the USB terminal until it says `&FBF6/&FBF7 (Vortex)` | one drive at a time: `\|ROMNUM,<VDOS slot>,255` or `,6` and a reset |
-| **664 or 6128** | the card's **664/6128 firmware**, flashed before the card goes in; VDOS 2.11 at ROM 6 | Vortex discs from the PC; `\|AMSDOS` for the machine's own drive |
-| **FutureOS** | the card's firmware for the machine, as above; FutureOS's ROMs in the card's slots (a 464 also needs a RAM expansion) | the card is drive A on the Amstrad port, E on the Vortex port |
+| your CPC | the card's firmware | what to do | then |
+|---|---|---|---|
+| **464, no disc interface** | **464** | Parados or AMSDOS in a card slot, then `\|DDI1,<slot>` (once; it resets the CPC) | the card is drive A: `\|LOADFLASHDISC,n`, `CAT`, `RUN"` |
+| **464, no disc interface, VDOS** | **464** | VDOS 2.0 patched for the Vortex port in a slot, then `\|VORTEX,<slot>`; `\|DDI1` goes back | Vortex-format discs only |
+| **464 with a real DDI-1** | **464** | once, CPC off: nothing on the card at ROM 7, patched VDOS at ROM 6, and type `VX` in the USB terminal until it says `&FBF6/&FBF7 (Vortex)` | one drive at a time: `\|ROMNUM,<VDOS slot>,255` or `,6` and a reset |
+| **664 or 6128** | **664/6128** | VDOS 2.11 at ROM 6 | Vortex discs from the PC; `\|AMSDOS` for the machine's own drive |
+| **FutureOS** | the one for the machine | FutureOS's ROMs in the card's slots (a 464 also needs a RAM expansion) | the card is drive A on the Amstrad port, E on the Vortex port |
 
 Three things must agree: **the DOS at ROM 7**, **the port the card's drive is
 on**, and **the disc's format** (Amstrad or Vortex). The port is `&FB7E`, the
