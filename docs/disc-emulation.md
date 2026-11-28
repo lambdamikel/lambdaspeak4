@@ -94,11 +94,29 @@ rev 3 card; the details are under *The Vortex drive*, below.
 * It has **no flash disc library**: a disc goes into the card's drive from
   the PC, with `tools/dskloader.py disc.dsk` or the loader's *A .dsk into the
   drive only*.
-* **FutureOS** uses it as drive E ([`futureos.md`](futureos.md)). VDOS 2.11
-  should drive both drives, but has not been tried.
+* **FutureOS** uses it as drive E ([`futureos.md`](futureos.md)).
+* **VDOS 2.11** uses it as its Vortex drive. Put VDOS 2.11 in a slot at a
+  free number **below 7** (6, say) so it starts after the machine's AMSDOS;
+  at power-up it takes over `CAT`, `LOAD`, `SAVE` and `|DIR` for the card's
+  drive, and `|AMSDOS` hands back to the machine's own.
+* **Under VDOS the card's discs must be in the Vortex format.** VDOS reads
+  the Vortex drive with Vortex sector numbers (1 to 9): Roland in Space, a
+  SYSTEM disc (sectors `&41`-`&49`), gave *Lesefehler*. Amstrad-format discs
+  go in the machine's own drive. `tools/mkvortex.py` builds a Vortex disc
+  from your files, and `disk/lambdaspeak-ai-vortex.dsk` is the demo disc's
+  BASIC programs in that format.
+* **`DSKCOPY`**, on that disc, writes whatever is in the card's drive onto a
+  real disc in the machine's own drive A, track by track and in any format:
+  a `.dsk` from the PC onto a real 3" disc ([`../disk/README.md`](../disk/README.md),
+  *DSKCOPY*).
 
-Tested on the rev 2 prototype in a 6128 (FutureOS, drive E); a 664 has not
-been tried.
+Tested on the rev 2 prototype in a 6128 (FutureOS, drive E), and on the first
+rev 3 card in a **664** on 2026-11-28: BASIC 1.1 with the 664's own drive and
+the card's ROM; VDOS 2.11 at ROM 6 with the card's drive -- `|DIR`, `CAT`,
+`LOAD`, a `SAVE` read back, then the demo programs from the Vortex disc,
+PlayCity and speech among them (1,112 controller commands, 67 KB, not one
+read unanswered) -- and `|AMSDOS` back to the 3" drive. FutureOS on that 664
+did not start ([`known-issues.md`](known-issues.md)).
 
 ### The card as the drive, step by step
 
@@ -221,7 +239,7 @@ in flash and on by default. **The CPC 664 and 6128 have a controller built in**
 and must not run with it on: they run the 664/6128 build
 (`-DCPC_664_6128=ON`), which compiles the read responders out, refuses `GO`,
 turns the flash disc library off and never answers ROM 7. It passed on a
-6128 on 2026-11-06; the 664 is untried.
+6128 on 2026-11-06, and on a 664 with VDOS 2.11 on 2026-11-28.
 
 The rest of this document is how it was got working, in the order it
 happened: the decode, the controller, the bus, the fault that held it up, and
@@ -1328,7 +1346,7 @@ wants one capture.
   are only observed, and harmless), turns the flash disc library off, and
   never answers ROM 7: on a 6128, Parados at 7 on the card came up with the
   machine's own AMSDOS answering too, ROMDIS or not. Passed every test on a
-  6128 on 2026-11-06; the 664 is untried.
+  6128 on 2026-11-06, and on a 664, with VDOS 2.11, on 2026-11-28.
 * **Parados, verified 2026-11-03** with the RQM fix: CAT, `RUN "ALFEA"` and
   SAVE all work, served from the card as ROM 7, and a flash disc save waits
   for its motor-off timer before erasing.

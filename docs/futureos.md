@@ -199,8 +199,8 @@ exactly like a dead card from the PC: one byte over USB, then nothing.
   ROM at 7 would fight the machine's own controller and AMSDOS. Why, and how
   to move the card back: [`two-firmwares.md`](two-firmwares.md).
 * That firmware **is** the Vortex controller, at `&FBF6`, from power-up --
-  no `|VORTEX`, no VDOS (FutureOS drives the controller itself; VDOS on a
-  6128 would be 2.11, untested and not to hand). It never answers ROM 7.
+  no `|VORTEX`, no VDOS (FutureOS drives the controller itself; VDOS 2.11
+  passed on a 664 on 2026-11-28). It never answers ROM 7.
 * It **restores the fast ROM select** from the settings the 464 firmware
   saved (`QS`), reading them and never writing: `QS` typed on a 6128 lasts
   until the card restarts.
@@ -210,6 +210,17 @@ exactly like a dead card from the PC: one byte over USB, then nothing.
   (`tools/dskloader.py DISC.dsk`) into PSRAM, and **is lost when the card
   loses power** -- the 6128 switched off with the card's USB unplugged. Keep
   the USB in, and reload it after a power cut: an empty drive lists nothing.
+
+## On a 664: not yet
+
+**Tried 2026-11-28, and it did not start:** the first rev 3 card in a 664
+with Revaldinho's card (switches on, off, off, off), the 664/6128 firmware,
+and the official FutureOS in the same four slots as on the 6128, ROMs 1, 3,
+4 and 5. The screen stayed black. The card was answering -- it served
+FutureOS's walk through every ROM number -- and the same 664 and card then
+ran BASIC, VDOS 2.11 and the demo programs, so this looks like a setting of
+FutureOS or of the RAM card for the 664 rather than the card. Not looked
+into yet.
 
 ## Setup: patched, on a ROM board (older firmware)
 

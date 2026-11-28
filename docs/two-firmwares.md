@@ -100,6 +100,10 @@ The 464 build finds its settings, flash discs and ROM numbers as they were.
   (the machine's own drive as the drive); 2026-11-17 to 20: the official
   FutureOS from the card's slots with the card as its drive E, reads and
   writes, and CPC Lisp under FutureOS ([`futureos.md`](futureos.md)).
-* **On a 664** -- untried. It has the same controller and the same AMSDOS at 7
-  as the 6128, so the same build is meant for it.
-* **VDOS 2.11** on a 6128 -- untried, and not to hand.
+* **On a 664** -- 2026-11-28, the first rev 3 card: BASIC 1.1, the 664's own
+  drive, the card's ROM, and VDOS 2.11 at ROM 6 with the card as its Vortex
+  drive, PlayCity and speech from it included
+  ([`disc-emulation.md`](disc-emulation.md), *Which setup do you have?*).
+  FutureOS did not start on it: a black screen
+  ([`known-issues.md`](known-issues.md)).
+* **VDOS 2.11** -- passed on the 664; on a 6128 untried.

@@ -36,7 +36,15 @@ yet. If you try one of them, we would love to hear how it went.
   LED bar: they share a pin. That is normal.
 * **The 664/6128 firmware has no flash disc library**, and never answers ROM
   7 (the machine's own AMSDOS owns it). Its drive is a Vortex drive loaded
-  from the PC ([`two-firmwares.md`](two-firmwares.md)).
+  from the PC ([`two-firmwares.md`](two-firmwares.md)), so under VDOS its
+  discs must be in the **Vortex format**: an Amstrad-format disc gives VDOS a
+  read error (*Lesefehler*). `tools/mkvortex.py` builds a Vortex disc, and
+  `disk/lambdaspeak-ai-vortex.dsk` is the demo disc in that format.
+* **FutureOS does not start on a 664** (2026-11-28): a black screen at
+  power-up, with Revaldinho's card on switches on, off, off, off. The same
+  664 and card run BASIC, VDOS 2.11 and the demo programs, and the card was
+  answering FutureOS's ROM scan, so it looks like a FutureOS or RAM-card
+  setting for the 664. Not looked into yet ([`futureos.md`](futureos.md)).
 
 **Parked, minor:** the DK'tronics voice sometimes starts a little raspy; one
 load from FutureOS's drive E failed quietly on the prototype, very likely one
@@ -46,13 +54,11 @@ modes but has never been seen to.
 
 ## Still to test
 
-* **VDOS 2.11 on a 664 or 6128**, with the 664/6128 firmware.
-* **Any CPC 664.** It has the 6128's disc controller and AMSDOS, so the
-  664/6128 firmware is meant for it.
 * **The CPC Plus machines**, the 464 Plus and 6128 Plus.
-* **Rev 3 in a 6128**, and CP/M on rev 3. Both passed on the rev 2 prototype,
-  and the firmware is the same. (The Vortex drive and FutureOS passed on
-  rev 3 on 2026-11-27.)
+* **Rev 3 in a 6128**, VDOS 2.11 on a 6128, and CP/M on rev 3. The 6128 and
+  CP/M passed on the rev 2 prototype, and the firmware is the same. (The
+  Vortex drive and FutureOS passed on rev 3 on 2026-11-27, and a 664 with
+  VDOS 2.11 on 2026-11-28.)
 * **The Core2350B's second chip set**, XMC flash and AP Memory PSRAM
   ([`board.md`](board.md), *Choosing the module*). Watch the flash writes:
   ROM and disc uploads, and settings surviving a power cycle.

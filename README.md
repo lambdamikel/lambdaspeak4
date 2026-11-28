@@ -134,6 +134,10 @@ and a step-by-step guide tests each stage as you go.
   a patched DOS -- so **copy-protected originals and custom loaders work**,
   down to Batman Forever's 80-track one-disc version.
 * **54 rewritable discs** in the card's flash, switched from BASIC.
+* **Any `.dsk` onto a real disc:** on a 664 or 6128, `DSKCOPY` copies the
+  disc in the card's drive onto a real 3" disc in the machine's own drive,
+  track by track and in any format -- no PC floppy drive, no Gotek
+  ([`disk/README.md`](disk/README.md#dskcopy-a-disc-image-onto-a-real-disc)).
 * **A DDI-1 or a Vortex drive, so it suits every CPC:**
   * a **464 without a disc drive** gets either an Amstrad **DDI-1** (with
     AMSDOS or Parados) or a **Vortex** F1-S/D drive (with VDOS), switched
@@ -141,16 +145,18 @@ and a step-by-step guide tests each stage as you go.
   * a **464 with a DDI-1**, a **664** and a **6128** keep their own drive and
     get the card as a **second, Vortex drive** beside it, for VDOS or
     FutureOS. The card works together with the real drive. (On the 664 and
-    6128 the card's drive takes its disc from the PC; the 54-disc library is
-    the 464 firmware's.)
+    6128 the card's drive takes its disc from the PC, in the Vortex format
+    for VDOS; the 54-disc library is the 464 firmware's.)
 
   Proven so far: both kinds on a 464; the card as FutureOS's Vortex drive
-  beside a 6128's own drive (on the prototype; the firmware is the same); and
-  a real DDI-1 beside the card's Vortex drive, used one at a time under BASIC
-  and switched with `|ROMNUM` and a reset, while FutureOS drives both at once,
-  as A and E (tested on a 464 with the first rev 3 card). How to set it up for your CPC:
+  beside a 6128's own drive (on the prototype; the firmware is the same); the
+  card as VDOS 2.11's Vortex drive beside a 664's own 3" drive (the first
+  rev 3 card, 2026-11-28); and a real DDI-1 beside the card's Vortex drive,
+  used one at a time under BASIC and switched with `|ROMNUM` and a reset,
+  while FutureOS drives both at once, as A and E (tested on a 464 with the
+  first rev 3 card). How to set it up for your CPC:
   [`docs/disc-emulation.md`](docs/disc-emulation.md), *Which setup do you
-  have?* Still to be tried: the 664.
+  have?*
 
 **A ROM board on the card**
 
@@ -535,9 +541,11 @@ card from doing its job:
 * Only one program at a time on the card's USB port: close the terminal
   before starting the loader.
 
-**Still to test:** VDOS 2.11 on a 6128, any CPC 664, the CPC Plus machines,
-rev 3 in a 6128 (and CP/M on rev 3), and the Core2350B's second
-chip set. If you try one, we would love to
+**Not working yet:** FutureOS on a 664 (a black screen; BASIC and VDOS 2.11
+work on it).
+
+**Still to test:** the CPC Plus machines, rev 3 in a 6128 (with VDOS 2.11,
+and CP/M on rev 3), and the Core2350B's second chip set. If you try one, we would love to
 hear how it went.
 
 The full list, with the details and how to test each:

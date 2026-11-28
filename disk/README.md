@@ -33,6 +33,58 @@ Programs that are **typed in** rather than written to the disc live in
 `FDCTEST.BAS` tests the disc controller when `CAT` does not work, so a copy on
 the disc would be no use to anybody.
 
+## The Vortex disc
+
+`lambdaspeak-ai-vortex.dsk` is the demo disc's BASIC programs in the **Vortex
+format** (80 tracks, two sides, sectors 1 to 9), for the card's drive under
+VDOS -- on a 664 or 6128 that is the only format VDOS reads there. It holds
+26 of the 32 programs and `DSKCOPY`. Left out are the six that `LOAD` a file
+of their own (`ALFEA`, `ALFSER`, `AMDRUM`, `GHOST`, `PIANO`, `ROMUP`):
+`mkvortex.py` writes files without an AMSDOS header, and their payloads need
+one. Built by
+
+    cd disk/src && python3 ../../tools/mkvortex.py ../lambdaspeak-ai-vortex.dsk \
+        $(ls *.BAS | grep -v -E '^(ALFEA|ALFSER|AMDRUM|GHOST|PIANO|ROMUP)\.BAS$') \
+        ../asm/DSKCOPY.BAS
+
+and put in the card's drive with `tools/dskloader.py
+disk/lambdaspeak-ai-vortex.dsk`. Tested on a 664 with VDOS 2.11 on
+2026-11-28: `PLAYCITY`, `PCSPO` and `DECTALK` among others, and `DSKCOPY`.
+
+## DSKCOPY: a disc image onto a real disc
+
+`DSKCOPY` copies whatever disc is in the card's drive onto a real disc in
+**drive A** of the machine's own controller, track by track: it reads each
+track's sector ids and data from the card's drive with the controller's own
+commands, formats the track on drive A with the same ids, writes the
+sectors, and reads them back to compare. No DOS is involved, so **any
+format** comes across -- DATA, SYSTEM, IBM -- and the disc in drive A is
+**formatted**, whatever was on it.
+
+So a 664 or 6128 can write any `.dsk` from the PC onto a real 3" disc, with
+no PC floppy drive and no Gotek: `RUN"DSKCOPY"` from the Vortex disc, put the
+`.dsk` into the card's drive with `tools/dskloader.py` (or the loader) when
+it asks, put a disc you can spare in drive A, and press `Y`.
+
+* The card's drive must be the Vortex one, at `&FBF6`: the 664/6128
+  firmware always is; the 464 firmware becomes it with `VX` (a 464 with a
+  real DDI-1 as drive A -- untested).
+* A track may have up to nine sectors of 512 bytes, in any order and with
+  any ids; drive A gets head 0, tracks 0 to 41 at most, and the copy stops at
+  the first track the card's disc does not have.
+* It stops at the first error and says which: the disc in drive A
+  write-protected, or not ready (a disc that has not clicked in reads as
+  that), a read error on the card's side, or a sector that read back wrong.
+
+The machine code is `asm/dskcopy.asm` (`rasm dskcopy.asm -o DSKCOPY`), and
+`asm/dskcopy_bas.py` turns it into `asm/DSKCOPY.BAS`: plain ASCII BASIC with
+the code as `DATA` lines and a checksum, so it goes on any disc and runs on
+BASIC 1.0. It loads at `&4000` and uses `&4600`-`&57FF` for a track.
+
+**Tested 2026-11-28 on a 664:** Roland in Space (SSA-1, side A, a SYSTEM
+disc) from the card's drive onto a 3" disc, all 40 tracks written and read
+back; the 3" disc then ran under the 664's AMSDOS, and Roland spoke.
+
 ## It must run on BASIC 1.0
 
 A 464 has BASIC 1.0, and `mkcpcdisk.py` refuses a `.BAS` that would not run
