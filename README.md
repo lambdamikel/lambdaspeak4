@@ -458,7 +458,9 @@ accident. `minicom -D /dev/ttyACM0` and `screen /dev/ttyACM0` work too.
 | `M` | the PSRAM, which should say 8 MB |
 | `S`, `X` | the MP3 module: play track 1, stop |
 | `d` | what the card sees on the CPC's bus |
-| `GO` | the card's disc drive on or off; off when a real DDI-1 or DDI-3 owns the drive ports |
+| `GO` | the card's disc drive on or off; off to use a real DDI-1 or DDI-3 on its own |
+| `VX` | which port the card's drive is on: `&FB7E`, the DDI-1's (AMSDOS, Parados), or `&FBF6`, the Vortex drive's (VDOS; FutureOS's drive E). Each `VX` switches and says which; remembered. Change it with the CPC off. The card's 664/6128 firmware is always `&FBF6` -- [Disc drive setup](#disc-drive-setup) |
+| `F` | the disc drive's report: its port, the disc in it, and what the CPC asked of it |
 | `BL` | restart into BOOTSEL, for flashing |
 
 Two-letter commands want both letters within a second. The full list is in
