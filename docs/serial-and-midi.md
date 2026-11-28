@@ -124,9 +124,12 @@ This version sets what was asked for, but as tidiness rather than a fix.
 ## Driving MIDI the way the Ultimate MIDI Card does (`&D0 &42 0`)
 
 LambdaSpeak 3's serial mode can carry MIDI, but the software people already
-have does not use it. TRACKER/CPC and the tablature composer drive the
-**Ultimate MIDI Card**, Michael's own BluePillCPC design -- and that card sits
-on the same two addresses this one does:
+have does not use it.
+[TRACKER/CPC](https://github.com/lambdamikel/BluePillCPC/tree/main/cpc/tracker)
+and the [tablature composer](https://github.com/lambdamikel/tab-composer-cpc)
+drive the **Ultimate MIDI Card**, Michael's own
+[BluePillCPC](https://github.com/lambdamikel/BluePillCPC) design -- and that
+card sits on the same two addresses this one does:
 
 | | Ultimate MIDI Card | |
 | --- | --- | --- |

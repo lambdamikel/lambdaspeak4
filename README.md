@@ -35,7 +35,8 @@ straight into Lisp instead of BASIC, its flash discs carry the Lisp discs, and
 Lisp's `say`, `pc-tone` and `midi-note` speak, play PlayCity and send MIDI
 through the card. **It works just as well under [FutureOS](https://futureos.de)**,
 TFM's operating system for the CPC: FutureOS runs from the card's own ROM
-slots, with the card as its disc drive. On a 464 with Revaldinho's RAM card
+slots, with the card as its disc drive. On a 464 with
+[Revaldinho's RAM card](https://github.com/revaldinho/cpc_ram_expansion)
 and a real DDI-1, FutureOS uses the DDI-1 as drive A and the card's Vortex
 drive as E, both at once -- all of it tested together. And CPC Lisp under
 FutureOS: [CPC Lisp on a 6128 under FutureOS, with the card as its Vortex drive](https://youtu.be/s4BsQOroQUc).
@@ -58,7 +59,8 @@ and a step-by-step guide tests each stage as you go.
 **Speech**
 
 * **Natural-sounding DECtalk** text-to-speech in nine voices, typed straight
-  into BASIC.
+  into BASIC, from the open-source
+  [DECtalkMini](https://github.com/dectalk/DECtalkMini).
 * **The authentic 1980s voice:** a faithful emulation of the GI SP0256-AL2,
   as in Amstrad's **SSA-1** and the **DK'tronics** speech synthesiser.
 * **Compatible out of the box** with the software made for them: Amstrad's
@@ -78,9 +80,10 @@ and a step-by-step guide tests each stage as you go.
 
 **Sound and music**
 
-* **PlayCity emulation:** six extra AY sound channels, for the CPC's
-  six-channel chiptunes and demos.
-* **Amdrum emulation**, for the original Amdrum software and its kits.
+* **[PlayCity](https://www.cpcwiki.eu/index.php/PlayCity) emulation:** six
+  extra AY sound channels, for the CPC's six-channel chiptunes and demos.
+* **[Amdrum](https://www.cpcwiki.eu/index.php/Amdrum) emulation**, for the
+  original Amdrum software and its kits.
 * **MP3 playback** from an SD card (optional module), mixed into the CPC's
   own sound and a line out.
 
@@ -108,8 +111,13 @@ and a step-by-step guide tests each stage as you go.
   the opto-isolated input the MIDI standard calls for. Plug a synth or a
   keyboard straight in with ordinary MIDI cables: no adapter, no breakout
   box, not just a serial header.
-* **An Ultimate MIDI Card** for the software made for it, such as the MIDI
-  tracker and the tab composer, and LambdaSpeak 3's serial MIDI mode as well.
+* **An [Ultimate MIDI Card](https://github.com/lambdamikel/BluePillCPC)**
+  for the software made for it, such as
+  [TRACKER](https://github.com/lambdamikel/BluePillCPC/tree/main/cpc/tracker),
+  a six-track MIDI step sequencer, and
+  [CPC Tab Composer 2.0](https://github.com/lambdamikel/tab-composer-cpc),
+  the Z80 rewrite of Michael's 1986 guitar tablature composer, and
+  LambdaSpeak 3's serial MIDI mode as well.
 * **MIDI from BASIC:** `|MIDINOTE`, `|MIDIPROG` and `|MIDICC` send notes,
   instruments and controllers; `|MIDIPIANO` turns the CPC's keyboard into a
   MIDI keyboard. MIDI IN reaches BASIC too, and incoming notes can play the
