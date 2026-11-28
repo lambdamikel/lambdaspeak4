@@ -77,9 +77,10 @@ and a step-by-step guide tests each stage as you go.
 * **MP3 playback** from an SD card (optional module), mixed into the CPC's
   own sound and a line out.
 
-**LambdaDrum: an eight-voice drum machine and sampler**
+**LambdaDrum Ultra-Def: an eight-voice drum machine and sampler**
 
-* **Eight voices at once**, mixed at 22 kHz with interpolation between
+* **Ultra-Def sound.** LambdaSpeak 3's drums were Hi-Def; these go further.
+  **Eight voices at once**, mixed at 22 kHz with interpolation between
   samples, so a kit recorded at 16 kHz keeps its full bandwidth, hi-hats and
   cymbals included, and pitch can be set to a few hundredths of a cent.
 * **Three ways to play:** LambdaSpeak 3's own drum modes, exactly as they
