@@ -147,7 +147,7 @@ and a step-by-step guide tests each stage as you go.
     get the card as a **second, Vortex drive** beside it, for VDOS or
     FutureOS. The card works together with the real drive. (On the 664 and
     6128 the card's drive takes its disc from the PC, in the Vortex format
-    for VDOS; the 54-disc library is the 464 firmware's.)
+    for VDOS; the 54-disc library is in the card's 464 firmware only.)
 
   Proven so far: both kinds on a 464; the card as a second drive beside a
   **6128's** own drive, as FutureOS's drive E and as VDOS 2.11's Vortex drive,
@@ -501,15 +501,27 @@ The card's own ROM greets you in BASIC, and `|LSAIHELP` lists its commands:
 ## Disc drive setup
 
 The card's drive works in every CPC, but how you set it up depends on the
-machine and on what else is plugged in. Find yours:
+machine and on what else is plugged in.
+
+**First, the card's own firmware must match the machine.** The card runs one
+of two builds of its firmware, both built in [step 1](#1-build-the-firmware):
+the **464 build**, the default, for a CPC 464; and the **664/6128 build**
+(`-DCPC_664_6128=ON`), for a CPC 664 or 6128, which have a disc drive of their
+own. Flash the right one ([step 2](#2-flash-it-onto-the-card)) **before** the
+card goes into the machine: the 464 build in a 664 or 6128 fights the
+machine's own disc controller for the data bus. Moving the card between
+machines means flashing it again
+([`docs/two-firmwares.md`](docs/two-firmwares.md)).
+
+Then find your setup:
 
 | your CPC | what to do | then |
 |---|---|---|
-| **464, no disc interface** | Parados or AMSDOS in a card slot, then `\|DDI1,<slot>` (once; it resets the CPC) | the card is drive A: `\|LOADFLASHDISC,n`, `CAT`, `RUN"` |
-| **464, no disc interface, VDOS** | VDOS 2.0 patched for the Vortex port in a slot, then `\|VORTEX,<slot>`; `\|DDI1` goes back | Vortex-format discs only |
-| **464 with a real DDI-1** | once, CPC off: nothing on the card at ROM 7, patched VDOS at ROM 6, and type `VX` in the USB terminal until it says `&FBF6/&FBF7 (Vortex)` | one drive at a time: `\|ROMNUM,<VDOS slot>,255` or `,6` and a reset |
-| **664 or 6128** | the 664/6128 firmware first; VDOS 2.11 at ROM 6 | Vortex discs from the PC; `\|AMSDOS` for the machine's own drive |
-| **FutureOS** | its ROMs in the card's slots (a 464 also needs a RAM expansion) | the card is drive A on the Amstrad port, E on the Vortex port |
+| **464, no disc interface** | the card's 464 firmware; Parados or AMSDOS in a card slot, then `\|DDI1,<slot>` (once; it resets the CPC) | the card is drive A: `\|LOADFLASHDISC,n`, `CAT`, `RUN"` |
+| **464, no disc interface, VDOS** | the card's 464 firmware; VDOS 2.0 patched for the Vortex port in a slot, then `\|VORTEX,<slot>`; `\|DDI1` goes back | Vortex-format discs only |
+| **464 with a real DDI-1** | the card's 464 firmware; once, CPC off: nothing on the card at ROM 7, patched VDOS at ROM 6, and type `VX` in the USB terminal until it says `&FBF6/&FBF7 (Vortex)` | one drive at a time: `\|ROMNUM,<VDOS slot>,255` or `,6` and a reset |
+| **664 or 6128** | the card's **664/6128 firmware**, flashed before the card goes in; VDOS 2.11 at ROM 6 | Vortex discs from the PC; `\|AMSDOS` for the machine's own drive |
+| **FutureOS** | the card's firmware for the machine, as above; FutureOS's ROMs in the card's slots (a 464 also needs a RAM expansion) | the card is drive A on the Amstrad port, E on the Vortex port |
 
 Three things must agree: **the DOS at ROM 7**, **the port the card's drive is
 on**, and **the disc's format** (Amstrad or Vortex). The port is `&FB7E`, the

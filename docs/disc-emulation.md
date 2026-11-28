@@ -24,7 +24,10 @@ PSRAM variant: take the 8 MB one ([`board.md`](board.md)).
 
 The card's drive can be either of two disc interfaces: an Amstrad **DDI-1**
 (its controller at `&FB7E`, for AMSDOS and Parados) or a **Vortex F1-S/D**
-(its controller at `&FBF6`, for VDOS). Which one you want depends on your CPC:
+(its controller at `&FBF6`, for VDOS). Which one you want depends on your CPC
+-- and so does **the card's own firmware**: it has a build for the 464 (the
+default) and one for the 664 and 6128, which must be flashed before the card
+goes in (C, step 1; [`two-firmwares.md`](two-firmwares.md)).
 
 | your CPC | the card's drive is | its DOS | discs in the card's drive | set it up |
 |---|---|---|---|---|
@@ -41,8 +44,8 @@ of step:
    from BASIC (255 switches a slot off), or the loader's *ROM slots* tab.
    A change takes effect at the next reset.
 2. **Which port the card's drive sits on**: `&FB7E` (Amstrad) or `&FBF6`
-   (Vortex). `VX` on the USB console switches it. The 664/6128 firmware is
-   always `&FBF6`.
+   (Vortex). `VX` on the USB console switches it. The card's 664/6128
+   firmware is always `&FBF6`.
 3. **The format of the disc in the card's drive**: AMSDOS and Parados read
    Amstrad discs (DATA, SYSTEM, Parados's big formats); VDOS reads the card's
    drive as a Vortex drive, with Vortex sector numbers, so give it Vortex
@@ -136,11 +139,13 @@ under *The Vortex drive*, below.
 
 Once:
 
-1. **Flash the 664/6128 firmware before the card goes in**, with the CPC
-   off ([`firmware.md`](firmware.md), [`two-firmwares.md`](two-firmwares.md)).
+1. **Flash the card's 664/6128 firmware before the card goes in**, with the
+   CPC off ([`firmware.md`](firmware.md), [`two-firmwares.md`](two-firmwares.md)).
+   The card has two builds of its firmware, one for the 464 and one for the
+   664 and 6128.
    It never answers the built-in controller's port or ROM 7, its drive is
-   always the Vortex one, and it has **no flash disc library**. The 464
-   firmware must never run in a 664 or 6128.
+   always the Vortex one, and it has **no flash disc library**. The card's
+   464 firmware must never run in a 664 or 6128.
 2. **VDOS 2.11** -- the 664/6128 VDOS, which knows both controllers -- in a
    card slot at a free number **below 7** (6, say), so it starts after the
    machine's own AMSDOS. Or FutureOS, which needs no VDOS.
