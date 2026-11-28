@@ -1207,11 +1207,34 @@ FutureOS reads the same disc as its drive E ([`futureos.md`](futureos.md),
 now resets the controller without handing the responders back, and `&FBFE`/
 `&FAEE` take them back only in a DK'tronics/SSA-1 speech mode.
 
-**Not yet tested -- both are reasoned from the ROMs, neither has run:**
-VDOS 2.11 on a 664/6128 with the 664/6128 build; and a 464 with a **real
-DDI-1 or DDI-3** fitted beside the card's Vortex drive and the patched VDOS, at a ROM
-number other than 7 (the two DOSes' `|DISC` and CAS vectors have not been
-tried together). A Vortex disc goes in the flash library like any other: 720K
+**A real DDI-1 beside the card's Vortex drive, tested on 2026-11-27** on a 464
+with the first rev 3 card: the DDI-1 with Parados in its ROM, the patched VDOS
+2.0 in a card slot as ROM 3 (below 7, which the DDI-1's own ROM owns), the
+card's drive on the Vortex pair (`VX`) with `GO` on and a Vortex disc in it, and
+nothing on the card at 7. **The hardware coexists:** the two controllers sit on
+different ports, nothing clashes on the bus, and VDOS read the card's disc --
+136 commands, every byte served. The motor switch `&FA7E` is shared, so the
+DDI-1's motor spins whenever VDOS starts the card's drive; that is harmless.
+
+**But one DOS owns the disc at a time.** VDOS and Parados (and AMSDOS) share
+the command names `|DISC`, `|DIR`, `|A` and `|B`, and each takes over the
+cassette vectors that `CAT`, `LOAD` and `SAVE` go through. The 464 starts its
+ROMs from 7 down, so VDOS at 3 starts last and wins: `CAT` and `|DIR` both
+listed the card's disc, and `|DISC` reached VDOS's version, not Parados's.
+Calling Parados's `|DISC` directly through a far call crashed the 464: a ROM's
+command expects `IY` to point at its workspace, which only the firmware's own
+command dispatch sets up. So the two drives are used one at a time, switched
+from BASIC with the LSAI ROM's `|ROMNUM` and a reset (also tested):
+
+    |ROMNUM,3,255    then reset: VDOS silent, the DDI-1's drive is the drive
+    |ROMNUM,3,3      then reset: VDOS back, the card's Vortex drive
+
+Do not use `|VORTEX` with a real DDI-1 fitted: it makes VDOS ROM 7, beside
+the DDI-1's own ROM 7. Using both drives in one session needs a DOS that
+knows both controllers, which is VDOS 2.11, and that is for the 664/6128.
+
+**Not yet tested -- reasoned from the ROM, not run:** VDOS 2.11 on a
+664/6128 with the 664/6128 build. A Vortex disc goes in the flash library like any other: 720K
 takes three slots (on the prototype, flash disc 50, made with
 `tools/mkvortex.py`; [`futureos.md`](futureos.md)). VDOS also assumes
 BASIC: under CPC Lisp as ROM 0 it overwrites `&AC01`-`&AC06` and `&BF00`

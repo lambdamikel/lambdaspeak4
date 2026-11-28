@@ -34,6 +34,14 @@ yet. If you try one of them, we would love to hear how it went.
   soldering it ([`board.md`](board.md), *MIDI*).
 * **The Core2350B's own LED flickers along with the SSA1 segment** of the
   LED bar: they share a pin. That is normal.
+* **A real DDI-1 and the card's Vortex drive work one at a time** on a 464
+  (tested 2026-11-27). They coexist on the bus, but VDOS and the DDI-1's DOS
+  share command names and both take over `CAT`, `LOAD` and `SAVE`, so
+  whichever starts last owns the disc. Arm VDOS at a ROM below 7 (never
+  `|VORTEX`, which puts it at 7 beside the DDI-1's ROM) and switch with
+  `|ROMNUM,<slot>,255` or `|ROMNUM,<slot>,<number>` and a reset
+  ([`disc-emulation.md`](disc-emulation.md), *A real DDI-1 beside the card's
+  Vortex drive*). Copying between the two drives goes through the PC.
 * **The 664/6128 firmware has no flash disc library**, and never answers ROM
   7 (the machine's own AMSDOS owns it). Its drive is a Vortex drive loaded
   from the PC ([`two-firmwares.md`](two-firmwares.md)).
@@ -46,20 +54,13 @@ modes but has never been seen to.
 
 ## Still to test
 
-* **A 464 with a real DDI-1 or DDI-3 beside the card's Vortex drive.** The two
-  controllers sit on different ports (`&FB7E` and `&FBF6`), so they should
-  coexist. The test: with the CPC off, put the patched VDOS 2.0
-  (`tools/vdos_fbf6.py`) in a card slot at a ROM number below 7, since the
-  interface's own disc ROM owns 7; on the console, `VX` for the Vortex ports
-  and `GO` on; then CAT on the real drive, and `|DIR` and a load from the
-  card's drive under VDOS. So far the DDI-3 has only been tried with the
-  card's drive switched off, for the `ROMDIS` test, which passed.
 * **VDOS 2.11 on a 664 or 6128**, with the 664/6128 firmware.
 * **Any CPC 664.** It has the 6128's disc controller and AMSDOS, so the
   664/6128 firmware is meant for it.
 * **The CPC Plus machines**, the 464 Plus and 6128 Plus.
-* **Rev 3 in a 6128**, and FutureOS, the Vortex drive and CP/M on rev 3. All
-  passed on the rev 2 prototype, and the firmware is the same.
+* **Rev 3 in a 6128**, and FutureOS and CP/M on rev 3. All passed on the rev 2
+  prototype, and the firmware is the same. (The Vortex drive passed on rev 3
+  on 2026-11-27.)
 * **The Core2350B's second chip set**, XMC flash and AP Memory PSRAM
   ([`board.md`](board.md), *Choosing the module*). Watch the flash writes:
   ROM and disc uploads, and settings surviving a power cycle.

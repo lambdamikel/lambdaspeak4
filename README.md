@@ -129,10 +129,11 @@ and a step-by-step guide tests each stage as you go.
     6128 the card's drive takes its disc from the PC; the 54-disc library is
     the 464 firmware's.)
 
-  Proven so far, on the prototype (the firmware is the same): both kinds on a
-  464, and the card as FutureOS's Vortex drive beside a 6128's own drive. Still
-  to be tried: the 664, and a 464 with a real DDI-1 or DDI-3 beside the card's
-  Vortex drive.
+  Proven so far: both kinds on a 464; the card as FutureOS's Vortex drive
+  beside a 6128's own drive (on the prototype; the firmware is the same); and
+  a real DDI-1 beside the card's Vortex drive, used one at a time and switched
+  with `|ROMNUM` and a reset ([`docs/known-issues.md`](docs/known-issues.md)).
+  Still to be tried: the 664.
 
 **A ROM board on the card**
 
@@ -510,13 +511,14 @@ card from doing its job:
 * The demo disc's `PIANO` and `GHOST` overwrite part of the DR-660 drum kit;
   reload the kit afterwards.
 * VDOS and CPC Lisp don't mix; use VDOS from BASIC.
+* A real DDI-1 and the card's Vortex drive work one at a time: switch with
+  `|ROMNUM` and a reset.
 * Only one program at a time on the card's USB port: close the terminal
   before starting the loader.
 
-**Still to test:** a 464 with a real DDI-1 or DDI-3 beside the card's Vortex
-drive, VDOS 2.11 on a 6128, any CPC 664, the CPC Plus machines, rev 3 in a
-6128 (and FutureOS, the Vortex drive and CP/M on rev 3), and the Core2350B's
-second chip set. If you try one, we would love to
+**Still to test:** VDOS 2.11 on a 6128, any CPC 664, the CPC Plus machines,
+rev 3 in a 6128 (and FutureOS and CP/M on rev 3), and the Core2350B's second
+chip set. If you try one, we would love to
 hear how it went.
 
 The full list, with the details and how to test each:
