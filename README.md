@@ -28,6 +28,15 @@ at about a third of its price, and **created mostly by an AI, in record
 time**. Open source: firmware, ROM, tools and the board's gerbers are all
 here.
 
+**The perfect companion for [CPC Lisp](https://github.com/lambdamikel/cpc-lisp-machine-os)**,
+its sister project. The card holds CPC Lisp's six ROMs and boots the CPC
+straight into Lisp instead of BASIC, its flash discs carry the Lisp discs, and
+Lisp's `say`, `pc-tone` and `midi-note` speak, play PlayCity and send MIDI
+through the card. **It works just as well under [FutureOS](https://futureos.de)**,
+TFM's operating system for the CPC: FutureOS runs from the card's own ROM
+slots, with the card as its disc drive. Both together:
+[CPC Lisp on a 6128 under FutureOS, with the card as its Vortex drive](https://youtu.be/s4BsQOroQUc).
+
 **It slashes the cost.** No more hunting for a vintage **SP0256-AL2** -- about
 $50 today, and often counterfeit when it comes from AliExpress or eBay -- and
 no MikroElektronika **text-to-speech click board** for the DECtalk voice,
