@@ -24,11 +24,11 @@ yet. If you try one of them, we would love to hear how it went.
   on 2026-11-28, Roland in Space, run from the 3" drive after `|AMSDOS`,
   hung right after its speech while the CPC went on selecting VDOS's ROM 50
   times a second; with VDOS switched off it ran. The 6128 did the same that
-  evening, and `|ROMNUM,3,255` and a reset fixed it there too. So **switch VDOS off to run
-  a game or Lisp** -- `|ROMNUM,<its slot>,255` and a reset, and back on with
-  its number -- and use it for what it is for: the card's Vortex drive from
-  BASIC, and fetching `DSKCOPY` ([`disc-emulation.md`](disc-emulation.md),
-  *The Vortex drive*).
+  evening, and `|ROMNUM,3,255` and a reset fixed it there too. So **switch
+  VDOS off to run a game or Lisp** -- `|ROMNUM,<its slot>,255` and a reset,
+  and back on with its number -- and use it for the card's Vortex drive from
+  BASIC. Copying a disc needs no VDOS: `|DSKCOPY` is in the card's ROM
+  ([`disc-emulation.md`](disc-emulation.md), *The Vortex drive*).
 * **The MP3 module never answers.** The YX5300 obeys every command but
   sends nothing back, so `MP3ASK` on the demo disc reads 0 bytes. That is the
   module, not the card.
@@ -53,7 +53,12 @@ yet. If you try one of them, we would love to hear how it went.
   power-up, with Revaldinho's card on switches on, off, off, off. The same
   664 and card run BASIC, VDOS 2.11 and the demo programs, and the card was
   answering FutureOS's ROM scan, so it looks like a FutureOS or RAM-card
-  setting for the 664. Not looked into yet ([`futureos.md`](futureos.md)).
+  setting for the 664 ([`futureos.md`](futureos.md)). **The likely lead:**
+  Revaldinho's wiki says a 464 or 664 runs FutureOS only in the RAM card's
+  "full shadow" (C3) mode. On the 1 MB card that is DIP1 = 1; on the 512 KB
+  card it needs DIP2 = 1, and DIP1 = 1 with DIP2 = 0 is its DK'tronics mode,
+  whose C3 is "not 100% compatible". Which card was in the 664, and which way
+  its switches count, is still to check -- then try full shadow mode.
 
 **Parked, minor:** the DK'tronics voice sometimes starts a little raspy; one
 load from FutureOS's drive E failed quietly on the prototype, very likely one

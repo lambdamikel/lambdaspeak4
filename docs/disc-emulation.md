@@ -169,8 +169,8 @@ Then, under BASIC:
 * **`|DSKCOPY`** (or `DSKCOPY` on the Vortex demo disc) writes whatever is in the card's
   drive onto a real disc in the machine's own drive A, track by track and in
   any format: a `.dsk` from the PC onto a real 3" disc
-  ([`../disk/README.md`](../disk/README.md), *DSKCOPY*). Copy with VDOS on,
-  then switch it off and play.
+  ([`../disk/README.md`](../disk/README.md), *DSKCOPY*). `|DSKCOPY` needs no
+  VDOS; with VDOS off, the copy then plays from the machine's own drive.
 * **FutureOS** uses the card's drive as E, beside the machine's own A and B
   ([`futureos.md`](futureos.md)).
 

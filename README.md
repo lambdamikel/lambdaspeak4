@@ -584,6 +584,10 @@ Put it in a flash slot with the loader and type `|LOADFLASHDISC` with the
 slot's number, or copy it to a Gotek or a real disc. What each program does:
 [`disk/README.md`](disk/README.md).
 
+For a 664 or 6128 under VDOS there is a second disc,
+[`disk/lambdaspeak-ai-vortex.dsk`](disk/lambdaspeak-ai-vortex.dsk): 26 of the
+programs in the Vortex format, and `DSKCOPY`.
+
 ## For developers
 
 How it works, how it was built, and the design files:
@@ -604,11 +608,12 @@ card from doing its job:
   before starting the loader.
 
 **Not working yet:** FutureOS on a 664 (a black screen; BASIC and VDOS 2.11
-work on it).
+work on it). The likely cause is the RAM card's mode: a 664 needs
+Revaldinho's "full shadow" mode for FutureOS.
 
 **Still to test:** the CPC Plus machines, and the Core2350B's second chip
-set. If you try one, we would love to
-hear how it went.
+set (XMC flash, AP Memory PSRAM). If you try one, we would love to hear how it
+went.
 
 The full list, with the details and how to test each:
 [`docs/known-issues.md`](docs/known-issues.md).

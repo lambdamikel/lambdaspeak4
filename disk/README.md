@@ -96,10 +96,11 @@ disc) from the card's drive onto a 3" disc, all 40 tracks written and read
 back. The 3" disc then ran under the 664's AMSDOS, speech and all -- **with
 VDOS switched off**: with VDOS still at ROM 6, Roland hung right after its
 speech, because VDOS's 50 Hz routine runs on after `|AMSDOS`
-([`../docs/known-issues.md`](../docs/known-issues.md)). So: copy with VDOS
-on, then `|ROMNUM,<VDOS's slot>,255` and a reset, then play (tried on the
-664: `|ROMNUM,3,255` and a reset, and `CAT` went to the 3" drive;
-`|ROMNUM,3,6` and a reset brought VDOS back). Roland spoke as an SSA-1 and
+([`../docs/known-issues.md`](../docs/known-issues.md)). So: switch VDOS off
+before you play -- `|ROMNUM,<VDOS's slot>,255` and a reset (tried on the 664:
+`|ROMNUM,3,255` and a reset, and `CAT` went to the 3" drive; `|ROMNUM,3,6`
+and a reset brought VDOS back). `DSKCOPY.BAS` needs VDOS only to be loaded
+from the Vortex disc, and `|DSKCOPY` needs none at all. Roland spoke as an SSA-1 and
 as a DK'tronics game.
 
 **And in MAME, 2026-11-28**, the version with the checks, as `|DSKCOPY`: a
