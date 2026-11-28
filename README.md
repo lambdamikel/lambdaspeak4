@@ -117,14 +117,33 @@ still work in twenty years.
 hardware for a retro computer that was created mostly by an AI.**
 
 [Claude Code](https://claude.com/claude-code), Anthropic's AI coding agent,
-did the work: it designed the electronics (the schematic is generated from a
-Python netlist, not drawn) and the board, and it wrote the firmware -- a PIO
-bus interface that answers inside a Z80 cycle, the SP0256 and floppy
-controller emulations, DECtalk on the RP2350's second core, the ROM board,
-the sampler -- plus a 4,000-line Z80 expansion ROM, the host tools, the demo
-programs and these docs. About 31,500 lines of code. Michael Wessel tested
-every step on real CPCs, steered, heard what didn't sound right, and kept
-asking *"can it also do this?"*
+did most of the work. It designed the electronics: the netlist, a Python file
+that is the one authority on what connects to what, and the schematic
+generated from it rather than drawn. It checked Michael's PCB layout against
+them before the boards were ordered: KiCad's own netlist compared with it node
+for node, all 132 nets; every one of the 420 pads checked for its net; ERC and
+DRC clean. Those integrity checks are what let a board go to the fab with
+confidence. And it wrote the firmware -- a PIO bus interface that answers
+inside a Z80 cycle, the SP0256 and floppy controller emulations, DECtalk on
+the RP2350's second core, the ROM board, the sampler -- plus a 4,000-line Z80
+expansion ROM, the host tools, the demo programs and these docs. About 31,500
+lines of code.
+
+**Michael Wessel**, who created LambdaSpeak 1 to 3, did the rest -- the part
+no AI could:
+
+* **set the goals:** a LambdaSpeak 3 successor at a fraction of the cost,
+  and then each next step, from ROM emulation to PlayCity and the floppy
+  drive;
+* **asked for the features**, again and again *"can it also do this?"*:
+  `|PIANO` across the whole keyboard, the screen reader, the clock in his own
+  1987 digits;
+* **designed and laid out the PCB:** its shape, the placement, the look;
+* **built the cards:** ordered the boards, soldered them, and brought each one
+  up on the bench;
+* **tested every step on real CPCs**, with real games, discs and peripherals,
+  as a deliberately critical tester -- and heard what didn't sound right, like
+  the Ghostbusters sample playing an octave too high.
 
 > A single experienced CPC hardware-and-software developer would have been at
 > this for a year, and I think that's generous. We did it in a month.
