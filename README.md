@@ -129,6 +129,18 @@ the RP2350's second core, the ROM board, the sampler -- plus a 4,000-line Z80
 expansion ROM, the host tools, the demo programs and these docs. About 31,500
 lines of code.
 
+It also worked on the real hardware, through the card's USB cable, with full
+control over it: it flashed each firmware build itself, read the card's
+console, and built its own diagnostics into the firmware -- bus traces, an
+execution trace that reads the Z80's program counter out of the card's DMA
+chain, a hang recorder. Together with MAME driven by Lua probes on the CPC
+side, and host-side simulators of the floppy controller, that is how the hard
+ones were found: races measured in microseconds, like the 4 µs status read in
+Roland in Space that took five attempts to get right, reads the card served
+too late, a disc loader stuck in a loop, FutureOS hanging only after a few
+directory listings. Much of it was delicate analysis that no amount of reading
+the code would have found.
+
 **Michael Wessel**, who created LambdaSpeak 1 to 3, did the rest -- the part
 no AI could:
 
