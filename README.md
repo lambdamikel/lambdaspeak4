@@ -475,6 +475,14 @@ slot's number, or copy it to a Gotek or a real disc. What each program does:
 How it works, how it was built, and the design files:
 [`docs/README.md`](docs/README.md).
 
+## Reflections
+
+This expansion card is a testament to the amazing capabilities of AI in late
+2026. The human contributor in this human-machine collaboration never thought
+he would witness HAL 9000-level (super)intelligence in his lifetime. This
+project is a turning point for the author: both a pinnacle of immense pride,
+disbelief and amazement, and a cause of worry for humanity's future.
+
 ## Licence
 
 GPL-3, matching LambdaSpeak 3 — see [`LICENSE`](LICENSE).
