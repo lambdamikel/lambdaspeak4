@@ -64,6 +64,11 @@ and a step-by-step guide tests each stage as you go.
   card's slots) and the DK'tronics speech software, and the speech games --
   Roland in Space, Alex Higgins' World Pool, Jump Jet and more. The card
   powers up as an SSA-1; `|DK` makes it a DK'tronics synthesiser.
+* **SP0256 text-to-speech built in.** The card turns English text into
+  SP0256 allophones by itself, with its own implementation of the US Naval
+  Research Laboratory's letter-to-sound rules (Elovitz et al., 1976). So the
+  authentic 1980s voice speaks any text with no SSA-1 or DK'tronics driver
+  software at all: `|SPO,@a$` says it, and `|PHON` hands back the allophones.
 * **LambdaSpeak 3 compatible:** its programs, and TFM's LambdaSpeak III ROM,
   run unchanged.
 * **A screen reader**, `|SPSCREEN`, that gives speech to programs never written
