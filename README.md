@@ -190,17 +190,76 @@ Everything needed to make a card is in this repository.
 
 Switch the CPC off, plug the card into the expansion port (through an
 edge-connector cable, or into a backplane such as a MotherX4), and switch on.
+The card's own ROM greets you in BASIC, and `|LSAIHELP` lists its commands:
 
-* **Fill it from a PC** with `python3 tools/romloader.py`: a window with
-  tabs for the ROM slots, the flash discs and the drum kit
-  ([`docs/console.md`](docs/console.md)).
+![The LambdaSpeak AI ROM's greeting on a CPC 464 (in MAME)](docs/images/demo-disc-boot.png)
+
 * **The commands:** [`docs/rsx-commands.md`](docs/rsx-commands.md) lists
   every RSX, with examples to type into BASIC.
-* **The demo disc**, [`disk/lambdaspeak-ai.dsk`](disk/lambdaspeak-ai.dsk),
-  has a program for every feature ([`disk/README.md`](disk/README.md)).
 * **The disc drive and its 54 flash discs:**
   [`docs/disc-emulation.md`](docs/disc-emulation.md).
 * **CPC Lisp** on the card: [cpc-lisp-machine-os](https://github.com/lambdamikel/cpc-lisp-machine-os).
+
+### The loader: ROMs, discs and drum kits from the PC
+
+The card is filled over its USB cable, with the CPC switched off or, for
+discs, even while it runs. One program does all of it:
+
+    python3 tools/romloader.py
+
+It needs Python 3 with Tkinter and pyserial, and finds the card on USB by
+itself. In the ROM and disc tabs each change goes onto the card the moment
+you make it: there is no upload button to forget.
+
+**ROM slots.** One pulldown per slot. Pick a ROM and it is on the card in
+about a second: the LambdaSpeak AI ROM, the vector head, the LambdaSpeak 3
+and DK'tronics speech ROMs, AMSDOS or Parados from your own copy as the
+disc ROM, or any 16 KB ROM file you have. Each slot answers to the ROM number beside it, and
+*FutureOS...* installs FutureOS from its own installer disc. Reset the CPC
+afterwards, since it only looks for ROMs when it starts.
+
+![The loader's ROM slots tab](docs/images/loader-rom-slots.png)
+
+**Flash discs.** The card's 54 disc slots. Pick a `.dsk` for a slot and it
+is stored there, put any disc in the drive, save the drive's disc back after
+the CPC has written to it, or copy a disc back to the PC. Bigger discs take
+several slots, like Batman Forever's 80-track one-disc version here.
+
+![The loader's Flash discs tab](docs/images/loader-flash-discs.png)
+
+**Drum kit.** Pick a folder of samples, such as the Boss DR-660 kit from
+[LambdaSpeak 3](https://github.com/lambdamikel/LambdaSpeak3), see where each
+voice will land in the card's sample store, and upload it (CPC off).
+
+![The loader's Drum kit tab](docs/images/loader-drum-kit.png)
+
+There are command-line versions too, `tools/dskloader.py` and
+`tools/kitloader.py`, and a USB console for looking inside the card:
+[`docs/console.md`](docs/console.md).
+
+### The demo disc
+
+[`disk/lambdaspeak-ai.dsk`](disk/lambdaspeak-ai.dsk) has 32 BASIC
+programs, one for every feature, all of them running on BASIC 1.0:
+
+* **Speech:** `HELLO`, `SPEAK` (type anything, hear it), `DECTALK`, `EMU`
+  (one word in all four speech modes), `HAL`, `SCREEN` (the screen reader),
+  `REALCHIP`, `STATUS`.
+* **Sound:** `PLAYCITY`, `PCSPO` and `PCDTALK` (chiptunes with speech over
+  them), `PIANO` and `GHOST` (the sampler), `AMDRUM`.
+* **Drums:** `DRUMMER` (the LambdaDrum drum computer), `SEQ` (a 16-step
+  sequencer), `DRUM8`, `HIT`, `DRUMCHK`, `DRUMUP`.
+* **MIDI:** `MIDI`, `MIDIU`, `MIDIRSX`, `MIDIIN`, `ALFEA` and `ALFSER`
+  (the ALF theme on a synth).
+* **The rest:** `CLOCK` and `RTC` (the talking clock), `MP3` and `MP3ASK`
+  (the MP3 jukebox), `ECHO` (the LED bar), `ROMUP` (the CPC reflashes the
+  card's ROMs).
+
+![The demo disc's catalogue on a CPC 464 (in MAME)](docs/images/demo-disc-cat.png)
+
+Put it in a flash slot with the loader and type `|LOADFLASHDISC` with the
+slot's number, or copy it to a Gotek or a real disc. What each program does:
+[`disk/README.md`](disk/README.md).
 
 ## For developers
 
