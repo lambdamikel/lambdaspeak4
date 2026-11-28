@@ -129,9 +129,10 @@ and a step-by-step guide tests each stage as you go.
     6128 the card's drive takes its disc from the PC; the 54-disc library is
     the 464 firmware's.)
 
-  Proven so far: both kinds on a 464, and the card as FutureOS's Vortex drive
-  beside a 6128's own drive. Still to be tried: the 664, and a 464 with a real
-  DDI-1 beside the card's Vortex drive.
+  Proven so far, on the prototype (the firmware is the same): both kinds on a
+  464, and the card as FutureOS's Vortex drive beside a 6128's own drive. Still
+  to be tried: the 664, and a 464 with a real DDI-1 or DDI-3 beside the card's
+  Vortex drive.
 
 **A ROM board on the card**
 
@@ -301,7 +302,7 @@ Here they all are in the order they came out, ending with the 1.0 release:
 | [Almost feature complete](https://youtu.be/gdPqB-ifA6c) | 2026-10-22. The speech and sound card, a week before the RetroChallenge deadline |
 | [The Halloween Ghostbusters piano -- the RetroChallenge final update](https://youtu.be/47bMKX4lLx4) | 2026-10-29. The sampler, the screen reader and the self-reflashing ROM board ([`docs/hackaday-final-log.md`](docs/hackaday-final-log.md)) |
 | [A breakthrough: PlayCity emulation](https://youtu.be/MEFUrOFwrFc) | 2026-11-02. The PlayCity feature test -- the RSXs, the clock, six channels, two BASIC demos |
-| [PlayCity: ReSeT #10, six-channel sound](https://youtu.be/uOQfZ--aUxk) | 2026-11-02. Karbofos/TotO/SyX's music disc, on a 464 with Revaldhino's RAM expansion |
+| [PlayCity: ReSeT #10, six-channel sound](https://youtu.be/uOQfZ--aUxk) | 2026-11-02. Karbofos/TotO/SyX's music disc, on a 464 with Revaldinho's RAM expansion |
 | [Floppy disk emulation](https://youtu.be/x6TQu6EnhNo) | 2026-11-04. All your discs in rewritable flash on the card: the drive and the flash disc library ([`docs/disc-emulation.md`](docs/disc-emulation.md)) |
 | [LambdaSpeak AI with the CPC 6128 -- works!](https://youtu.be/BUJfYy5Dpf0) | 2026-11-06. The 664/6128 build on a 6128 |
 | [LambdaSpeak AI version 1.0 released!](https://youtube.com/shorts/gnqoVWrBoRA) | 2026-11-27. The rev 3 board: built, tested and released |
@@ -514,7 +515,8 @@ card from doing its job:
 
 **Still to test:** a 464 with a real DDI-1 or DDI-3 beside the card's Vortex
 drive, VDOS 2.11 on a 6128, any CPC 664, the CPC Plus machines, rev 3 in a
-6128, and the Core2350B's second chip set. If you try one, we would love to
+6128 (and FutureOS, the Vortex drive and CP/M on rev 3), and the Core2350B's
+second chip set. If you try one, we would love to
 hear how it went.
 
 The full list, with the details and how to test each:

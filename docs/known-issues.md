@@ -39,8 +39,8 @@ yet. If you try one of them, we would love to hear how it went.
   from the PC ([`two-firmwares.md`](two-firmwares.md)).
 
 **Parked, minor:** the DK'tronics voice sometimes starts a little raspy; one
-load from FutureOS's drive E failed quietly on the prototype and has not
-happened again; and a race in how the disc controller borrows the card's
+load from FutureOS's drive E failed quietly on the prototype, very likely one
+of the faults fixed on 2026-11-19 and 20, and has not happened again; and a race in how the disc controller borrows the card's
 speech ports, found by reading the code, could stall the card in DK'tronics
 modes but has never been seen to.
 
@@ -63,6 +63,6 @@ modes but has never been seen to.
 * **The Core2350B's second chip set**, XMC flash and AP Memory PSRAM
   ([`board.md`](board.md), *Choosing the module*). Watch the flash writes:
   ROM and disc uploads, and settings surviving a power cycle.
-* **Firmware built from today's DECtalkMini.** It compiles cleanly
-  ([`firmware.md`](firmware.md)), but the cards so far run firmware built from
-  an earlier copy.
+* **Firmware built from the current DECtalkMini** (commit `2e30133`). It
+  compiles cleanly ([`firmware.md`](firmware.md)), but the cards so far run
+  firmware built from an earlier copy.

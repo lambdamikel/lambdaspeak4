@@ -256,8 +256,9 @@ Still open (all of them, and more, in [`known-issues.md`](known-issues.md)):
 
 * `|BIGCLOCK` sometimes shows the hour as 00 while the card is speaking,
   with the minutes and seconds right. A clock read races the speech.
-* The demo disc's `PIANO` stores its sample in pages 140-171 of the sample
-  store, which overwrites the crash and cymbal of the DR-660 kit (pages
-  1-193). Reload the kit afterwards.
-* Not yet tried on rev 3: the second Core2350B chip set (XMC flash, AP
-  Memory PSRAM), a 6128 with the 664/6128 firmware, and any 664.
+* The demo disc's `PIANO` and `GHOST` store their samples in pages 140-171
+  and 180-247 of the sample store, which overwrites the crash and cymbal of
+  the DR-660 kit (pages 1-193). Reload the kit afterwards.
+* Not yet tried on rev 3: FutureOS, the Vortex drive, CP/M, a 6128 with the
+  664/6128 firmware, and any 664; on any card: the second Core2350B chip set
+  (XMC flash, AP Memory PSRAM).

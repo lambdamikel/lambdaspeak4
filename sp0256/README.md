@@ -46,7 +46,9 @@ cmake --build build                                       # -> build/sp0256_pico
 `-DPICO_BOARD=pico2` and `-DPICO_BOARD=pico` also built.
 
 Audio is 8-bit PWM on **GPIO 32** (override with `-DAUDIO_GPIO=n`; GP8 to GP23
-are the address bus), meant for an RC filter into a PAM8403-style amplifier.
+are the address bus). In stage 1 it was meant for an RC filter into a
+PAM8403-style amplifier; the card itself has the filter and a line out, and
+no amplifier.
 The sample clock is a **DMA pacing timer**, not a software timer: at 22 050 Hz,
 interrupt jitter would be audible, and the whole point is to sound like the
 chip it replaces.
@@ -103,7 +105,9 @@ valid data until late in the cycle. Reads are answered by one state machine
 per port address -- `&FBEE`, `&FAEE`, `&FBFE` -- because matching three
 addresses in one state machine does not fit PIO's two scratch registers.
 
-The write watcher is 8 instructions on one state machine in pio2. The read
+The write watcher is 8 instructions on one state machine in pio2, beside
+`rom_select` (17 instructions, `rom_emu.pio`), which drives the fast ROM
+select. The read
 responder is 17, run by three state machines in pio0, which it shares with the
 15-instruction ROM responder in `rom_emu.pio` -- 32 of the block's 32
 instructions -- because both drive the data buffer's DIR pin and a GPIO has one

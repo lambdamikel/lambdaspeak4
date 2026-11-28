@@ -2,7 +2,8 @@
 
 *Dated 2026-10-03 and kept as written. The boards ordered here were rev 1,
 which was never built: board 1 is a rev 2 PCB, and the rev 3 boards arrived
-on 2026-11-12. ROM emulation then had four 16 KB slots (eight now), not 16 MB,
+on 2026-11-12; the first was built, tested and released as version 1.0 on
+2026-11-27. ROM emulation then had four 16 KB slots (eight now), not 16 MB,
 and toggling GP44/GP45 turned out not to prove an RP2350B -- the smoke test
 reads the package bit instead.*
 

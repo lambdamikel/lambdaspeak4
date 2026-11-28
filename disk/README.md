@@ -121,7 +121,7 @@ it, so an oversized disk would have come out silently broken.
 | `ALFEA` | ALF played through MIDI mode (`&D0 &42 0`), the Ultimate MIDI Card's way |
 | `ALFSER` | the same song through `&F1` serial mode, LambdaSpeak 3's way of carrying MIDI |
 | `MP3` | the MP3 jukebox: the YX5300 is a UART device, so the CPC talks to it through serial mode |
-| `MP3ASK` | asks the module for its status, volume and current song, and reads the replies back |
+| `MP3ASK` | asks the module for its status, volume and current song. The YX5300 never answers, so it reads 0 bytes -- the module, not the card |
 | `ROMUP` | `\|ROMUP`: the CPC writes a 16 KB ROM into one of the card's eight slots, with no programmer |
 
 **`PIANO` and `GHOST` share the sample store with the drum kit.** `PIANO`

@@ -31,8 +31,9 @@ RP2040 has 8 state machines (2 blocks of 4). **RP2350 has 12** (3 blocks of
 4). Each block shares a 32-instruction program memory; each state machine
 has its own registers, FIFOs and pin mapping, and runs independently.
 
-This project uses five of the twelve: the write watcher on pio2, and on pio0
-the three read responders and the ROM responder. There are state machines to
+This project uses six of the twelve: on pio2 the write watcher and
+`rom_select` (the fast ROM select), and on pio0 the three read responders and
+the ROM responder. There are state machines to
 spare but not instructions — pio0's 32 are all spoken for, 17 by the read
 program and 15 by the ROM one. While the CPC is using the drive, the disc
 controller borrows two of the read responders.
@@ -195,7 +196,8 @@ Three things are worth noticing.
 the address we answer to, the address we just sampled, and the byte to
 reply with. There are two registers. The way out is that the status byte is
 pulled from the **TX FIFO** only after the address has matched, so it never
-needs a register at all. The CPU keeps the FIFO topped up.
+needs a register at all. The CPU keeps the FIFO topped up -- or, while the
+disc drive is busy, a DMA channel.
 
 Nothing in the program loads Y, either: `cpc_bus_init` does it from C, with
 `pio_sm_exec`, before the state machine starts. Those were once the program's
@@ -226,14 +228,16 @@ The trick that makes it work:
 
 ```
     mov isr, y          side 1  ; ROMDIS, before anything else happens
+    in x, 4                     ; the slot's 16 KB index into SRAM
     in pins, 14                 ; A0-A13 shifted in underneath them
     push noblock                ; a whole pointer -> DMA, which fetches a byte
 ```
 
-`IN` shifts **left**. Seed ISR with the base address shifted down by 14,
-shift the 14 address bits in underneath, and what comes out is
-`base | offset` — a whole, valid memory pointer, built in two instructions
-with no arithmetic. The DMA side then has nothing to compute: it reads that
+`IN` shifts **left**. Seed ISR with the SRAM base shifted down by 18 (it
+lives in Y), shift in the selected slot's 4-bit index from X, then the 14
+address bits underneath, and what comes out is `base | slot | offset` — a
+whole, valid memory pointer, built in three instructions with no
+arithmetic. The DMA side then has nothing to compute: it reads that
 word from the FIFO, writes it into the second channel's read-address
 trigger, and the second channel fetches the byte.
 
@@ -284,7 +288,8 @@ glue logic moved inside the chip and made programmable.
 ## Where to look next
 
 - `sp0256/src/cpc_bus.pio` — the two bus programs, heavily commented
-- `sp0256/src/rom_emu.pio` — the ROM responder and the pointer trick
+- `sp0256/src/rom_emu.pio` — the ROM responder and the pointer trick, and
+  `rom_select`, the fast ROM select
 - `sp0256/src/cpc_bus.c` — how the state machines are configured and fed
 - `firmware/rom_hw.c` — the DMA chain, and the CPU fallback for bring-up
 - The RP2350 datasheet, chapter 11, is genuinely readable and has the

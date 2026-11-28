@@ -25,7 +25,8 @@ default -- a card with fresh flash has it on -- and then the card answers
 `&FB7E`/`&FB7F` whenever the CPC uses the drive. With a DDI-1 (or any disc
 interface) in the machine too, both controllers drive the data bus on the
 same cycle. Type `GO` on the console until it says `answering reads off`,
-or take the interface out. A 664 or 6128 needs its own build (below).
+and silence any card slot at ROM 7 (`N` with the slot and 255, or the
+loader's ROM tab), or take the interface out. A 664 or 6128 needs its own build (below).
 
 1. **A disc ROM as ROM 7.** Put AMSDOS or Parados in a ROM slot with the
    loader's *ROM slots* tab, and give it number 7. Only one slot may answer
@@ -34,8 +35,9 @@ or take the interface out. A 664 or 6128 needs its own build (below).
    the easy way).
 2. **Discs into flash.** The loader's *Flash discs* tab, or
    `tools/dskloader.py game.dsk --slot 3`. 54 slots of 256 KB: a standard 178K
-   disc is one slot, and bigger images run on into the next. The README's
-   *The loader: ROMs, flash discs and drum kits* describes the tab in full.
+   disc is one slot, and bigger images run on into the next.
+   [`console.md`](console.md), *The loader: ROMs, flash discs and drum kits*,
+   describes the tab in full.
    A Gotek or HxC image (`.hfe`) is raw MFM, not sectors: turn it into a
    `.dsk` first with `tools/hfe2dsk.py GAME_DSK.hfe`.
 3. **A disc into the drive.** `|LOADFLASHDISC,3` on the CPC, the tab's drive
@@ -356,7 +358,7 @@ and `&FA7E` need **no new PIO at all**, only a case in the software decode.
 
 **Reads are the problem, and it is a state-machine budget.** A read must be
 answered inside the Z80's cycle, so each one is matched in hardware by a
-`cpc_io_read` state machine holding its port address in Y. Today:
+`cpc_io_read` state machine holding its port address in Y. On 2026-11-03:
 
 | PIO | what | state machines |
 |---|---|---|
@@ -1207,10 +1209,11 @@ now resets the controller without handing the responders back, and `&FBFE`/
 
 **Not yet tested -- both are reasoned from the ROMs, neither has run:**
 VDOS 2.11 on a 664/6128 with the 664/6128 build; and a 464 with a **real
-DDI-1** fitted beside the card's Vortex drive and the patched VDOS, at a ROM
+DDI-1 or DDI-3** fitted beside the card's Vortex drive and the patched VDOS, at a ROM
 number other than 7 (the two DOSes' `|DISC` and CAS vectors have not been
-tried together). Also not done: a Vortex disc in the flash library (720K
-takes three slots). VDOS also assumes
+tried together). A Vortex disc goes in the flash library like any other: 720K
+takes three slots (on the prototype, flash disc 50, made with
+`tools/mkvortex.py`; [`futureos.md`](futureos.md)). VDOS also assumes
 BASIC: under CPC Lisp as ROM 0 it overwrites `&AC01`-`&AC06` and `&BF00`
 from its 50 Hz turnkey ticker, and its `CAS CATALOG` wants 4 KB where Lisp
 lends 2.

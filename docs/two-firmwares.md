@@ -95,11 +95,11 @@ The 464 build finds its settings, flash discs and ROM numbers as they were.
 
 * **464 build on a 464** -- everything; the regression in
   [`evening-tests.md`](evening-tests.md).
-* **664/6128 build on a 6128** -- 2026-11-06: speech, ROMs, PlayCity,
-  everything tried (the machine's own drive as the drive); 2026-11-17: the
-  official FutureOS from the card's slots with the card as its drive E, and CPC
-  Lisp under FutureOS. One load from E failed quietly that evening and was not
-  understood (`futureos.md`).
+* **664/6128 build on a 6128** -- on the rev 2 prototype; no rev 3 card has
+  been in a 6128 yet. 2026-11-06: speech, ROMs, PlayCity, everything tried
+  (the machine's own drive as the drive); 2026-11-17 to 20: the official
+  FutureOS from the card's slots with the card as its drive E, reads and
+  writes, and CPC Lisp under FutureOS ([`futureos.md`](futureos.md)).
 * **On a 664** -- untried. It has the same controller and the same AMSDOS at 7
   as the 6128, so the same build is meant for it.
 * **VDOS 2.11** on a 6128 -- untried, and not to hand.

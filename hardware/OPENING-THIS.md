@@ -34,8 +34,10 @@ which way round the board goes.
 | track widths | 0.25 / 0.4 / 0.8 / 1.2 mm on the dropdown |
 | min clearance | 0.2 mm |
 
-**`Power` is 0.4 mm, not something heroic.** The module's regulator caps
-`+3V3` at 300 mA and `VBUS` peaks near 400 mA with the MP3 module running,
+**`Power` is 0.4 mm, not something heroic.** The module's regulator is taken
+as 300 mA on `+3V3` (the PGA2350's rating; the Core2350B's is unconfirmed,
+see [`../docs/board.md`](../docs/board.md), *Power*), and `VBUS` is estimated
+to peak near 400 mA with the MP3 module running,
 against the 880 mA a 0.25 mm track carries at a 10 °C rise. Wider track buys
 tens of millivolts and costs routing space on a dense two-layer board.
 

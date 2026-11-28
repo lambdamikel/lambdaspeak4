@@ -101,7 +101,8 @@ MIDI in needs an optocoupler — a **6N137**, on the card's +3.3 V rail with
 pin 7 (its enable) open and its output pulled up to +3.3 V by `R20` — and
 MIDI out two resistors. That is the entire interface, with no breakout
 board, which is what was asked for. 3.3 V is below the 6N137's 4.5 V
-minimum, and it works; see `docs/board.md`, *MIDI*.
+minimum, and it works; see `docs/board.md`, *MIDI, and what shares the
+UART*.
 
 ## One thing corrected, which never mattered
 
@@ -481,8 +482,8 @@ saying what it will print: **nothing**. This module obeys every command and
 transmits not one byte, to queries and to feedback-enabled commands alike;
 its TX pin is decorative. `docs/board.md` has the account. That verdict was
 reached with `firmware/smoke/`, which had the UART right all along, so it
-stands -- but now that the real firmware's UART is fixed, this program is the
-thing that would show otherwise.
+stands, and the real firmware has since confirmed it: `MP3ASK.BAS` reads 0
+bytes (`docs/evening-tests.md`, test 15; `docs/known-issues.md`).
 
 ## Reading a getter from BASIC, and the five attempts it took
 

@@ -5,7 +5,9 @@ it knows a LambdaSpeak III. **Since 2026-11-17 the card runs the official,
 unpatched FutureOS from its own ROM slots** -- desktop, drive, clock and
 speech -- once the fast ROM select is on (`QS` on the console, remembered),
 **and FutureOS can use the card as a Vortex 720K drive, its drive E**
-(*The Vortex drive under FutureOS*, below).
+(*The Vortex drive under FutureOS*, below). All of this ran on the rev 2
+prototype; FutureOS has not yet been tried on a rev 3 card, which runs the
+same firmware.
 The gotchas below are what it took, found on Mike's 464 on 2026-11-16 and 17,
 first by the cpc-lisp session in MAME and on the card, then measured from the
 card's console. Each says what fixed it on the card; `tools/fosroms.py
@@ -52,7 +54,8 @@ Vortex disc in flash (here flash disc 50, made with `tools/mkvortex.py`):
 2. `|OS`.
 3. On the desktop press **SPACE** -- "Medium: A-M?" -- and then **E**.
 4. Drive E's directory lists (checked 2026-11-17: `TEST.BAS`, `X.BAS`).
-   Opening, copying and writing files on E have not been tried yet.
+   On the 464, opening, copying and writing files on E have not been tried;
+   on a 6128 they have (*On a 6128*, below).
 5. Back to normal: at BASIC, `|DDI1,4` (Parados, the Amstrad ports, drive A).
 
 How it works, and what it took:

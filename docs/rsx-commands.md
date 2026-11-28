@@ -1,6 +1,6 @@
 # RSX commands
 
-The LambdaSpeak AI expansion ROM, `LSAI.ROM`, adds 73 RSX commands to an
+The LambdaSpeak AI expansion ROM, `LSAI.ROM`, adds 75 RSX commands to an
 Amstrad CPC. It is served from one of the card's ROM slots and announces
 itself at boot with `LambdaSpeak AI ROM 1.0`; `|LSAIHELP` prints the short
 list on the CPC. The card's mode belongs to the card, not to the command: most

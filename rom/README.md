@@ -5,7 +5,7 @@ which is committed and is what `tools/romloader.py`'s `lsai` pulldown entry
 uploads. [rasm](https://github.com/EdouardBERGE/rasm) is only needed to
 change it.
 
-73 RSX commands for everything this card does, and nothing it does not. The
+75 RSX commands for everything this card does, and nothing it does not. The
 list came out of an evening spent watching TFM's `LS3.ROM` drive this card:
 most of it works, but of its 79 commands eleven sent bytes we had no case for
 and four sent bytes we implemented as something else. `&E9` was `|CONFON`

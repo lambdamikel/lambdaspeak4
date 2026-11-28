@@ -106,8 +106,8 @@ within a microsecond. Every PlayCity sound port is a **write**, and the write
 watcher already samples every write on the bus — one state machine, 32 bits
 from `D0` up, so each FIFO word carries the data and the full 16-bit address
 for every port on the machine. Recognising six more addresses is CPU-side
-work. `pio0` is full; `pio2` has three spare beside the write watcher, and
-`pio1` all four. None are needed.
+work. `pio0` is full; `pio2` has two spare beside the write watcher and the
+fast ROM select (`rom_select`), and `pio1` all four. None are needed.
 
 **No hardware.** All sixteen address lines are already buffered in, and the
 card has no decode glue by design.
@@ -210,9 +210,10 @@ Note the second detection routine is **cycle-counted** — the NMI must land
 during a specific `out`, not merely eventually. Comfortable at 150 MHz, but
 it is a real-time constraint rather than a flag to set at leisure.
 
-**Decide this with evidence**, not in advance: build the sound, run things,
-see what refuses. The sound is free; the bodge costs a module modification
-and CTC channel 1 emulation.
+**Decided by evidence so far:** the sound is built, and everything run on it
+(ReSeT #10, the Arkos player, the demos) plays without detection. If
+something ever refuses, the bodge is a transistor on `GP45` or an LED-bar
+pin, plus CTC channel 1 emulation.
 
 ## The chip, written and in tune
 
@@ -397,7 +398,7 @@ elsewhere). The disc itself is not redistributed here -- `emu/traces/README.md`.
 **It needs 128K, and that is now confirmed on hardware.** ReSeT #10 selects
 RAM banks `$C0` and `$C4`-`$C7`, which is 6128-style expansion RAM — so on a
 464 it needs an expansion and will not run on the bare machine. It plays
-correctly on a 464 with [Revaldhino's RAM
+correctly on a 464 with [Revaldinho's RAM
 expansion](https://youtu.be/uOQfZ--aUxk) and this card's PlayCity emulation:
 real third-party software, on real hardware, through the firmware's chips.
 
@@ -445,7 +446,7 @@ blaming the speech path.
 * [The PlayCity feature test](https://youtu.be/MEFUrOFwrFc) — the RSXs, the
   clock, six channels, and the two BASIC demos.
 * [ReSeT #10 on a 464](https://youtu.be/uOQfZ--aUxk) — the author's own music
-  disc, with Revaldhino's RAM expansion supplying the banks it needs.
+  disc, with Revaldinho's RAM expansion supplying the banks it needs.
 
 It works. `ARKOSPC.DSK` from the author's own archive -- a machine-code Arkos
 player driving the PlayCity chips -- plays correctly through the emulation on

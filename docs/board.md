@@ -594,11 +594,12 @@ this design wired 1&2 as one pole and 3&4 as the other, which would have
 put the first switch straight across the buffer output to ground. Worth
 checking on any switch with more than one pole.
 
-**Confirmed on the board on 2026-10-16**, with `U6` out of its socket and
+**Confirmed on the rev 2 prototype on 2026-10-16**, with `U6` out of its socket and
 the card unpowered: `U6` pin 7 never reaches ground in any switch
 combination, each of the three switches makes only its own net, and no
 switch changes another's reading. The corrected pairing is what got
-fabricated.
+fabricated, and rev 3 keeps it: the first rev 3 card passed the same checks
+on 2026-11-27.
 
 ### Injecting into SOUND
 
@@ -1266,7 +1267,8 @@ carry no link because the part number is the identifier.
 **Not a part, but needed for the SP0256 story:** the 1985 SSA-1 driver, from
 [CPCWiki](https://www.cpcwiki.eu/imgs/6/65/SSA-1.zip). It is what
 `animated-speaking-cpc-vector-head` extracts the NRL letter-to-sound rules
-from, and what the card's own `|SPO` replaces — see this repository's README.
+from, and what the card's own `|SPO` replaces — see
+[`read-triggered-handshake.md`](read-triggered-handshake.md), *|SPO and |PHON*.
 
 ## What it costs
 
@@ -1567,9 +1569,9 @@ port at 1200 baud does the same without the buttons -- see
 
 **`J11` is worth fitting.** Three pins, and a Raspberry Pi Debug Probe or a
 spare Pico running picoprobe will then flash and single-step the card
-without the button dance -- which matters, because most of the bring-up
-sequence below is firmware being changed repeatedly against unproven
-hardware.
+without the button dance -- which matters whenever firmware is being changed
+repeatedly against unproven hardware, as it was all through board 1's
+bring-up ([`obsolete/board-1.md`](obsolete/board-1.md)).
 
 None of this costs a GPIO. `RUN`, `BOOTSEL`, `SWD`, `SWCLK` and the USB pair
 are all dedicated pins on `P2`.
@@ -1753,7 +1755,8 @@ first boot carries them down from the old sector.
 Everything above comes from the firmware side. These are the CPC-side facts
 it assumed, written down before the first board was routed, when they had
 **not** yet been checked against Amstrad documentation or a real machine.
-The cards have run in a CPC 464 since 2026-10-16, which checked them. Item
+Board 1 has run in a CPC 464 since 2026-10-16, and the first rev 3 card since
+2026-11-27, which checked them. Item
 2's measurement has not been recorded. Item 4: injection into SOUND works.
 Item 5 is settled as drawn: `/RSET` reaches GP46 through `U4`, and the
 firmware acts on a CPC reset through the `&F8FF` write AMSDOS makes at
@@ -2128,8 +2131,8 @@ fetch it during the bus cycle, the way the ROM responder already does: push
 to request, DMA supplies, pull, drive. That needs two instructions pio0 does
 not have -- it is full, 32 of 32 -- and the read responders cannot move to
 pio1 alone, because they share `DIR` and `D0`-`D7` with the ROM responder and
-a GPIO has one PIO owner (*The responder never turned the buffer round*,
-above). Moving both comes to 34 instructions against pio1's 32, so it is a
+a GPIO has one PIO owner (*The responder never turned the buffer round*, in
+[`obsolete/board-1.md`](obsolete/board-1.md)). Moving both comes to 34 instructions against pio1's 32, so it is a
 redesign rather than a move. Worth doing before trusting this on games that
 poll harder than Roland does.
 

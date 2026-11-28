@@ -57,7 +57,7 @@ the top-level [`README.md`](../README.md) is the place to start.
 
 | | |
 |---|---|
-| [`docs/evening-tests.md`](evening-tests.md) | Test lists run on the 464, ending with the full regression pass of 2026-11-04, and the 6128 run of 2026-11-06 |
+| [`docs/evening-tests.md`](evening-tests.md) | Test lists run on the rev 2 prototype in the 464, ending with the full regression pass of 2026-11-04, and the 6128 run of 2026-11-06 |
 | [`docs/blog/2026-10-03-let-the-challenge-begin.md`](blog/2026-10-03-let-the-challenge-begin.md), [`docs/blog/2026-10-16-halftime-it-speaks.md`](blog/2026-10-16-halftime-it-speaks.md), [`docs/hackaday-final-log.md`](hackaday-final-log.md) | The RetroChallenge blog posts and Hackaday log, as written at the time |
 | [`LICENSE-NOTE.md`](../LICENSE-NOTE.md) | What is and is not in this repository, and why |
 
@@ -165,7 +165,7 @@ baud, incoming notes play LambdaDrum samples directly, with the CPC not
 involved. [`docs/serial-and-midi.md`](serial-and-midi.md).
 
 **Stage 9: the card's own expansion ROM, and flash that waits its turn.**
-73 RSX commands in `rom/lsairom.asm`, all of them in
+73 RSX commands at the time (75 now) in `rom/lsairom.asm`, all of them in
 [`docs/rsx-commands.md`](rsx-commands.md), including two polyphonic
 keyboards —
 `|PIANO` playing PCM samples out of the card and `|MIDIPIANO` playing a
@@ -199,7 +199,7 @@ the card gave LambdaSpeak 3 its own bytes back --
 
 **Six more AY channels — PlayCity, playing on the 464.**
 On video: [the feature test](https://youtu.be/MEFUrOFwrFc), and
-[ReSeT #10 — the author's own music disc — on a 464 with Revaldhino's RAM
+[ReSeT #10 — the author's own music disc — on a 464 with Revaldinho's RAM
 expansion](https://youtu.be/uOQfZ--aUxk).
 [`sp0256/src/psg.c`](../sp0256/src/psg.c) is the sound chip and
 [`playcity.c`](../sp0256/src/playcity.c) the board: two PSGs, the CTC channel
@@ -238,9 +238,10 @@ the disc the drive held. D4 and D5 are the drive's READ and WRITE lights, and
 the bytes go past on the LED bar.
 [`docs/disc-emulation.md`](disc-emulation.md) has how to use it and how it
 was got working. The CPC 664 and 6128 have a controller built in, so they run a
-firmware build without it (`-DCPC_664_6128=ON`, see *Building and flashing*):
-it never answers the controller's ports or ROM 7, and the flash disc library
-is off. **A 6128 ran it on 2026-11-06** ([on video](https://youtu.be/BUJfYy5Dpf0)) and passed everything tried: Star Wars
+firmware build of their own (`-DCPC_664_6128=ON`, see [`firmware.md`](firmware.md)):
+it never answers the built-in controller's ports (`&FB7E`) or ROM 7, its drive is
+a Vortex F1-S/D at `&FBF6` beside the machine's own (since 2026-11-13), and the
+flash disc library is off. **A 6128 ran it on 2026-11-06** ([on video](https://youtu.be/BUJfYy5Dpf0)) and passed everything tried: Star Wars
 from the machine's own drive (a Gotek) with the card on the bus, `SAVE` and
 `LOAD` on a real disc, CP/M Plus from system disc 1 -- the 128K bank switching
 -- the vector head, Roland in Space in SSA-1 and DK'tronics mode, the Arkos
@@ -292,24 +293,9 @@ The detail, and what to trust in it, is in
 
 ## Wanted next
 
-**Running the 664/6128 build on a 664.** It passed everything tried on a
-6128 on 2026-11-06 (*Status*, under the disc drive). The 664 has the same
-built-in controller and AMSDOS at ROM 7, so it is expected to work, but it has
-not been tried.
-
-**The second Core2350B chip set.** Modules sold as the 8 MB Core2350B have
-shipped with two different flash and PSRAM chips. Both cards so far had Puya
-flash and `EMI7016` PSRAM; the later XMC flash and AP Memory PSRAM should be a
-drop-in, but no card with them has been through
-[`docs/bring-up.md`](bring-up.md) yet ([`docs/board.md`](board.md),
-*Choosing the module*).
-
-**Rev 3 in a 6128.** The firmware is the same for both revisions and the rev 2
-prototype passed on a 6128, but rev 3 has only been in a 464 so far.
-
-**`|BIGCLOCK` while the card speaks.** The hour sometimes reads 00 for a
-moment, with the minutes and seconds right: a clock read racing the speech.
-Harmless, and parked.
+The open list -- the setups still to test (a 664, rev 3 in a 6128, the second
+Core2350B chip set and more) and the parked bugs such as `|BIGCLOCK`'s 00 hour
+-- is [`known-issues.md`](known-issues.md).
 
 ## Running it without hardware
 

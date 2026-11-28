@@ -57,7 +57,7 @@ on a loop that is also servicing the CPC bus.
 | `ROM` | upload a 16 KB ROM image — `tools/romloader.py` drives this |
 | `N` | `N<slot><number>`: give a ROM slot a number (255 silences it) without re-uploading it |
 | `F` | the disc controller: whether it answers reads, counters, the last command and result, the status it published |
-| `GO` | the card is the disc drive (on/off). Remembered in flash, on by default; the 664/6128 build answers only at the Vortex pair -- see *Building and flashing*. It lends &FAEE/&FBFE to the controller only while the CPC is using the drive |
+| `GO` | the card is the disc drive (on/off). Remembered in flash, on by default; the 664/6128 build answers only at the Vortex pair -- see [`firmware.md`](firmware.md). It lends &FAEE/&FBFE to the controller only while the CPC is using the drive |
 | `VX` | the drive's port pair: `&FB7E` (DDI-1: AMSDOS, Parados, VDOS 2.0) or `&FBF6` (Vortex F1-S/D, for VDOS). Remembered in flash. From the CPC, `\|DDI1` and `\|VORTEX` switch it together with the DOS ROM -- `docs/disc-emulation.md`, *The Vortex drive* |
 | `QS` | the fast ROM select (on/off): ROM selects applied by PIO and DMA about 0.15 µs after the CPC's `OUT`, instead of by the bus interrupt. Remembered in flash; off on fresh flash. FutureOS needs it -- `docs/futureos.md` |
 | `DSK` | `DSK<4-byte length><bytes>`: a `.dsk` straight into the drive (PSRAM) — `tools/dskloader.py` drives this |

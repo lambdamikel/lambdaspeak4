@@ -1,7 +1,7 @@
 # Upstream report: a halted SP0256 should not output silence
 
 **Filed as [GmEsoft/SP0256_CTS256A-AL2#10](https://github.com/GmEsoft/SP0256_CTS256A-AL2/pull/10)**
-on 2026-10-21, a pull request that fixes #5; still open as of 2026-11-12.
+on 2026-10-21, a pull request that fixes #5; still open as of 2026-11-27.
 Everything below is measured; the recordings are reproducible with the program
 in the appendix.
 

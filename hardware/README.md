@@ -4,7 +4,7 @@
 
 **This is rev 3, the board to build.** `lambdaspeak4-gerbers.zip` is what
 the board house needs: the same files as `gerbers/`, generated on
-2026-11-06, which made the cards that were built and tested.
+2026-11-06, which made the first rev 3 card, built and tested on 2026-11-27.
 
 | | |
 |---|---|

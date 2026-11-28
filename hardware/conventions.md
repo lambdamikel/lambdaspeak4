@@ -19,9 +19,12 @@ converted CPC library lives in `lib/` either way. (Settled: project tables.
 
 | part | symbol | note |
 |---|---|---|
-| 74LVC245 | `74xx:74LS245` | the LVC part shares the pinout; the value field carries the real number |
+| 74LVC245 | `74xx:74LS245` (`U1`); `ls4:74LVC245_A2B` (`U2`-`U4`) | the LVC part shares the pinout; the value field carries the real number. A2B makes A inputs and B outputs, for ERC |
 | 74LVC32 | `74xx:74LS32` | same |
-| passives | `Device:R`, `Device:C`, `Device:C_Polarized`, `Device:D` | |
+| passives | `Device:R`, `Device:C`, `Device:C_Polarized`, `Device:D`, `Device:D_Schottky`, `Device:LED` | |
+| resistor networks | `Device:R_Network08`, `Device:R_Network04` | `RN1`, `RN2` |
+| op-amp | `ls4:MCP6002` | built by `gen_symbols.py`, flattened from KiCad's `extends` |
+| jacks | `Connector_Audio:AudioJack3` | `J8`, `J9` |
 | trimmers | `Device:R_Potentiometer` | |
 | switches | `Switch:SW_Push`, `Switch:SW_DIP_x03` | Perfect Paul II uses `x04` |
 | optocoupler | `Isolator:6N138` | value `6N137`, the part fitted: same pins except 7, left open |

@@ -61,8 +61,9 @@ with a single `jmp pin` (`rom_emu.pio`). The address is valid well before
 `/ROMEN` falls, so A15 is stable when it is tested.
 
 Everything else is already gated: which ROM *number* answers is a slower
-question, settled by writes to the select register, so it is handled in
-software by starting and stopping the state machine.
+question, settled by writes to the select register, so it is handled either
+by the bus interrupt starting and stopping the state machine or, with `QS`
+on, by PIO and DMA setting its `X` (*Selecting a ROM*, below).
 
 ## Where the ROM number comes from
 
@@ -144,7 +145,8 @@ off the data bus and off ROMDIS while another card's ROM is read.
   (SRAM's base, constant) and `X` (the slot's 16 KB index, or 0 for "not
   ours", which a `jmp !x` in front of the ROMDIS side-set turns into
   silence). The instructions that cost came out of RP2350's `mov pindirs`,
-  so pio0 is still at 31 of 32.
+  so pio0 stayed at 31 of 32 (the status capture in `cpc_io_read` has since
+  taken the last one: it is full, 32 of 32).
 
 Both keep the same books -- `active`, the counters, `n` -- and `n` says which
 one is applying selects. The table is rebuilt whenever a ROM number changes.
@@ -197,8 +199,9 @@ them and quietly drops `-mcpu=cortex-m33`.
 
 **Done.** `tools/romloader.py` is the result: eight slots, one pulldown each,
 each coming up showing what the card says is in it, and changing a pulldown is
-the whole upload -- no file, slot and number to choose separately. The README's
-*The loader: ROMs, flash discs and drum kits* describes it. What follows is the
+the whole upload -- no file, slot and number to choose separately.
+[`console.md`](console.md), *The loader: ROMs, flash discs and drum kits*,
+describes it. What follows is the
 report that started it, kept for the reasoning.
 
 Reported by Mike, 2026-10-21, after using `tools/romloader.py` on the bench
