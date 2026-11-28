@@ -12,10 +12,12 @@ ours to redistribute — see [`LICENSE-NOTE.md`](../LICENSE-NOTE.md). The tools
 below assume Linux: `/dev/ttyACM*`, an automounter, `stty`.
 
 **Which DECtalkMini.** Its default branch, `dectalk-develop`. The firmware
-builds cleanly against a fresh clone of it (commit `2e30133`, 2026-11-24;
-checked on 2026-11-27). The cards built so far run firmware built from an
-earlier copy of that branch, so a build from `2e30133` has been compiled but
-not yet run on a card.
+builds cleanly against a fresh clone of it (commit `2e30133`, 2026-11-24,
+still the branch's head on 2026-11-28), and **that build has run on the first
+rev 3 card** in a 464 on 2026-11-28: the greeting, the console self-test `h`,
+DECtalk (`|SAY`, `DECTALK`), the SSA-1 voice (`HELLO`), Roland in Space in
+DK'tronics mode, and PlayCity under the SP0256 (`PCSPO`) -- all sounding as
+the earlier builds did.
 
 ```
 cmake -S firmware -B firmware/build -DDECTALKMINI_PATH=/path/to/DECtalkMini

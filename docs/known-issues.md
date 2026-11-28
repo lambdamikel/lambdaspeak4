@@ -67,6 +67,3 @@ modes but has never been seen to.
 * **The Core2350B's second chip set**, XMC flash and AP Memory PSRAM
   ([`board.md`](board.md), *Choosing the module*). Watch the flash writes:
   ROM and disc uploads, and settings surviving a power cycle.
-* **Firmware built from the current DECtalkMini** (commit `2e30133`). It
-  compiles cleanly ([`firmware.md`](firmware.md)), but the cards so far run
-  firmware built from an earlier copy.
