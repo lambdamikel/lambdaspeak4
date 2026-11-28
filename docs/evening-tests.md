@@ -10,7 +10,7 @@ ordered so that a failure early tells you something about everything later —
 run it in order, and stop at round 0 if that fails.
 
 Flash `firmware/build/lambdaspeak4.uf2` first. `tools/flash.sh`
-does it: a 1200-baud touch, no picotool needed (README, *Building and flashing*).
+does it: a 1200-baud touch, no picotool needed ([`firmware.md`](firmware.md)).
 
 ## Round 0 — two minutes, nothing connected
 

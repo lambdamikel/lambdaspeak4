@@ -1561,8 +1561,8 @@ arrangement Perfect Paul II uses, and the Pico before it.
 **To load firmware:** hold `SW4`, press and release `SW1`, release `SW4`.
 The card appears as a mass-storage device; drag the `.uf2` on. Once the
 firmware is running, the console's `BL` command or opening its USB serial
-port at 1200 baud does the same without the buttons -- README.md, *Building
-and flashing*.
+port at 1200 baud does the same without the buttons -- see
+[`firmware.md`](firmware.md).
 
 **`J11` is worth fitting.** Three pins, and a Raspberry Pi Debug Probe or a
 spare Pico running picoprobe will then flash and single-step the card

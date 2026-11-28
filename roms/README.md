@@ -21,8 +21,8 @@ time it is picked (`tools/fetch.py`, checked against `tools/fetch.json`):
 A path may name a ROM inside a zip -- `archive.zip::MEMBER` in `BUILTINS` --
 because that is how system ROMs are kept. `amsdos` and `parados` are the
 **disc ROMs**: the loader puts either one in as ROM 7, silences the other,
-and offers 7 to nothing else. See the README's *The loader: ROMs, flash
-discs and drum kits*.
+and offers 7 to nothing else. See [`docs/console.md`](../docs/console.md),
+*The loader: ROMs, flash discs and drum kits*.
 
 An image that is not there is left out of the pulldown rather than offered
 and broken — changing a pulldown is what triggers the load, so a dead entry

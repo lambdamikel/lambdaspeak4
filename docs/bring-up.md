@@ -171,8 +171,7 @@ With the smoke test (unplug USB before plugging modules in):
 ## Stage 6: the card's firmware
 
 Flash it like the smoke test, or with `tools/flash.sh`, which sends the
-1200-baud reset itself ([`../README.md`](../README.md), *Building and
-flashing*). Then:
+1200-baud reset itself ([`firmware.md`](firmware.md)). Then:
 
 * The **greeting** is the first audio check: DECtalk sings, the SP0256 says
   it again, the time is spoken if the clock is fitted, then a gong. Without

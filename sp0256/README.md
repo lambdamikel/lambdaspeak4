@@ -31,7 +31,7 @@ SP0256-AL2 and the two should line up.
 
 The card's firmware is [`firmware/`](../firmware/), which builds
 `lambdaspeak4.uf2` from these sources; see
-[Building and flashing](../README.md#building-and-flashing) in the top README.
+[`docs/firmware.md`](../docs/firmware.md).
 
 The CMake project in this directory is the stage-1 bring-up target and is no
 longer maintained. Its source list predates the disc controller, LambdaDrum,
