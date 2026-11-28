@@ -18,10 +18,10 @@ here.
 **It slashes the cost.** No more hunting for a vintage **SP0256-AL2** -- about
 $50 today, and often counterfeit when it comes from AliExpress or eBay -- and
 no MikroElektronika **text-to-speech click board** for the DECtalk voice,
-another $35-50. No microcontroller, CPLD or EEPROM either. The SP0256 is
-emulated and DECtalk runs in software, both on one $14 RP2350 module, and the
-whole card, PCB included, comes to **about $45**, against about $133 for
-LambdaSpeak 3.
+another $35-50. A single $14 RP2350 module does it all: it emulates the
+SP0256, runs DECtalk in software, and replaces LambdaSpeak 3's ATmega
+microcontroller, CPLD and EEPROM as well. The whole card, PCB included, comes
+to **about $45**, against about $133 for LambdaSpeak 3.
 
 **And it's easy to build yourself.** Only five chips are surface-mount, all
 in SOIC packages with a comfortable 1.27 mm pin pitch that any hobbyist can
