@@ -182,28 +182,106 @@ Everything needed to make a card is in this repository.
   it in short stages: solder a group of parts, test it, then the next, so a
   mistake shows up straight away. It needs a soldering iron and a multimeter.
 * **The firmware:** you build it yourself, because the DECtalk speech core
-  can't be passed around as a binary. It takes the Pico SDK, a copy of
-  DECtalkMini and two commands ([`docs/firmware.md`](docs/firmware.md)).
-  The CPC 664 and 6128 get a build of their own.
+  can't be passed around as a binary. *Getting started*, below, goes through
+  it.
 
-## Using it
+## Getting started, step by step (Linux)
 
-Switch the CPC off, plug the card into the expansion port (through an
-edge-connector cable, or into a backplane such as a MotherX4), and switch on.
-The card's own ROM greets you in BASIC, and `|LSAIHELP` lists its commands:
+These steps are for Linux (they were written on Ubuntu). The card itself
+doesn't care what the PC runs, but the tools here were made and tested on
+Linux.
 
-![The LambdaSpeak AI ROM's greeting on a CPC 464 (in MAME)](docs/images/demo-disc-boot.png)
+### 1. Build the firmware
 
-* **The commands:** [`docs/rsx-commands.md`](docs/rsx-commands.md) lists
-  every RSX, with examples to type into BASIC.
-* **The disc drive and its 54 flash discs:**
-  [`docs/disc-emulation.md`](docs/disc-emulation.md).
-* **CPC Lisp** on the card: [cpc-lisp-machine-os](https://github.com/lambdamikel/cpc-lisp-machine-os).
+Install the tools once:
 
-### The loader: ROMs, discs and drum kits from the PC
+    sudo apt install git cmake build-essential pkg-config libusb-1.0-0-dev \
+        gcc-arm-none-eabi libnewlib-arm-none-eabi libstdc++-arm-none-eabi-newlib \
+        python3-tk python3-serial picocom
+
+Then fetch the three source trees -- the Pico SDK, DECtalk and this
+repository -- side by side, and build:
+
+    git clone -b 2.3.0 https://github.com/raspberrypi/pico-sdk
+    git -C pico-sdk submodule update --init
+    export PICO_SDK_PATH=$PWD/pico-sdk
+
+    git clone https://github.com/dectalk/DECtalkMini
+    git clone https://github.com/lambdamikel/lambdaspeak4
+    cd lambdaspeak4
+
+    cmake -S firmware -B firmware/build -DDECTALKMINI_PATH=$PWD/../DECtalkMini
+    cmake --build firmware/build -j4
+
+The result is `firmware/build/lambdaspeak4.uf2`, the firmware for a **CPC
+464**. For a **664 or 6128**, build it once more with `-DCPC_664_6128=ON`
+into `firmware/build-6128` ([`docs/firmware.md`](docs/firmware.md) has the
+details, and [`docs/two-firmwares.md`](docs/two-firmwares.md) why there are
+two). The first build also fetches and builds `picotool`, so it takes a few
+minutes and needs the internet.
+
+### 2. Flash it onto the card
+
+Flash the card on the bench or with the CPC switched off.
+
+**The first time**, hold the card's **BOOTSEL** button (`SW4`) while you plug
+in the USB cable. The card appears on the PC as a USB drive called `RP2350`.
+Copy `lambdaspeak4.uf2` onto it; the card restarts at once and greets you
+on its line out. (A brand-new Waveshare module comes with a test program that
+should not run on the card, so do this the moment it is soldered in.
+[`docs/bring-up.md`](docs/bring-up.md) has more on that.)
+
+**Every time after that**, no button is needed. From the `lambdaspeak4`
+directory:
+
+    ./tools/flash.sh                                         # the 464 build
+    ./tools/flash.sh firmware/build-6128/lambdaspeak4.uf2    # the 664/6128 build
+
+It tells the running firmware to restart into BOOTSEL, waits for the
+`RP2350` drive and copies the file. If more than one board is plugged in,
+say which: `PORT=/dev/ttyACM1 ./tools/flash.sh`.
+
+### 3. Talk to the card: the USB terminal
+
+The card has a terminal on its USB port, for checking what it is doing.
+On Linux it appears as `/dev/ttyACM0`. Your user needs to be in the
+`dialout` group to open it; once, then log out and back in:
+
+    sudo usermod -aG dialout $USER
+
+Then connect with any terminal program, for example:
+
+    picocom /dev/ttyACM0          # quit with Ctrl-A, then Ctrl-X
+
+The baud rate doesn't matter, it's USB, **except 1200, which restarts the
+card into BOOTSEL**; that is how `flash.sh` works, so don't pick 1200 by
+accident. `minicom -D /dev/ttyACM0` and `screen /dev/ttyACM0` work too.
+
+**Commands are single keys, with no Enter.** The useful ones:
+
+| key | |
+|---|---|
+| `h` | self-test of the speech modes (wait 10 seconds after the card starts) |
+| `w` | say a test sentence through DECtalk |
+| `C` | play a PlayCity tune |
+| `n` | the eight ROM slots and their ROM numbers |
+| `LL` | the flash disc library, and the disc in the drive |
+| `T` | the clock and its thermometer |
+| `M` | the PSRAM, which should say 8 MB |
+| `S`, `X` | the MP3 module: play track 1, stop |
+| `d` | what the card sees on the CPC's bus |
+| `GO` | the card's disc drive on or off; off when a real DDI-1 or DDI-3 owns the drive ports |
+| `BL` | restart into BOOTSEL, for flashing |
+
+Two-letter commands want both letters within a second. The full list is in
+[`docs/console.md`](docs/console.md).
+
+### 4. Fill the card with the loader
 
 The card is filled over its USB cable, with the CPC switched off or, for
-discs, even while it runs. One program does all of it:
+discs, even while it runs. **Close the terminal from step 3 first**: only one
+program can use the card's port at a time. Then, in the `lambdaspeak4`
+directory:
 
     python3 tools/romloader.py
 
@@ -234,10 +312,23 @@ voice will land in the card's sample store, and upload it (CPC off).
 ![The loader's Drum kit tab](docs/images/loader-drum-kit.png)
 
 There are command-line versions too, `tools/dskloader.py` and
-`tools/kitloader.py`, and a USB console for looking inside the card:
-[`docs/console.md`](docs/console.md).
+`tools/kitloader.py` ([`docs/console.md`](docs/console.md)).
 
-### The demo disc
+### 5. Use it on the CPC
+
+Switch the CPC off, plug the card into the expansion port (through an
+edge-connector cable, or into a backplane such as a MotherX4), and switch on.
+The card's own ROM greets you in BASIC, and `|LSAIHELP` lists its commands:
+
+![The LambdaSpeak AI ROM's greeting on a CPC 464 (in MAME)](docs/images/demo-disc-boot.png)
+
+* **The commands:** [`docs/rsx-commands.md`](docs/rsx-commands.md) lists
+  every RSX, with examples to type into BASIC.
+* **The disc drive and its 54 flash discs:**
+  [`docs/disc-emulation.md`](docs/disc-emulation.md).
+* **CPC Lisp** on the card: [cpc-lisp-machine-os](https://github.com/lambdamikel/cpc-lisp-machine-os).
+
+## The demo disc
 
 [`disk/lambdaspeak-ai.dsk`](disk/lambdaspeak-ai.dsk) has 32 BASIC
 programs, one for every feature, all of them running on BASIC 1.0:

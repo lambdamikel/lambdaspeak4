@@ -1,7 +1,7 @@
 # Building and flashing the firmware
 
-Run these from the repository's top directory.
-
+Run these from the repository's top directory. The top-level README's
+*Getting started* has the same steps from a fresh machine, packages included.
 
 The firmware needs the [Pico SDK](https://github.com/raspberrypi/pico-sdk)
 2.3.0 or later (for `hardware_psram`), found through `PICO_SDK_PATH`, an Arm
@@ -10,6 +10,12 @@ GCC toolchain (`arm-none-eabi-gcc`), and a checkout of
 its `src/` and `include/`. It vendors none of DECtalk, because the core is not
 ours to redistribute — see [`LICENSE-NOTE.md`](../LICENSE-NOTE.md). The tools
 below assume Linux: `/dev/ttyACM*`, an automounter, `stty`.
+
+**Which DECtalkMini.** Its default branch, `dectalk-develop`. The firmware
+builds cleanly against a fresh clone of it (commit `2e30133`, 2026-11-24;
+checked on 2026-11-27). The cards built so far run firmware built from an
+earlier copy of that branch, so a build from today's has been compiled but
+not yet run on a card.
 
 ```
 cmake -S firmware -B firmware/build -DDECTALKMINI_PATH=/path/to/DECtalkMini
