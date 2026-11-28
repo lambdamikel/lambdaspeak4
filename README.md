@@ -16,8 +16,9 @@ clock.</em></p>
 **Version 1.0 is out:** [watch the release video](https://youtube.com/shorts/gnqoVWrBoRA).
 
 **A revolutionary expansion card for the Amstrad / Schneider CPC.** One card
-that makes the CPC speak, sing, drum, play MIDI, MP3 and six-channel
-**PlayCity** chiptune music, and that brings its own **floppy drive with 54 discs** and its own
+that makes the CPC speak, sing, drum, play MP3 and six-channel **PlayCity**
+chiptune music, drive synths through **real MIDI IN and OUT sockets**, and
+that brings its own **floppy drive with 54 discs** and its own
 **eight-slot ROM board**. The drive is an emulated **Amstrad DDI-1 or Vortex**
 disc interface, so it works with **every CPC**: a 464 without a drive gets
 one, and a 464 with a DDI-1, a 664 or a 6128 gets a second drive beside its
@@ -77,9 +78,19 @@ and a step-by-step guide tests each stage as you go.
 * **Amdrum emulation**, for the original Amdrum software and its kits.
 * **MP3 playback** from an SD card (optional module), mixed into the CPC's
   own sound and a line out.
-* **MIDI IN and OUT** on standard DIN sockets, as an Ultimate MIDI Card and in
-  LambdaSpeak 3's serial MIDI mode. The MIDI tracker plays GM songs from a
-  464, and MIDI comes in from a keyboard.
+
+**A real MIDI interface**
+
+* **Two genuine 5-pin DIN sockets on the card, MIDI IN and MIDI OUT**, with
+  the opto-isolated input the MIDI standard calls for. Plug a synth or a
+  keyboard straight in with ordinary MIDI cables: no adapter, no breakout
+  box, not just a serial header.
+* **An Ultimate MIDI Card** for the software made for it, such as the MIDI
+  tracker and the tab composer, and LambdaSpeak 3's serial MIDI mode as well.
+* **MIDI from BASIC:** `|MIDINOTE`, `|MIDIPROG` and `|MIDICC` send notes,
+  instruments and controllers; `|MIDIPIANO` turns the CPC's keyboard into a
+  MIDI keyboard. MIDI IN reaches BASIC too, and incoming notes can play the
+  card's drum sampler.
 
 **A floppy drive on the card**
 
