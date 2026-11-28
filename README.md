@@ -1,8 +1,10 @@
 # LambdaSpeak 4 — LambdaSpeak AI
 
+**Version 1.0 is out:** [watch the release video](https://youtube.com/shorts/gnqoVWrBoRA).
+
 **A revolutionary expansion card for the Amstrad / Schneider CPC.** One card
-that makes the CPC speak, sing, drum, play MIDI, MP3 and six-channel chiptune
-music, and that brings its own **floppy drive with 54 discs** and its own
+that makes the CPC speak, sing, drum, play MIDI, MP3 and six-channel
+**PlayCity** chiptune music, and that brings its own **floppy drive with 54 discs** and its own
 **eight-slot ROM board**. The drive is an emulated **Amstrad DDI-1 or Vortex**
 disc interface, so it works with **every CPC**: a 464 without a drive gets
 one, and a 464 with a DDI-1, a 664 or a 6128 gets a second drive beside its
@@ -117,7 +119,7 @@ asking *"can it also do this?"*
 | 2026-11-02 | PlayCity emulation |
 | 2026-11-04 | floppy disc emulation |
 | 2026-11-06 | running on a CPC 6128 |
-| 2026-11-27 | the rev 3 board built, tested and released |
+| 2026-11-27 | **version 1.0**: the rev 3 board built, tested and released ([video](https://youtube.com/shorts/gnqoVWrBoRA)) |
 
 ## LambdaSpeak 3, in one chip
 
@@ -146,9 +148,9 @@ and kept going after it.
 
 The build logs are on Hackaday.io:
 [LambdaSpeak 4, aka LambdaSpeak AI](https://hackaday.io/project/206813-lambdaspeak-4-aka-lambdaspeak-ai).
-The videos are in one playlist,
-[RetroChallenge 2026/10 — The Making of LambdaSpeak AI](https://www.youtube.com/playlist?list=PLa1DevUxKDmU),
-listed here in the order they came out:
+The making-of videos are in one playlist,
+[RetroChallenge 2026/10 — The Making of LambdaSpeak AI](https://www.youtube.com/playlist?list=PLa1DevUxKDmU).
+Here they all are in the order they came out, ending with the 1.0 release:
 
 | | |
 |---|---|
@@ -160,6 +162,7 @@ listed here in the order they came out:
 | [PlayCity: ReSeT #10, six-channel sound](https://youtu.be/uOQfZ--aUxk) | 2026-11-02. Karbofos/TotO/SyX's music disc, on a 464 with Revaldhino's RAM expansion |
 | [Floppy disk emulation](https://youtu.be/x6TQu6EnhNo) | 2026-11-04. All your discs in rewritable flash on the card: the drive and the flash disc library ([`docs/disc-emulation.md`](docs/disc-emulation.md)) |
 | [LambdaSpeak AI with the CPC 6128 -- works!](https://youtu.be/BUJfYy5Dpf0) | 2026-11-06. The 664/6128 build on a 6128 |
+| [LambdaSpeak AI version 1.0 released!](https://youtube.com/shorts/gnqoVWrBoRA) | 2026-11-27. The rev 3 board: built, tested and released |
 
 ## Build your own
 
