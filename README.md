@@ -163,6 +163,21 @@ and a step-by-step guide tests each stage as you go.
   in big digits, Michael's own from 1987. FutureOS's desktop clock reads it
   too.
 
+**The LED bar: a light show and a VU meter**
+
+* **Ten segments that show what the card is doing.** The five on the left
+  show the mode; the five on the right are a level meter with a falling peak,
+  driven by everything the card plays -- speech, drums, PlayCity, Amdrum, and
+  in MIDI mode the velocity of every note going out or coming in. A
+  mesmerizing light show to music.
+* **Yours to program:** `|LED,n` puts any byte on the bar, and `|LSECHO`
+  turns it into a live display of every byte your program sends, for light
+  effects in time with your own music. Pull the bar out, and its socket is
+  an 8-bit, 3.3 V output port for your own hardware.
+* **Two activity lights, READ and WRITE,** for every access to the card. They
+  are the floppy drive's light too, and while a disc loads the bar shows the
+  data streaming past.
+
 **And** serial and I²C headers, and USB for everything. Deliberately no
 Wi-Fi: a USB cable will still work in twenty years.
 
