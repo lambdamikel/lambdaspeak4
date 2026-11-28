@@ -22,47 +22,94 @@ PSRAM variant: take the 8 MB one ([`board.md`](board.md)).
 
 ### Which setup do you have?
 
-The card can be either of two disc interfaces: the Amstrad **DDI-1**
-(controller at `&FB7E`/`&FB7F`, AMSDOS or Parados as ROM 7) or the **Vortex
-F1-S/D** (controller at `&FBF6`/`&FBF7`, VDOS). Which one you want depends on
-the CPC.
+The card's drive can be either of two disc interfaces: an Amstrad **DDI-1**
+(its controller at `&FB7E`, for AMSDOS and Parados) or a **Vortex F1-S/D**
+(its controller at `&FBF6`, for VDOS). Which one you want depends on your CPC:
+
+| your CPC | the card's drive is | its DOS | discs in the card's drive | set it up |
+|---|---|---|---|---|
+| **464, no disc interface** | the drive, as a DDI-1 (the usual way) | Parados or AMSDOS, on the card, ROM 7 | Amstrad format: the 54 flash discs | **A**: `\|DDI1,<slot>` |
+| **464, no disc interface** | the drive, as a Vortex | VDOS 2.0 (patched), on the card, ROM 7 | Vortex format | **A**: `\|VORTEX,<slot>` |
+| **464 with a real DDI-1** | a second drive, a Vortex | the DDI-1's own at 7; VDOS (patched) below 7 | Vortex format | **B**, once |
+| **664 or 6128** | a second drive, a Vortex | the machine's AMSDOS at 7; VDOS 2.11 below 7 | Vortex format, from the PC | **C**, once |
+| **any of them, FutureOS** | drive A at `&FB7E`, drive E at `&FBF6` | none: FutureOS has its own | what FutureOS reads | [`futureos.md`](futureos.md) |
+
+**Three settings have to agree**, and every problem below is one of them out
+of step:
+
+1. **Which DOS ROM answers, and at which number.** `|ROMNUM,<slot>,<number>`
+   from BASIC (255 switches a slot off), or the loader's *ROM slots* tab.
+   A change takes effect at the next reset.
+2. **Which port the card's drive sits on**: `&FB7E` (Amstrad) or `&FBF6`
+   (Vortex). `VX` on the USB console switches it. The 664/6128 firmware is
+   always `&FBF6`.
+3. **The format of the disc in the card's drive**: AMSDOS and Parados read
+   Amstrad discs (DATA, SYSTEM, Parados's big formats); VDOS reads only Vortex
+   discs there, and says *Lesefehler* to anything else.
+
+**The rule that bites: a DOS at ROM 7 looks for its controller the moment
+the CPC starts.** If the card's drive is on the other port, the CPC hangs at
+power-up. That is why a 464 with no interface switches with **`|DDI1` and
+`|VORTEX`, never with `|ROMNUM` alone**: they set the DOS and the port
+together.
+
+**If the CPC hangs at power-up after a change**, switch it off and fix it
+from the PC: in the USB terminal ([`console.md`](console.md)) type `VX` to
+move the drive to the other port, or switch the DOS slot off in the loader's
+*ROM slots* tab. Then switch on again.
 
 **A. A CPC 464 with no disc interface: the card is your drive.**
 
-* **The DDI-1 world**, the default: AMSDOS or Parados in a card slot as ROM 7,
-  and standard CPC discs, Parados's big formats included. *The card as the
-  drive, step by step*, below.
-* **Or the Vortex world:** `|VORTEX,<slot>` makes the VDOS 2.0 in that slot
-  ROM 7, moves the drive to the Vortex ports and resets the CPC, and
-  `|DDI1,<slot>` goes back to AMSDOS or Parados the same way. A Vortex disc is
-  720K and takes three flash slots; `tools/mkvortex.py` makes one.
-* **Under CPC Lisp**, use AMSDOS or Parados: VDOS needs BASIC. Games, too,
-  are best run with VDOS switched off ([`known-issues.md`](known-issues.md)).
+The usual way, **a DDI-1 with Parados or AMSDOS**:
+
+1. Put Parados or AMSDOS in a card slot with the loader's *ROM slots* tab.
+2. From BASIC, `|DDI1,<that slot>` (a command of the card's own ROM, which
+   is in a slot by default). It makes the slot ROM 7, switches off a
+   VDOS that was the DOS before, moves the drive to `&FB7E`, and resets the
+   CPC. The slot is remembered: next time `|DDI1` alone does it.
+3. `|FLASHDISCS` lists the 54 flash discs, and `|LOADFLASHDISC,n` puts one in
+   the drive. `CAT`, `LOAD`, `RUN` and `SAVE` work as on a real DDI-1. The
+   rest is under *The card as the drive, step by step*, below.
+
+Or **a Vortex drive with VDOS**:
+
+1. Put VDOS 2.0, patched for the Vortex port, in a card slot:
+   `tools/vdos_fbf6.py VORTEX20.ROM VDOS20-FBF6.ROM` makes it. VDOS is public
+   domain, but no ROM image is kept in this repository.
+2. From BASIC, `|VORTEX,<that slot>`: the slot becomes ROM 7, the DDI-1's DOS
+   is switched off, the drive moves to `&FBF6`, and the CPC resets.
+3. A Vortex disc in the drive (`|LOADFLASHDISC,n`). A Vortex disc is 720K and
+   takes three flash slots; `tools/mkvortex.py` makes one.
+4. Back to Parados or AMSDOS: `|DDI1`.
+
+Run **games and CPC Lisp the DDI-1 way**: VDOS assumes BASIC
+([`known-issues.md`](known-issues.md)).
 
 **B. A CPC 464 with a real DDI-1 (or DDI-3): the card adds a second drive, a
 Vortex drive.** The card must not be a second DDI-1 here: two controllers on
-the same ports drive the data bus on the same cycle. Set it up once, with the
-CPC off:
+the same port drive the data bus on the same cycle. And **never use `|DDI1`
+or `|VORTEX` with a real interface fitted**: both put a DOS at ROM 7, beside
+the interface's own.
 
-1. In the loader's *ROM slots* tab, **silence any card slot at ROM 7** -- the
-   interface's own ROM owns 7 -- and put **VDOS 2.0, patched for the Vortex
-   ports**, in a free slot at a ROM number **below 7**. The patch is
-   `tools/vdos_fbf6.py VORTEX20.ROM VDOS20-FBF6.ROM`; VDOS is public domain,
-   but no ROM image is kept in this repository.
-2. On the USB console, `VX` until it says `&FBF6/&FBF7 (Vortex -- for VDOS)`,
+Once, with the CPC off:
+
+1. In the loader's *ROM slots* tab, **switch off any card slot at ROM 7** --
+   the interface's own ROM owns 7 -- and put **VDOS 2.0, patched for the
+   Vortex port** (as in A), in a free slot at a ROM number **below 7**: 6, if
+   it is free.
+2. In the USB terminal, `VX` until it says `&FBF6/&FBF7 (Vortex -- for VDOS)`,
    and `GO` until it says `answering reads ON`. Both are remembered.
 3. A Vortex disc in the card's drive: `|LOADFLASHDISC,n` or the loader.
 
-Then, **one drive at a time**. VDOS starts after the interface's own DOS and
-takes over `CAT`, `LOAD` and `SAVE`, and the command names the two share --
-`|DISC`, `|DIR`, `|A`, `|B` -- so everything goes to the card's Vortex drive.
-To switch:
+Then, under BASIC, **one drive at a time**. VDOS starts after the
+interface's own DOS and takes over `CAT`, `LOAD` and `SAVE`, and the command
+names the two share -- `|DISC`, `|DIR`, `|A`, `|B` -- so everything goes to the
+card's Vortex drive. To switch:
 
     |ROMNUM,<VDOS slot>,255        then reset the CPC: the DDI-1's drive
-    |ROMNUM,<VDOS slot>,<number>   then reset the CPC: the card's drive
+    |ROMNUM,<VDOS slot>,6          then reset the CPC: the card's drive
 
-* **Never use `|VORTEX` or `|DDI1` with a real interface fitted:** both put a
-  DOS at ROM 7, beside the interface's own.
+* Run games from the DDI-1 with VDOS switched off.
 * **Copy between the two drives through the PC:** the loader's *Flash discs*
   tab saves a disc to the PC and stores one.
 * The interface's motor spins along with the card's drive, because both obey
@@ -74,57 +121,64 @@ To switch:
 **Both drives at once: FutureOS.** The one-at-a-time rule comes from the DOS
 ROMs, and FutureOS uses none of them: it drives both controllers with its own
 code, the DDI-1's as drive A and the card's Vortex drive as drive E
-([`futureos.md`](futureos.md)). **Tested on a 464 with a real DDI-1 on
-2026-11-27**, with the first rev 3 card: the DDI-1's disc as A and the card's
-Vortex disc as E, in one FutureOS session, back and forth -- the card served
-135,369 data bytes and starved none. The same held on a 6128 with its own
-drive as A (the rev 2 prototype, 2026-11-17 to 19), reading, writing, and
-CPC Lisp loading from E. FutureOS on a 464 needs a RAM expansion that does
-`&C3` (Revaldinho's, configuration 8) and its ROMs in the card's slots with
-`QS` on; VDOS is not needed. The steps are in [`futureos.md`](futureos.md),
-*With a real DDI-1: A and E at once*.
+([`futureos.md`](futureos.md), *With a real DDI-1: A and E at once*). FutureOS
+on a 464 needs a RAM expansion that does `&C3` (Revaldinho's, configuration
+8) and its ROMs in the card's slots with `QS` on; VDOS is not needed.
 
 Tested on 2026-11-27 on a 464 with a real DDI-1 running Parados and the first
-rev 3 card; the details are under *The Vortex drive*, below.
+rev 3 card: one DOS at a time under BASIC as above, and under FutureOS the
+DDI-1's disc as A and the card's Vortex disc as E in one session, back and
+forth -- the card served 135,369 data bytes and starved none. The details are
+under *The Vortex drive*, below.
 
 **C. A CPC 664 or 6128: the card adds a Vortex drive beside the built-in one.**
 
-* Flash the **664/6128 firmware** ([`firmware.md`](firmware.md),
-  [`two-firmwares.md`](two-firmwares.md)). It never answers the built-in
-  controller's ports or ROM 7, and its drive is always the Vortex one.
-* It has **no flash disc library**: a disc goes into the card's drive from
-  the PC, with `tools/dskloader.py disc.dsk` or the loader's *A .dsk into the
-  drive only*.
-* **FutureOS** uses it as drive E ([`futureos.md`](futureos.md)).
-* **VDOS 2.11** uses it as its Vortex drive. Put VDOS 2.11 in a slot at a
-  free number **below 7** (6, say) so it starts after the machine's AMSDOS;
-  at power-up it takes over `CAT`, `LOAD`, `SAVE` and `|DIR` for the card's
-  drive, and `|AMSDOS` hands back to the machine's own. **Switch VDOS off
-  to run a game** from the machine's drive (`|ROMNUM,<its slot>,255` and a
-  reset): its 50 Hz routine keeps running after `|AMSDOS`, and Roland in
+Once:
+
+1. **Flash the 664/6128 firmware before the card goes in**, with the CPC
+   off ([`firmware.md`](firmware.md), [`two-firmwares.md`](two-firmwares.md)).
+   It never answers the built-in controller's port or ROM 7, its drive is
+   always the Vortex one, and it has **no flash disc library**. The 464
+   firmware must never run in a 664 or 6128.
+2. **VDOS 2.11** -- the 664/6128 VDOS, which knows both controllers -- in a
+   card slot at a free number **below 7** (6, say), so it starts after the
+   machine's own AMSDOS. Or FutureOS, which needs no VDOS.
+3. **A Vortex disc in the card's drive, from the PC:** `tools/dskloader.py
+   disc.dsk`, or the loader's *A .dsk into the drive only*.
+   `disk/lambdaspeak-ai-vortex.dsk` is the demo disc's BASIC programs in that
+   format, and `tools/mkvortex.py` builds one from your own files. The disc
+   stays in the card's memory until the card loses power.
+
+Then, under BASIC:
+
+* At power-up **VDOS has the card's drive**: `CAT`, `LOAD`, `SAVE`, `|DIR`.
+* **`|AMSDOS` hands back to the machine's own drive**, until the next reset.
+* **To run a game from the machine's own drive, switch VDOS off first**:
+  `|ROMNUM,<its slot>,255` and a reset; back on with `|ROMNUM,<its slot>,6`
+  and a reset. Its 50 Hz routine keeps running after `|AMSDOS`, and Roland in
   Space hung with it there ([`known-issues.md`](known-issues.md)).
-* **Under VDOS the card's discs must be in the Vortex format.** VDOS reads
-  the Vortex drive with Vortex sector numbers (1 to 9): Roland in Space, a
-  SYSTEM disc (sectors `&41`-`&49`), gave *Lesefehler*. Amstrad-format discs
-  go in the machine's own drive. `tools/mkvortex.py` builds a Vortex disc
-  from your files, and `disk/lambdaspeak-ai-vortex.dsk` is the demo disc's
-  BASIC programs in that format.
-* **`DSKCOPY`**, on that disc, writes whatever is in the card's drive onto a
-  real disc in the machine's own drive A, track by track and in any format:
-  a `.dsk` from the PC onto a real 3" disc ([`../disk/README.md`](../disk/README.md),
-  *DSKCOPY*).
+* **Amstrad-format discs belong in the machine's own drive.** VDOS reads
+  the card's drive with Vortex sector numbers (1 to 9): Roland in Space, a
+  SYSTEM disc (sectors `&41`-`&49`), gave *Lesefehler* there.
+* **`DSKCOPY`**, on the Vortex demo disc, writes whatever is in the card's
+  drive onto a real disc in the machine's own drive A, track by track and in
+  any format: a `.dsk` from the PC onto a real 3" disc
+  ([`../disk/README.md`](../disk/README.md), *DSKCOPY*). Copy with VDOS on,
+  then switch it off and play.
+* **FutureOS** uses the card's drive as E, beside the machine's own A and B
+  ([`futureos.md`](futureos.md)).
 
 Tested on the rev 2 prototype in a 6128 (FutureOS, drive E); on the first rev
 3 card in a **6128** on 2026-11-28 (FutureOS with A, B and E, `LISP.64K` from
 E; VDOS 2.11 with `CAT`, `PLAYCITY` and a `SAVE` read back; CP/M Plus from the
-6128's drive A); and the same day in a **664**: BASIC 1.1 with the 664's own drive and
-the card's ROM; VDOS 2.11 at ROM 6 with the card's drive -- `|DIR`, `CAT`,
-`LOAD`, a `SAVE` read back, then the demo programs from the Vortex disc,
-PlayCity and speech among them (1,112 controller commands, 67 KB, not one
-read unanswered) -- and `|AMSDOS` back to the 3" drive; `|ROMNUM` switching
-VDOS off and on; and `DSKCOPY` putting Roland in Space onto a 3" disc, which
-then spoke as an SSA-1 and a DK'tronics game with VDOS off. FutureOS on that
-664 did not start ([`known-issues.md`](known-issues.md)).
+6128's drive A); and the same day in a **664**: BASIC 1.1 with the 664's own
+drive and the card's ROM; VDOS 2.11 at ROM 6 with the card's drive --
+`|DIR`, `CAT`, `LOAD`, a `SAVE` read back, then the demo programs from the
+Vortex disc, PlayCity and speech among them (1,112 controller commands, 67
+KB, not one read unanswered) -- and `|AMSDOS` back to the 3" drive;
+`|ROMNUM` switching VDOS off and on; and `DSKCOPY` putting Roland in Space
+onto a 3" disc, which then spoke as an SSA-1 and a DK'tronics game with VDOS
+off. FutureOS on that 664 did not start ([`known-issues.md`](known-issues.md)).
 
 ### The card as the drive, step by step
 

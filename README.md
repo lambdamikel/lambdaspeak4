@@ -499,6 +499,25 @@ The card's own ROM greets you in BASIC, and `|LSAIHELP` lists its commands:
   have?*
 * **CPC Lisp** on the card: [cpc-lisp-machine-os](https://github.com/lambdamikel/cpc-lisp-machine-os).
 
+### 6. Set up the disc drive for your CPC
+
+| your CPC | what to do | then |
+|---|---|---|
+| **464, no disc interface** | Parados or AMSDOS in a card slot, then `\|DDI1,<slot>` (once; it resets the CPC) | the card is drive A: `\|LOADFLASHDISC,n`, `CAT`, `RUN"` |
+| **464, no disc interface, VDOS** | VDOS 2.0 patched for the Vortex port in a slot, then `\|VORTEX,<slot>`; `\|DDI1` goes back | Vortex-format discs only |
+| **464 with a real DDI-1** | once, CPC off: nothing on the card at ROM 7, patched VDOS at ROM 6, `VX` to the Vortex port | one drive at a time: `\|ROMNUM,<VDOS slot>,255` or `,6` and a reset |
+| **664 or 6128** | the 664/6128 firmware first; VDOS 2.11 at ROM 6 | Vortex discs from the PC; `\|AMSDOS` for the machine's own drive |
+| **FutureOS** | its ROMs in the card's slots (a 464 also needs a RAM expansion) | the card is drive A on the Amstrad port, E on the Vortex port |
+
+Three things must agree: **the DOS at ROM 7**, **the port the card's drive is
+on** (`&FB7E` or `&FBF6`), and **the disc's format** (Amstrad or Vortex). A
+DOS at 7 with the drive on the other port hangs the CPC at power-up, so on a
+464 switch with `|DDI1` and `|VORTEX`, which set both, **never with
+`|ROMNUM` alone** -- and never use those two with a real DDI-1 fitted. To run
+a game, switch VDOS off. Every step, and how to recover from a hang:
+[`docs/disc-emulation.md`](docs/disc-emulation.md), *Which setup do you
+have?*
+
 ## The demo disc
 
 [`disk/lambdaspeak-ai.dsk`](disk/lambdaspeak-ai.dsk) has 32 BASIC
