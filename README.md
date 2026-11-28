@@ -41,10 +41,12 @@ and a real DDI-1, FutureOS uses the DDI-1 as drive A and the card's Vortex
 drive as E, both at once -- all of it tested together. And CPC Lisp under
 FutureOS: [CPC Lisp on a 6128 under FutureOS, with the card as its Vortex drive](https://youtu.be/s4BsQOroQUc).
 
-**It slashes the cost.** No more hunting for a vintage **SP0256-AL2** -- about
+**It slashes the cost.** No more hunting for a vintage
+**[SP0256-AL2](https://en.wikipedia.org/wiki/General_Instrument_SP0256)** -- about
 $50 today, and often counterfeit when it comes from AliExpress or eBay -- and
-no MikroElektronika **text-to-speech click board** for the DECtalk voice,
-another $35-50. A single $14 RP2350 module does it all: it emulates the
+no MikroElektronika
+**[text-to-speech click board](https://www.mikroe.com/text-to-speech-click)** for the
+DECtalk voice, another $35-50. A single $14 RP2350 module does it all: it emulates the
 SP0256, runs DECtalk in software, and replaces LambdaSpeak 3's ATmega
 microcontroller, CPLD and EEPROM as well. The whole card, PCB included, comes
 to **about $45**, against about $133 for LambdaSpeak 3.
@@ -61,8 +63,11 @@ and a step-by-step guide tests each stage as you go.
 * **Natural-sounding DECtalk** text-to-speech in nine voices, typed straight
   into BASIC, from the open-source
   [DECtalkMini](https://github.com/dectalk/DECtalkMini).
-* **The authentic 1980s voice:** a faithful emulation of the GI SP0256-AL2,
-  as in Amstrad's **SSA-1** and the **DK'tronics** speech synthesiser.
+* **The authentic 1980s voice:** a faithful emulation of the GI
+  [SP0256-AL2](https://en.wikipedia.org/wiki/General_Instrument_SP0256), as in
+  Amstrad's **SSA-1** and the **DK'tronics** speech synthesiser, built on
+  GmEsoft's open-source
+  [SP0256 emulator](https://github.com/GmEsoft/SP0256_CTS256A-AL2).
 * **Compatible out of the box** with the software made for them: Amstrad's
   **SSA-1 software disc**, the **DK'tronics speech ROM** (from one of the
   card's slots) and the DK'tronics speech software, and the speech games --
@@ -272,7 +277,9 @@ CPC. It still works well, but building one today is another matter:
   real **SP0256-AL2**, long out of production. A good one costs
   about $50 now, more than a whole LambdaSpeak 4, and many of those sold on
   AliExpress and eBay are fakes. The DECtalk voice comes from an **Epson
-  S1V30120** text-to-speech click board, another $35-50.
+  S1V30120** on MikroElektronika's
+  [Text to Speech click](https://www.mikroe.com/text-to-speech-click) board, another
+  $35-50.
 * **Complexity.** Five big chips -- an ATmega644P, an XC9572 CPLD in a
   PLCC-84 socket with its JTAG header and its own toolchain, a 128 KB EEPROM,
   the SP0256 and the Epson board -- all doing what one RP2350 does now.
