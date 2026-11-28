@@ -74,7 +74,7 @@ no PC floppy drive and no Gotek. Two ways in, the same copier:
 
 * The card's drive must be the Vortex one, at `&FBF6`: the card's 664/6128
   firmware always is; its 464 firmware becomes it with `VX` (a 464 with a
-  real DDI-1 as drive A -- untested). It checks first that the card's drive
+  real DDI-1 as drive A: tested, below). It checks first that the card's drive
   and a controller for drive A are really there, and says which is missing,
   rather than wait for ever on an empty port.
 * A track may have up to nine sectors of 512 bytes, in any order and with
@@ -107,6 +107,13 @@ test build that reads drive A as its "card" copied the whole demo disc onto
 itself through MAME's DDI-1 -- 40 tracks formatted, written and read back,
 then `CAT` and a `LOAD` from the result -- and the real ROM, in a 464 with
 no card drive, said so and returned to BASIC.
+
+**And on a 464 with a real DDI-1, 2026-11-28**, `|DSKCOPY` from the card's ROM
+with the checks: the demo disc from the card's Vortex drive onto a 3" disc in
+the DDI-1's drive, 40 tracks written and read back (958 controller commands
+on the card's side, 210,640 bytes, not one data read unanswered); then `CAT`
+from the copy and `RUN"HELLO"` spoke. The same ROM, with the card's drive on
+the Amstrad port and no DDI-1, said the card's drive was not at `&FBF6`.
 
 ## It must run on BASIC 1.0
 

@@ -302,7 +302,9 @@ bytes. The engine copied Roland in Space onto a 3" disc on a 664 through
 `DSKCOPY.BAS`, before it gained its two checks for a controller that is not
 there; with them, `|DSKCOPY` copied the whole demo disc onto itself in MAME
 through the DDI-1's controller -- a test build reading drive A as the "card" --
-and reported the missing card drive cleanly in MAME's plain 464.
+and reported the missing card drive cleanly in MAME's plain 464. On a real
+464 with a DDI-1, `|DSKCOPY` then copied the demo disc from the card's drive
+onto a 3" disc, and the copy ran (2026-11-28).
 
 **`|FLASHDISCS` pages.** Thirty discs are more than a screen, so a full
 window stops at `SPACE=more ESC=stop`; holding SPACE holds the list anywhere,
