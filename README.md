@@ -35,8 +35,10 @@ straight into Lisp instead of BASIC, its flash discs carry the Lisp discs, and
 Lisp's `say`, `pc-tone` and `midi-note` speak, play PlayCity and send MIDI
 through the card. **It works just as well under [FutureOS](https://futureos.de)**,
 TFM's operating system for the CPC: FutureOS runs from the card's own ROM
-slots, with the card as its disc drive. Both together:
-[CPC Lisp on a 6128 under FutureOS, with the card as its Vortex drive](https://youtu.be/s4BsQOroQUc).
+slots, with the card as its disc drive. On a 464 with Revaldinho's RAM card
+and a real DDI-1, FutureOS uses the DDI-1 as drive A and the card's Vortex
+drive as E, both at once -- all of it tested together. And CPC Lisp under
+FutureOS: [CPC Lisp on a 6128 under FutureOS, with the card as its Vortex drive](https://youtu.be/s4BsQOroQUc).
 
 **It slashes the cost.** No more hunting for a vintage **SP0256-AL2** -- about
 $50 today, and often counterfeit when it comes from AliExpress or eBay -- and
