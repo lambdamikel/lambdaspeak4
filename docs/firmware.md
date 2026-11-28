@@ -37,7 +37,9 @@ answers those reads -- the card and the machine would drive the data bus on
 the same cycle -- and leaves the flash disc library off, its slots untouched
 for when the card goes back into a 464. Its drive is a **Vortex F1-S/D at
 `&FBF6`/`&FBF7`** instead, for VDOS 2.11 beside the machine's own drive (a
-disc goes in from the PC with `tools/dskloader.py`; on a 6128 on 2026-11-17 it was FutureOS's drive E).
+Vortex disc goes in from the PC with `tools/dskloader.py`). It was VDOS
+2.11's drive on a 664 and a 6128 on 2026-11-28, and FutureOS's drive E on a
+6128 (2026-11-17, and again with the first rev 3 card on 2026-11-28).
 [`docs/two-firmwares.md`](two-firmwares.md) explains why there are two builds and how to move
 the card between machines -- flash first, then move it. Its console banner says which build
 it is. **It never answers ROM 7**, whatever a slot is set to: the 664/6128's

@@ -15,9 +15,9 @@ There are two firmware builds: the default one for the 464, and
 `-DCPC_664_6128=ON` for a 664 or 6128, whose own uPD765 answers
 `&FB7E`/`&FB7F` -- that build never answers those ports or ROM 7, and leaves
 the flash disc library off (`firmware/CMakeLists.txt`). The rev 2 prototype
-passed everything tried on a 6128 with it on 2026-11-06. The firmware is the
-same for both revisions, but rev 3 has not been in a 6128 yet, and a 664 has
-not been tried at all.
+passed everything tried on a 6128 with it on 2026-11-06, and the first rev 3
+card passed in a 664 and a 6128 with it on 2026-11-28
+([`disc-emulation.md`](disc-emulation.md), *Which setup do you have?*).
 
 ## The expansion connector
 

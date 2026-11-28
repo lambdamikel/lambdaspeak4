@@ -37,7 +37,8 @@ the disc would be no use to anybody.
 
 `lambdaspeak-ai-vortex.dsk` is the demo disc's BASIC programs in the **Vortex
 format** (80 tracks, two sides, sectors 1 to 9), for the card's drive under
-VDOS -- on a 664 or 6128 that is the only format VDOS reads there. It holds
+VDOS: VDOS reads that drive with Vortex sector numbers, and an Amstrad SYSTEM
+disc gave *Lesefehler* there on a 664. It holds
 26 of the 32 programs and `DSKCOPY`. Left out are the six that `LOAD` a file
 of their own (`ALFEA`, `ALFSER`, `AMDRUM`, `GHOST`, `PIANO`, `ROMUP`):
 `mkvortex.py` writes files without an AMSDOS header, and their payloads need

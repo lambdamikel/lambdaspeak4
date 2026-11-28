@@ -33,7 +33,9 @@ garbage at best. The 664/6128 build therefore never answers those two ports.
 Its drive is a **Vortex F1-S/D at `&FBF6`/`&FBF7`** instead -- the pair the
 Vortex controller used on those machines, beside the internal one, and free on
 a 664 or 6128. FutureOS drives it as its drive E (`docs/futureos.md`, *On a
-6128*).
+6128*), and VDOS 2.11 as its Vortex drive -- both tested with the first rev 3
+card on 2026-11-28 ([`disc-emulation.md`](disc-emulation.md), *Which setup
+do you have?*).
 
 **Their ROM 7 is the machine's AMSDOS, and it answers whatever ROMDIS says.**
 On a 464 the card's disc ROM -- Parados, AMSDOS -- answers as ROM 7, and the
@@ -79,9 +81,12 @@ build, the card fights the machine for the data bus as soon as both are on.
 ```
 
 Check the console says the drive is at `&FBF6` (`F`), then move the card. Load
-the drive's disc from the PC (`tools/dskloader.py DISC.dsk`) -- and keep the
-card's USB plugged in: the disc lives in the card's PSRAM, and a 6128 switched
-off with the USB out takes the card's power with it and empties the drive.
+the drive's disc from the PC (`tools/dskloader.py DISC.dsk`; a Vortex disc for
+VDOS) -- and keep the card's USB plugged in: the disc lives in the card's
+PSRAM, and a 6128 switched off with the USB out takes the card's power with it
+and empties the drive. For VDOS, put VDOS 2.11 in a slot at a free number
+below 7 (the loader's *ROM slots* tab, CPC off); a disc ROM the card had at 7
+for the 464 can stay -- this build never answers 7.
 
 664/6128 back to the 464 -- with the card on USB and the CPC off:
 
@@ -89,7 +94,11 @@ off with the USB out takes the card's power with it and empties the drive.
 ./tools/flash.sh firmware/build/lambdaspeak4.uf2
 ```
 
-The 464 build finds its settings, flash discs and ROM numbers as they were.
+The 464 build finds its settings and flash discs as they were, and the ROM
+numbers as you last left them: **switch VDOS 2.11 off** if you gave it a
+number (it uses BASIC 1.1's variables, so it is no use on a 464), and put back
+any slot you renumbered or switched off for the 664/6128. (On 2026-11-28 the
+same FutureOS numbers, 1, 3, 4 and 5, served both the 464 and the 6128.)
 
 ## What has run where
 

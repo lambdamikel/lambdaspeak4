@@ -12,7 +12,7 @@ the top-level [`README.md`](../README.md) is the place to start.
 |---|---|
 | [`docs/rsx-commands.md`](rsx-commands.md) | **Every RSX the LSAI ROM adds** -- parameters, what each does, the mode it needs, the bytes it sends -- with the BASIC 1.0 rules and worked examples |
 | [`rom/README.md`](../rom/README.md) | The LSAI ROM itself: building it, getting it onto the card, how its getters read replies |
-| [`disk/README.md`](../disk/README.md) | The demo disc: every program on it, and which ones need the ROM |
+| [`disk/README.md`](../disk/README.md) | The demo disc: every program on it, and which ones need the ROM; the Vortex demo disc; and `DSKCOPY`, which writes the card's disc onto a real one |
 | [`disk/typein/README.md`](../disk/typein/README.md) | Programs to type in rather than load, such as the disc controller test |
 | [`roms/README.md`](../roms/README.md) | Where the loader finds ROM images, and which ones are not ours to ship |
 | [`docs/firmware.md`](firmware.md) | Building the firmware and flashing it |
@@ -70,9 +70,12 @@ with the 664/6128 build -- below, under the disc drive. **The first rev 3
 card passed the same regression pass on 2026-11-27** -- speech software and
 games, Amdrum, PlayCity, MIDI out and in, the flash disc library, Parados,
 the vector head, CPC Lisp from the card's ROM slots, and the demo disc on
-**BASIC 1.0** ([`docs/bring-up.md`](bring-up.md)). Not yet repeated on
-rev 3: CP/M and the 6128 (the Vortex drive and FutureOS passed on 2026-11-27). The firmware is the same
-for both boards. The stages are in the order they were built.
+**BASIC 1.0** ([`docs/bring-up.md`](bring-up.md)); the Vortex drive, a real
+DDI-1 beside it, and FutureOS on 2026-11-27; and on 2026-11-28 a **664** and a
+**6128** with their own drives, the card as the second drive under VDOS 2.11
+(and FutureOS on the 6128), CP/M Plus on the 6128
+([`docs/disc-emulation.md`](disc-emulation.md), *Which setup do you have?*).
+The firmware is the same for both boards. The stages are in the order they were built.
 
 **Stage 1: SP0256-AL2 emulation — working**, verified first by rendering all
 64 allophones on a PC. [`sp0256/`](../sp0256/) holds the emulation and the
@@ -247,7 +250,11 @@ from the machine's own drive (a Gotek) with the card on the bus, `SAVE` and
 -- the vector head, Roland in Space in SSA-1 and DK'tronics mode, the Arkos
 PlayCity player, `|BIGCLOCK`, MIDI (`|MIDIPIANO`, TRACKER), LambdaDrum, `SEQ`
 and Amdrum; `|FLASHDISCS` says there are no flash discs in this firmware. The
-664 is untried.
+first rev 3 card passed in a 664 and a 6128 on 2026-11-28: VDOS 2.11 with the
+card as its Vortex drive beside the machine's own, FutureOS with the card as
+drive E on the 6128, CP/M Plus on the 6128 -- and `DSKCOPY` writing a disc
+from the card's drive onto a real 3" disc. FutureOS does not start on the 664
+yet ([`known-issues.md`](known-issues.md)).
 
 **What the image uses**, as built on 2026-11-05:
 
@@ -293,9 +300,9 @@ The detail, and what to trust in it, is in
 
 ## Wanted next
 
-The open list -- the setups still to test (a 664, rev 3 in a 6128, the second
-Core2350B chip set and more) and the parked bugs such as `|BIGCLOCK`'s 00 hour
--- is [`known-issues.md`](known-issues.md).
+The open list -- the setups still to test (the CPC Plus machines, the second
+Core2350B chip set), FutureOS on a 664, and the parked bugs such as
+`|BIGCLOCK`'s 00 hour -- is [`known-issues.md`](known-issues.md).
 
 ## Running it without hardware
 

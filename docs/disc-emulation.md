@@ -44,8 +44,9 @@ of step:
    (Vortex). `VX` on the USB console switches it. The 664/6128 firmware is
    always `&FBF6`.
 3. **The format of the disc in the card's drive**: AMSDOS and Parados read
-   Amstrad discs (DATA, SYSTEM, Parados's big formats); VDOS reads only Vortex
-   discs there, and says *Lesefehler* to anything else.
+   Amstrad discs (DATA, SYSTEM, Parados's big formats); VDOS reads the card's
+   drive as a Vortex drive, with Vortex sector numbers, so give it Vortex
+   discs -- an Amstrad SYSTEM disc gave *Lesefehler*.
 
 **The rule that bites: a DOS at ROM 7 looks for its controller the moment
 the CPC starts.** If the card's drive is on the other port, the CPC hangs at
@@ -1387,13 +1388,17 @@ Do not use `|VORTEX` with a real DDI-1 fitted: it makes VDOS ROM 7, beside
 the DDI-1's own ROM 7. Using both drives in one session needs a DOS that
 knows both controllers, which is VDOS 2.11, and that is for the 664/6128.
 
-**Not yet tested -- reasoned from the ROM, not run:** VDOS 2.11 on a
-664/6128 with the 664/6128 build. A Vortex disc goes in the flash library like any other: 720K
-takes three slots (on the prototype, flash disc 50, made with
-`tools/mkvortex.py`; [`futureos.md`](futureos.md)). VDOS also assumes
-BASIC: under CPC Lisp as ROM 0 it overwrites `&AC01`-`&AC06` and `&BF00`
-from its 50 Hz turnkey ticker, and its `CAS CATALOG` wants 4 KB where Lisp
-lends 2.
+**VDOS 2.11 on a 664 and a 6128 -- tested 2026-11-28** with the 664/6128
+build and the first rev 3 card, at ROM 6: the card's drive under VDOS (`CAT`,
+`|DIR`, `LOAD`, `SAVE` read back), and `|AMSDOS` back to the machine's own
+drive (*Which setup do you have?*, C). Whether VDOS 2.11 itself drives the
+machine's drive as a second drive in the same session was not tried. On a
+464 a Vortex disc goes in the flash library like any other: 720K takes three
+slots (flash disc 50, made with `tools/mkvortex.py`); on a 664/6128 it comes
+from the PC. VDOS also assumes BASIC: under CPC Lisp as ROM 0 it overwrites
+`&AC01`-`&AC06` and `&BF00` from its 50 Hz turnkey ticker, its `CAS CATALOG`
+wants 4 KB where Lisp lends 2, and Roland in Space hung with VDOS 2.11
+present on both the 664 and the 6128 and ran with it switched off.
 
 ## Still to do
 

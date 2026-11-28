@@ -1,6 +1,7 @@
 # Known issues, and what is still to test
 
-As of version 1.0 (2026-11-27). Nothing here stops the card from doing its
+As of version 1.0 (2026-11-27), brought up to date on 2026-11-28 after the
+664 and 6128 tests. Nothing here stops the card from doing its
 job; these are the rough edges we know about, and the setups nobody has tried
 yet. If you try one of them, we would love to hear how it went.
 
@@ -44,8 +45,9 @@ yet. If you try one of them, we would love to hear how it went.
 * **The 664/6128 firmware has no flash disc library**, and never answers ROM
   7 (the machine's own AMSDOS owns it). Its drive is a Vortex drive loaded
   from the PC ([`two-firmwares.md`](two-firmwares.md)), so under VDOS its
-  discs must be in the **Vortex format**: an Amstrad-format disc gives VDOS a
-  read error (*Lesefehler*). `tools/mkvortex.py` builds a Vortex disc, and
+  discs must be in the **Vortex format**: VDOS reads the drive with Vortex
+  sector numbers, and an Amstrad SYSTEM disc gave a read error
+  (*Lesefehler*). `tools/mkvortex.py` builds a Vortex disc, and
   `disk/lambdaspeak-ai-vortex.dsk` is the demo disc in that format.
 * **FutureOS does not start on a 664** (2026-11-28): a black screen at
   power-up, with Revaldinho's card on switches on, off, off, off. The same
