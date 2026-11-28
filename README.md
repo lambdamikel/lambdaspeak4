@@ -142,6 +142,10 @@ and a step-by-step guide tests each stage as you go.
   whatever you type with its lips, jaw and eyes moving on the allophones.
   Put it in a slot with the loader, then type `|VH`.
 
+<p align="center"><a href="https://github.com/lambdamikel/animated-speaking-cpc-vector-head"><img src="docs/images/vector-head.png" width="480" alt="The vector head speaking: THIS IS THE VECTOR HEAD, with its allophones"></a><br>
+<em>The vector head, mid-sentence. Its own project:
+<a href="https://github.com/lambdamikel/animated-speaking-cpc-vector-head">animated-speaking-cpc-vector-head</a>.</em></p>
+
 **The clock**
 
 * **A battery-buffered real-time clock with a thermometer**, on the optional
