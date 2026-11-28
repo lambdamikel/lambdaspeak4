@@ -1,4 +1,4 @@
-# LambdaSpeak 4 — LambdaSpeak AI
+# LambdaSpeak 4 aka LambdaSpeak AI
 
 <p align="center">
   <a href="docs/images/photo-card-in-cpc464.jpg"><img src="docs/images/photo-card-in-cpc464.jpg" height="300" alt="The LambdaSpeak AI card plugged into a Schneider CPC 464, its LED bar lit and MIDI cables plugged in"></a>
