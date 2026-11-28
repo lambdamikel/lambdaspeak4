@@ -83,7 +83,14 @@ BASIC 1.0. It loads at `&4000` and uses `&4600`-`&57FF` for a track.
 
 **Tested 2026-11-28 on a 664:** Roland in Space (SSA-1, side A, a SYSTEM
 disc) from the card's drive onto a 3" disc, all 40 tracks written and read
-back; the 3" disc then ran under the 664's AMSDOS, and Roland spoke.
+back. The 3" disc then ran under the 664's AMSDOS, speech and all -- **with
+VDOS switched off**: with VDOS still at ROM 6, Roland hung right after its
+speech, because VDOS's 50 Hz routine runs on after `|AMSDOS`
+([`../docs/known-issues.md`](../docs/known-issues.md)). So: copy with VDOS
+on, then `|ROMNUM,<VDOS's slot>,255` and a reset, then play (tried on the
+664: `|ROMNUM,3,255` and a reset, and `CAT` went to the 3" drive;
+`|ROMNUM,3,6` and a reset brought VDOS back). Roland spoke as an SSA-1 and
+as a DK'tronics game.
 
 ## It must run on BASIC 1.0
 

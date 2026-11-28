@@ -16,11 +16,17 @@ yet. If you try one of them, we would love to hear how it went.
   sample store, and the DR-660 kit fills pages 1-193: `PIANO` costs it the
   crash and cymbal, `GHOST` the cymbal. Reload the kit afterwards with the
   loader's *Drum kit* tab, CPC off.
-* **VDOS and CPC Lisp don't mix.** VDOS assumes BASIC: under CPC Lisp as ROM
-  0 its 50 Hz ticker overwrites `&AC01`-`&AC06` and `&BF00`, and its `CAS
-  CATALOG` wants 4 KB where Lisp lends 2. Use VDOS from BASIC, or Lisp with
-  AMSDOS or Parados ([`disc-emulation.md`](disc-emulation.md), *The Vortex
-  drive*).
+* **VDOS gets in the way of games and of CPC Lisp.** VDOS assumes BASIC, and
+  its 50 Hz routine keeps running whatever runs instead, `|AMSDOS` or not:
+  under CPC Lisp as ROM 0 it was seen overwriting `&AC01`-`&AC06` and
+  `&BF00`, and its `CAS CATALOG` wants 4 KB where Lisp lends 2. On the 664
+  on 2026-11-28, Roland in Space, run from the 3" drive after `|AMSDOS`,
+  hung right after its speech while the CPC went on selecting VDOS's ROM 50
+  times a second; with VDOS switched off it ran. So **switch VDOS off to run
+  a game or Lisp** -- `|ROMNUM,<its slot>,255` and a reset, and back on with
+  its number -- and use it for what it is for: the card's Vortex drive from
+  BASIC, and fetching `DSKCOPY` ([`disc-emulation.md`](disc-emulation.md),
+  *The Vortex drive*).
 * **The MP3 module never answers.** The YX5300 obeys every command but
   sends nothing back, so `MP3ASK` on the demo disc reads 0 bytes. That is the
   module, not the card.

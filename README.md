@@ -537,7 +537,8 @@ card from doing its job:
   speaking.
 * The demo disc's `PIANO` and `GHOST` overwrite part of the DR-660 drum kit;
   reload the kit afterwards.
-* VDOS and CPC Lisp don't mix; use VDOS from BASIC.
+* VDOS gets in the way of games and CPC Lisp, even after `|AMSDOS`: switch it
+  off to run them (`|ROMNUM,<slot>,255` and a reset).
 * Only one program at a time on the card's USB port: close the terminal
   before starting the loader.
 

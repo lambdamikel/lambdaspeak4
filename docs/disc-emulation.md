@@ -36,7 +36,8 @@ the CPC.
   ROM 7, moves the drive to the Vortex ports and resets the CPC, and
   `|DDI1,<slot>` goes back to AMSDOS or Parados the same way. A Vortex disc is
   720K and takes three flash slots; `tools/mkvortex.py` makes one.
-* **Under CPC Lisp**, use AMSDOS or Parados: VDOS needs BASIC.
+* **Under CPC Lisp**, use AMSDOS or Parados: VDOS needs BASIC. Games, too,
+  are best run with VDOS switched off ([`known-issues.md`](known-issues.md)).
 
 **B. A CPC 464 with a real DDI-1 (or DDI-3): the card adds a second drive, a
 Vortex drive.** The card must not be a second DDI-1 here: two controllers on
@@ -98,7 +99,10 @@ rev 3 card; the details are under *The Vortex drive*, below.
 * **VDOS 2.11** uses it as its Vortex drive. Put VDOS 2.11 in a slot at a
   free number **below 7** (6, say) so it starts after the machine's AMSDOS;
   at power-up it takes over `CAT`, `LOAD`, `SAVE` and `|DIR` for the card's
-  drive, and `|AMSDOS` hands back to the machine's own.
+  drive, and `|AMSDOS` hands back to the machine's own. **Switch VDOS off
+  to run a game** from the machine's drive (`|ROMNUM,<its slot>,255` and a
+  reset): its 50 Hz routine keeps running after `|AMSDOS`, and Roland in
+  Space hung with it there ([`known-issues.md`](known-issues.md)).
 * **Under VDOS the card's discs must be in the Vortex format.** VDOS reads
   the Vortex drive with Vortex sector numbers (1 to 9): Roland in Space, a
   SYSTEM disc (sectors `&41`-`&49`), gave *Lesefehler*. Amstrad-format discs
@@ -115,8 +119,10 @@ rev 3 card in a **664** on 2026-11-28: BASIC 1.1 with the 664's own drive and
 the card's ROM; VDOS 2.11 at ROM 6 with the card's drive -- `|DIR`, `CAT`,
 `LOAD`, a `SAVE` read back, then the demo programs from the Vortex disc,
 PlayCity and speech among them (1,112 controller commands, 67 KB, not one
-read unanswered) -- and `|AMSDOS` back to the 3" drive. FutureOS on that 664
-did not start ([`known-issues.md`](known-issues.md)).
+read unanswered) -- and `|AMSDOS` back to the 3" drive; `|ROMNUM` switching
+VDOS off and on; and `DSKCOPY` putting Roland in Space onto a 3" disc, which
+then spoke as an SSA-1 and a DK'tronics game with VDOS off. FutureOS on that
+664 did not start ([`known-issues.md`](known-issues.md)).
 
 ### The card as the drive, step by step
 
