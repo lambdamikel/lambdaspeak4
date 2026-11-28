@@ -1,5 +1,18 @@
 # LambdaSpeak 4 — LambdaSpeak AI
 
+<p align="center">
+  <a href="docs/images/photo-card-in-cpc464.jpg"><img src="docs/images/photo-card-in-cpc464.jpg" height="300" alt="The LambdaSpeak AI card plugged into a Schneider CPC 464, its LED bar lit and MIDI cables plugged in"></a>
+  <a href="docs/images/photo-cpc464-lisp.jpg"><img src="docs/images/photo-cpc464-lisp.jpg" height="300" alt="A Schneider CPC 464 with the card, booting with Parados and the LambdaSpeak AI ROM straight into CPC Lisp 1.2.1"></a>
+  <br>
+  <a href="docs/images/photo-card-front.jpg"><img src="docs/images/photo-card-front.jpg" height="300" alt="The rev 3 card from the front"></a>
+  <a href="docs/images/photo-card-back.jpg"><img src="docs/images/photo-card-back.jpg" height="300" alt="The back of the card, with the MP3 module and the battery-buffered clock"></a>
+</p>
+
+<p align="center"><em>The card in a Schneider CPC 464, which boots with Parados and the
+LambdaSpeak AI ROM straight into CPC Lisp, all served from the card. Below,
+the rev 3 board from the front, and from the back with the MP3 module and the
+clock.</em></p>
+
 **Version 1.0 is out:** [watch the release video](https://youtube.com/shorts/gnqoVWrBoRA).
 
 **A revolutionary expansion card for the Amstrad / Schneider CPC.** One card
