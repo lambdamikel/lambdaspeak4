@@ -246,13 +246,42 @@ then load the disc, then `|DK` again for a DK'tronics game.
 | `\|FLASHDISC` | none | Saves the drive's disc back to the slot it came from. | `&D0 &82 0`. Runs in the background. A disc from the PC has no slot: use `\|SAVEFLASHDISC,n`. |
 | `\|FLASHDISCS` | none | Lists the slots, the disc in the drive, and how far a job has got. | Pages: SPACE for more, ESC stops, SPACE held holds. Pauses a save harmlessly. |
 | `\|ERASEFLASHDISC` | `n`: 1-54 | Deletes flash disc n and frees every slot it used. | `&D0 &84 n`. Asks first; only Y erases. Runs in the background. The drive is not touched. |
-| `\|DDI1` | `[slot]`: 0-7 | The DDI-1 world: the drive at `&FB7E`, the DOS in `slot` (AMSDOS, Parados) as ROM 7, then resets the CPC. | `&D0 &8C n`. The slot is remembered, so it is named once. **No real DDI-1 fitted**, or both drive the bus. Refused by the 664/6128 build. |
-| `\|VORTEX` | `[slot]`: 0-7 | The Vortex world: the drive at `&FBF6`, as a Vortex F1-S/D, the DOS in `slot` (a VDOS that looks there) as ROM 7, then resets the CPC. | `&D0 &8C n`. **Not with a real DDI-1 fitted**: it would put VDOS at 7 beside the DDI-1's own ROM. There, arm VDOS at a ROM below 7 and switch with `\|ROMNUM` and a reset -- `docs/disc-emulation.md`, *A real DDI-1 beside the card's Vortex drive*. On a 664/6128 the slot gets a free number below 7. `docs/disc-emulation.md`, *The Vortex drive*. FutureOS then sees the drive as E (desktop SPACE, then E): `docs/futureos.md`. |
+| `\|DDI1` | `[slot]`: 0-7 | The DDI-1 world: the drive at `&FB7E`, the DOS in `slot` (AMSDOS, Parados) as ROM 7, then resets the CPC. Also switches off any other slot at ROM 7 and a VDOS that `\|VORTEX` armed, and turns the drive on (`GO`). | `&D0 &8C n`. The slot is remembered, so it is named once -- with a checksum: if the ROM in it has changed since, a plain `\|DDI1` asks for the slot again. **The slot is not checked for a DOS**: any ROM in it becomes ROM 7. **No real DDI-1 fitted**, or both drive the bus. Refused by the 664/6128 build. What it says: below. |
+| `\|VORTEX` | `[slot]`: 0-7 | The Vortex world: the drive at `&FBF6`, as a Vortex F1-S/D, the DOS in `slot` (a VDOS that looks there) as ROM 7, then resets the CPC. Also switches off any other slot at that ROM number and the DOS that `\|DDI1` armed, and turns the drive on (`GO`). | `&D0 &8C n`. Remembered and checked like `\|DDI1`'s, and likewise not checked for a DOS. **Not with a real DDI-1 fitted**: it would put VDOS at 7 beside the DDI-1's own ROM. There, arm VDOS at a ROM below 7 and switch with `\|ROMNUM` and a reset -- `docs/disc-emulation.md`, *A real DDI-1 beside the card's Vortex drive*. On a 664/6128 the slot gets a free number below 7. `docs/disc-emulation.md`, *The Vortex drive*. FutureOS then sees the drive as E (desktop SPACE, then E): `docs/futureos.md`. |
 | `\|DSKCOPY` | none | Copies the disc in the card's drive onto a real disc in drive A, track by track and in any format: each track formatted with the source's sector ids, written, and read back. Asks Y/N first; ESC between tracks stops it. | Runs the engine of `DSKCOPY.BAS` from RAM `&4000`-`&57FF`. The card's drive must be at `&FBF6` (the 664/6128 firmware, or `VX`) and drive A on the machine's own controller at `&FB7E` -- a 664 or 6128's drive, or a 464's real DDI-1; it checks both first. **Formats the disc in drive A.** `disk/README.md`, *DSKCOPY*. |
 
 On the **CPC 664/6128 firmware** the library is off -- the machine's own
 drive is the drive -- and all five say `No flash discs in this firmware.`
 instead.
+
+**What `|DDI1` and `|VORTEX` say.** When the switch is made:
+
+```
+DDI-1: drive at &FB7E, DOS in slot 4
+Resetting...
+```
+
+(`Vortex: drive at &FBF6, DOS in slot n` for `|VORTEX`), and about 1.4
+seconds later the CPC resets into the new DOS. Otherwise nothing changes, and
+it prints one of these:
+
+| Message | Why |
+| --- | --- |
+| `Which slot holds that DOS? Name it once: \|VORTEX,slot or \|DDI1,slot` | No slot was named and none is remembered -- or the ROM in the remembered slot has changed since (re-flashed, or another ROM put in that slot). Name the slot. |
+| `No ROM in that slot.` | The slot is empty, or what is in it is not a ROM. |
+| `Slots are 0-7.` | A slot number of 8 or more. |
+| `Not on a 664/6128: &FB7E is the machine's own drive.` | `\|DDI1` on the 664/6128 firmware. |
+| `No ROM number 1-6 free for it.` | `\|VORTEX` on the 664/6128 firmware, with every number from 1 to 6 taken. |
+| `This firmware has no \|VORTEX.` | The card's firmware is older than its ROM: update the firmware. |
+| `Bad parameter count.` | More than one parameter. |
+| `The card is not answering. ...` | As above: `\|MIDIOFF` or `\|SSA1` first. |
+
+**Name the right slot.** Neither command checks that the slot holds a DOS:
+whatever ROM is there becomes the DOS ROM -- ROM 7, on a 464 -- and the DOS
+that was there is switched off. If you mistype it, the CPC restarts with that ROM at 7 and no disc DOS;
+if BASIC comes up, `|DDI1` (or `|VORTEX`) with the right slot puts it back.
+If the CPC does not start, switch that slot off in the loader's *ROM slots*
+tab -- `docs/disc-emulation.md`, *Which setup do you have?*
 
 ## Other
 

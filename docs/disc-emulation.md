@@ -68,9 +68,19 @@ The usual way, **a DDI-1 with Parados or AMSDOS**:
 
 1. Put Parados or AMSDOS in a card slot with the loader's *ROM slots* tab.
 2. From BASIC, `|DDI1,<that slot>` (a command of the card's own ROM, which
-   is in a slot by default). It makes the slot ROM 7, switches off a
-   VDOS that was the DOS before, moves the drive to `&FB7E`, and resets the
-   CPC. The slot is remembered: next time `|DDI1` alone does it.
+   is in a slot by default). It makes the slot ROM 7 and switches off any
+   other slot at ROM 7 and a VDOS that `|VORTEX` made the DOS before, moves
+   the drive to `&FB7E`, turns the drive on (`GO`: answering reads), and
+   resets the CPC. It says `DDI-1: drive at &FB7E, DOS in slot n` and
+   `Resetting...`, and the CPC restarts about 1.4 s later.
+
+   The slot is remembered: next time `|DDI1` alone does it. If the ROM in
+   that slot has changed since -- re-flashed, or another ROM put there --
+   `|DDI1` alone asks `Which slot holds that DOS?` instead, and you name it
+   again. **Name the right slot**: it is not checked for a DOS, and whatever
+   ROM is there becomes ROM 7 while the real DOS is switched off. Every
+   message and how to undo a wrong slot: [`rsx-commands.md`](rsx-commands.md),
+   *Flash discs*.
 3. `|FLASHDISCS` lists the 54 flash discs, and `|LOADFLASHDISC,n` puts one in
    the drive. `CAT`, `LOAD`, `RUN` and `SAVE` work as on a real DDI-1. The
    rest is under *The card as the drive, step by step*, below.
@@ -81,7 +91,8 @@ Or **a Vortex drive with VDOS**:
    `tools/vdos_fbf6.py VORTEX20.ROM VDOS20-FBF6.ROM` makes it. VDOS is public
    domain, but no ROM image is kept in this repository.
 2. From BASIC, `|VORTEX,<that slot>`: the slot becomes ROM 7, the DDI-1's DOS
-   is switched off, the drive moves to `&FBF6`, and the CPC resets.
+   and anything else at ROM 7 are switched off, the drive moves to `&FBF6`
+   and is turned on (`GO`), and the CPC resets.
 3. A Vortex disc in the drive (`|LOADFLASHDISC,n`). A Vortex disc is 720K and
    takes three flash slots; `tools/mkvortex.py` makes one.
 4. Back to Parados or AMSDOS: `|DDI1`.
@@ -121,6 +132,19 @@ card's Vortex drive. To switch:
 * **Or keep it simple:** switch the card's drive off (`GO` until `answering
   reads off`, nothing on the card at ROM 7) and use the DDI-1 alone, with
   all of the card's speech, sound and ROMs.
+
+**Back to A: taking the DDI-1 out.** Switch the VDOS you armed at ROM 6
+off **first**. `|DDI1` switches off only a VDOS that `|VORTEX` armed, not one
+set up by hand in the *ROM slots* tab, and a VDOS left at 6 still looks for
+its controller at `&FBF6` every time the CPC starts -- where, after `|DDI1`,
+nothing answers.
+
+1. At BASIC, with the DDI-1 still fitted, `|ROMNUM,<VDOS slot>,255` (or
+   switch the slot off in the loader's *ROM slots* tab).
+2. Switch the CPC off and unplug the DDI-1.
+3. Switch on. BASIC starts with nothing at ROM 7, so it is on tape.
+4. `|DDI1,<Parados or AMSDOS slot>`. It moves the drive to `&FB7E`, turns it
+   on, and resets the CPC: the card is drive A, as in A.
 
 **Both drives at once: FutureOS.** The one-at-a-time rule comes from the DOS
 ROMs, and FutureOS uses none of them: it drives both controllers with its own
@@ -1338,7 +1362,10 @@ renumbered Parados to 0 and the 464 would not boot. A plain `|DDI1`/`|VORTEX`
 would have armed whatever a remembered slot held by then. So each pair's DOS
 slot is kept with a sum of its 16 KB: without a matching sum a plain command
 asks for the slot, and "the other world's DOS" is silenced only if its slot
-still holds it.
+still holds it. Only that one, too: a VDOS armed by hand -- setup B's -- is
+not the other world's DOS as far as the card knows, and stays armed, which is
+why *Back to A* switches it off first. Nor is the named slot checked for a
+DOS: any ROM whose type byte is 0-2 is accepted.
 
 **Measured on the 464, 2026-11-13** (no DDI-1; Parados in slot 4, VDOS 2.0
 patched to `&FBF6` in slot 2):
