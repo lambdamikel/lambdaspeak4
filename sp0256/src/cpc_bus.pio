@@ -41,8 +41,8 @@
 ; own state machine matching in hardware.
 ;
 ; Gating on /IORQ keeps memory cycles out entirely. An I/O *read* still gets
-; pushed -- /WR is already high, so the jmp fires on the first pass -- which
-; is harmless and far rarer; cpc_bus_poll drops anything whose /WR bit is set.
+; pushed -- /WR never falls, so the wait below runs out -- which is harmless
+; and far rarer; cpc_bus_poll drops anything whose /WR bit is set.
 ;
 ; Data is sampled repeatedly while /WR is low, and the newest snapshot taken
 ; wholly inside the pulse is pushed when /WR rises. A Z80 does not drive valid
@@ -51,18 +51,47 @@
 ; address comes with it, so the CPU does the decode -- writes are asynchronous
 ; and have a whole sample period of slack.
 ;
+; **Two races, both at the edges of /WR, fixed 2026-12-21.** Until then this
+; program decided "read" the instant after /IORQ fell, and it kept each sample
+; BEFORE testing /WR. It worked for weeks on one 464 and hung CAT on another
+; (the ENCOUNTER session's "CPC 2"), and swapping that machine's Z80 changed
+; nothing. Its watcher log showed writes to &FB7F and &FA7E arriving as
+; /IORQ=0 /WR=1 (a write whose /WR had not fallen yet when it was looked at,
+; taken for a read) and as /IORQ=1 /WR=1 (a sample taken just AFTER the
+; cycle ended, dropped as a memory write). The SPECIFY, the motor and the
+; second SENSE INT were lost that way, and AMSDOS waited for a result phase
+; that never came. The loop is 4 PIO cycles, and the time from /IORQ falling
+; to /WR rising is set by the machine's clock edges, not by chance -- so
+; whether the late sample landed in the bad half of the loop depended on the
+; machine, nearly the same way every time. rom_select, below in rom_emu.pio,
+; had the order right from the start ("/WR high: that sample may be late --
+; drop it"), which is why ROM selects worked on the same machine.
+;
+; Now: /WR gets up to 16 looks (~0.3 us at 150 MHz) to follow /IORQ down,
+; and a sample is kept only after /WR is seen still low after it was taken.
+; A read or an interrupt acknowledge, where /WR never falls, pushes the first
+; look -- taken right after /IORQ fell, as before, so the read reports and
+; the GO loan see what they always saw.
+;
 ; jmp_pin = /WR.  IN base = D0 (GP0).
 ; ---------------------------------------------------------------------------
 .program cpc_io_write
 .wrap_target
     wait 0 gpio 24          ; /IORQ low: an I/O cycle, and only an I/O cycle
+    in pins, 32             ; first look: D0-7 | A0-15 | /IORQ /RD /WR
+    mov osr, isr            ; what a read or an acknowledge will push
+    set x, 15               ; give /WR a moment to follow /IORQ down
+wr_wait:
+    jmp pin, wr_not_yet     ; /WR still high
 sample:
-    in pins, 32             ; D0-7 | A0-15 | /IORQ /RD /WR
-    mov osr, isr            ; hold it as the newest candidate
-    jmp pin, flush          ; /WR high again -> cycle over
+    in pins, 32             ; a candidate
+    jmp pin, flush          ; /WR high now: the candidate may be late -- drop it
+    mov osr, isr            ; /WR still low after it: keep it
     jmp sample
+wr_not_yet:
+    jmp x--, wr_wait [1]    ; no /WR yet -- look again
 flush:
-    mov isr, osr            ; the last sample taken while /WR was still low
+    mov isr, osr            ; the last sample known to be inside the pulse
     push noblock            ; never stall the bus if the CPU is behind
     wait 1 gpio 24          ; one push per I/O cycle, not one per sample
 .wrap
