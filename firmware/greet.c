@@ -57,7 +57,7 @@ static const uint8_t greeting[] = {
  * fifth, octave, and so on -- so every partial consonates with every other.
  * Same synthesis, entirely different mood. The pitch went up three and a
  * half times as well, from 146.8 Hz to C5. */
-#define GONG_F0      261.63f
+#define GONG_F0      523.25f
 #define GONG_SAMPLES (RATE * 11 / 10)
 #define GONG_FADE    (RATE * 18 / 100)   /* raised-cosine tail, 180 ms */
 #define NPART        8
@@ -65,19 +65,26 @@ static const uint8_t greeting[] = {
  * two beat against each other at about 3 Hz, a cycle every third of a
  * second, and that slow shimmer is what stops a consonant chime sounding
  * like a plain organ chord. The top partial is stretched a little as well,
- * the way a real bell's is. Pitch is C4: the first try at 146.8 Hz was
- * ominous, the second at C5 was too thin. */
+ * the way a real bell's is. Pitch is C5: the first try at 146.8 Hz was
+ * ominous, the second at C5 too thin, the third at C4 nearly inaudible in
+ * the CPC's own speaker, which loses most of what is under C5 -- root,
+ * third and fifth were all below it. So C5 again (2026-12-21), with the
+ * upper partials raised and a longer ring to fill it out, and louder: Mike
+ * chose this by ear on a 464's speaker from C4-C6 and four tone colours. */
 static const float par_f[NPART] = { 1.0000f, 1.2599f, 1.4983f, 1.5100f,
                                     2.0000f, 2.5198f, 3.0000f, 4.0400f };
+/* The octave and above are raised (0.35/0.20/0.15/0.08 until 2026-12-21):
+ * a small speaker such as the CPC's is most efficient at 1-4 kHz. */
 static const float par_a[NPART] = { 1.00f, 0.70f, 0.50f, 0.45f,
-                                    0.35f, 0.20f, 0.15f, 0.08f };
+                                    0.60f, 0.45f, 0.40f, 0.25f };
 /* Decay times matter more than the pitch does. The first set was far too
  * slow -- the fundamental was still at half amplitude after 1.3 s, and what
  * followed was not a strike dying away but a tone being faded out, which is
  * what "droning" sounds like. These fall away by themselves, high partials
- * first, so no fade is needed at the end. */
-static const float par_t[NPART] = { 0.40f, 0.34f, 0.30f, 0.30f,
-                                    0.22f, 0.17f, 0.13f, 0.09f };
+ * first, so no fade is needed at the end. A little longer since C5
+ * (0.40 ... 0.09 before). */
+static const float par_t[NPART] = { 0.45f, 0.40f, 0.35f, 0.35f,
+                                    0.30f, 0.25f, 0.20f, 0.14f };
 
 static int16_t sine[256];
 static uint32_t phase[NPART], inc[NPART];
@@ -490,7 +497,10 @@ void greet_tick(void)
                cosine arrives at zero with zero slope, which is inaudible;
                a straight line would still leave a corner. */
             const uint32_t s = gong_n + i;
-            float g = 0.17f;
+            /* 0.17 until 2026-12-21, which peaked at half of full scale.
+               0.25 puts this tone colour's peak near 29000 (rendered on
+               the PC); the clamp below is only a backstop. */
+            float g = 0.25f;
             if (s < RATE / 250u) g *= (float)s / (RATE / 250.0f);
             if (s > GONG_SAMPLES - GONG_FADE) {
                 const float u = (float)(s - (GONG_SAMPLES - GONG_FADE))
