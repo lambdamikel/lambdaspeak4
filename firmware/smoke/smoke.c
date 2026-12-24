@@ -18,6 +18,8 @@
  *               through 100 ohm at best on D0-D7 and through nothing at all
  *               on the rest.
  *   GP46        /RSET, into U4 -- same reason.
+ *               The joint check ('J') puts the chip's own weak pulls on
+ *               these, about 50 uA, and reads; it drives nothing.
  *   GP47        the PSRAM chip select on the 2 MB and 8 MB modules: driving
  *               it fights the PSRAM. (Not linked to BOOTSEL, as once said.)
  *
@@ -31,6 +33,10 @@
 #include "hardware/clocks.h"
 #include "hardware/pwm.h"
 #include "hardware/uart.h"
+#include "hardware/flash.h"
+#include "hardware/psram.h"
+#include "hardware/sync.h"
+#include "hardware/structs/pads_bank0.h"
 
 #define LED0_PIN  35                  /* the bar, GP35..GP44 */
 #define LED_N     10
@@ -147,6 +153,9 @@ static void banner(void)
     puts("  note above mp3_cmd -- do not wait on an acknowledgement.");
     puts("midi (GP30/GP31 at 31250, step 6b):");
     puts("       z play a scale out of J7   Z listen on J6 for 10 s");
+    puts("       L loop: one cable from J7 to J6");
+    puts("board:");
+    puts("       J solder joints, module to bus chips   I flash and PSRAM");
     puts("clock (GP33/GP34, step 6c):");
     puts("       c scan the I2C bus   d read the DS3231");
     puts("       k set it -- send 'k' then 7 BCD bytes, ss mm hh dow dd mo yy");
@@ -718,6 +727,168 @@ static void bus_safe(void)
     gpio_pull_up(27);
 }
 
+/* ---- 'I': which flash and PSRAM the module carries -----------------------
+ *
+ * Two chip sets have shipped as "Core2350B, 8 MB", so a card's log has to
+ * say which one it is. The SDK reads the PSRAM's ID at boot, before XIP is
+ * set up; its weak hook is the way to keep the raw bytes. */
+static volatile uint8_t ps_kgd, ps_eid;
+static volatile bool    ps_answered;
+
+size_t psram_eid_to_size(uint8_t kgd, uint8_t eid)
+{
+    ps_kgd = kgd; ps_eid = eid; ps_answered = true;
+    if (kgd != 0x5du) return 0;
+    switch (eid >> 5) {
+    case 0:         return 2u << 20;
+    case 1:         return 4u << 20;
+    case 2: case 3: return 8u << 20;
+    case 4:         return 16u << 20;
+    default:        return eid == 0x26u ? 8u << 20 : 0;
+    }
+}
+
+static void chip_ids(void)
+{
+    const uint8_t tx[4] = { 0x9f, 0, 0, 0 };
+    uint8_t rx[4] = { 0 };
+    flash_do_cmd(tx, rx, sizeof tx);
+    printf("flash: JEDEC %02x %02x %02x  %u MB\n", rx[1], rx[2], rx[3],
+           rx[3] >= 20 && rx[3] < 32 ? 1u << (rx[3] - 20) : 0u);
+    if (ps_answered)
+        printf("psram: KGD %02x EID %02x  %u MB\n", ps_kgd, ps_eid,
+               (unsigned)(psram_get_size() >> 20));
+    else
+        puts("psram: no answer on GP47  0 MB");
+}
+
+/* ---- 'J': the solder joints between the module and the bus chips ---------
+ *
+ * U1..U4 are always enabled and point at the module, so every one of their
+ * outputs is held by the chip whatever the CPC does. The chip's own weak
+ * pull cannot move a line that is held; it can move one that is not. So a
+ * line that follows the pull is an open joint: at the module, at its header
+ * or at the '245. It needs no CPC, and it cannot see a short, because with
+ * no CPC every line reads the same.
+ *
+ * GP29 is the control: it only feeds an input of U5, so it MUST follow the
+ * pull. If it does not, this check proves nothing on this board.
+ *
+ * GP27 and GP31 have resistors on the card instead: R37, 10 k, and R20, 1 k,
+ * both to 3.3 V, which beat the pull-down.
+ *
+ * The input buffer is off while a pull-down settles, and the pin is read in
+ * the first moments after it is switched on: on early RP2350 steppings
+ * (erratum E9) an enabled input leaks enough to hold a floating pin up near
+ * 2 V against the pull-down, which would pass an open joint as "held high". */
+static bool __no_inline_not_in_flash_func(pulled_read)(uint pin, bool up)
+{
+    io_rw_32 *pad = &pads_bank0_hw->io[pin];
+    const uint32_t base = (*pad & ~(PADS_BANK0_GPIO0_PUE_BITS |
+                                    PADS_BANK0_GPIO0_PDE_BITS |
+                                    PADS_BANK0_GPIO0_IE_BITS)) |
+                          (up ? PADS_BANK0_GPIO0_PUE_BITS
+                              : PADS_BANK0_GPIO0_PDE_BITS);
+    *pad = base;
+    busy_wait_us(300);
+    const uint32_t irq = save_and_disable_interrupts();
+    *pad = base | PADS_BANK0_GPIO0_IE_BITS;
+    __asm volatile("nop\nnop\nnop\nnop\nnop\nnop");   /* the synchroniser */
+    const bool v = gpio_get(pin);
+    restore_interrupts(irq);
+    return v;
+}
+
+/* Does the pin follow the pull, every time? An unconnected CPC side leaves
+ * the '245's inputs floating, so a good line may read anything -- but not
+ * exactly what we ask of it, sixteen times running. */
+static bool follows_pull(uint pin, bool *down, bool *up)
+{
+    bool all = true;
+    for (unsigned i = 0; i < 16; ++i) {
+        *down = pulled_read(pin, false);
+        *up   = pulled_read(pin, true);
+        if (*down || !*up) all = false;
+    }
+    return all;
+}
+
+static void joints(void)
+{
+    static const struct { uint8_t pin; const char *net, *at; } line[] = {
+        {  0, "D0",  "U1.18" }, {  1, "D1",  "U1.17" }, {  2, "D2",  "U1.16" },
+        {  3, "D3",  "U1.15" }, {  4, "D4",  "U1.14" }, {  5, "D5",  "U1.13" },
+        {  6, "D6",  "U1.12" }, {  7, "D7",  "U1.11" }, {  8, "A0",  "U2.18" },
+        {  9, "A1",  "U2.17" }, { 10, "A2",  "U2.16" }, { 11, "A3",  "U2.15" },
+        { 12, "A4",  "U2.14" }, { 13, "A5",  "U2.13" }, { 14, "A6",  "U2.12" },
+        { 15, "A7",  "U2.11" }, { 16, "A8",  "U3.18" }, { 17, "A9",  "U3.17" },
+        { 18, "A10", "U3.16" }, { 19, "A11", "U3.15" }, { 20, "A12", "U3.14" },
+        { 21, "A13", "U3.13" }, { 22, "A14", "U3.12" }, { 23, "A15", "U3.11" },
+        { 24, "/IORQ", "U4.18" }, { 25, "/RD", "U4.17" }, { 26, "/WR", "U4.16" },
+        { 28, "/ROMEN", "U4.15" }, { 46, "/RSET", "U4.14" },
+    };
+    /* Both high at once is an idle Z80, which is a CPC that is switched on.
+       R37's check lets go of DIR, so it is not for a live bus. */
+    if (gpio_get(25) && gpio_get(26) && gpio_get(24)) {
+        puts("joints: /IORQ, /RD and /WR all read high, as with a CPC that is");
+        puts("  switched on. Switch it off, or take the card out. Not run.");
+        return;
+    }
+    unsigned open = 0;
+    bool d, u;
+    for (unsigned i = 0; i < count_of(line); ++i) {
+        gpio_init(line[i].pin);
+        const bool f = follows_pull(line[i].pin, &d, &u);
+        gpio_disable_pulls(line[i].pin);
+        open += f;
+        printf("joint GP%-2u %-7s %-6s %s\n", line[i].pin, line[i].net,
+               line[i].at, f ? "OPEN" : u ? "held high" : "held low");
+    }
+    gpio_init(31);
+    const bool r20 = pulled_read(31, false);
+    printf("joint GP31 R20     1k     %s\n", r20 ? "held high" : "OPEN");
+    open += !r20;
+    gpio_set_dir(27, GPIO_IN);
+    const bool r37 = pulled_read(27, false);
+    bus_safe();
+    printf("joint GP27 R37     10k    %s\n", r37 ? "held high" : "OPEN");
+    open += !r37;
+    gpio_init(29);
+    const bool ctl = follows_pull(29, &d, &u);
+    gpio_disable_pulls(29);
+    printf("control GP29 (must follow the pull): %s\n",
+           ctl ? "follows, the check is good" : "DOES NOT -- the check proves nothing");
+    printf("joints: %u checked, %u open, control %s\n",
+           (unsigned)count_of(line) + 2u, open, ctl ? "ok" : "BAD");
+}
+
+/* ---- 'L': MIDI OUT into our own MIDI IN ----------------------------------
+ *
+ * One 5-pin cable from J7 to J6 and the card tests both halves by itself:
+ * R14, R15, both sockets, R19, D2, OK1 and R20. With no cable nothing may
+ * come back, and an echo then would be a fault on the board. */
+static void midi_loop(void)
+{
+    static const uint8_t pat[] = { 0x55, 0xaa, 0x00, 0xff, 0x0f, 0xf0, 0x01,
+                                   0x80, 0x7f, 0xfe, 0x33, 0xcc };
+    unsigned sent = 0, back = 0, bad = 0;
+    midi_init();
+    sleep_ms(5);
+    while (uart_is_readable(MP3_UART)) (void)uart_getc(MP3_UART);
+    for (unsigned r = 0; r < 20; ++r) {
+        for (unsigned i = 0; i < sizeof pat; ++i) {
+            uart_putc_raw(MP3_UART, (char)pat[i]);
+            ++sent;
+            if (!uart_is_readable_within_us(MP3_UART, 2000)) continue;
+            ++back;
+            if ((uint8_t)uart_getc(MP3_UART) != pat[i]) ++bad;
+        }
+    }
+    printf("midi loop: %u sent, %u back, %u wrong -- %s\n", sent, back, bad,
+           back == sent && !bad ? "ok" :
+           back ? "FAULTY" : "nothing came back (is the cable in, J7 to J6?)");
+}
+
 static void audio_init(void)
 {
     gpio_set_function(AUDIO_PIN, GPIO_FUNC_PWM);
@@ -897,6 +1068,9 @@ int main(void)
                   break;
         case 'z': running = false; midi_out_test();    break;
         case 'Z': running = false; midi_in_test(10000); break;
+        case 'L': running = false; midi_loop();   break;
+        case 'J': running = false; joints();      break;
+        case 'I': running = false; chip_ids();    break;
         case 'c': running = false; i2c_scan();    break;
         case 'd': running = false; ds3231_show();  break;
         /* Takes the time from the host rather than carrying a date in the

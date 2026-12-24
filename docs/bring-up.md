@@ -31,6 +31,42 @@ bill of materials and the schematic are in [`../hardware/`](../hardware/).
 The smoke test talks over the USB serial port at any baud rate. Single keys
 drive it, and `i` prints the list.
 
+## The test script
+
+`tools/boardtest.py` runs the parts of stages 0-6 that need no meter, and
+keeps the result under the module's serial number. For a card that was
+assembled in one go, as from a factory, it replaces the keys below; a card
+built stage by stage still wants the stages. It needs both firmware images
+built, and pyserial.
+
+```
+tools/boardtest.py --name "JLC 1"     # asks a question where eyes or ears are needed
+tools/boardtest.py --auto             # asks nothing: what the PC can judge alone
+tools/boardtest.py --report           # every card tested so far
+```
+
+**The meter checks before the first power-up are still yours**: `VBUS`, `VCC`
+and `+3V3` to `GND`. So is SW4 (BOOTSEL) held at a new module's first
+power-up.
+
+It flashes the smoke test, checks the module's chip, flash and PSRAM, walks
+the LEDs, plays the tones, sends MIDI through one cable from `J7` to `J6`,
+then flashes the card's firmware and checks the greeting, the self-test, the
+memory, the ROM slots and that DECtalk makes sound. The card ends up with its
+own firmware on it.
+
+**The solder joints check themselves** (smoke test `J`). `U1`-`U4` always
+drive the module's bus pins, so the chip's weak internal pull cannot move
+them; a pin that follows the pull is an open joint, and is named with its
+GPIO, its signal and its '245 pin. `R20` and `R37` are checked the same way.
+`GP29`, which only feeds an input, has to follow the pull, or the check is
+worth nothing on that board. It cannot see shorts between lines, nor anything
+on the CPC's side of the '245s: that is stage 7.
+
+First run on board A (the first rev 3 card), 2026-12-23: 31 of 31 joints good,
+control good. The MIDI loop has not been run with a cable yet, and no card
+with an open joint has been through it.
+
 ## Stage 0: the SMD chips, the module and USB
 
 Solder the five SMD chips first, while the board is still flat: `U1`-`U4`

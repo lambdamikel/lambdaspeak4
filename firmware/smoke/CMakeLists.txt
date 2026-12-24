@@ -18,7 +18,12 @@ set(CMAKE_C_STANDARD 11)
 pico_sdk_init()
 
 add_executable(ls4_smoke smoke.c)
-target_link_libraries(ls4_smoke pico_stdlib pico_unique_id hardware_pwm)
+target_link_libraries(ls4_smoke pico_stdlib pico_unique_id hardware_pwm
+    hardware_flash hardware_psram)
+
+# The Core2350B's PSRAM is on GP47; asked for its ID at boot, for 'I'.
+target_compile_definitions(ls4_smoke PRIVATE
+    PICO_PSRAM_CS_PIN=47 PICO_AUTO_DETECT_PSRAM_SIZE=1)
 
 # USB only. stdio on the UART would need GP30/GP31, which the MP3 and MIDI
 # tests drive themselves -- see the pin list at the top of smoke.c.
