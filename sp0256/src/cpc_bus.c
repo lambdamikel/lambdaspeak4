@@ -25,6 +25,7 @@
 #include "hardware/sync.h"
 #include "audio_mix.h"
 #include "playcity.h"
+#include "opl_dev.h"
 #include "fdc.h"
 #include "ls4_rtc.h"
 #include "hardware/dma.h"
@@ -248,8 +249,11 @@ uint64_t cpc_bus_sram_irqs(void)
     return m;
 }
 
+static volatile bool opl_seen;      /* the ISR took a write for the OPL3 */
+
 void cpc_bus_act_tick(void)
 {
+    if (opl_seen) { opl_seen = false; cpc_bus_disc_act(true); }   /* D5, and the bus is busy */
     if (act_until && to_ms_since_boot(get_absolute_time()) >= act_until) act_off();
 }
 
@@ -816,6 +820,17 @@ static void __isr __not_in_flash_func(cpc_write_isr)(void)
             }
             continue;
         }
+
+        /*  The OPL3, stamped with the time and queued for core 1. &FFC4-&FFC7
+         *  are inside Amdrum's page, so in Amdrum mode they are Amdrum's. The
+         *  peripheral reset silences it as well -- in step with the writes,
+         *  which is why that is here and not in the main loop with the rest. */
+        if (!iorq && !wr && !amdrum_live && opl_is_port(addr)) {
+            opl_bus_write(addr, (uint8_t)(w & 0xFFu), timer_hw->timerawl);
+            opl_seen = true;
+            continue;
+        }
+        if (!iorq && !wr && addr == 0xF8FFu) opl_bus_reset(timer_hw->timerawl);
 
         /*  Amdrum, and it cannot wait either.
          *

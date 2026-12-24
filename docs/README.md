@@ -23,6 +23,7 @@ the top-level [`README.md`](../README.md) is the place to start.
 | [`docs/serial-and-midi.md`](serial-and-midi.md) | Serial mode, the MP3 module, and MIDI in and out |
 | [`docs/stage5-lambdadrum.md`](stage5-lambdadrum.md) | LambdaDrum: the sample store, the protocol, the pitch measurements |
 | [`docs/playcity.md`](playcity.md) | PlayCity's six extra AY channels |
+| [`docs/adlib.md`](adlib.md) | The AdLib / OPL3 mode: ports, credits, how it was checked, what it costs |
 | [`docs/leds.md`](leds.md) | What the ten-segment LED bar shows in each mode |
 | [`docs/rom-emulation.md`](rom-emulation.md) | How the card serves expansion ROMs from its eight slots |
 | [`docs/ls3-rom-commands.md`](ls3-rom-commands.md) | What TFM's LambdaSpeak III ROM sends, decoded command by command -- the compatibility reference |

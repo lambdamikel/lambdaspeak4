@@ -88,6 +88,11 @@ and a step-by-step guide tests each stage as you go.
 
 * **[PlayCity](https://www.cpcwiki.eu/index.php/PlayCity) emulation:** six
   extra AY sound channels, for the CPC's six-channel chiptunes and demos.
+* **AdLib / OPL3:** Yamaha's FM sound chips, 18 channels, at `&FFC4`-`&FFC7`,
+  mixed with everything else the card plays, so DECtalk can speak over the
+  music. The FM code is from WacKEDmaN's
+  [Ultraboost](https://github.com/WacKEDmaN/Ultraboost), after Aaron Giles's
+  [ymfm](https://github.com/aaronsgiles/ymfm): [`docs/adlib.md`](docs/adlib.md).
 * **[Amdrum](https://www.cpcwiki.eu/index.php/Amdrum) emulation**, for the
   original Amdrum software and its kits.
 * **MP3 playback** from an SD card (optional module), mixed into the CPC's

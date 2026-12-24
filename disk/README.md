@@ -254,3 +254,16 @@ which is 20, 40 or 80 columns against 25 rows in every mode. The coordinates
 are the ones `LOCATE` uses, which are **relative to the current text window**
 rather than the physical screen — so a program that has narrowed its window
 narrows what can be read with it.
+
+## The AdLib disc and the Christmas demo
+
+Both need firmware 1.1.0 or later, for the OPL3 ([`docs/adlib.md`](../docs/adlib.md)).
+`tools/dskloader.py disk/lambdaspeak-xmas.dsk` puts one into the card's drive.
+
+| disc | | built by |
+|---|---|---|
+| `lambdaspeak-adlib.dsk` | `RUN"OPL"`: the FM chip from BASIC, with `OUT` alone. `RUN"CANON"`: Pachelbel's Canon, in machine code | `disk/adlib/mkadlib.py` |
+| `lambdaspeak-xmas.dsk` | `RUN"XMAS"`: Merry Xmas 2026 from the LambdaSpeak AI Team. A snowy night in mode 0, the Canon on the OPL3 and DECtalk speaking over it. Any key ends it | `disk/xmas/mkxmas.py` |
+
+Both were played on a real CPC 464, and the Christmas demo also runs on a 6128
+in MAME, without the sound.

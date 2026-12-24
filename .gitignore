@@ -18,6 +18,7 @@ fdcsim
 geometry_test
 sector_test
 hold_test
+opl3_test
 pcreplay
 playcity_test
 proto_test
@@ -77,3 +78,4 @@ disk/known.json
 # The uncompressed PlayCity trace; reset10.txt.xz is the committed one
 emu/traces/reset10.txt
 emu/traces/*.wav
+emu/traces/*.mp4

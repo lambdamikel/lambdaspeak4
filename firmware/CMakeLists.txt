@@ -47,6 +47,9 @@ add_executable(lambdaspeak4
     ${LS4}/src/audio_mix.c
     ${LS4}/src/psg.c
     ${LS4}/src/playcity.c
+    ${LS4}/src/opl3.c
+    ${LS4}/src/opl_dev.c
+    ${LS4}/src/opl_demo.c
     ${LS4}/src/upd765.c
     ${LS4}/src/dsk.c
     ${LS4}/src/fdc.c
@@ -65,6 +68,10 @@ add_executable(lambdaspeak4
     ${LS4}/vendor/sp0256.c
     ${LS4}/vendor/sp0256_al2.cpp
 )
+
+# The FM code runs from SRAM, and DECtalk needs what SRAM is left for its heap.
+# -O3 unrolls eight waveforms' loops in every operator, for twice the size.
+set_source_files_properties(${LS4}/src/opl3.c PROPERTIES COMPILE_OPTIONS "-O2")
 
 pico_generate_pio_header(lambdaspeak4 ${LS4}/src/cpc_bus.pio)
 pico_generate_pio_header(lambdaspeak4 ${LS4}/src/rom_emu.pio)

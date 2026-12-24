@@ -6,6 +6,7 @@
  * removes LambdaSpeak 3's summing op-amp and its ten-way routing DIP switch.
  */
 #include <stdio.h>
+#include <malloc.h>
 #include <string.h>
 #include "pico/stdlib.h"
 #include "pico/bootrom.h"
@@ -21,6 +22,8 @@
 #include "greet.h"
 #include "lambdadrum.h"
 #include "playcity.h"
+#include "opl_dev.h"
+#include "opl_demo.h"
 #include "fdc.h"
 #include "flashdisc.h"
 #include "drum_kit.h"
@@ -243,6 +246,17 @@ static void psram_probe(void)
     printf("psram: GP47 read-ID gave KGD %02x EID %02x\n",
            psram_kgd, psram_eid);
     printf("psram: disc in the drive -- %s\n", fdc_image_status());
+    /*  The heap is DECtalk's, and running out of it does not fail politely:
+     *  the SDK's malloc panics, and the card hangs at boot (2026-12-23). */
+    {
+        extern char __end__, __HeapLimit;
+        const struct mallinfo mi = mallinfo();
+        printf("heap: %d bytes in use, %d at most so far, of %d\n", (int)mi.uordblks,
+               (int)mi.arena, (int)(&__HeapLimit - &__end__));
+        unsigned used, room;
+        dectalk_stack(&used, &room);
+        printf("core 1 stack: %u bytes at most so far, of %u\n", used, room);
+    }
 }
 
 int main(void)
@@ -322,6 +336,8 @@ int main(void)
     puts("  bus    'd' dump   'h' replay the handshake   'c' re-arm the trace");
     puts("  audio  'a' probe  'o' cycle the SP0256 sustain");
     puts("         'C' the PlayCity ready sequence, chords and bass");
+    puts("  opl3   'OPT' play the Canon, 'OPX' stop, 'OPS' statistics");
+    puts("         'OP0' 'OP1' ignore or take &FFC4-&FFC7   'OPL' full load");
     puts("  drum   'k' build a kit  't' beat  'y' scale  'u' timing");
     puts("         '0'-'9' hit that sample  'KIT' receive a kit over USB");
     puts("  serial 's' UART report (funcsel 11 or it sends nothing)");
@@ -840,6 +856,39 @@ int main(void)
                 puts("playcity: the ready sequence, in chords");
             }
 
+            /*  The OPL3 without the CPC, through opl_bus_write() like the bus. */
+            if (c == 'O') {
+                const int p = getchar_timeout_us(1000000);
+                const int k = p == 'P' ? getchar_timeout_us(1000000) : -1;
+                switch (k) {
+                case 'T': opl_demo_start(time_us_32()); puts("opl3: the Canon"); break;
+                case 'X': opl_demo_stop(time_us_32());
+                          opl_bus_reset(time_us_32()); puts("opl3: off");      break;
+                case 'L': opl_demo_load(time_us_32());
+                          puts("opl3: all 36 operators, held -- 'OPX' stops"); break;
+                case '0': case '1':
+                          opl_dev_enable(k == '1');
+                          printf("opl3: &FFC4-&FFC7 %s\n", k == '1' ? "taken" : "ignored"); break;
+                case 'S': {
+                    static uint32_t since;
+                    const uint32_t now = time_us_32(), span = now - since;
+                    opl_stats_t s;
+                    opl_dev_stats(&s);
+                    since = now;
+                    printf("opl3: %s, %s\n", s.enabled ? "listening" : "ignored",
+                           s.running ? "sounding" : "silent");
+                    printf("  %u writes, %u lost   %u blocks made, %u left out   %u samples dry   peak %d\n",
+                           (unsigned)s.writes, (unsigned)s.lost, (unsigned)s.blocks,
+                           (unsigned)s.skipped, (unsigned)s.dry, (int)s.peak);
+                    printf("  core 1: %.1f %% of %.2f s, longest visit %u us, furthest behind %u us\n",
+                           span ? 100.0 * s.busy_us / span : 0.0, span / 1e6,
+                           (unsigned)s.busy_max_us, (unsigned)s.late_max_us);
+                    break;
+                }
+                default: puts("opl3: OPT play  OPX stop  OPS statistics  OP0/OP1 off/on  OPL full load");
+                }
+            }
+
             if (c == 'R') {
                 static uint8_t page[4096];
                 bool armed = (getchar_timeout_us(1000000) == 'O')
@@ -904,6 +953,7 @@ int main(void)
         ls4_serial_poll();      /* MIDI and MP3 bytes out, without blocking */
         cpc_bus_act_tick();     /* D4/D5 on GP45: blips on any matched cycle */
         greet_tick();           /* the boot announcement, a slice at a time */
+        opl_demo_tick(time_us_32());    /* 'OPT', a no-op otherwise */
         drum_kit_tick();        /* and the stage-5 drum patterns, likewise */
         PF_STAGE(PF_TICKS);
 

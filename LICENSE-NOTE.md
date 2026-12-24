@@ -36,6 +36,13 @@ engine derives from Joe Zbiciak's Intellivoice emulator in jzIntv
 provenance and our four local changes are documented in
 [`sp0256/vendor/README-VENDOR.md`](sp0256/vendor/README-VENDOR.md).
 
+`sp0256/src/opl3.c` and `opl3.h`, the FM synthesis of the AdLib/OPL3 mode, come
+from WacKEDmaN's [Ultraboost](https://github.com/WacKEDmaN/Ultraboost), which
+follows Aaron Giles's [ymfm](https://github.com/aaronsgiles/ymfm). They are
+**BSD 3-Clause**, not GPL-3: copyright (c) 2026 WacKEDmaN, copyright (c) 2021
+Aaron Giles. The full text and the list of our changes are at the top of
+`opl3.c`. Whoever hands out a built `.uf2` has to send that notice with it.
+
 ## Third-party data
 
 A few files carry other people's music or sound, included as test and demo

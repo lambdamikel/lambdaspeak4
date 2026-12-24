@@ -68,7 +68,10 @@ on a loop that is also servicing the CPC bus.
 | `Y` / `Z` | dump / re-arm the execution trace: the last 8192 addresses the CPC fetched from our ROMs, with ROM selects, ROM enables, controller writes and interrupt acknowledges interleaved. How the disc bug was found |
 | `z` | the execution trace free-running: no trigger, nothing freezes it, so `Y` shows the last 8192 fetches before a hang and the interrupt acknowledges -- the PC -- after it. Dump it before any reset |
 | `x` | the hang recorder: an NMI every 100 ms restarts the card when interrupts are stuck for 2 s, or the main loop for 3 s while the CPC is on; `x` prints what it caught (PC, exception, IRQs, stack) and the last samples before the restart. `x!` / `x@` hang the card on purpose to test it -- `docs/futureos.md` |
-| `M` | the PSRAM found at boot: its size, the chip's read-ID, and the disc in the drive. Only a report, so any time is fine |
+| `M` | the PSRAM found at boot: its size, the chip's read-ID, and the disc in the drive; then how much of the heap and of core 1's stack DECtalk has used. Only a report, so any time is fine |
+| `OPT` / `OPX` | the OPL3 without the CPC: play the Canon, stop -- [`adlib.md`](adlib.md) |
+| `OPS` / `OPL` | its load, lost writes and missing samples since the last `OPS`; hold all 36 operators, the worst case |
+| `OP0` / `OP1` | ignore or take writes to `&FFC4`-`&FFC7`, until the next power-up |
 | `BL` | reboot into BOOTSEL — `tools/flash.sh` prefers the 1200-baud touch, which works whatever is already flashed |
 
 **Flash writes wait their turn.** An erase parks core 1, which is DECtalk,

@@ -12,7 +12,7 @@ OBJS = $(COMMON) render_wav.o
 OBJS2 = $(COMMON) ls4_proto.o allophone_map.o lambdadrum.o psg.o playcity.o ls4_rtc.o ls4_serial.o ls4_serial_mode.o ls4_leds.o rom_emu.o nrl.o cpc_stream.o
 OBJS3 = $(COMMON) ls4_proto.o allophone_map.o lambdadrum.o psg.o playcity.o ls4_rtc.o ls4_serial.o ls4_serial_mode.o ls4_leds.o rom_emu.o nrl.o drum_demo.o
 
-all: render_wav cpc_stream allo2dec drum_demo proto_test second_utterance say_rules sayspo_test hold_test drumdef_test dsk_test upd765_test fdcsim geometry_test sector_test psg_test playcity_test pcreplay pwm_shape_test
+all: render_wav cpc_stream allo2dec drum_demo proto_test second_utterance say_rules sayspo_test hold_test drumdef_test dsk_test upd765_test fdcsim geometry_test sector_test psg_test playcity_test pcreplay pwm_shape_test opl3_test
 
 #  An explicit extra prerequisite. A pattern rule with no recipe does NOT
 #  add prerequisites to existing explicit rules, which is why the first
@@ -30,6 +30,9 @@ cpc_stream: $(OBJS2)
 
 pwm_shape_test: pwm_shape_test.c ../src/pwm_shape.h
 	$(CC) $(CFLAGS) -o $@ pwm_shape_test.c -lm
+
+opl3_test: opl3_test.c ../src/opl3.c ../src/opl_dev.c ../src/opl_demo.c $(HDRS)
+	$(CC) $(CFLAGS) -o $@ opl3_test.c ../src/opl_dev.c ../src/opl_demo.c -lm
 
 nrl.o: ../src/nrl.c ; $(CC) $(CFLAGS) -c -o $@ $<
 dsk.o: ../src/dsk.c ; $(CC) $(CFLAGS) -c -o $@ $<

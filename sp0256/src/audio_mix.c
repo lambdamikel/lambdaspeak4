@@ -4,6 +4,7 @@
 #include "pwm_shape.h"
 #include "lambdadrum.h"
 #include "playcity.h"
+#include "opl_dev.h"
 #include "ls4_leds.h"
 #include "sp0256_speak.h"
 #include "sp0256_resample.h"
@@ -125,6 +126,7 @@ static void pwm_for_amdrum(void)
 void audio_mix_init(unsigned gpio)
 {
     playcity_init(AUDIO_MIX_RATE);   /* silent until something writes it */
+    opl_dev_init();                  /* likewise */
     gpio_set_function(gpio, GPIO_FUNC_PWM);
     audio_slice = pwm_gpio_to_slice_num(gpio);
     audio_chan  = pwm_gpio_to_channel(gpio);
@@ -174,7 +176,8 @@ void audio_mix_push_dectalk(const int16_t *samples, int n)
 {
     for (int i = 0; i < n; i++) {
         uint32_t next = (dr_head + 1u) & (DECTALK_RING - 1u);
-        while (next == dr_tail) tight_loop_contents();   /* full: let it drain */
+        while (next == dr_tail) opl_service(time_us_32());  /* full: let it drain,
+                                    and make the OPL3's sound meanwhile */
         dring[dr_head] = samples[i];
         dr_head = next;
     }
@@ -364,7 +367,8 @@ void __not_in_flash_func(audio_mix_fill)(void)
         int32_t d = (int32_t)dectalk_pop();
         if (duet_duck) d = (d * 3) >> 2;
         int32_t v = d + (int32_t)sp0256_pop()
-                  + (int32_t)ld_next_sample() + (int32_t)playcity_mix();
+                  + (int32_t)ld_next_sample() + (int32_t)playcity_mix()
+                  + (int32_t)opl_mix();
         if (v >  32767) v =  32767;
         if (v < -32768) v = -32768;
         pwm_shape(&shape, v, &buf[b][i * PWM_SUBS]);
