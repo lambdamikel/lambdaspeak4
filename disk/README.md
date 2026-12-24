@@ -263,7 +263,7 @@ Both need firmware 1.1.0 or later, for the OPL3 ([`docs/adlib.md`](../docs/adlib
 | disc | | built by |
 |---|---|---|
 | `lambdaspeak-adlib.dsk` | `RUN"OPL"`: the FM chip from BASIC, with `OUT` alone. `RUN"CANON"`: Pachelbel's Canon, in machine code | `disk/adlib/mkadlib.py` |
-| `lambdaspeak-xmas.dsk` | `RUN"XMAS"`: Merry Xmas 2026 from the LambdaSpeak AI Team. A snowy night in mode 0, the Canon on the OPL3 and DECtalk speaking over it. Any key ends it | `disk/xmas/mkxmas.py` |
+| `lambdaspeak-xmas.dsk` | `RUN"XMAS"`: Merry Xmas 2026 from the LambdaSpeak AI Team. A snowy night in mode 0, the Canon on the OPL3 and DECtalk speaking over it. Any key ends it. [On video](https://youtu.be/X9aQMEjs74c) | `disk/xmas/mkxmas.py` |
 
 Both were played on a real CPC 464, and the Christmas demo also runs on a 6128
 in MAME, without the sound.

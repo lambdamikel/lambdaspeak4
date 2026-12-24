@@ -3,7 +3,7 @@
 The card plays Yamaha's FM chips: an OPL2 (YM3812, the AdLib's) and an OPL3
 (YMF262), 18 channels and 36 operators, in software, mixed with everything
 else the card makes. The Christmas demo, `disk/lambdaspeak-xmas.dsk`, shows it
-off together with DECtalk.
+off together with DECtalk: [on video](https://youtu.be/X9aQMEjs74c).
 
 **Status, 2026-12-24:** played on a real CPC 464 with BASIC and machine code,
 and heard: "it sounds fantastic". No write was lost and no sample missing. With

@@ -13,7 +13,16 @@ LambdaSpeak AI ROM straight into CPC Lisp, all served from the card. Below,
 the rev 3 board from the front, and from the back with the MP3 module and the
 clock.</em></p>
 
-**Version 1.0 is out:** [watch the release video](https://youtube.com/shorts/gnqoVWrBoRA).
+**Merry Xmas 2026 from the LambdaSpeak AI Team!** [Watch the demo](https://youtu.be/X9aQMEjs74c):
+snow, Pachelbel's Canon on the card's new AdLib/OPL3 sound, and DECtalk
+speaking over it, on a CPC 464. It comes with
+[version 1.1.0](https://github.com/lambdamikel/lambdaspeak4/releases/tag/v1.1.0).
+
+<p align="center">
+  <a href="https://youtu.be/X9aQMEjs74c"><img src="https://i.ytimg.com/vi/X9aQMEjs74c/hqdefault.jpg" alt="Video: the Merry Xmas 2026 demo on a CPC monitor, a snowy night with a Christmas tree, a cabin and a full moon"></a>
+</p>
+
+**Version 1.0:** [watch the release video](https://youtube.com/shorts/gnqoVWrBoRA).
 
 **A revolutionary expansion card for the Amstrad / Schneider CPC.** One card
 that makes the CPC speak, sing, drum, play MP3 and six-channel **PlayCity**
@@ -278,6 +287,7 @@ no AI could:
 | 2026-11-04 | floppy disc emulation |
 | 2026-11-06 | running on a CPC 6128 |
 | 2026-11-27 | **version 1.0**: the rev 3 board built, tested and released ([video](https://youtube.com/shorts/gnqoVWrBoRA)) |
+| 2026-12-24 | version 1.1.0: AdLib / OPL3 sound, and a Christmas demo ([video](https://youtu.be/X9aQMEjs74c)) |
 
 ## Why a LambdaSpeak 4: LambdaSpeak 3 today
 
@@ -329,7 +339,7 @@ The build logs are on Hackaday.io:
 [LambdaSpeak 4, aka LambdaSpeak AI](https://hackaday.io/project/206813-lambdaspeak-4-aka-lambdaspeak-ai).
 The making-of videos are in one playlist,
 [RetroChallenge 2026/10 — The Making of LambdaSpeak AI](https://www.youtube.com/playlist?list=PLa1DevUxKDmU).
-Here they all are in the order they came out, ending with the 1.0 release:
+Here they all are in the order they came out, and the Christmas demo after them:
 
 | | |
 |---|---|
@@ -342,6 +352,7 @@ Here they all are in the order they came out, ending with the 1.0 release:
 | [Floppy disk emulation](https://youtu.be/x6TQu6EnhNo) | 2026-11-04. All your discs in rewritable flash on the card: the drive and the flash disc library ([`docs/disc-emulation.md`](docs/disc-emulation.md)) |
 | [LambdaSpeak AI with the CPC 6128 -- works!](https://youtu.be/BUJfYy5Dpf0) | 2026-11-06. The 664/6128 build on a 6128 |
 | [LambdaSpeak AI version 1.0 released!](https://youtube.com/shorts/gnqoVWrBoRA) | 2026-11-27. The rev 3 board: built, tested and released |
+| [Merry Xmas 2026 from the LambdaSpeak AI Team!](https://youtu.be/X9aQMEjs74c) | 2026-12-24. The Christmas demo on a CPC 464: the Canon on the OPL3, with DECtalk ([`docs/adlib.md`](docs/adlib.md)) |
 
 ## Build your own
 
