@@ -22,6 +22,7 @@ pcreplay
 playcity_test
 proto_test
 psg_test
+pwm_shape_test
 render_wav
 say_rules
 sayspo_test

@@ -1,6 +1,7 @@
 /* LambdaSpeak 4, GPL-3. */
 #include <stdio.h>
 #include "audio_mix.h"
+#include "pwm_shape.h"
 #include "lambdadrum.h"
 #include "playcity.h"
 #include "ls4_leds.h"
@@ -38,9 +39,12 @@ void audio_mix_set_sp0256_hz(unsigned hz)
     sp_inc = (uint32_t)(((uint64_t)hz << 16) / AUDIO_MIX_RATE);
 }
 
-static uint16_t buf[2][BUF_SAMPLES];
-static int dma_a, dma_b, pacer;
-static uint audio_slice, audio_chan;
+/* Each sample is PWM_SUBS duties by now; see pwm_shape.h. */
+#define BUF_DUTIES  (BUF_SAMPLES * PWM_SUBS)
+static uint16_t buf[2][BUF_DUTIES];
+static pwm_shape_t shape;
+static int dma_a, dma_b;
+static uint audio_slice, audio_chan, pace_slice;
 static volatile int free_buf = -1;
 static volatile bool started, direct;
 
@@ -78,6 +82,46 @@ static void __isr dma_handler(void)
     }
 }
 
+/*  The PWM's clocks are whole multiples of each other, which is the point: 2 x
+ *  PWM_LEVELS clocks a period, PWM_HOLD periods a duty, PWM_SUBS duties a
+ *  sample. At 150 MHz that is a 595 kHz carrier and 22046 samples a second,
+ *  0.02% under AUDIO_MIX_RATE -- a third of a cent. */
+#define PWM_PERIOD   (2u * PWM_LEVELS)
+#define DUTY_CLOCKS  (PWM_PERIOD * PWM_HOLD)
+#define REAL_RATE    (SYS_CLK_HZ / (DUTY_CLOCKS * PWM_SUBS))
+_Static_assert(REAL_RATE > AUDIO_MIX_RATE - 22 && REAL_RATE < AUDIO_MIX_RATE + 22,
+               "another clk_sys: choose PWM_LEVELS again (even), or the pitch is off");
+
+/*  The mixer's PWM: centred pulses, and a second slice, on no pin, that asks
+ *  the DMA for the next duty every PWM_HOLD periods. It starts half a period
+ *  in, so a duty is always written in the middle of a period, as far as it can
+ *  be from the instant the PWM takes it. The DMA timer that used to pace this
+ *  drifted across that instant, and every sample's length with it. */
+static void pwm_for_mixer(void)
+{
+    pwm_set_enabled(audio_slice, false);
+    pwm_set_enabled(pace_slice, false);
+    pwm_set_phase_correct(audio_slice, true);
+    pwm_set_wrap(audio_slice, PWM_LEVELS - 1);
+    pwm_set_chan_level(audio_slice, audio_chan, PWM_MID);
+    pwm_set_counter(audio_slice, 0);
+    pwm_set_wrap(pace_slice, DUTY_CLOCKS - 1);
+    pwm_set_counter(pace_slice, PWM_PERIOD / 2);
+    hw_set_bits(&pwm_hw->en, (1u << audio_slice) | (1u << pace_slice));
+}
+
+/*  Amdrum's: 8 bits, because the CPC's byte IS the duty and the bus ISR
+ *  stores it as it comes. */
+static void pwm_for_amdrum(void)
+{
+    pwm_set_enabled(audio_slice, false);
+    pwm_set_phase_correct(audio_slice, false);
+    pwm_set_wrap(audio_slice, 255);
+    pwm_set_chan_level(audio_slice, audio_chan, 128);
+    pwm_set_counter(audio_slice, 0);
+    pwm_set_enabled(audio_slice, true);
+}
+
 void audio_mix_init(unsigned gpio)
 {
     playcity_init(AUDIO_MIX_RATE);   /* silent until something writes it */
@@ -85,16 +129,11 @@ void audio_mix_init(unsigned gpio)
     audio_slice = pwm_gpio_to_slice_num(gpio);
     audio_chan  = pwm_gpio_to_channel(gpio);
 
-    pwm_config cfg = pwm_get_default_config();
-    pwm_config_set_wrap(&cfg, 255);      /* 8-bit; ~586 kHz carrier at 150 MHz */
-    pwm_init(audio_slice, &cfg, true);
-    pwm_set_chan_level(audio_slice, audio_chan, 128);
+    pace_slice  = audio_slice + 1u;      /* GP34/35's, neither of them a PWM pin here */
+    pwm_for_mixer();
 
     for (int b = 0; b < 2; b++)
-        for (int i = 0; i < BUF_SAMPLES; i++) buf[b][i] = 128;
-
-    pacer = dma_claim_unused_timer(true);
-    dma_timer_set_fraction(pacer, 1, (uint16_t)(clock_get_hz(clk_sys) / AUDIO_MIX_RATE));
+        for (int i = 0; i < BUF_DUTIES; i++) buf[b][i] = PWM_MID;
 
     dma_a = dma_claim_unused_channel(true);
     dma_b = dma_claim_unused_channel(true);
@@ -119,9 +158,9 @@ void audio_mix_init(unsigned gpio)
         channel_config_set_transfer_data_size(&c, DMA_SIZE_16);
         channel_config_set_read_increment(&c, true);
         channel_config_set_write_increment(&c, false);
-        channel_config_set_dreq(&c, dma_get_timer_dreq(pacer));
+        channel_config_set_dreq(&c, pwm_get_dreq(pace_slice));
         channel_config_set_chain_to(&c, other);
-        dma_channel_configure(ch, &c, dest, buf[i], BUF_SAMPLES, false);
+        dma_channel_configure(ch, &c, dest, buf[i], BUF_DUTIES, false);
         dma_channel_set_irq0_enabled(ch, true);
     }
 
@@ -250,8 +289,11 @@ static inline int16_t sp0256_pop(void)
    Z80 executes nonsense. A machine-code player gets away with what BASIC
    cannot, which is why the first card-side success and the first card-side
    crash happened within minutes of each other. */
-#define FILL_CHUNK    16
-#define FILL_CHUNK_PC 8
+/*  Halved on 2026-12-23, from 16 and 8: shaping a sample's nine duties costs
+ *  about what mixing it does, so this keeps a pass as long as it was. The loop
+ *  comes round far more often than the 2756 or 5512 times a second this needs. */
+#define FILL_CHUNK    8
+#define FILL_CHUNK_PC 4
 
 static int     fill_buf = -1;     /* buffer under construction, -1 if none */
 static int     fill_pos;
@@ -325,8 +367,7 @@ void __not_in_flash_func(audio_mix_fill)(void)
                   + (int32_t)ld_next_sample() + (int32_t)playcity_mix();
         if (v >  32767) v =  32767;
         if (v < -32768) v = -32768;
-        int level = (v >> 8) + 128;
-        buf[b][i] = (uint16_t)(level < 0 ? 0 : (level > 255 ? 255 : level));
+        pwm_shape(&shape, v, &buf[b][i * PWM_SUBS]);
         fill_peak = (v < 0 ? -v : v) > fill_peak ? (v < 0 ? -v : v) : fill_peak;
     }
 
@@ -377,7 +418,7 @@ void audio_mix_direct(bool on)
         while (dma_channel_is_busy(dma_a) || dma_channel_is_busy(dma_b))
             tight_loop_contents();
         dma_hw->ints0 = (1u << dma_a) | (1u << dma_b);   /* drop stale IRQs */
-        pwm_set_chan_level(audio_slice, audio_chan, 128);
+        pwm_for_amdrum();
     } else {
         /*  Put it back exactly as audio_mix_init() left it. An abort leaves
          *  the transfer count partway through and the fill state pointing at
@@ -386,11 +427,12 @@ void audio_mix_direct(bool on)
         fill_pos = 0;
         free_buf = -1;
         for (int i = 0; i < 2; i++)
-            for (int j = 0; j < BUF_SAMPLES; j++) buf[i][j] = 128;
+            for (int j = 0; j < BUF_DUTIES; j++) buf[i][j] = PWM_MID;
+        pwm_for_mixer();
         dma_channel_set_read_addr(dma_a, buf[0], false);
         dma_channel_set_read_addr(dma_b, buf[1], false);
-        dma_channel_set_trans_count(dma_a, BUF_SAMPLES, false);
-        dma_channel_set_trans_count(dma_b, BUF_SAMPLES, false);
+        dma_channel_set_trans_count(dma_a, BUF_DUTIES, false);
+        dma_channel_set_trans_count(dma_b, BUF_DUTIES, false);
         chain_to(dma_a, dma_b);
         chain_to(dma_b, dma_a);
         dma_channel_start(dma_a);

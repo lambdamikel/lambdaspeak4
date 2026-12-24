@@ -161,7 +161,7 @@ The RP2350B has 48 GPIO. The CPC bus takes GP0-GP29, thirty of them, and
 | GP29 | ROMDIS | CPC pin 43, with the 2k2 pull-down |
 | GP30 | UART TX | MP3 module (`J4`), FTDI (`J2`), or MIDI OUT |
 | GP31 | UART RX | MP3 module via `R21`/`R22`, FTDI, or MIDI IN |
-| GP32 | AUDIO | 8-bit PWM, 586 kHz carrier |
+| GP32 | AUDIO | PWM, 595 kHz carrier, noise-shaped (Amdrum: 8 bits, 586 kHz) — see below |
 | GP33/GP34 | SDA/SCL | DS3231 clock, on `J3` and `J5`. **Bit-banged, not the I²C blocks** — see below |
 | GP35-GP44 | LED0-9 | the ten-segment bar; with the bar pulled, socket pins 3-10 (GP37-GP44) are the `&C4` 8-bit port, bits 7 6 5 0 1 2 3 4 — see `leds.md`. **GP39 also drives the Core2350B's own LED** — see below |
 | GP45 | activity LEDs | `D4` READ and `D5` WRITE, both on this one pin — see `leds.md` |
@@ -690,7 +690,7 @@ output impedance into a single 68 nF -- a corner around 67 kHz against a
 78 kHz carrier, which is **3.7 dB of attenuation**. FS puts roughly 3.3 V of
 carrier on its output and is the board its author calls crystal clear.
 
-The 586 kHz carrier here is seven and a half times higher than FS's, so far
+The 595 kHz carrier here is seven and a half times higher than FS's, so far
 less filtering buys far more rejection:
 
 | `SW2.2` | poles | at 5 kHz | at 11 kHz | carrier on the cable |
@@ -703,6 +703,16 @@ So even the open position is **thirty-six times cleaner than a board that
 already sounds good**. Open for the sharp, Amiga-filter-off character FS is
 liked for; closed when feeding hi-fi equipment or a long cable, where 90 mV
 of ultrasonic is worth removing for nothing audible in return.
+
+What goes into the filter was improved on 2026-12-23, in firmware only.
+Until then a sample was one 8-bit PWM level, handed over by a timer that
+drifted against the PWM. Now each of the 22,046 samples a second goes out as
+nine levels, each correcting the error of the last (`sp0256/src/pwm_shape.h`),
+in step with a centred PWM. The error ends up above hearing, where the filter
+takes it. Simulated pulse by pulse, before the filter, signal over noise and
+distortion goes from 32 to 59 dB for a 440 Hz tone at −20 dB, and from 48 to
+75 dB at −3 dB. `sp0256/host/pwm_shape_test` checks the shaper. Amdrum still
+writes the CPC's bytes straight to an 8-bit PWM.
 
 A complete bypass stays a build option rather than a switch -- leave `C1`
 and `C2` unfitted -- but there is little reason: the mixer runs at 22050 Hz,

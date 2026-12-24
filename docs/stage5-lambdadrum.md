@@ -158,8 +158,8 @@ With that, four voices is an arbitrary limit: eight or sixteen cost a few
 hundred thousand operations a second. Worth moving the output to 10-bit PWM
 (150 MHz / 1024 = 146 kHz carrier, still far above hearing) to leave headroom
 for summing that many voices before the clip. (Not done: note mode stops at
-eight voices, `LD_MAX_VOICES`, and the output is still 8-bit PWM on a
-~586 kHz carrier, `sp0256/src/audio_mix.c`.)
+eight voices, `LD_MAX_VOICES`. The output did get finer on 2026-12-23, by
+noise shaping rather than by a slower carrier: `sp0256/src/pwm_shape.h`.)
 
 ## Storage
 
