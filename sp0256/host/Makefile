@@ -52,12 +52,12 @@ upd765.o: ../src/upd765.c ; $(CC) $(CFLAGS) -c -o $@ $<
 upd765_test: dsk.o upd765.o upd765_test.o
 	$(CC) -o $@ dsk.o upd765.o upd765_test.o
 
-psg.o: ../src/psg.c ; $(CC) $(CFLAGS) -c -o $@ $<
+psg.o: ../src/psg.c ../src/psg.h ../src/psg_blep.h ; $(CC) $(CFLAGS) -c -o $@ $<
 
 psg_test: psg.o psg_test.o
-	$(CC) -o $@ psg.o psg_test.o
+	$(CC) -o $@ psg.o psg_test.o -lm
 
-playcity.o: ../src/playcity.c ; $(CC) $(CFLAGS) -c -o $@ $<
+playcity.o: ../src/playcity.c ../src/psg.h ; $(CC) $(CFLAGS) -c -o $@ $<
 
 playcity_test: psg.o playcity.o playcity_test.o
 	$(CC) -o $@ psg.o playcity.o playcity_test.o

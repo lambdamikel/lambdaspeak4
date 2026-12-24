@@ -223,11 +223,11 @@ PlayCity's is not fixed. `sp0256/host/psg_test` checks it the only way worth
 checking a sound chip: by **rendering and measuring**, against the CPC's own
 published note table rather than against my own arithmetic.
 
-    middle C, period 239 at 1 MHz                  262.00 Hz   want 261.58
+    middle C, period 239 at 1 MHz                  261.00 Hz   want 261.58
     A 440, period 142 at 1 MHz                     440.00 Hz   want 440.14
     C an octave up, period 119                     525.00 Hz   want 525.21
     the same period at the 2 MHz power-up clock    523.00 Hz   want 523.17
-    clock index 1 is the CPC                       262.00 Hz   want 261.58
+    clock index 1 is the CPC                       261.00 Hz   want 261.58
 
 The fourth line is the whole reason the clock is a parameter: the same period
 is an **octave high** at the 2 MHz a PlayCity powers up with. That is the
@@ -380,10 +380,37 @@ there is no octave, no semitone and no drift between this chip emulation and
 MAME's YMZ294s fed through a real CTC — which also means the clock table's
 constant 4 is right, independently of how it was decoded.
 
-The residue is **amplitude, not pitch**. In about a fifth of the analysis
-windows a different one of the six simultaneous notes comes out loudest, which
-is what a different volume curve and a different stereo-to-mono fold do. Worth
-knowing before blaming the tune; not worth matching MAME byte for byte.
+The residue is **amplitude, not pitch**: in about a fifth of the analysis
+windows a different one of the six simultaneous notes comes out loudest.
+
+**That residue was put down to the volume curve and the mono fold, and most of
+it was our mistakes.** On 2026-12-23 Mike heard a constant noise behind this
+tune, and `psg.c` turned out to have four things wrong:
+
+| | effect |
+|---|---|
+| the envelope stepped every 32 × period ticks instead of every period | a drum's decay lasted 32 times too long, and a buzzing bass was a plain tone |
+| envelope shapes 11 and 13 came to rest silent instead of loud | notes missing |
+| the volumes were an AY-3-8910's, not a YMZ294's | quiet voices up to 6 dB too loud |
+| a sample was the chip's average over it, which lets overtones fold back | false tones 19-31 dB under each note; now 44 dB or more |
+
+Against a longer MAME recording, 62 seconds of music without the drive's
+sounds, each chip compared with its own channel, before and after. The error is
+of the tone balance, per third octave from 40 Hz to 9 kHz; the correlation is of
+the loudness in 20 ms frames:
+
+| seconds, chip | error before | after | loudness before | after |
+|---|---:|---:|---:|---:|
+| 23-30, left  | 2.6 dB | **0.4 dB** | 0.864 | **0.993** |
+| 23-30, right | 0.4 dB | **0.3 dB** | 0.994 | **0.999** |
+| 30-50, left  | 3.5 dB | **0.6 dB** | 0.758 | **0.981** |
+| 30-50, right | 1.6 dB | **0.7 dB** | 0.889 | **0.950** |
+| 50-84, left  | 2.1 dB | **0.3 dB** | 0.891 | **0.967** |
+| 50-84, right | 2.1 dB | **0.3 dB** | 0.415 | **0.710** |
+
+The table further up is from before the corrections. `psg_test` checks all
+four now, and the old `psg.c` fails it. Some hiss is the tune's own: from
+about 30 seconds into the recording a noise channel is on nearly all the time.
 
 Reproduce with the trace in the tree:
 

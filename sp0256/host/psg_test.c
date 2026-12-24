@@ -10,6 +10,7 @@
  *  does not come out at 261.6 Hz then the divider is wrong no matter how
  *  reasonable the formula looked.
  */
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -92,8 +93,11 @@ int main(void)
         unsigned i, edges = 0; int prev = -1;
         psg_reset(&p, 1000000u, RATE); setup_tone(&p, 239, 15);
         psg_select(&p, 7); psg_write(&p, 0x3F);     /* both sources off */
+        /*  The step up to that DC is a filtered edge, 16 samples long. After
+         *  it not one sample may differ from the next. */
+        for (i = 0; i < 32; i++) psg_sample(&p);
         for (i = 0; i < RATE / 10; i++) {
-            int s = psg_sample(&p) > 2000;
+            int s = psg_sample(&p);
             if (prev >= 0 && s != prev) edges++;
             prev = s;
         }
@@ -101,6 +105,86 @@ int main(void)
         printf("  %-44s %u transitions   %s\n",
                "register 7 = 3F holds DC, does not oscillate", edges,
                edges ? (fails++, "*** WRONG ***") : "ok");
+    }
+
+    /*  What is not the note must be far below it. Averaging the chip over each
+     *  sample left 19 dB here, which is the noise Mike heard behind ReSeT #10. */
+    {
+        enum { N = 22050 };              /* the card's own rate */
+        static double x[N];
+        const double f0 = 1750000.0 / (16 * 41);
+        double mean = 0, total = 0, w1 = 0, w2 = 0, note = 0, db;
+        unsigned i, h;
+        psg_reset(&p, 1750000u, N); setup_tone(&p, 41, 15);
+        for (i = 0; i < 100; i++) psg_sample(&p);
+        for (i = 0; i < N; i++) mean += (x[i] = psg_sample(&p)) / N;
+        for (i = 0; i < N; i++) {
+            const double a = 2 * M_PI * i / N, w = .42 - .5 * cos(a) + .08 * cos(2 * a);
+            x[i] = (x[i] - mean) * w; w1 += w; w2 += w * w; total += x[i] * x[i];
+        }
+        total /= w2;
+        for (h = 1; h * f0 < N / 2; h++) {
+            double re = 0, im = 0;
+            for (i = 0; i < N; i++) {
+                re += x[i] * cos(2 * M_PI * h * f0 * i / N);
+                im += x[i] * sin(2 * M_PI * h * f0 * i / N);
+            }
+            note += 2 * (re * re + im * im) / (w1 * w1);
+        }
+        db = 10 * log10(note / fabs(total - note));
+        checks++;
+        printf("  %-44s %.1f dB over the rest   %s\n", "a 2.7 kHz note is clean", db,
+               db > 40 ? "ok" : (fails++, "*** WRONG ***"));
+    }
+
+    /*  The envelope's speed: one ramp is 256 x period clocks. It was 32 times
+     *  that until 2026-12-23, and "an envelope has to move" below was content. */
+    {
+        unsigned i, ramps = 0; int prev = 1;
+        psg_reset(&p, 1000000u, RATE); setup_tone(&p, 239, 16);
+        psg_select(&p, 7);  psg_write(&p, 0x3F);
+        psg_select(&p, 11); psg_write(&p, 100);
+        psg_select(&p, 13); psg_write(&p, 8);       /* down, again and again */
+        for (i = 0; i < RATE; i++) {
+            int s = psg_sample(&p) > 5000;
+            if (s && !prev) ramps++;
+            prev = s;
+        }
+        checks++;
+        printf("  %-44s %u a second   want 39     %s\n", "envelope period 100 at 1 MHz", ramps,
+               (ramps >= 38 && ramps <= 40) ? "ok" : (fails++, "*** WRONG ***"));
+    }
+
+    /*  Where each shape comes to rest: 11 and 13 stay loud. */
+    {
+        static const uint8_t shape[] = { 0, 4, 9, 11, 13, 15 }, loud[] = { 0, 0, 0, 1, 1, 0 };
+        unsigned i, k, bad = 0;
+        for (k = 0; k < sizeof shape; k++) {
+            int s = 0;
+            psg_reset(&p, 1000000u, RATE); setup_tone(&p, 239, 16);
+            psg_select(&p, 7);  psg_write(&p, 0x3F);
+            psg_select(&p, 11); psg_write(&p, 10);
+            psg_select(&p, 13); psg_write(&p, shape[k]);
+            for (i = 0; i < RATE / 10; i++) s = psg_sample(&p);
+            if ((s > 10000) != loud[k] || (!loud[k] && s > 1)) bad++;
+        }
+        checks++;
+        printf("  %-44s %u wrong of 6             %s\n", "held envelopes rest where they should", bad,
+               bad ? (fails++, "*** WRONG ***") : "ok");
+    }
+
+    /*  3 dB a volume, as a YMZ294 has. */
+    {
+        int v[2], k; unsigned i;
+        for (k = 0; k < 2; k++) {
+            psg_reset(&p, 1000000u, RATE); setup_tone(&p, 239, k ? 7 : 15);
+            psg_select(&p, 7); psg_write(&p, 0x3F);
+            for (i = 0; i < 64; i++) v[k] = psg_sample(&p);
+        }
+        checks++;
+        printf("  %-44s %.1f dB   want 24.0        %s\n", "volume 7 is eight steps below 15",
+               20 * log10((double)v[0] / v[1]), fabs(20 * log10((double)v[0] / v[1]) - 24) < .3
+               ? "ok" : (fails++, "*** WRONG ***"));
     }
 
     /*  Amplitude 0 is silent even with the tone running. */

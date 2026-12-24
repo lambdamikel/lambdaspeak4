@@ -13,10 +13,11 @@
  *  wrong and every tune plays in the wrong key, so the clock is a parameter
  *  here rather than a constant.
  *
- *  Sample generation is box-filtered: each output sample averages the chip's
- *  own output over the sample period rather than point-sampling it. At
- *  22050 Hz against a 1 MHz part that is the difference between a square
- *  wave and a square wave with aliasing all over it.
+ *  Sample generation adds a filtered edge (psg_blep.h) at the exact tick the
+ *  chip's output steps. Until 2026-12-23 each sample was the chip's average
+ *  over that sample, which leaves a square wave's overtones above 11 kHz only
+ *  19-31 dB down, folded back as notes that belong to no key. Mike heard it
+ *  as noise when all six channels play.
  */
 #ifndef PSG_H
 #define PSG_H
@@ -56,11 +57,19 @@ typedef struct {
     uint32_t env_cnt;
     uint8_t  env_step;              /* 0-31 within the shape               */
     uint8_t  env_hold;
-    uint8_t  env_level;             /* 0-15, what the envelope outputs now */
+    uint8_t  env_level;             /* 0-31, where a held envelope rests    */
 
     uint32_t clock_hz;              /* 2 000 000 at reset, 1 000 000 on CPC */
     uint32_t out_hz;
     uint32_t tick_acc;              /* fixed point, ticks owed this sample */
+    uint32_t per_sample;            /* ticks a sample, 16.16 */
+    uint32_t to_phase;              /* a time in ticks 16.16 -> a row of blep[], 0.32 */
+
+    int32_t  level;                 /* what the chip puts out now            */
+    int32_t  sum;                   /* the filtered output, Q15              */
+    int32_t  tail[16];              /* edges still on their way, a ring      */
+    uint8_t  head;
+    uint8_t  dirty;                 /* a register changed since the last mix */
 } psg_t;
 
 void psg_reset(psg_t *p, uint32_t clock_hz, uint32_t out_hz);

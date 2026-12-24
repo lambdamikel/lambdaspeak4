@@ -250,9 +250,14 @@ static void pc_right(uint8_t r, uint8_t v)
 
 static void pc_play(const pc_step_t *s)
 {
-    const uint8_t a = s->amp;
-    const uint8_t h = (uint8_t)(a * 2 / 3);     /* the harmony voices sit  */
-    const uint8_t b = (uint8_t)(a * 3 / 4);     /* under the melody        */
+    /*  The amplitudes in these tables were chosen by ear while psg.c had the
+     *  CPC's AY volumes. It has the YMZ294's now, so each is translated to the
+     *  volume that is as loud, to within 1.4 dB. */
+    static const uint8_t as_loud[16] = { 0,3,4,5,6,7,8,9,10,11,12,13,13,14,15,15 };
+    const uint8_t amp = s->amp;
+    const uint8_t a = as_loud[amp & 15u];
+    const uint8_t h = as_loud[(amp * 2 / 3) & 15u];     /* the harmony voices */
+    const uint8_t b = as_loud[(amp * 3 / 4) & 15u];     /* sit under the tune */
 
     pc_left(7, 0x38);                           /* three tones, no noise   */
     pc_left(0, (uint8_t)(s->top  & 0xFFu)); pc_left(1, (uint8_t)(s->top  >> 8)); pc_left(8,  a);
